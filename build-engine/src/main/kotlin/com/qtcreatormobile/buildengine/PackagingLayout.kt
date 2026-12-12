@@ -11,10 +11,9 @@ object PackagingLayout {
     const val AAPT2_BINARY = "bin/aapt2"
     const val D8_JAR = "lib/d8.jar"
     const val APKSIGNER_JAR = "lib/apksigner.jar"
-    const val ANDROID_JAR = "android.jar"
+    const val ANDROID_JAR = "android-37.jar"
     const val DEBUG_KEYSTORE = "debug.keystore"
 
     /** Caminhos relativos a raiz do JDK instalado (subdiretorio `java`). */
     const val JAVA_BINARY = "bin/java"
-    const val KEYTOOL_BINARY = "bin/keytool"
 }
