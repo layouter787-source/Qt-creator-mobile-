@@ -92,7 +92,7 @@ class ProjectBuilder(private val app: Application) {
         val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
-        check(declared.minSdk in 26..34) { "minSdk deve estar entre 26 e 34 para este toolchain." }
+        check(declared.minSdk in 26..37) { "minSdk deve estar entre 26 e 37 para este toolchain." }
         if (variant == BuildVariant.RELEASE) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
         }
