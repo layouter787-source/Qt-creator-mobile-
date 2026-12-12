@@ -1,8 +1,5 @@
 package com.qtcreatormobile.app.ide
 
-import androidx.compose.ui.res.painterResource
-import com.qtcreatormobile.app.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +63,7 @@ fun IconTile(icon: AppSymbol, size: Int = 48) {
         modifier = Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.5f).dp))
+        AppIcon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.5f).dp))
     }
 }
 
