@@ -18,7 +18,7 @@ enum class EditorFont(val key: String, val label: String) {
 
 /** Preferencias do editor. */
 data class EditorSettings(
-    val fontSizeSp: Float = 17f,
+    val fontSizeSp: Float = 14f,
     val fontFamily: EditorFont = EditorFont.JETBRAINS_MONO,
     val wordWrap: Boolean = false,
     val lineNumbers: Boolean = true,
@@ -44,7 +44,7 @@ class IdeSettings(context: Context) {
     )
 
     private fun loadEditor(): EditorSettings = EditorSettings(
-        fontSizeSp = prefs.getFloat("font_size", 17f).coerceIn(12f, 24f),
+        fontSizeSp = prefs.getFloat("font_size", 14f).coerceIn(12f, 24f),
         fontFamily = EditorFont.fromKey(prefs.getString("font_family", EditorFont.JETBRAINS_MONO.key)),
         wordWrap = prefs.getBoolean("word_wrap", false),
         lineNumbers = prefs.getBoolean("line_numbers", true),

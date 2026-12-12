@@ -19,6 +19,7 @@ import com.qtcreatormobile.app.ai.AiProvidersScreen
 import com.qtcreatormobile.app.ai.AiViewModel
 import com.qtcreatormobile.app.ndk.NdkImportScreen
 import com.qtcreatormobile.app.ndk.NdkImportViewModel
+import com.qtcreatormobile.app.home.SoraTextMate
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 
@@ -69,6 +70,8 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     LaunchedEffect(Unit) {
         val store = KeystoreStore(context)
         viewModel.signingProvider = { store.selectedSpec() }
+        // Compile TextMate grammars while the project list is visible, before the first file opens.
+        SoraTextMate.warmUp(context)
     }
 
     LaunchedEffect(state.notice) {

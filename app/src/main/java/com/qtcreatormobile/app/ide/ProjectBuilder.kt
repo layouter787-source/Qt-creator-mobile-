@@ -275,13 +275,13 @@ class ProjectBuilder(private val app: Application) {
         val requirements = ToolchainRequirements.from(target.sources)
         val downloader = HttpDownloader()
 
-        // The Java runtime serves signing and the Kotlin JVM compiler.
-        // javac itself is only required when .java sources are present.
-        if (!java.isFile || (requirements.needsJava && !javac.isFile)) {
+        // JVM tools are only needed for Kotlin/Java compilation and D8.
+        // APK signing runs in-process via apksig on the Android runtime (ART).
+        if (requirements.needsDexer && (!java.isFile || (requirements.needsJava && !javac.isFile))) {
             onStage("Preparando Java Runtime")
             JdkInstaller(downloader = downloader).install(javaRoot)
         }
-        check(java.isFile) { "Java Runtime nao foi instalado corretamente." }
+        if (requirements.needsDexer) check(java.isFile) { "Java Runtime nao foi instalado corretamente." }
 
         if (!aapt2.isFile) {
             onStage("Preparando AAPT2")
@@ -344,7 +344,7 @@ class ProjectBuilder(private val app: Application) {
                 "O compilador C/C++ esta pronto, mas falta o NDK/sysroot. Importe o NDK em Configuracoes."
             }
         }
-        check(androidJar.isFile && signerJar.isFile && aapt2.isFile) {
+        check(androidJar.isFile && aapt2.isFile) {
             "As ferramentas de empacotamento Android nao estao completas."
         }
 
@@ -428,7 +428,16 @@ class ProjectBuilder(private val app: Application) {
             dexer,
             Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir),
             ApkSignerExecutor(
-                ApkSignerConfig(java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath, spec.storePassword, spec.keyAlias, spec.keyPassword, spec.keystoreType),
+                ApkSignerConfig(
+                    java.absolutePath,
+                    signerJar.absolutePath,
+                    spec.keystore.absolutePath,
+                    spec.storePassword,
+                    spec.keyAlias,
+                    spec.keyPassword,
+                    spec.keystoreType,
+                    target.minSdk,
+                ),
                 process,
                 projectDir,
             ),

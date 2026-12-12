@@ -1,0 +1,176 @@
+package com.qtcreatormobile.app.ide
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Project command console. Each command runs in a fresh /system/bin/sh process.
+ * It is not a PTY: interactive full-screen programs are not supported in this first version.
+ */
+@Composable
+fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val toolchain = remember(context) { File(context.filesDir, "toolchain") }
+    val cppBin = remember(toolchain) { File(toolchain, "cpp/usr/bin") }
+    val javaBin = remember(toolchain) { File(toolchain, "java/bin") }
+    val kotlinBin = remember(toolchain) { File(toolchain, "kotlin/bin") }
+    var currentDir by remember(projectDir) { mutableStateOf(projectDir.canonicalFile) }
+    var command by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    val output = remember(projectDir) { mutableStateListOf<String>().apply {
+        add("Qt Creator Mobile — Terminal")
+        add("Projeto: ${projectDir.absolutePath}")
+        add("Digite 'help' para ver os comandos internos.")
+    } }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(output.size) { scroll.animateScrollTo(scroll.maxValue) }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Terminal", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                currentDir.absolutePath.substringAfterLast('/').ifBlank { "/" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            IconButton(onClick = onClose) { AppIcon(AppSymbol.Close, contentDescription = "Fechar terminal") }
+        }
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+                .verticalScroll(scroll).padding(7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            output.forEach { line ->
+                Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (running) Text("A executar…", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("›", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("comando…", style = MaterialTheme.typography.bodySmall) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                enabled = !running,
+            )
+            TextButton(
+                enabled = command.isNotBlank() && !running,
+                onClick = {
+                    val entered = command.trim()
+                    command = ""
+                    output.add("$ ${entered}")
+                    scope.launch {
+                        running = true
+                        val result = withContext(Dispatchers.IO) {
+                            runShellCommand(
+                                entered, currentDir, projectDir, context.filesDir, context.cacheDir,
+                                cppBin, javaBin, kotlinBin,
+                            )
+                        }
+                        currentDir = result.directory
+                        result.lines.forEach(output::add)
+                        if (output.size > 500) repeat(output.size - 500) { output.removeAt(0) }
+                        running = false
+                    }
+                },
+            ) { Text("Run") }
+        }
+    }
+}
+
+private data class ShellResult(val directory: File, val lines: List<String>)
+
+private fun runShellCommand(
+    command: String,
+    currentDir: File,
+    projectDir: File,
+    filesDir: File,
+    cacheDir: File,
+    cppBin: File,
+    javaBin: File,
+    kotlinBin: File,
+): ShellResult {
+    if (command == "clear") return ShellResult(currentDir, emptyList())
+    if (command == "pwd") return ShellResult(currentDir, listOf(currentDir.absolutePath))
+    if (command == "help") return ShellResult(currentDir, listOf(
+        "Internos: cd [pasta], pwd, clear, help",
+        "PATH inclui as ferramentas C/C++, Java e Kotlin da IDE quando instaladas.",
+        "Shell de comandos por linha; aplicações interativas que exigem PTY ainda não são suportadas.",
+    ))
+    if (command == "cd" || command.startsWith("cd ")) {
+        val destination = command.removePrefix("cd").trim().removeSurrounding("\"").removeSurrounding("'")
+        val next = if (destination.isBlank() || destination == "~") projectDir else File(currentDir, destination)
+        val canonical = runCatching { next.canonicalFile }.getOrElse { currentDir }
+        return if (canonical.isDirectory) ShellResult(canonical, listOf(canonical.absolutePath))
+        else ShellResult(currentDir, listOf("cd: diretório não encontrado: $destination"))
+    }
+    return try {
+        val process = ProcessBuilder("/system/bin/sh", "-c", command)
+            .directory(currentDir)
+            .redirectErrorStream(true)
+            .apply {
+                val env = environment()
+                env["PATH"] = listOf(
+                    cppBin.absolutePath, javaBin.absolutePath, kotlinBin.absolutePath, "/system/bin", env["PATH"].orEmpty(),
+                ).filter { it.isNotBlank() }.joinToString(File.pathSeparator)
+                env["HOME"] = filesDir.absolutePath
+                env["TMPDIR"] = cacheDir.absolutePath
+                env["TERM"] = "dumb"
+                env["MEMTAG_OPTIONS"] = "off"
+                env["JAVA_HOME"] = javaBin.parentFile?.absolutePath.orEmpty()
+                val cppRoot = cppBin.parentFile?.parentFile ?: cppBin.parentFile
+                val cppLib = File(cppBin.parentFile, "lib")
+                val sysLib = File(cppRoot, "sysroot/usr/lib/aarch64-linux-android")
+                env["LD_LIBRARY_PATH"] = listOf(cppLib.absolutePath, sysLib.absolutePath, env["LD_LIBRARY_PATH"].orEmpty())
+                    .filter { it.isNotBlank() }.joinToString(File.pathSeparator)
+            }
+            .start()
+        val text = process.inputStream.bufferedReader().use { it.readText() }
+        val exit = process.waitFor()
+        val lines = text.lineSequence().toList().ifEmpty { listOf(if (exit == 0) "(concluído)" else "(sem saída)") }
+            .let { if (exit == 0) it else it + "exit code: $exit" }
+        ShellResult(currentDir, lines)
+    } catch (error: Throwable) {
+        ShellResult(currentDir, listOf("Erro ao executar comando: ${error.message ?: error.javaClass.simpleName}"))
+    }
+}

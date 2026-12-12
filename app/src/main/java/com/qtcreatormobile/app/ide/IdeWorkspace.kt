@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -65,7 +66,7 @@ import com.qtcreatormobile.projectmodel.ProjectFiles
 import kotlinx.coroutines.delay
 import java.io.File
 
-private enum class Panel { NONE, FILES, SEARCH, BUILD }
+private enum class Panel { NONE, FILES, SEARCH, BUILD, TERMINAL }
 
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
@@ -79,7 +80,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val project = state.project ?: return
     val handle = remember { EditorHandle() }
     var panel by remember { mutableStateOf(Panel.NONE) }
-    BackHandler(enabled = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.BUILD) { panel = Panel.NONE }
+    BackHandler(enabled = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.BUILD || panel == Panel.TERMINAL) { panel = Panel.NONE }
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
@@ -111,27 +112,27 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar aos projetos", modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }, modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.SidePanelOpen, contentDescription = "Abrir árvore do projeto", modifier = Modifier.size(19.dp), tint = if (panel == Panel.FILES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
-                    Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                    IconButton(onClick = { viewModel.save(); historyTick++ }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(40.dp)) {
+                    Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    IconButton(onClick = { viewModel.save(); historyTick++ }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.Save, contentDescription = "Salvar arquivo", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { handle.redo(); historyTick++ }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { handle.redo(); historyTick++ }, modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(36.dp)) {
                         AppIcon(AppSymbol.PlayArrow, contentDescription = "Executar", modifier = Modifier.size(19.dp), tint = IdeColors.Accent)
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
                             AppIcon(AppSymbol.MoreVert, contentDescription = "Mais", modifier = Modifier.size(18.dp))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -156,29 +157,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { viewModel.selectTab(index) }
                                     .background(if (active) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    .padding(start = 8.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     (if (dirty) "● " else "") + file.name,
                                     color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(file, MaterialTheme.colorScheme.onSurfaceVariant),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
-                                IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
+                                IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(22.dp).height(22.dp)) {
                                     AppIcon(AppSymbol.Close, contentDescription = "Fechar aba", modifier = Modifier.width(14.dp).height(14.dp))
                                 }
                             }
                         }
-                    }
-                    state.activeFile?.let { file ->
-                        Text(
-                            ProjectFiles.relativePath(project, file).replace("/", "  ›  "),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
 
@@ -190,7 +181,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 // ----- editor -----
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
                     val active = state.activeFile
@@ -224,10 +214,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 if (panel == Panel.BUILD) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(190.dp),
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                         color = MaterialTheme.colorScheme.surface,
                     ) {
                         BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                    }
+                }
+                if (panel == Panel.TERMINAL) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        TerminalPanel(projectDir = project, onClose = { panel = Panel.NONE })
                     }
                 }
 
@@ -241,12 +240,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     color = MaterialTheme.colorScheme.surface,
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ToolItem(AppSymbol.DataObject, "Buscar", panel == Panel.SEARCH) {
-                            if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
-                        }
-                        ToolItem(AppSymbol.SmartToy, "IA", aiOpen) { aiOpen = true }
-                        ToolItem(AppSymbol.Terminal, "Build", panel == Panel.BUILD) { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD }
-                        ToolItem(AppSymbol.Settings, "Ajustes", false) { onSettings() }
+                        ToolItem(AppSymbol.SmartToy, "AI", aiOpen) { aiOpen = true }
+                        ToolItem(AppSymbol.PlayArrow, "Build", panel == Panel.BUILD) { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD }
+                        ToolItem(AppSymbol.Terminal, "Terminal", panel == Panel.TERMINAL) { panel = if (panel == Panel.TERMINAL) Panel.NONE else Panel.TERMINAL }
+                        ToolItem(AppSymbol.Settings, "Settings", false) { onSettings() }
                     }
                 }
             }
@@ -310,12 +307,16 @@ private fun IdeViewModel.activeFileUndo(handle: EditorHandle) = handle.undo()
 
 @Composable
 private fun ToolItem(symbol: AppSymbol, label: String, selected: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp),
+        modifier = Modifier.height(46.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             AppIcon(
                 symbol,
                 contentDescription = label,
-                modifier = Modifier.width(18.dp).height(18.dp),
+                modifier = Modifier.width(17.dp).height(17.dp),
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
@@ -405,18 +406,46 @@ private fun NameDialog(title: String, initial: String, confirmLabel: String, onC
 
 private fun fileSymbol(file: File): AppSymbol = when (file.extension.lowercase()) {
     "kt", "kts", "java", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx",
-    "js", "jsx", "ts", "tsx", "xml", "json", "gradle" -> AppSymbol.Code
+    "js", "jsx", "ts", "tsx", "json", "gradle" -> AppSymbol.Code
+    "xml" -> if (file.name.equals("AndroidManifest.xml", ignoreCase = true)) AppSymbol.Android else AppSymbol.Code
     else -> AppSymbol.Description
 }
 
 private fun languageFileTint(file: File, fallback: Color): Color {
     val tint = when (file.extension.lowercase()) {
-        "kt", "kts" -> Color(0xFF8BC9A8)
-        "java" -> Color(0xFFE5A35B)
+        "kt", "kts" -> Color(0xFFB69CFF)
+        "java" -> Color(0xFFD99A63)
         "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> Color(0xFF83B6ED)
         else -> Color.Unspecified
     }
     return if (tint == Color.Unspecified) fallback else tint
+}
+
+private fun languageBadge(file: File): Pair<String, Color>? {
+    if (file.isDirectory) {
+        val color = directoryLanguageTint(file) ?: return null
+        return when {
+            color == Color(0xFFB69CFF) -> "KT" to color
+            color == Color(0xFFD99A63) -> "J" to color
+            else -> "C++" to color
+        }
+    }
+    return when (file.extension.lowercase()) {
+        "kt", "kts" -> "KT" to Color(0xFFB69CFF)
+        "java" -> "J" to Color(0xFFD99A63)
+        "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C++" to Color(0xFF83B6ED)
+        else -> null
+    }
+}
+
+private fun directoryLanguageTint(directory: File): Color? {
+    val path = directory.absolutePath.replace(File.separatorChar, '/').lowercase()
+    return when {
+        "/src/kotlin" in path || path.endsWith("/kotlin") -> Color(0xFFB69CFF)
+        "/src/java" in path || path.endsWith("/java") -> Color(0xFFD99A63)
+        "/src/native" in path || "/src/cpp" in path || path.endsWith("/native") -> Color(0xFF83B6ED)
+        else -> null
+    }
 }
 
 @Composable
@@ -442,20 +471,26 @@ private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (entry.isDirectory) {
-                        AppIcon(if (expanded) AppSymbol.ExpandMore else AppSymbol.ChevronRight, contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta", modifier = Modifier.size(16.dp))
-                        AppIcon(if (expanded) AppSymbol.FolderOpen else AppSymbol.Folder, contentDescription = "Pasta", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        AppIcon(if (expanded) AppSymbol.ExpandMore else AppSymbol.ChevronRight, contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta", modifier = Modifier.size(15.dp))
+                        AppIcon(if (expanded) AppSymbol.FolderOpen else AppSymbol.Folder, contentDescription = "Pasta", modifier = Modifier.size(16.dp), tint = if (active) MaterialTheme.colorScheme.primary else directoryLanguageTint(entry.file) ?: MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Spacer(Modifier.width(18.dp))
-                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file, MaterialTheme.colorScheme.onSurfaceVariant))
+                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.size(16.dp), tint = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file, MaterialTheme.colorScheme.onSurfaceVariant))
                     }
                     Text(
                         entry.file.name,
-                        modifier = Modifier.weight(1f).padding(start = 7.dp, top = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.weight(1f).padding(start = 6.dp, top = 2.dp, bottom = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file, MaterialTheme.colorScheme.onSurface),
                     )
+                    languageBadge(entry.file)?.let { (label, tint) ->
+                        Surface(color = tint.copy(alpha = 0.16f), shape = RoundedCornerShape(5.dp)) {
+                            Text(label, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), color = tint, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
                             AppIcon(AppSymbol.MoreVert, contentDescription = "Ações", modifier = Modifier.size(16.dp))

@@ -1,6 +1,14 @@
 package com.qtcreatormobile.buildengine
 
+import com.android.apksig.ApkSigner as AndroidApkSigner
+import com.android.apksig.ApkVerifier
 import java.io.File
+import java.io.FileInputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
 
 data class PackagingStepResult(
     val succeeded: Boolean,
@@ -47,15 +55,72 @@ class D8Executor(
     }
 }
 
-/** Assina o APK via `apksigner` de verdade - sem isso o Android recusa a instalacao. */
+/**
+ * Signs in-process with apksig. This avoids starting a second JVM for the signing stage,
+ * which on some Android/Termux JDK builds fails with "Pointer tag ... was truncated".
+ */
 class ApkSignerExecutor(
     private val config: ApkSignerConfig,
-    private val processRunner: ProcessRunner,
+    @Suppress("unused") private val processRunner: ProcessRunner,
     private val workingDir: File,
 ) : ApkSigner {
     override fun sign(apkPath: String): PackagingStepResult {
-        val command = ApkSignerCommandBuilder.build(apkPath, config)
-        val result = processRunner.run(command, workingDir)
-        return PackagingStepResult(result.succeeded, if (result.succeeded) result.stdout else result.stderr)
+        val input = File(apkPath)
+        if (!input.isFile) return PackagingStepResult(false, "APK para assinatura não encontrado: ${input.path}")
+        val keyStoreFile = File(config.keystorePath)
+        if (!keyStoreFile.isFile) return PackagingStepResult(false, "Keystore não encontrado: ${keyStoreFile.path}")
+        if (config.minSdkVersion < 1) return PackagingStepResult(false, "Minimum SDK inválido.")
+
+        val temporary = File(input.parentFile ?: workingDir, input.nameWithoutExtension + ".signed.tmp.apk")
+        temporary.delete()
+        return try {
+            val keyStore = loadKeyStore(keyStoreFile)
+            val key = keyStore.getKey(config.keyAlias, config.keyPassword.toCharArray()) as? PrivateKey
+                ?: error("A entrada '${config.keyAlias}' não contém uma chave privada.")
+            val chain = keyStore.getCertificateChain(config.keyAlias)
+                ?.map { it as? X509Certificate ?: error("Certificado X.509 inválido no keystore.") }
+                ?: error("A cadeia de certificados do alias '${config.keyAlias}' está vazia.")
+
+            val signerConfig = AndroidApkSigner.SignerConfig.Builder(config.keyAlias, key, chain).build()
+            AndroidApkSigner.Builder(listOf(signerConfig))
+                .setInputApk(input)
+                .setOutputApk(temporary)
+                .setMinSdkVersion(config.minSdkVersion)
+                .build()
+                .sign()
+
+            val verification = ApkVerifier.Builder(temporary)
+                .setMinCheckedPlatformVersion(config.minSdkVersion)
+                .build()
+                .verify()
+            check(verification.isVerified) {
+                "A assinatura foi criada, mas a verificação falhou: ${verification.errors.joinToString("; ")}"
+            }
+
+            Files.move(temporary.toPath(), input.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            PackagingStepResult(true, "APK assinado e verificado em processo.")
+        } catch (error: Throwable) {
+            temporary.delete()
+            PackagingStepResult(false, "Falha ao assinar APK: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
+    private fun loadKeyStore(file: File): KeyStore {
+        val requested = config.keystoreType?.takeIf { it.isNotBlank() }
+        val candidates = listOfNotNull(requested, "PKCS12", "JKS").distinct()
+        var lastFailure: Throwable? = null
+        for (type in candidates) {
+            try {
+                val store = KeyStore.getInstance(type)
+                FileInputStream(file).use { store.load(it, config.keystorePassword.toCharArray()) }
+                return store
+            } catch (failure: Throwable) {
+                lastFailure = failure
+            }
+        }
+        throw IllegalArgumentException(
+            "Não foi possível abrir o keystore como ${candidates.joinToString("/")}: ${lastFailure?.message}",
+            lastFailure,
+        )
     }
 }
