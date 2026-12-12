@@ -373,7 +373,13 @@ class ProjectBuilder(private val app: Application) {
             cppExecutor = if (requirements.needsNative) CppTaskExecutor(ndk, process, projectDir) else null,
             javaExecutor = if (requirements.needsJava) {
                 JavaTaskExecutor(
-                    JavaToolchainConfig(javac.absolutePath, androidJar.absolutePath, classesDir.absolutePath, target.sources.java),
+                    JavaToolchainConfig(
+                        javacPath = javac.absolutePath,
+                        androidJarPath = androidJar.absolutePath,
+                        classOutputDir = classesDir.absolutePath,
+                        projectSources = target.sources.java,
+                        classpathJars = if (requirements.needsKotlin) composeJars else emptyList(),
+                    ),
                     process,
                     projectDir,
                 )

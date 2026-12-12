@@ -15,7 +15,9 @@ object JavaCompileCommandBuilder {
 
         return buildList {
             add(config.javacPath)
-            val classpath = listOfNotNull(config.androidJarPath, config.classOutputDir).joinToString(File.pathSeparator)
+            val classpath = (listOfNotNull(config.androidJarPath) + config.classpathJars + listOfNotNull(config.classOutputDir))
+                .distinct()
+                .joinToString(File.pathSeparator)
             if (classpath.isNotEmpty()) addAll(listOf("-classpath", classpath))
             addAll(listOf("-d", outputDir))
             addAll(sourcePaths)

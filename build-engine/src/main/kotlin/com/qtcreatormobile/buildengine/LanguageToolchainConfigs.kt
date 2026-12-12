@@ -6,6 +6,8 @@ data class JavaToolchainConfig(
     val androidJarPath: String? = null,
     val classOutputDir: String? = null,
     val projectSources: List<String> = emptyList(),
+    /** Runtime jars exported by Kotlin/Compose sources used from Java source files. */
+    val classpathJars: List<String> = emptyList(),
 )
 
 /**

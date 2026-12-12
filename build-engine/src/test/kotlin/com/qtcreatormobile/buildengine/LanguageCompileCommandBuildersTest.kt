@@ -26,6 +26,24 @@ class JavaCompileCommandBuilderTest {
     }
 
     @Test
+    fun `adds Kotlin runtime jars when Java interoperates with Kotlin sources`() {
+        val config = JavaToolchainConfig(
+            javacPath = "/toolchain/java/bin/javac",
+            androidJarPath = "/android/android.jar",
+            classOutputDir = "/build/classes",
+            classpathJars = listOf("/toolchain/kotlin/compose-libs/kotlin-stdlib.jar"),
+        )
+        val task = CompileTask("compile:app:Bridge.java", Language.JAVA, "src/Bridge.java", "/build/classes/Bridge.class")
+
+        val command = JavaCompileCommandBuilder.build(task, config)
+        val classpath = command[command.indexOf("-classpath") + 1].split(java.io.File.pathSeparator)
+
+        assertTrue("/android/android.jar" in classpath)
+        assertTrue("/toolchain/kotlin/compose-libs/kotlin-stdlib.jar" in classpath)
+        assertTrue("/build/classes" in classpath)
+    }
+
+    @Test
     fun `rejects non-java tasks`() {
         val config = JavaToolchainConfig(javacPath = "/toolchain/java/bin/javac")
         val cppTask = CompileTask(
@@ -57,7 +75,8 @@ class KotlinCompileCommandBuilderTest {
 
         val command = KotlinCompileCommandBuilder.build(task, plainConfig)
 
-        assertEquals("/toolchain/kotlin/bin/kotlinc", command[0])
+        assertEquals("/toolchain/java/bin/java", command[0])
+        assertTrue(command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
         assertEquals("build/app/classes", command[command.indexOf("-d") + 1])
         assertEquals("src/Main.kt", command.last())
     }
