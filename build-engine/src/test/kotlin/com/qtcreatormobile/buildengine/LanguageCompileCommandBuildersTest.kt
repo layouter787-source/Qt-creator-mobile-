@@ -124,6 +124,8 @@ class KotlinCompileCommandBuilderTest {
                 "jansi-2.4.0.jar",
                 "jline-terminal-jansi-3.27.1.jar",
                 "jline-terminal-jna-3.27.1.jar",
+                "jline-terminal-jni-3.27.1.jar",
+                "jline-native-3.27.1.jar",
                 "jline-terminal-3.27.1.jar",
             ).forEach { java.io.File(lib, it).writeBytes(byteArrayOf(1)) }
 

@@ -90,7 +90,7 @@ fun AiChatScreen(
     viewModel: AiViewModel,
     fileName: String?,
     fileText: () -> String?,
-    projectContext: () -> String,
+    projectContext: suspend () -> String,
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,

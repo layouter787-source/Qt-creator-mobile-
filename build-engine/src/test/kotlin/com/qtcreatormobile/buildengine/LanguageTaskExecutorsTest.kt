@@ -3,6 +3,7 @@ package com.qtcreatormobile.buildengine
 import com.qtcreatormobile.projectmodel.Language
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,7 +33,21 @@ class JavaTaskExecutorTest {
 
 class KotlinTaskExecutorTest {
 
-    private fun config() = KotlinToolchainConfig(kotlincPath = "/toolchain/kotlin/bin/kotlinc", javaHome = "/toolchain/java")
+    private val compilerHome = Files.createTempDirectory("qtcm-kotlin-executor").toFile().apply {
+        val lib = File(this, "lib").apply { mkdirs() }
+        File(lib, "kotlin-compiler.jar").writeBytes(byteArrayOf(1))
+        File(lib, "kotlin-stdlib.jar").writeBytes(byteArrayOf(1))
+    }
+
+    @AfterTest
+    fun tearDown() {
+        compilerHome.deleteRecursively()
+    }
+
+    private fun config() = KotlinToolchainConfig(
+        kotlincPath = File(compilerHome, "bin/kotlinc").absolutePath,
+        javaHome = "/toolchain/java",
+    )
 
     @Test
     fun `compiles a kotlin task successfully`() {
@@ -100,20 +115,34 @@ class CompositeTaskExecutorTest {
         val javaRunner = FakeProcessRunner(ProcessResult(0, "java-ok", ""))
         val kotlinRunner = FakeProcessRunner(ProcessResult(0, "kotlin-ok", ""))
 
-        val composite = CompositeTaskExecutor(
-            cppExecutor = CppTaskExecutor(NdkConfig("/t/clang", "/t/sysroot"), cppRunner, File(".")),
-            javaExecutor = JavaTaskExecutor(JavaToolchainConfig("/t/javac"), javaRunner, File(".")),
-            kotlinExecutor = KotlinTaskExecutor(
-                KotlinToolchainConfig(kotlincPath = "/t/kotlinc", javaHome = "/t/java"), kotlinRunner, File("."),
-            ),
-        )
+        val kotlinHome = Files.createTempDirectory("qtcm-composite-kotlin").toFile()
+        try {
+            val compilerLib = File(kotlinHome, "lib").apply { mkdirs() }
+            File(compilerLib, "kotlin-compiler.jar").writeBytes(byteArrayOf(1))
+            File(compilerLib, "kotlin-stdlib.jar").writeBytes(byteArrayOf(1))
+            val composite = CompositeTaskExecutor(
+                cppExecutor = CppTaskExecutor(NdkConfig("/t/clang", "/t/sysroot"), cppRunner, File(".")),
+                javaExecutor = JavaTaskExecutor(JavaToolchainConfig("/t/javac"), javaRunner, File(".")),
+                kotlinExecutor = KotlinTaskExecutor(
+                    KotlinToolchainConfig(
+                        kotlincPath = File(kotlinHome, "bin/kotlinc").absolutePath,
+                        javaHome = "/t/java",
+                    ),
+                    kotlinRunner,
+                    File("."),
+                ),
+            )
 
-        val cppTask = CompileTask("compile:app:a.cpp", Language.CPP, "a.cpp", "a.o")
-        val javaTask = CompileTask("compile:app:B.java", Language.JAVA, "B.java", "B.class")
-        val kotlinTask = CompileTask("compile:app:C.kt", Language.KOTLIN, "C.kt", "C.class")
+            val cppTask = CompileTask("compile:app:a.cpp", Language.CPP, "a.cpp", "a.o")
+            val javaTask = CompileTask("compile:app:B.java", Language.JAVA, "B.java", "B.class")
+            val kotlinTask = CompileTask("compile:app:C.kt", Language.KOTLIN, "C.kt", "C.class")
 
-        assertEquals("cpp-ok", composite.execute(cppTask).log)
-        assertEquals("java-ok", composite.execute(javaTask).log)
-        assertEquals("kotlin-ok", composite.execute(kotlinTask).log)
+            assertEquals("cpp-ok", composite.execute(cppTask).log)
+            assertEquals("java-ok", composite.execute(javaTask).log)
+            assertEquals("kotlin-ok", composite.execute(kotlinTask).log)
+        } finally {
+            kotlinHome.deleteRecursively()
+        }
+
     }
 }

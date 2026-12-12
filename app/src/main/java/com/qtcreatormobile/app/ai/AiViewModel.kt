@@ -123,7 +123,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         fileName: String?,
         fileText: String?,
         attachments: List<UiAttachment> = emptyList(),
-        projectContext: String? = null,
+        projectContext: (suspend () -> String)? = null,
     ) {
         val snapshot = _state.value
         val provider = snapshot.active
@@ -149,28 +149,6 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
-        val prompt = buildString {
-            if (snapshot.includeFile && fileName != null && fileText != null) {
-                append("Ficheiro aberto no editor ($fileName):\n```\n")
-                append(fileText.take(24_000))
-                append("\n```\n\n")
-            }
-            attachments.forEach { attachment ->
-                append("Ficheiro anexado: ")
-                append(attachment.name)
-                append("\n```")
-                append(attachment.name.substringAfterLast('.', "text"))
-                append("\n")
-                append(attachment.text)
-                append("\n```\n\n")
-            }
-            if (!projectContext.isNullOrBlank()) {
-                append("CONTEXTO ATUAL DA IDE (snapshot de leitura do projeto e logs):\n")
-                append(projectContext.take(160_000))
-                append("\n\n")
-            }
-            append(clean)
-        }
         val userMessage = UiMessage(
             nextId++,
             ChatMessage.USER,
@@ -186,6 +164,30 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
             try {
+                val workspaceContext = projectContext?.invoke()
+                val fence = 96.toChar().toString().repeat(3)
+                val prompt = buildString {
+                    if (snapshot.includeFile && fileName != null && fileText != null) {
+                        append("Ficheiro aberto no editor (" + fileName + "):\n" + fence + "\n")
+                        append(fileText.take(24_000))
+                        append("\n" + fence + "\n\n")
+                    }
+                    attachments.forEach { attachment ->
+                        append("Ficheiro anexado: ")
+                        append(attachment.name)
+                        append("\n" + fence)
+                        append(attachment.name.substringAfterLast('.', "text"))
+                        append("\n")
+                        append(attachment.text)
+                        append("\n" + fence + "\n\n")
+                    }
+                    if (!workspaceContext.isNullOrBlank()) {
+                        append("CONTEXTO ATUAL DA IDE (snapshot de leitura do projeto e logs):\n")
+                        append(workspaceContext.take(160_000))
+                        append("\n\n")
+                    }
+                    append(clean)
+                }
                 AiClient(provider).chat(
                     messages = listOf(ChatMessage(ChatMessage.SYSTEM, SYSTEM_PROMPT)) + history + ChatMessage(ChatMessage.USER, prompt),
                     shouldStop = { stopRequested },

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -286,72 +287,79 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
      * Read-only workspace snapshot for the AI agent. Includes source files,
      * unsaved buffers and the latest build log, excluding common local secrets.
      */
-    fun agentContext(maxChars: Int = 150_000): String {
-        syncActive()
-        val snapshot = _state.value
-        val root = snapshot.project ?: return "Nenhum projeto está aberto na IDE."
-        val files = ProjectFiles.allTextFiles(root).sortedBy {
-            it.relativeTo(root).path.lowercase()
+    suspend fun agentContext(maxChars: Int = 150_000): String {
+        // Capture editor state on the main thread, then perform directory traversal and file reads off-thread.
+        val captured = withContext(Dispatchers.Main.immediate) {
+            syncActive()
+            Triple(_state.value, _state.value.project, buffers.toMap())
         }
-        val skippedNames = setOf("local.properties", "keystore.properties", "credentials.properties")
-        val secretExtensions = setOf("jks", "keystore", "p12", "pfx", "pem", "key")
-        val candidates = files.filter { file ->
-            val name = file.name.lowercase()
-            val relative = file.relativeTo(root).path.replace(File.separatorChar, '/').lowercase()
-            name !in skippedNames &&
-                !name.startsWith(".env") &&
-                file.extension.lowercase() !in secretExtensions &&
-                !relative.startsWith(".git/") &&
-                !relative.contains("/build/") &&
-                !relative.contains("/.gradle/")
-        }
-
-        val secretPattern = Regex(
-            """(?i)(api[_-]?key|access[_-]?token|password|passwd|secret)\s*([:=])\s*(['"]?)[^\s'"\r\n]+"""
-        )
-        val fence = 96.toChar().toString().repeat(3)
-        val output = StringBuilder()
-        output.appendLine("Projeto: " + root.name)
-        output.appendLine("Ficheiros de texto: " + files.size + "; incluídos: " + candidates.size + ".")
-        output.appendLine("Buffers não guardados do editor foram incluídos quando disponíveis.")
-        var remaining = (maxChars - 24_000).coerceAtLeast(1_000)
-        var wasTruncated = candidates.size != files.size
-
-        for (file in candidates) {
-            if (remaining < 800) {
-                wasTruncated = true
-                break
+        val snapshot = captured.first
+        val root = captured.second ?: return "Nenhum projeto está aberto na IDE."
+        val bufferSnapshot = captured.third
+        return withContext(Dispatchers.IO) {
+            val files = ProjectFiles.allTextFiles(root).sortedBy {
+                it.relativeTo(root).path.lowercase()
             }
-            val relative = ProjectFiles.relativePath(root, file)
-            val source = buffers[file.absolutePath] ?: runCatching { file.readText() }.getOrDefault("")
-            val safeText = secretPattern.replace(source) { match ->
-                match.groupValues[1] + match.groupValues[2] + match.groupValues[3] + "[REDACTED]"
+            val skippedNames = setOf("local.properties", "keystore.properties", "credentials.properties")
+            val secretExtensions = setOf("jks", "keystore", "p12", "pfx", "pem", "key")
+            val candidates = files.filter { file ->
+                val name = file.name.lowercase()
+                val relative = file.relativeTo(root).path.replace(File.separatorChar, '/').lowercase()
+                name !in skippedNames &&
+                    !name.startsWith(".env") &&
+                    file.extension.lowercase() !in secretExtensions &&
+                    !relative.startsWith(".git/") &&
+                    !relative.contains("/build/") &&
+                    !relative.contains("/.gradle/")
             }
-            val bodyLimit = minOf(18_000, remaining - 100)
-            val body = safeText.take(bodyLimit)
-            val section = "\n--- FILE: " + relative + " ---\n" + fence + "\n" + body + "\n" + fence + "\n"
-            output.append(section)
-            remaining -= section.length
-            if (body.length < safeText.length) wasTruncated = true
-        }
 
-        if (wasTruncated) {
-            output.appendLine("\nNOTA: snapshot parcial; alguns ficheiros foram omitidos ou truncados pelo limite de contexto.")
-        }
+            val secretPattern = Regex(
+                """(?i)(api[_-]?key|access[_-]?token|password|passwd|secret)\s*([:=])\s*(['"]?)[^\s'"\r\n]+"""
+            )
+            val fence = 96.toChar().toString().repeat(3)
+            val output = StringBuilder()
+            output.appendLine("Projeto: " + root.name)
+            output.appendLine("Ficheiros de texto: " + files.size + "; incluídos: " + candidates.size + ".")
+            output.appendLine("Buffers não guardados do editor foram incluídos quando disponíveis.")
+            var remaining = (maxChars - 24_000).coerceAtLeast(1_000)
+            var wasTruncated = candidates.size != files.size
 
-        when (val build = snapshot.build) {
-            is BuildPanelState.Done -> {
-                output.appendLine(
-                    "\n--- ÚLTIMO BUILD: " + (if (build.outcome.succeeded) "SUCESSO" else "FALHA") + " ---"
-                )
-                output.append(secretPattern.replace(build.outcome.fullLog) { match ->
+            for (file in candidates) {
+                if (remaining < 800) {
+                    wasTruncated = true
+                    break
+                }
+                val relative = ProjectFiles.relativePath(root, file)
+                val source = bufferSnapshot[file.absolutePath] ?: runCatching { file.readText() }.getOrDefault("")
+                val safeText = secretPattern.replace(source) { match ->
                     match.groupValues[1] + match.groupValues[2] + match.groupValues[3] + "[REDACTED]"
-                }.take(20_000))
+                }
+                val bodyLimit = minOf(18_000, remaining - 100)
+                val body = safeText.take(bodyLimit)
+                val section = "\n--- FILE: " + relative + " ---\n" + fence + "\n" + body + "\n" + fence + "\n"
+                output.append(section)
+                remaining -= section.length
+                if (body.length < safeText.length) wasTruncated = true
             }
-            is BuildPanelState.Running -> output.appendLine("\nBuild em execução: " + build.stage + ".")
-            BuildPanelState.Idle -> output.appendLine("\nAinda não há resultado de build nesta sessão.")
+
+            if (wasTruncated) {
+                output.appendLine("\nNOTA: snapshot parcial; alguns ficheiros foram omitidos ou truncados pelo limite de contexto.")
+            }
+
+            when (val build = snapshot.build) {
+                is BuildPanelState.Done -> {
+                    output.appendLine(
+                        "\n--- ÚLTIMO BUILD: " + (if (build.outcome.succeeded) "SUCESSO" else "FALHA") + " ---"
+                    )
+                    output.append(secretPattern.replace(build.outcome.fullLog) { match ->
+                        match.groupValues[1] + match.groupValues[2] + match.groupValues[3] + "[REDACTED]"
+                    }.take(20_000))
+                }
+                is BuildPanelState.Running -> output.appendLine("\nBuild em execução: " + build.stage + ".")
+                BuildPanelState.Idle -> output.appendLine("\nAinda não há resultado de build nesta sessão.")
+            }
+            output.toString().take(maxChars)
         }
-        return output.toString().take(maxChars)
     }
 
     // ---------- arvore e arquivos ----------
