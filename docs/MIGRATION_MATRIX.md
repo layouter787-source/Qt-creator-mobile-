@@ -4,21 +4,21 @@ Regra: **nenhum merge cego dos 183 commits**. Cada item abaixo é adotado por co
 com teste, depois de revisado. Esta matriz cobre só `build-engine/.../buildengine`.
 
 > Metodologia e limite: a comparação de arquivos foi feita listando as duas branches e, nos itens
-> marcados "lido", abrindo o código. Itens marcados "diferença de tamanho" só indicam que o arquivo
-> mudou; **não foram lidos** e não devem ser considerados revisados.
+> marcados "lido", abrindo o código. Itens marcados "não lido" só indicam que o arquivo mudou (diferença
+> de tamanho); **não foram revisados**. Nada foi executado em aparelho; a validação é a CI do push.
 
 ## Arquivos novos na branch codex
 
 | Arquivo | Estado | Decisão |
 |---|---|---|
-| `NdkRuntimeLibrariesInstaller.kt` | não lido | Revisar; útil para runtime C++ no APK (sysroot ≠ runtime). Adotar depois de ler. |
+| `NdkRuntimeLibrariesInstaller.kt` | não lido | Revisar; útil para runtime C++ no APK (sysroot ≠ runtime). |
 | `ToolchainRequirements.kt` | não lido | Revisar; provável base da matriz de dependências por projeto. |
 
 ## Arquivos alterados (tamanho main → codex)
 
 | Arquivo | main → codex (bytes) | Estado | Decisão |
 |---|---|---|---|
-| `RemoteToolchainInstaller.kt` (HttpDownloader) | 9451 → 12756 | **lido** | **Adotado** (commit `08f6289`): retries com backoff, Content-Range estrito, 206 sem offset, arquivo vazio. Mantidos: guard de zip-slip (ausente na codex) e `RangeValidation` testado. |
+| `RemoteToolchainInstaller.kt` (HttpDownloader) | 9451 → 12756 | **lido** | **Adotado** (`08f6289`): retries com backoff, Content-Range estrito, 206 sem offset, arquivo vazio. Mantidos: guard de zip-slip (ausente na codex) e `RangeValidation` testado. |
 | `DebugKeystoreProvisioner.kt` | 2051 → 6509 | não lido | Revisar (assinatura in-process / tagged pointers). Não adotar sem teste em aparelho. |
 | `PackagingExecutors.kt` | 2265 → 6941 | não lido | Revisar (apksig in-process). |
 | `PackagingCommandBuilders.kt` | 1571 → 3115 | não lido | Revisar. |
@@ -33,26 +33,30 @@ com teste, depois de revisado. Esta matriz cobre só `build-engine/.../buildengi
 | `CppLinkCommandBuilder.kt`, `LanguageCompileCommandBuilders.kt`, `LanguageToolchainConfigs.kt` | vários | não lido | Revisar (libunwind.a, runtime). |
 | `FilteredZipExtractor.kt` | 2417 → 2458 | não lido | Revisar. |
 
-## Arquivos iguais em tamanho (provavelmente inalterados)
+## Iguais em tamanho (provavelmente inalterados; não prova conteúdo igual)
 
 `ApkAssembler`, `AptIndex`, `ArchiveFormats`, `BuildPipeline`, `DebPackageExtractor`, `DownloadProgress`,
-`ElfPrefixPatcher`, `LanguageTaskExecutors` (±), `LinkExecutor`, `MavenArtifacts`, `NdkArchiveFinder`,
-`NdkConfig`, `NdkSysrootImporter` (10956 = 10956), `PackagingInstallers`, `PackagingLayout` (±),
-`ProcessRunner` (±), `TaskExecutor`, `ToolchainLayout`, `ToolchainPaths`, `ToolchainProvisioner`, `ToolchainStage`.
-
-Tamanho igual não prova conteúdo igual; é só um indicativo.
+`ElfPrefixPatcher`, `LinkExecutor`, `MavenArtifacts`, `NdkArchiveFinder`, `NdkConfig`, `NdkSysrootImporter`,
+`PackagingInstallers`, `ToolchainLayout`, `ToolchainPaths`, `ToolchainProvisioner`, `ToolchainStage`
+(e, com pequena diferença, `LanguageTaskExecutors`, `PackagingLayout`, `ProcessRunner`).
 
 ## Fora do `build-engine` (não comparado ainda)
 
 `app/` (MainActivity, ToolchainViewModel, FirstLaunchToolchainDialog, MandatoryCppSetupOverlay,
 ProjectBuilder, BundledKotlinInstaller), `ai-client/`, `project-model/`, workflows.
 
-## Lacunas encontradas em `main` (confirmadas por leitura)
+## Lacunas encontradas em `main` (confirmadas por leitura) e estado
 
-1. `CachingToolchainProvisioner`: só `exists()` → **tratado** (commit `8756491`): manifesto SHA-256 opt-in.
-   Ainda **não ligado** às chamadas reais (`BuildPipelineFactory`/app); falta definir `requiredFiles` por ferramenta.
-2. `ZipArchiveExtractor` sem proteção zip-slip → **corrigido** (`30e8841`). A codex também não tinha.
-3. `NdkSysrootImporter.finish`: apaga o sysroot antigo antes de renomear o novo; se o rename e a cópia
-   falharem, fica sem sysroot (rollback incompleto). **Pendente.**
-4. `TermuxToolchainInstaller` ignora `DependencyClosure.unresolved`. **Pendente** (precisa de teste em aparelho).
-5. JDK baixado sem hash. **Pendente.**
+| # | Lacuna | Estado |
+|---|---|---|
+| 1 | `CachingToolchainProvisioner` só checava `exists()` | **Tratado.** Manifesto SHA-256 por ferramenta (`.install-manifest-<toolId>`), ligado em `ToolchainViewModel.runStep` para clang, jdk, aapt2 e android-jar (`4663a506`). Registra o hash só do binário principal; versão fica "nao registrada". Manifesto inválido remove apenas os arquivos do manifesto e os marcadores de pacote Termux (não apaga o sysroot do NDK que mora em `cpp/`). Kotlin **não** foi ligado. |
+| 2 | `ZipArchiveExtractor` sem proteção zip-slip | **Corrigido** (`30e8841`). A codex também não tinha. |
+| 3 | `NdkSysrootImporter`: apagava o sysroot antigo antes de trocar | **Corrigido** (`63d42e3`): backup `.old`, restauração em falha e recuperação se o app morrer no meio. |
+| 4 | `TermuxToolchainInstaller` ignora `DependencyClosure.unresolved` | **Pendente** (precisa de teste em aparelho). |
+| 5 | JDK baixado sem hash | **Pendente.** |
+| 6 | Instalação sem staging/ativação atômica | **Pendente** (o manifesto detecta corrupção, mas não torna a instalação transacional). |
+
+## Efeitos a observar no primeiro uso em aparelho
+
+- Instalações existentes não têm manifesto: ele é gravado na próxima execução do setup, a partir do que já está no disco (não prova que o que estava lá era íntegro).
+- O hash do binário principal é recalculado a cada `ensureAvailable` (custo proporcional ao tamanho do `clang`).
