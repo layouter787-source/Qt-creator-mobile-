@@ -81,7 +81,7 @@ object SoraTextMate {
             "source.json" to listOf("{", "  \"ready\": true"),
             "source.yaml" to listOf("app:", "  enabled: true"),
             "text.html.markdown" to listOf("# Ready", "- code"),
-            "source.shell" to listOf("if [ -n \"$HOME\" ]; then", "  echo ready"),
+            "source.shell" to listOf("if [ -n \"\$HOME\" ]; then", "  echo ready"),
             "source.toml" to listOf("[app]", "enabled = true"),
             "source.cmake" to listOf("project(Warmup)", "add_library(app SHARED main.cpp)"),
             "source.groovy" to listOf("plugins {", "  id 'com.android.application'"),
