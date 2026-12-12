@@ -28,7 +28,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "9.6.0"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -38,7 +38,7 @@ jobs:
       - name: Install Android NDK and CMake
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Validate signing secrets
         env:
@@ -75,11 +75,11 @@ jobs:
 
       - name: Run project tests
         run: |
-          gradle :project-model:test :build-engine:test --no-daemon --console=plain
+          ./gradlew :project-model:test :build-engine:test --no-daemon --console=plain
 
       - name: Build all Android packages
         run: |
-          gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon --console=plain
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon --console=plain
 
       - name: Verify signed Release APK
         run: |
