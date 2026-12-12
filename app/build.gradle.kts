@@ -17,11 +17,12 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    ndkVersion = "28.2.13676358"
+    ndkVersion = "30.0.16248370"
 
     // O codigo continua nos pacotes com.qtcreatormobile.app.*; so o applicationId e curto.
     namespace = "com.qtcreatormobile.app"
-    compileSdk = 37
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         ndk {
