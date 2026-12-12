@@ -130,7 +130,7 @@ fun IdeHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 ) {
-                    androidx.compose.foundation.lazy.items(state.projects, key = { it.dir.absolutePath }) { entry ->
+                    items(state.projects, key = { it.dir.absolutePath }) { entry ->
                         Card(
                             modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
                             shape = RoundedCornerShape(18.dp),
