@@ -57,8 +57,9 @@ object ProjectModelLoader {
         val type = raw.requireString("type")
         val minSdk = (raw["minSdk"] as? Number)?.toInt()
             ?: throw ProjectModelException("Target '$id': campo 'minSdk' ausente ou invalido.")
-        // Older project manifests do not declare targetSdk; keep them loadable.
+        // Existing manifests stay compatible: targetSdk=minSdk and compileSdk=API 36.
         val targetSdk = (raw["targetSdk"] as? Number)?.toInt() ?: minSdk
+        val compileSdk = (raw["compileSdk"] as? Number)?.toInt() ?: AndroidSdkSupport.DEFAULT_COMPILE_API
 
         @Suppress("UNCHECKED_CAST")
         val sourcesRaw = raw["sources"] as? Map<String, Any?> ?: emptyMap()
@@ -90,6 +91,7 @@ object ProjectModelLoader {
             nativeDeps = nativeDeps,
             entryPoint = entryPoint,
             targetSdk = targetSdk,
+            compileSdk = compileSdk,
         )
     }
 
