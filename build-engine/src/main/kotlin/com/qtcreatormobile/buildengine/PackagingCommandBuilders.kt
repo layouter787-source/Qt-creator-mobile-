@@ -41,14 +41,14 @@ object D8CommandBuilder {
 /** Monta o comando que roda o apksigner via JVM: `java -jar apksigner.jar sign ...`. */
 object ApkSignerCommandBuilder {
 
-    fun build(apkPath: String, config: ApkSignerConfig): List<String> = listOf(
-        config.javaPath,
-        "-jar", config.apksignerJarPath,
-        "sign",
-        "--ks", config.keystorePath,
-        "--ks-pass", "pass:${config.keystorePassword}",
-        "--ks-key-alias", config.keyAlias,
-        "--key-pass", "pass:${config.keyPassword}",
-        apkPath,
-    )
+    fun build(apkPath: String, config: ApkSignerConfig): List<String> = buildList {
+        add(config.javaPath)
+        addAll(listOf("-jar", config.apksignerJarPath, "sign"))
+        addAll(listOf("--ks", config.keystorePath))
+        config.keystoreType?.let { addAll(listOf("--ks-type", it)) }
+        addAll(listOf("--ks-pass", "pass:${config.keystorePassword}"))
+        addAll(listOf("--ks-key-alias", config.keyAlias))
+        addAll(listOf("--key-pass", "pass:${config.keyPassword}"))
+        add(apkPath)
+    }
 }
