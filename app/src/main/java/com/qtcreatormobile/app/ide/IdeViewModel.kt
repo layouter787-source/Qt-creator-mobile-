@@ -3,6 +3,7 @@ package com.qtcreatormobile.app.ide
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qtcreatormobile.projectmodel.AndroidSdkSupport
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectFiles
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
@@ -96,8 +97,9 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         packageName: String,
         minSdk: Int = 26,
         targetSdk: Int = 36,
+        compileSdk: Int = AndroidSdkSupport.DEFAULT_COMPILE_API,
     ): String? = try {
-        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot, minSdk, targetSdk)
+        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot, minSdk, targetSdk, compileSdk)
         refreshProjects()
         openProject(dir)
         null
