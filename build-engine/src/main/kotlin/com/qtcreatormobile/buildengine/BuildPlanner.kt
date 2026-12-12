@@ -12,7 +12,7 @@ data class CompileTask(
     val dependsOn: Set<String> = emptySet(),
 )
 
-/** Uma unidade de link/empacotamento: combina artefatos intermediarios num binario ou biblioteca. */
+/** Uma unidade de link nativo: combina apenas objetos C/C++ num binario ou biblioteca. */
 data class LinkTask(
     val id: String,
     val targetId: String,
@@ -20,20 +20,18 @@ data class LinkTask(
     val outputPath: String,
 )
 
-/**
- * Grafo de tarefas de um build. Guarda tarefas de compilacao e de link,
- * junto com as dependencias entre elas, para permitir execucao incremental
- * e execucao paralela.
- */
+/** Grafo de tarefas com validacao de dependencias e ordenacao topologica. */
 data class TaskGraph(
     val compileTasks: List<CompileTask>,
     val linkTasks: List<LinkTask>,
 ) {
-    /** Ordem topologica de execucao respeitando dependencias declaradas. */
     fun executionOrder(): List<String> {
         val allTasks: Map<String, Set<String>> = buildMap {
             compileTasks.forEach { put(it.id, it.dependsOn) }
             linkTasks.forEach { put(it.id, it.inputTaskIds) }
+        }
+        if (allTasks.size != compileTasks.size + linkTasks.size) {
+            throw BuildEngineException("O grafo contem IDs de tarefas duplicados.")
         }
 
         val visited = mutableSetOf<String>()
@@ -45,8 +43,15 @@ data class TaskGraph(
             if (taskId in visiting) {
                 throw BuildEngineException("Dependencia ciclica detectada envolvendo a tarefa '$taskId'.")
             }
+            val dependencies = allTasks[taskId]
+                ?: throw BuildEngineException("A tarefa '$taskId' nao existe no grafo.")
             visiting += taskId
-            allTasks[taskId]?.forEach { dep -> visit(dep) }
+            dependencies.forEach { dep ->
+                if (dep !in allTasks) {
+                    throw BuildEngineException("A tarefa '$taskId' depende da tarefa inexistente '$dep'.")
+                }
+                visit(dep)
+            }
             visiting -= taskId
             visited += taskId
             order += taskId
@@ -60,13 +65,8 @@ data class TaskGraph(
 class BuildEngineException(message: String) : Exception(message)
 
 /**
- * Converte um [Target] do project-model num [TaskGraph] executavel: uma
- * CompileTask por arquivo fonte e uma LinkTask final por target. Dependencias
- * entre arquivos (analise de #include/import) ficam para uma fase futura.
- *
- * @param buildDir pasta onde ficam todos os artefatos intermediarios e finais.
- *   Parametro (em vez de fixo) para o chamador escolher - no app, uma pasta do
- *   projeto; nos testes, uma pasta temporaria.
+ * Gera tarefas por fonte. O link nativo so existe quando ha fontes C/C++;
+ * fontes Java/Kotlin nunca entram como entradas do linker nativo.
  */
 object BuildPlanner {
 
@@ -106,15 +106,24 @@ object BuildPlanner {
             )
         }
 
-        val linkTask = LinkTask(
-            id = "link:${target.id}",
-            targetId = target.id,
-            inputTaskIds = compileTasks.map { it.id }.toSet(),
-            // Um .so de verdade, com nome de biblioteca (antes era um arquivo chamado so "output").
-            outputPath = "$buildDir/${target.id}/lib/lib${target.id}.so",
-        )
+        val nativeTaskIds = compileTasks
+            .filter { it.language == Language.C || it.language == Language.CPP }
+            .map { it.id }
+            .toSet()
+        val linkTasks = if (nativeTaskIds.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(
+                LinkTask(
+                    id = "link:${target.id}",
+                    targetId = target.id,
+                    inputTaskIds = nativeTaskIds,
+                    outputPath = "$buildDir/${target.id}/lib/lib${target.id}.so",
+                )
+            )
+        }
 
-        return TaskGraph(compileTasks = compileTasks, linkTasks = listOf(linkTask))
+        return TaskGraph(compileTasks = compileTasks, linkTasks = linkTasks)
     }
 
     private fun outputStem(source: String): String =
@@ -124,5 +133,5 @@ object BuildPlanner {
         "$buildDir/$targetId/obj/${outputStem(source)}.o"
 
     private fun classFileFor(buildDir: String, targetId: String, source: String): String =
-        "$buildDir/$targetId/classes/${source.substringAfterLast('/').substringBeforeLast('.')}.class"
+        "$buildDir/$targetId/classes/${outputStem(source)}.class"
 }
