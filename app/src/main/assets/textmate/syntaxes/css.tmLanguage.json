@@ -1,0 +1,49 @@
+{
+  "name": "CSS",
+  "scopeName": "source.css",
+  "patterns": [
+    "#comments",
+    "#strings",
+    "#selectors",
+    "#properties",
+    "#colors",
+    "#numbers"
+  ],
+  "repository": {
+    "comments": {
+      "begin": "/\\*",
+      "end": "\\*/",
+      "name": "comment.block.css"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "(?<!\\\\)\"",
+          "name": "string.quoted.double.css"
+        },
+        {
+          "begin": "'",
+          "end": "(?<!\\\\)'",
+          "name": "string.quoted.single.css"
+        }
+      ]
+    },
+    "selectors": {
+      "match": "(?:^|(?<=\\})\\s*)(?:[.#][A-Za-z_-][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*)(?=\\s*[,{:])",
+      "name": "entity.name.selector.css"
+    },
+    "properties": {
+      "match": "\\b[a-zA-Z-]+(?=\\s*:)",
+      "name": "support.type.property-name.css"
+    },
+    "colors": {
+      "match": "#[0-9A-Fa-f]{3,8}\\b",
+      "name": "constant.other.color.rgb-value.css"
+    },
+    "numbers": {
+      "match": "\\b\\d+(?:\\.\\d+)?(?:px|em|rem|vh|vw|%|s|ms|deg)?\\b",
+      "name": "constant.numeric.css"
+    }
+  }
+}

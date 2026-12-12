@@ -1,0 +1,55 @@
+{
+  "name": "HTML",
+  "scopeName": "text.html.basic",
+  "patterns": [
+    "#comments",
+    "#tags",
+    "#strings",
+    "#entities"
+  ],
+  "repository": {
+    "comments": {
+      "begin": "<!--",
+      "end": "-->",
+      "name": "comment.block.html"
+    },
+    "tags": {
+      "patterns": [
+        {
+          "match": "</?",
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        {
+          "match": "[A-Za-z][A-Za-z0-9:-]*(?=\\s|/?>)",
+          "name": "entity.name.tag.html"
+        },
+        {
+          "match": "\\b[A-Za-z_:][A-Za-z0-9:._-]*(?=\\s*=)",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "match": "/?>",
+          "name": "punctuation.definition.tag.end.html"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.html"
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.html"
+        }
+      ]
+    },
+    "entities": {
+      "match": "&(?:[A-Za-z][A-Za-z0-9]+|#\\d+|#x[0-9A-Fa-f]+);",
+      "name": "constant.character.entity.html"
+    }
+  }
+}

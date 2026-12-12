@@ -1,0 +1,58 @@
+{
+  "name": "JavaScript",
+  "scopeName": "source.js",
+  "patterns": [
+    "#comments",
+    "#strings",
+    "#template",
+    "#keywords",
+    "#numbers",
+    "#functions"
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.js"
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.js"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "(?<!\\\\)\"",
+          "name": "string.quoted.double.js"
+        },
+        {
+          "begin": "'",
+          "end": "(?<!\\\\)'",
+          "name": "string.quoted.single.js"
+        }
+      ]
+    },
+    "template": {
+      "begin": "`",
+      "end": "`",
+      "name": "string.template.js"
+    },
+    "keywords": {
+      "match": "\\b(?:async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|false|finally|for|from|function|if|import|in|instanceof|let|new|null|return|static|super|switch|this|throw|true|try|typeof|var|void|while|yield)\\b",
+      "name": "keyword.control.js"
+    },
+    "numbers": {
+      "match": "\\b(?:0[xX][0-9A-Fa-f]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b",
+      "name": "constant.numeric.js"
+    },
+    "functions": {
+      "match": "\\b[A-Za-z_$][A-Za-z0-9_$]*(?=\\s*\\()",
+      "name": "entity.name.function.js"
+    }
+  }
+}

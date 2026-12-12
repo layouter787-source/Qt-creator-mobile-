@@ -1,33 +1,52 @@
 {
+  "name": "Markdown",
   "scopeName": "text.html.markdown",
   "patterns": [
-    {
-      "match": "^\\\\s{0,3}#{1,6}\\\\s+.*$",
+    "#fenced",
+    "#headings",
+    "#inline-code",
+    "#bold",
+    "#italic",
+    "#links",
+    "#quotes",
+    "#lists"
+  ],
+  "repository": {
+    "fenced": {
+      "begin": "^\\s*(```+|~~~+).*?$",
+      "end": "^\\s*(```+|~~~+)\\s*$",
+      "name": "markup.raw.block.markdown"
+    },
+    "headings": {
+      "match": "^#{1,6}\\s+.*$",
       "name": "markup.heading.markdown"
     },
-    {
-      "match": "^\\\\s*([-*+]|\\\\d+\\\\.)\\\\s+",
-      "name": "punctuation.definition.list.begin.markdown"
+    "inline-code": {
+      "begin": "`",
+      "end": "`",
+      "name": "markup.raw.inline.markdown"
     },
-    {
-      "match": "\\\\*\\\\*[^*]+\\\\*\\\\*|__[^_]+__",
+    "bold": {
+      "begin": "\\*\\*",
+      "end": "\\*\\*",
       "name": "markup.bold.markdown"
     },
-    {
-      "match": "\\\\*[^*\\\\n]+\\\\*|_[^_\\\\n]+_",
+    "italic": {
+      "begin": "(?<!\\*)\\*(?!\\*)",
+      "end": "\\*",
       "name": "markup.italic.markdown"
     },
-    {
-      "match": "`[^`\\\\n]+`",
-      "name": "markup.inline.raw.string.markdown"
-    },
-    {
-      "match": "!?\\\\[[^\\\\]]+\\\\]\\\\([^)]+\\\\)",
+    "links": {
+      "match": "!?\\[[^\\]]+\\]\\([^)]+\\)",
       "name": "markup.underline.link.markdown"
     },
-    {
-      "match": "^>\\\\s?.*$",
+    "quotes": {
+      "match": "^>.*$",
       "name": "markup.quote.markdown"
+    },
+    "lists": {
+      "match": "^\\s*(?:[-*+] |\\d+\\. )",
+      "name": "punctuation.definition.list.begin.markdown"
     }
-  ]
+  }
 }

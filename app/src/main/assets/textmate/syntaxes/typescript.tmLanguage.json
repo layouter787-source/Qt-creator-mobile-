@@ -1,0 +1,63 @@
+{
+  "name": "TypeScript",
+  "scopeName": "source.ts",
+  "patterns": [
+    "#comments",
+    "#strings",
+    "#template",
+    "#keywords",
+    "#types",
+    "#numbers",
+    "#functions"
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.ts"
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.ts"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "(?<!\\\\)\"",
+          "name": "string.quoted.double.ts"
+        },
+        {
+          "begin": "'",
+          "end": "(?<!\\\\)'",
+          "name": "string.quoted.single.ts"
+        }
+      ]
+    },
+    "template": {
+      "begin": "`",
+      "end": "`",
+      "name": "string.template.ts"
+    },
+    "keywords": {
+      "match": "\\b(?:abstract|as|asserts|async|await|break|case|catch|class|const|continue|declare|default|delete|do|else|enum|export|extends|false|finally|for|from|function|if|implements|import|in|infer|instanceof|interface|keyof|let|module|namespace|never|new|null|private|protected|public|readonly|return|static|super|switch|this|throw|true|try|type|typeof|var|void|while|yield)\\b",
+      "name": "keyword.control.ts"
+    },
+    "types": {
+      "match": "\\b(?:any|boolean|bigint|number|object|string|symbol|unknown|undefined|void|Promise|Array|Record|Partial|Readonly|Map|Set)\\b",
+      "name": "support.type.ts"
+    },
+    "numbers": {
+      "match": "\\b(?:0[xX][0-9A-Fa-f]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b",
+      "name": "constant.numeric.ts"
+    },
+    "functions": {
+      "match": "\\b[A-Za-z_$][A-Za-z0-9_$]*(?=\\s*\\()",
+      "name": "entity.name.function.ts"
+    }
+  }
+}

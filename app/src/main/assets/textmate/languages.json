@@ -68,6 +68,31 @@
       "grammar": "textmate/syntaxes/ini.tmLanguage.json",
       "name": "ini",
       "scopeName": "source.ini"
+    },
+    {
+      "grammar": "textmate/syntaxes/python.tmLanguage.json",
+      "name": "python",
+      "scopeName": "source.python"
+    },
+    {
+      "grammar": "textmate/syntaxes/javascript.tmLanguage.json",
+      "name": "javascript",
+      "scopeName": "source.js"
+    },
+    {
+      "grammar": "textmate/syntaxes/typescript.tmLanguage.json",
+      "name": "typescript",
+      "scopeName": "source.ts"
+    },
+    {
+      "grammar": "textmate/syntaxes/html.tmLanguage.json",
+      "name": "html",
+      "scopeName": "text.html.basic"
+    },
+    {
+      "grammar": "textmate/syntaxes/css.tmLanguage.json",
+      "name": "css",
+      "scopeName": "source.css"
     }
   ]
 }
