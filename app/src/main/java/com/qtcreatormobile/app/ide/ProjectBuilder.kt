@@ -23,6 +23,7 @@ import com.qtcreatormobile.buildengine.KotlinTaskExecutor
 import com.qtcreatormobile.buildengine.KotlinToolchainConfig
 import com.qtcreatormobile.buildengine.NdkConfig
 import com.qtcreatormobile.buildengine.PackagingLayout
+import com.qtcreatormobile.buildengine.PackagingToolsInstaller
 import com.qtcreatormobile.buildengine.PackagingStepResult
 import com.qtcreatormobile.buildengine.PipelineStepResult
 import com.qtcreatormobile.buildengine.RealProcessRunner
