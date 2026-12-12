@@ -40,6 +40,7 @@ data class SigningSpec(
     val storePassword: String,
     val keyAlias: String,
     val keyPassword: String,
+    val keystoreType: String? = null,
 )
 
 data class BuildOutcome(
@@ -182,7 +183,7 @@ class ProjectBuilder(private val app: Application) {
             onStage("Preparando a chave de debug")
             val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
             DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
-            SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD)
+            SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD, "PKCS12")
         }
         check(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
 
@@ -192,7 +193,7 @@ class ProjectBuilder(private val app: Application) {
             dexer,
             Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir),
             ApkSignerExecutor(
-                ApkSignerConfig(java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath, spec.storePassword, spec.keyAlias, spec.keyPassword),
+                ApkSignerConfig(java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath, spec.storePassword, spec.keyAlias, spec.keyPassword, spec.keystoreType),
                 process,
                 projectDir,
             ),
