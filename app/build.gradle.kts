@@ -1,3 +1,4 @@
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
@@ -33,7 +34,7 @@ val prepareEmbeddedKotlinCompiler = tasks.register("prepareEmbeddedKotlinCompile
     outputs.file(embeddedKotlinAsset)
     doLast {
         val destination = embeddedKotlinAsset.get().asFile
-        fun sha256(file: java.io.File): String {
+        fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(128 * 1024)
@@ -47,7 +48,7 @@ val prepareEmbeddedKotlinCompiler = tasks.register("prepareEmbeddedKotlinCompile
         }
         if (!destination.isFile || sha256(destination) != embeddedKotlinSha256) {
             destination.parentFile.mkdirs()
-            val partial = java.io.File(destination.parentFile, destination.name + ".part")
+            val partial = File(destination.parentFile, destination.name + ".part")
             partial.delete()
             val connection = URL(
                 "https://github.com/JetBrains/kotlin/releases/download/v" +
