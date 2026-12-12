@@ -12,6 +12,7 @@ object PackagingLayout {
     const val D8_JAR = "lib/d8.jar"
     const val APKSIGNER_JAR = "lib/apksigner.jar"
     const val ANDROID_JAR = "android-36.jar"
+    fun androidJarName(apiLevel: Int): String = "android-$apiLevel.jar"
     const val DEBUG_KEYSTORE = "debug.keystore"
 
     /** Caminhos relativos a raiz do JDK instalado (subdiretorio `java`). */
