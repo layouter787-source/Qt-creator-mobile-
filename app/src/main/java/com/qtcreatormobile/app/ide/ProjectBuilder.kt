@@ -67,7 +67,23 @@ class ProjectBuilder(private val app: Application) {
         return try {
             execute(projectDir, variant, signing, onStage, started)
         } catch (e: Exception) {
-            BuildOutcome(false, e.message ?: "Falha ao compilar o projeto.", emptyList(), null, System.currentTimeMillis() - started)
+            val details = buildString {
+                appendLine(e.javaClass.name)
+                appendLine(e.message ?: "Sem mensagem adicional.")
+                append(e.stackTraceToString())
+            }
+            val failure = PipelineStepResult(
+                stepName = "setup:${e.javaClass.simpleName}",
+                succeeded = false,
+                log = details,
+            )
+            BuildOutcome(
+                succeeded = false,
+                summary = e.message ?: "Falha ao preparar a compilação.",
+                steps = listOf(failure),
+                apk = null,
+                durationMs = System.currentTimeMillis() - started,
+            )
         }
     }
 
