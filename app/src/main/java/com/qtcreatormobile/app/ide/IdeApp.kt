@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.qtcreatormobile.app.ai.AiProvidersScreen
 import com.qtcreatormobile.app.ai.AiViewModel
+import com.qtcreatormobile.app.ndk.NdkImportScreen
+import com.qtcreatormobile.app.ndk.NdkImportViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 
@@ -57,6 +59,8 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     val appearance by viewModel.settings.appearance.collectAsStateWithLifecycle()
     val keystoreViewModel: KeystoreViewModel = viewModel()
     val aiViewModel: AiViewModel = viewModel()
+    val ndkViewModel: NdkImportViewModel = viewModel()
+    val ndkState by ndkViewModel.state.collectAsStateWithLifecycle()
     val aiState by aiViewModel.state.collectAsStateWithLifecycle()
     // Rota de configuracoes: null = fechado; "hub" = menu; demais = subtelas.
     var route by remember { mutableStateOf<String?>(null) }
@@ -95,6 +99,16 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
                 "logs" -> LogsScreen((state.build as? BuildPanelState.Done)?.outcome?.fullLog, back)
                 "about" -> AboutScreen(back)
+                "ndk" -> NdkImportScreen(
+                    state = ndkState,
+                    onSearch = ndkViewModel::searchDownloads,
+                    onStoragePermissionResult = ndkViewModel::onStoragePermissionResult,
+                    onPickedUri = ndkViewModel::importUri,
+                    onUseCandidate = ndkViewModel::importCandidate,
+                    onCancel = ndkViewModel::cancelImport,
+                    onDismissSuccess = { ndkViewModel.dismissSuccess(); route = "hub" },
+                    onBack = back,
+                )
                 else -> SettingsHub(onNavigate = { route = it }, onBack = { route = null })
             }
         }
