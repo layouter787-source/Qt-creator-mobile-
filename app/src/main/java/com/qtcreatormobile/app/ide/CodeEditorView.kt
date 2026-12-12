@@ -28,11 +28,17 @@ class EditorHandle {
 
     private var completionLanguage: TextMateLanguage? = null
     private var completionBaseKeywords: Array<String> = emptyArray()
+    private var completionProjectSymbols: Set<String> = emptySet()
 
     fun configureCompletions(language: TextMateLanguage?, baseKeywords: Array<String>, text: String) {
         completionLanguage = language
         completionBaseKeywords = baseKeywords
         refreshLocalCompletions(text)
+    }
+
+    fun updateProjectSymbols(symbols: Set<String>) {
+        completionProjectSymbols = symbols
+        editor?.let { refreshLocalCompletions(it.text.toString()) }
     }
 
     fun clearCompletions() {
@@ -53,7 +59,12 @@ class EditorHandle {
             .distinct()
             .take(MAX_LOCAL_COMPLETIONS)
             .toList()
-        language.setCompleterKeywords((completionBaseKeywords.asList() + localSymbols).distinct().toTypedArray())
+        language.setCompleterKeywords(
+            (completionBaseKeywords.asList() + completionProjectSymbols + localSymbols)
+                .distinct()
+                .take(MAX_COMPLETION_KEYWORDS)
+                .toTypedArray()
+        )
     }
 
     fun currentText(path: String): String? = if (loadedPath == path) editor?.text?.toString() else null
@@ -95,6 +106,7 @@ private val GROOVY_WORDS = arrayOf("def", "class", "interface", "trait", "enum",
 private val INI_WORDS = arrayOf("true", "false", "yes", "no", "on", "off", "null")
 
 private const val MAX_LOCAL_COMPLETIONS = 300
+private const val MAX_COMPLETION_KEYWORDS = 1_500
 private val LOCAL_IDENTIFIER_PATTERN = Regex("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b")
 
 private fun scopeFor(fileName: String): String? {
@@ -244,6 +256,7 @@ fun CodeEditorView(
     onChanged: () -> Unit,
     onJumped: () -> Unit,
     onError: (String) -> Unit = {},
+    projectSymbols: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
@@ -280,6 +293,10 @@ fun CodeEditorView(
         } finally {
             handle.loading = false
         }
+    }
+
+    LaunchedEffect(projectSymbols) {
+        handle.updateProjectSymbols(projectSymbols)
     }
 
     LaunchedEffect(settings) {

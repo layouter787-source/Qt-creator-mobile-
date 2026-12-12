@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +80,7 @@ private sealed interface TreeDialog {
 fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit) {
     val project = state.project ?: return
     val handle = remember { EditorHandle() }
+    val projectSymbols by viewModel.editorSymbols.collectAsState()
     var panel by remember { mutableStateOf(Panel.NONE) }
     BackHandler(enabled = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.BUILD || panel == Panel.TERMINAL) { panel = Panel.NONE }
     var menuOpen by remember { mutableStateOf(false) }
@@ -194,6 +196,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             revision = state.editorRevision,
                             jumpLine = state.jumpLine,
                             settings = settings,
+                            projectSymbols = projectSymbols,
                             onChanged = { viewModel.markDirty(); historyTick++ },
                             onJumped = viewModel::consumeJump,
                             onError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() },

@@ -64,6 +64,9 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private val buffers = HashMap<String, String>()
     private var textProvider: ((String) -> String?)? = null
     private var searchJob: Job? = null
+    private var symbolIndexJob: Job? = null
+    private val _editorSymbols = MutableStateFlow<Set<String>>(emptySet())
+    val editorSymbols: StateFlow<Set<String>> = _editorSymbols.asStateFlow()
 
     /** Preenchido pelo gerenciador de keystore: chave usada no build Release. */
     var signingProvider: (() -> SigningSpec?)? = null
@@ -131,6 +134,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openProject(dir: File) {
         buffers.clear()
+        rebuildEditorSymbols(dir)
         dir.setLastModified(System.currentTimeMillis())
         val src = File(dir, "src")
         val expanded = if (src.isDirectory) {
@@ -152,6 +156,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeProject() {
         saveAll()
+        symbolIndexJob?.cancel()
+        _editorSymbols.value = emptySet()
         buffers.clear()
         _state.update {
             it.copy(project = null, tree = emptyList(), tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(), projects = scanProjects())
@@ -255,6 +261,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val path = activePath() ?: return
         writeBuffer(path)
         _state.update { it.copy(dirty = it.dirty - path) }
+        _state.value.project?.let(::rebuildEditorSymbols)
     }
 
     fun saveAll() {
@@ -263,6 +270,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         if (dirty.isEmpty()) return
         dirty.forEach { writeBuffer(it) }
         _state.update { it.copy(dirty = emptySet()) }
+        _state.value.project?.let(::rebuildEditorSymbols)
     }
 
     /** Recarrega do disco um arquivo alterado por fora (ex.: pela IA). */
@@ -364,6 +372,16 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------- arvore e arquivos ----------
 
+    private fun rebuildEditorSymbols(project: File) {
+        symbolIndexJob?.cancel()
+        symbolIndexJob = viewModelScope.launch(Dispatchers.IO) {
+            val symbols = ProjectSymbolIndexer.collect(project)
+            if (_state.value.project?.absolutePath == project.absolutePath) {
+                _editorSymbols.value = symbols
+            }
+        }
+    }
+
     fun refreshTree() {
         _state.update { s ->
             val root = s.project ?: return@update s
@@ -433,6 +451,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(tabs = tabs, expanded = expanded, dirty = emptySet()) }
         refreshTree()
         if (activePathBefore != null && s.activeIndex in tabs.indices) select(tabs, s.activeIndex)
+        _state.value.project?.let(::rebuildEditorSymbols)
         return null
     }
 
@@ -457,6 +476,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             file.deleteRecursively()
             refreshTree()
+            _state.value.project?.let { root ->
+                val symbols = ProjectSymbolIndexer.collect(root)
+                if (_state.value.project?.absolutePath == root.absolutePath) _editorSymbols.value = symbols
+            }
         }
     }
 
