@@ -92,7 +92,10 @@ class TermuxToolchainInstaller(
                 marker.createNewFile()
                 extracted = true
             } finally {
-                if (extracted) {
+                // Nunca conservar um .deb que falhou na verificacao/extracao.
+                // O HttpDownloader reutiliza arquivos completos com a mesma URL;
+                // sem esta limpeza, "Tentar novamente" repetia a falha em loop.
+                if (extracted || !marker.exists()) {
                     debFile.delete()
                     File(debFile.parentFile, debFile.name + ".source").delete()
                 }
