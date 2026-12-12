@@ -126,7 +126,7 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
             control.bind(connection)
             val code = connection.responseCode
 
-            if (code == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE && offset > 0L) {
+            if (code == 416 && offset > 0L) {
                 val completeLength = connection.getHeaderField("Content-Range")?.substringAfter("*/")?.toLongOrNull()
                 if (completeLength == offset && offset > 0L) {
                     moveCompletedFile(partial, destination)
