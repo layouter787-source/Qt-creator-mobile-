@@ -39,7 +39,7 @@ class BuildPipelineFactoryTest {
     }
 
     @Test
-    fun `an installed kotlin gets JAVA_HOME, the compose classpath and the compose plugin`() {
+    fun `an installed Kotlin launches the JVM with the Compose classpath and plugin`() {
         val paths = ToolchainPaths(File(tempDir, "toolchain"))
         paths.kotlinc.parentFile.mkdirs()
         paths.kotlinc.writeText("fake kotlinc")
@@ -62,8 +62,10 @@ class BuildPipelineFactoryTest {
         val result = executor.execute(CompileTask("compile:app:Screen.kt", Language.KOTLIN, "Screen.kt", "build/Screen.class"))
 
         assertTrue(result.succeeded)
-        assertEquals(paths.javaDir.absolutePath, runner.env?.get("JAVA_HOME"))
         val command = runner.command!!
+        assertEquals(paths.java.absolutePath, command.first())
+        assertTrue(command.any { it == "-Dkotlin.home=" + paths.kotlinDir.absolutePath })
+        assertTrue(command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
         assertTrue(command[command.indexOf("-classpath") + 1].contains("material3-${ComposeMaterial3Artifacts.MATERIAL3_VERSION}.jar"))
         assertTrue(command.any { it.startsWith("-Xplugin=") && it.contains("kotlin-compose-compiler-plugin") })
     }
