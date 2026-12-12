@@ -21,7 +21,7 @@ object CppLinkCommandBuilder {
             // <prefix>/bin/clang -> <prefix>/lib. Without this path lld cannot resolve
             // -l:libunwind.a / -l:libatomic.a even when ndk-sysroot installed them.
             val prefixLibDir = File(config.clangPath).parentFile?.parentFile?.resolve("lib")
-            if (prefixLibDir?.isDirectory == true) {
+            if (prefixLibDir != null) {
                 add("-L${prefixLibDir.absolutePath}")
             }
             add("-shared")
