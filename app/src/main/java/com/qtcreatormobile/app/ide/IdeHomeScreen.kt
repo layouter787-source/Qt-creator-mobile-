@@ -50,7 +50,7 @@ fun IdeHomeScreen(
     state: IdeUiState,
     onOpen: (ProjectEntry) -> Unit,
     onDelete: (ProjectEntry) -> Unit,
-    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int) -> String?,
+    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int, targetSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
 ) {
@@ -170,7 +170,7 @@ fun IdeHomeScreen(
 @Composable
 private fun NewProjectScreen(
     suggestPackage: (String) -> String,
-    onCreate: (String, String, String, Int) -> String?,
+    onCreate: (String, String, String, Int, Int) -> String?,
     onDismiss: () -> Unit,
 ) {
     var template by remember { mutableStateOf(ProjectTemplates.KOTLIN_CPP) }
@@ -178,6 +178,7 @@ private fun NewProjectScreen(
     var pkg by remember { mutableStateOf("") }
     var pkgEdited by remember { mutableStateOf(false) }
     var minSdk by remember { mutableStateOf(26) }
+    var targetSdk by remember { mutableStateOf(36) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -264,15 +265,46 @@ private fun NewProjectScreen(
                     Text("SDK mínimo", style = MaterialTheme.typography.titleMedium)
                     Text("Versão mínima do Android que o aplicativo poderá suportar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(26, 28, 29, 30, 33, 34).forEach { api ->
+                        listOf(26, 28, 29, 30, 33, 34, 35, 36).forEach { api ->
                             FilterChip(
                                 selected = minSdk == api,
-                                onClick = { minSdk = api },
+                                onClick = { minSdk = api; targetSdk = maxOf(targetSdk, api) },
                                 label = { Text("API $api") },
                             )
                         }
                     }
-                    Text("Este compilador suporta atualmente API 26–34.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Este compilador suporta atualmente API 26–36.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SDK de destino", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Define o nível de comportamento Android usado pelo projeto. Deve ser igual ou superior ao SDK mínimo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val targetOptions = listOf(29, 30, 33, 34, 35, 36).filter { it >= minSdk }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        targetOptions.forEach { api ->
+                            val androidVersion = when (api) {
+                                29 -> "10"
+                                30 -> "11"
+                                33 -> "13"
+                                34 -> "14"
+                                35 -> "15"
+                                36 -> "16"
+                                else -> ""
+                            }
+                            FilterChip(
+                                selected = targetSdk == api,
+                                onClick = { targetSdk = api },
+                                label = { Text("API $api · Android $androidVersion") },
+                            )
+                        }
+                    }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(8.dp))
@@ -282,7 +314,7 @@ private fun NewProjectScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Button(
                         onClick = {
-                            val result = onCreate(template, name, pkg, minSdk)
+                            val result = onCreate(template, name, pkg, minSdk, targetSdk)
                             if (result == null) onDismiss() else error = result
                         },
                         modifier = Modifier.fillMaxWidth(),
