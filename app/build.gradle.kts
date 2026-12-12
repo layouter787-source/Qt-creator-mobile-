@@ -21,8 +21,14 @@ android {
 
     // O codigo continua nos pacotes com.qtcreatormobile.app.*; so o applicationId e curto.
     namespace = "com.qtcreatormobile.app"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    // Compose BOM 2026.12.00 e AndroidX atuais exigem as APIs do Android 17 QPR2.
+    // compileSdk pode avançar sem alterar o comportamento de runtime do targetSdk = 28.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         ndk {
