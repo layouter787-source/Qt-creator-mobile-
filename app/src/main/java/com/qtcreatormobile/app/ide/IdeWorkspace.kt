@@ -3,6 +3,8 @@ package com.qtcreatormobile.app.ide
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +118,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         IconButton(onClick = { menuOpen = true }) { AppIcon(AppSymbol.MoreVert, contentDescription = "Mais") }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
+                            DropdownMenuItem(text = { Text("Compilar somente C/C++") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.NATIVE, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Salvar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
                             DropdownMenuItem(text = { Text("Buscar no arquivo") }, onClick = { menuOpen = false; findOpen = true })
@@ -132,6 +135,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             val dirty = file.absolutePath in state.dirty
                             Row(
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable { viewModel.selectTab(index) }
                                     .background(if (active) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
                                     .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -166,7 +170,12 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 }
 
                 // ----- editor -----
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
                     val active = state.activeFile
                     if (active == null) {
                         EmptyEditor(onOpenFiles = { panel = Panel.FILES }, onSearch = { viewModel.loadFileIndex(); panel = Panel.SEARCH })
@@ -186,12 +195,20 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
                 // ----- painel inferior (busca / build) -----
                 if (panel == Panel.SEARCH) {
-                    Box(modifier = Modifier.fillMaxWidth().height(300.dp).background(MaterialTheme.colorScheme.surface)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(300.dp),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
                         SearchPanel(viewModel, state, onClose = { panel = Panel.NONE })
                     }
                 }
                 if (panel == Panel.BUILD) {
-                    Box(modifier = Modifier.fillMaxWidth().height(320.dp).background(MaterialTheme.colorScheme.surface)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(320.dp),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
                         BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
                     }
                 }
@@ -200,14 +217,20 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 if (state.activeFile != null) SymbolBar(handle = handle, tabSize = settings.tabSize)
 
                 // ----- barra de ferramentas -----
-                Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ToolItem("Arquivos", panel == Panel.FILES) { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }
-                    ToolItem("Buscar", panel == Panel.SEARCH) {
-                        if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        ToolItem(AppSymbol.FolderOpen, "Arquivos", panel == Panel.FILES) { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }
+                        ToolItem(AppSymbol.DataObject, "Buscar", panel == Panel.SEARCH) {
+                            if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
+                        }
+                        ToolItem(AppSymbol.SmartToy, "IA", aiOpen) { aiOpen = true }
+                        ToolItem(AppSymbol.Terminal, "Build", panel == Panel.BUILD) { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD }
+                        ToolItem(AppSymbol.Settings, "Ajustes", false) { onSettings() }
                     }
-                    ToolItem("IA", aiOpen) { aiOpen = true }
-                    ToolItem("Build", panel == Panel.BUILD) { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD }
-                    ToolItem("Ajustes", false) { onSettings() }
                 }
             }
 
@@ -265,9 +288,21 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 private fun IdeViewModel.activeFileUndo(handle: EditorHandle) = handle.undo()
 
 @Composable
-private fun ToolItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ToolItem(symbol: AppSymbol, label: String, selected: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
-        Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppIcon(
+                symbol,
+                contentDescription = label,
+                modifier = Modifier.width(18.dp).height(18.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                label,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
@@ -449,6 +484,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { viewModel.build(BuildVariant.DEBUG, false) }) { Text("APK Debug") }
                     OutlinedButton(onClick = { viewModel.build(BuildVariant.RELEASE, false) }) { Text("APK Release") }
+                    OutlinedButton(onClick = { viewModel.build(BuildVariant.NATIVE, false) }) { Text("Só C/C++") }
                 }
                 state.lastApk?.takeIf { it.isFile }?.let { apk ->
                     Spacer(Modifier.height(8.dp))
@@ -478,6 +514,9 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     outcome.apk?.let { apk ->
                         TextButton(onClick = { installApk(context, apk) }) { Text("Instalar") }
                         TextButton(onClick = { shareApk(context, apk) }) { Text("Compartilhar") }
+                    }
+                    outcome.artifact?.let { artifact ->
+                        TextButton(onClick = { copyToClipboard(context, "artifact", artifact.absolutePath) }) { Text("Caminho .so") }
                     }
                     TextButton(onClick = { copyToClipboard(context, "log", outcome.fullLog) }) { Text("Copiar log") }
                     TextButton(onClick = { viewModel.build(build.variant, false) }) { Text("Repetir") }
