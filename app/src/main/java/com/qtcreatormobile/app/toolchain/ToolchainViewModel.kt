@@ -14,6 +14,7 @@ import com.qtcreatormobile.buildengine.DownloadPausedException
 import com.qtcreatormobile.buildengine.DownloadProgressListener
 import com.qtcreatormobile.buildengine.HttpDownloader
 import com.qtcreatormobile.buildengine.JdkInstaller
+import com.qtcreatormobile.buildengine.NdkRuntimeLibrariesInstaller
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingToolsInstaller
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
@@ -85,7 +86,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         return when (language) {
             // O sysroot do NDK NAO faz parte do setup automatico: o usuario baixa o NDK e o importa
             // (ver NdkImportViewModel), porque o pacote tem ~700 MB.
-            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled()
+            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
             Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/kotlin-stdlib-2.5.0.jar").exists()
             Language.JAVA -> true
         }
@@ -98,6 +99,11 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             File(packagingDir, PackagingLayout.ANDROID_JAR).exists()
 
     private fun isJdkInstalled(): Boolean = mainBinaryFile(Language.JAVA).exists()
+
+    private fun isNdkRuntimeInstalled(): Boolean {
+        val libDir = File(installRootDir(Language.CPP), "usr/lib")
+        return NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.all { File(libDir, it).let { lib -> lib.isFile && lib.length() > 0L } }
+    }
     private fun installRootDir(language: Language): File = File(toolchainRoot, ToolchainLayout.subdirFor(language))
     private fun mainBinaryFile(language: Language): File = File(installRootDir(language), ToolchainLayout.mainBinaryNameFor(language))
     fun jdkHome(): String = installRootDir(Language.JAVA).absolutePath
@@ -118,6 +124,17 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             val prefixAlias = "/data/data/${getApplication<Application>().packageName}/files/usr"
             runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages) {
                 TermuxToolchainInstaller(downloader = downloader, prefixAlias = prefixAlias, progressListener = progress, stageListener = stages)
+            }
+            runStep(File(installRootDir(Language.CPP), "usr/lib/libunwind.a"), installRootDir(Language.CPP), stateFlow, stages) {
+                NdkRuntimeLibrariesInstaller(
+                    TermuxToolchainInstaller(
+                        rootPackage = "ndk-sysroot",
+                        downloader = downloader,
+                        prefixAlias = prefixAlias,
+                        progressListener = progress,
+                        stageListener = stages,
+                    )
+                )
             }
             runStep(mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages) {
                 JdkInstaller(downloader = downloader, progressListener = progress, stageListener = stages)

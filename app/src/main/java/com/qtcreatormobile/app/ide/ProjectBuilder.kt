@@ -22,6 +22,7 @@ import com.qtcreatormobile.buildengine.JavaToolchainConfig
 import com.qtcreatormobile.buildengine.KotlinTaskExecutor
 import com.qtcreatormobile.buildengine.KotlinToolchainConfig
 import com.qtcreatormobile.buildengine.NdkConfig
+import com.qtcreatormobile.buildengine.NdkRuntimeLibrariesInstaller
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingToolsInstaller
 import com.qtcreatormobile.buildengine.PackagingStepResult
@@ -166,11 +167,13 @@ class ProjectBuilder(private val app: Application) {
 
             val cppRoot = File(File(app.filesDir, "toolchain"), ToolchainLayout.subdirFor(Language.CPP))
             val clang = File(cppRoot, "usr/bin/clang")
+            val downloader = HttpDownloader()
             if (!clang.isFile) {
                 onStage("Preparando compilador C/C++")
                 val alias = "/data/data/" + app.packageName + "/files/usr"
-                TermuxToolchainInstaller(prefixAlias = alias).install(cppRoot)
+                TermuxToolchainInstaller(prefixAlias = alias, downloader = downloader).install(cppRoot)
             }
+            ensureNativeRuntimeLibraries(cppRoot, downloader, alias, onStage)
 
             val sysroot = File(cppRoot, "sysroot")
             val requiredHeader = if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
@@ -323,11 +326,12 @@ class ProjectBuilder(private val app: Application) {
         val clang = File(cppRoot, "usr/bin/clang")
         val sysroot = File(cppRoot, "sysroot")
         if (usesNative) {
+            val alias = "/data/data/" + app.packageName + "/files/usr"
             if (!clang.isFile) {
                 onStage("Preparando compilador C/C++")
-                val alias = "/data/data/" + app.packageName + "/files/usr"
-                TermuxToolchainInstaller(prefixAlias = alias).install(cppRoot)
+                TermuxToolchainInstaller(prefixAlias = alias, downloader = downloader).install(cppRoot)
             }
+            ensureNativeRuntimeLibraries(cppRoot, downloader, alias, onStage)
             val requiredHeader = if (declared.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
                 File(sysroot, "usr/include/android/native_activity.h")
             } else {
@@ -446,6 +450,25 @@ class ProjectBuilder(private val app: Application) {
         unsigned.copyTo(finalApk, overwrite = true)
         unsigned.delete()
         return BuildOutcome(true, "APK ${variant.title} gerado.", result.steps, finalApk, System.currentTimeMillis() - started)
+    }
+
+    /** Repairs older installations that had Clang but not its required Android static runtimes. */
+    private fun ensureNativeRuntimeLibraries(
+        cppRoot: File,
+        downloader: com.qtcreatormobile.buildengine.Downloader,
+        prefixAlias: String,
+        onStage: (String) -> Unit,
+    ) {
+        val libDir = File(cppRoot, "usr/lib")
+        if (NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.all { File(libDir, it).isFile && File(libDir, it).length() > 0L }) return
+        onStage("Preparando bibliotecas de runtime do NDK")
+        NdkRuntimeLibrariesInstaller(
+            TermuxToolchainInstaller(
+                rootPackage = "ndk-sysroot",
+                downloader = downloader,
+                prefixAlias = prefixAlias,
+            )
+        ).install(cppRoot)
     }
 
     private fun androidManifest(packageName: String, appName: String, minSdk: Int, targetSdk: Int, entryPoint: EntryPoint, targetId: String): String {
