@@ -25,6 +25,7 @@ class CppLinkCommandBuilderTest {
         val command = CppLinkCommandBuilder.build(linkTask, objectFiles, config)
 
         assertTrue(command.contains("-shared"))
+        assertTrue(command.contains("-L/toolchain/cpp/usr/lib"), "The Termux runtime archive directory must be visible to lld.")
         assertEquals("build/app/output/libapp.so", command[command.indexOf("-o") + 1])
         assertTrue(command.containsAll(objectFiles))
     }
