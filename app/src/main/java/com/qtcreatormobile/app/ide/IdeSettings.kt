@@ -35,8 +35,13 @@ class IdeSettings(context: Context) {
     private val _editor = MutableStateFlow(loadEditor())
     val editor: StateFlow<EditorSettings> = _editor.asStateFlow()
 
-    private val _appearance = MutableStateFlow(loadAppearance())
+    private val _appearance: MutableStateFlow<AppearanceSettings> = MutableStateFlow(loadAppearance())
     val appearance: StateFlow<AppearanceSettings> = _appearance.asStateFlow()
+
+    private fun loadAppearance(): AppearanceSettings = AppearanceSettings(
+        accent = prefs.getInt("accent", DefaultAccentArgb),
+        amoled = prefs.getBoolean("amoled", false),
+    )
 
     private fun loadEditor(): EditorSettings = EditorSettings(
         fontSizeSp = prefs.getFloat("font_size", 17f).coerceIn(12f, 24f),
