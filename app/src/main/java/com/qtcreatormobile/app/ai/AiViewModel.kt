@@ -22,7 +22,7 @@ data class AiUiState(
     val messages: List<UiMessage> = emptyList(),
     val sending: Boolean = false,
     val error: String? = null,
-    val includeFile: Boolean = true,
+    val includeFile: Boolean = false,
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
