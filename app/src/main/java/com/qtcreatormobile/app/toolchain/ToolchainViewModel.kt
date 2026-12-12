@@ -88,7 +88,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             // O sysroot do NDK NAO faz parte do setup automatico: o usuario baixa o NDK e o importa
             // (ver NdkImportViewModel), porque o pacote tem ~700 MB.
             Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled()
-            Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/material3-1.4.0.jar").exists()
+            Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/material3-1.5.0.jar").exists()
             Language.JAVA -> true
         }
     }
