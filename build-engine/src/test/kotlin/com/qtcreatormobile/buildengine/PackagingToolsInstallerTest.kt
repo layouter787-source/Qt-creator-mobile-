@@ -53,6 +53,29 @@ class PackagingToolsInstallerTest {
     """.trimIndent()
 
     @Test
+    fun `does not redownload packaging artifacts that are already installed`() {
+        val installRoot = File(tempDir, "packaging")
+        File(installRoot, PackagingLayout.D8_JAR).apply { parentFile.mkdirs(); writeText("d8") }
+        File(installRoot, PackagingLayout.APKSIGNER_JAR).writeText("signer")
+        File(installRoot, PackagingLayout.ANDROID_JAR).writeText("android")
+
+        val installer = PackagingToolsInstaller(
+            repositoryResolver = AndroidRepositoryResolver(TextFetcher { error("Manifest should not be requested") }),
+            downloader = object : Downloader {
+                override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                    error("Existing artifacts must not be downloaded again: $url")
+                }
+            },
+        )
+
+        installer.install(installRoot)
+
+        assertEquals("d8", File(installRoot, PackagingLayout.D8_JAR).readText())
+        assertEquals("signer", File(installRoot, PackagingLayout.APKSIGNER_JAR).readText())
+        assertEquals("android", File(installRoot, PackagingLayout.ANDROID_JAR).readText())
+    }
+
+    @Test
     fun `installs the two jars and android jar under the packaging root`() {
         val buildToolsZip = zipBytes(
             "android-15/lib/d8.jar" to "d8 bytes",
