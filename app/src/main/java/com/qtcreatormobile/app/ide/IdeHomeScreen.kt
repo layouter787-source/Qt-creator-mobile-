@@ -20,23 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Android
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,7 +77,7 @@ fun IdeHomeScreen(
                     Text("Ambiente de desenvolvimento Android", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Configurações")
+                    AppIcon(AppSymbol.Settings, contentDescription = "Configurações")
                 }
             }
             Row(
@@ -102,7 +89,7 @@ fun IdeHomeScreen(
                     Text("${state.projects.size} projeto(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(onClick = { creating = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    AppIcon(AppSymbol.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Novo")
                 }
@@ -111,7 +98,7 @@ fun IdeHomeScreen(
             if (state.projects.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                        AppIcon(AppSymbol.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("Nenhum projeto criado", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Crie um projeto Android, Kotlin, Java ou C++ para começar a desenvolver.",
@@ -119,7 +106,7 @@ fun IdeHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(onClick = { creating = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            AppIcon(AppSymbol.Add, contentDescription = null)
                             Spacer(Modifier.size(8.dp))
                             Text("Criar primeiro projeto")
                         }
@@ -145,7 +132,7 @@ fun IdeHomeScreen(
                                     modifier = Modifier.size(46.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Outlined.Code, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        AppIcon(AppSymbol.Code, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
                                 }
                                 Spacer(Modifier.size(14.dp))
@@ -159,7 +146,7 @@ fun IdeHomeScreen(
                                     )
                                 }
                                 IconButton(onClick = { pendingDelete = entry }) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = "Excluir projeto")
+                                    AppIcon(AppSymbol.Delete, contentDescription = "Excluir projeto")
                                 }
                             }
                         }
@@ -199,7 +186,7 @@ private fun NewProjectScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Voltar") }
+                IconButton(onClick = onDismiss) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar") }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Novo projeto", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text("Configure o projeto inicial", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -218,10 +205,10 @@ private fun NewProjectScreen(
                 ProjectTemplates.all.forEach { item ->
                     val selected = template == item.id
                     val icon = when (item.id) {
-                        ProjectTemplates.CPP_NATIVE -> Icons.Outlined.Terminal
-                        ProjectTemplates.JAVA, ProjectTemplates.KOTLIN -> Icons.Outlined.Android
-                        ProjectTemplates.JAVA_CPP, ProjectTemplates.KOTLIN_CPP, ProjectTemplates.KOTLIN_JAVA_CPP -> Icons.Outlined.Code
-                        else -> Icons.Outlined.DataObject
+                        ProjectTemplates.CPP_NATIVE -> AppSymbol.Terminal
+                        ProjectTemplates.JAVA, ProjectTemplates.KOTLIN -> AppSymbol.Android
+                        ProjectTemplates.JAVA_CPP, ProjectTemplates.KOTLIN_CPP, ProjectTemplates.KOTLIN_JAVA_CPP -> AppSymbol.Code
+                        else -> AppSymbol.DataObject
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { template = item.id },
@@ -238,13 +225,13 @@ private fun NewProjectScreen(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                            AppIcon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.size(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary)
+                            if (selected) AppIcon(AppSymbol.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -302,7 +289,7 @@ private fun NewProjectScreen(
                         enabled = name.isNotBlank() && pkg.isNotBlank(),
                         contentPadding = PaddingValues(vertical = 15.dp),
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        AppIcon(AppSymbol.Add, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Criar projeto")
                     }
