@@ -37,7 +37,20 @@ class ProjectTemplatesTest {
             // Padroes glob precisam encontrar pelo menos um arquivo real.
             val onDisk = ProjectFiles.allTextFiles(dir).map { ProjectFiles.relativePath(dir, it) }
             assertTrue(onDisk.any { it.startsWith("src/") }, "${template.id}: $onDisk")
+            assertTrue(File(dir, "res/mipmap-anydpi-v26/ic_launcher.xml").isFile, "Ícone launcher ausente: ${template.id}")
+            assertTrue(File(dir, "res/drawable/qtcm_launcher_foreground.xml").isFile, "Foreground launcher ausente: ${template.id}")
         }
+    }
+
+    @Test
+    fun `custom mipmap launcher icon replaces generated Android robot icon`() {
+        val dir = ProjectTemplates.create(ProjectTemplates.KOTLIN, "CustomIcon", "com.exemplo.customicon", root)
+        val custom = File(dir, "res/mipmap-hdpi/ic_launcher.png")
+        custom.parentFile?.mkdirs()
+        custom.writeBytes(byteArrayOf(1, 2, 3))
+        ProjectTemplates.ensureLauncherResources(dir)
+        assertTrue(custom.isFile)
+        assertFalse(File(dir, "res/mipmap-anydpi-v26/ic_launcher.xml").exists())
     }
 
     @Test

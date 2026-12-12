@@ -90,6 +90,7 @@ object ProjectTemplates {
         require(!dir.exists()) { "Ja existe um projeto chamado $name." }
         try {
             dir.mkdirs()
+            ensureLauncherResources(dir)
             when (templateId) {
                 CPP_NATIVE -> {
                     dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
@@ -131,6 +132,64 @@ object ProjectTemplates {
         }
         return dir
     }
+
+    /**
+     * Supplies a default adaptive Android launcher icon for new and older projects.
+     * A user-provided mipmap/ic_launcher resource takes precedence over the generated art.
+     */
+    fun ensureLauncherResources(projectDir: File) {
+        val res = File(projectDir, "res")
+        val generatedIcon = File(res, "mipmap-anydpi-v26/ic_launcher.xml")
+        val customIconExists = res.walkTopDown().any { file ->
+            file.isFile &&
+                file.nameWithoutExtension == "ic_launcher" &&
+                file.absoluteFile != generatedIcon.absoluteFile
+        }
+        if (customIconExists) {
+            if (generatedIcon.isFile && generatedIcon.readText().contains("qtcm-default-launcher")) {
+                generatedIcon.delete()
+            }
+            return
+        }
+        if (generatedIcon.isFile) return
+
+        projectDir.put("res/values/qtcm_launcher_colors.xml", LAUNCHER_COLORS)
+        projectDir.put("res/drawable/qtcm_launcher_foreground.xml", LAUNCHER_FOREGROUND)
+        projectDir.put("res/mipmap-anydpi-v26/ic_launcher.xml", ADAPTIVE_LAUNCHER)
+    }
+
+    private const val LAUNCHER_COLORS = """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qtcm_launcher_background">#142C20</color>
+</resources>
+"""
+
+    private const val LAUNCHER_FOREGROUND = """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#A4C639" android:strokeWidth="5"
+        android:strokeLineCap="round" android:pathData="M38,32 L30,20 M70,32 L78,20" />
+    <path android:fillColor="#A4C639"
+        android:pathData="M24,48 C24,34 35,24 49,24 L59,24 C73,24 84,35 84,49 L84,64 L24,64 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M39,43 a3.5,3.5 0,1 0,0.1 0 M69,43 a3.5,3.5 0,1 0,0.1 0" />
+    <path android:fillColor="#A4C639"
+        android:pathData="M22,68 C22,65 25,62 28,62 L80,62 C83,62 86,65 86,68 L86,82 C86,85 83,88 80,88 L28,88 C25,88 22,85 22,82 Z" />
+    <path android:fillColor="#A4C639"
+        android:pathData="M12,68 C12,65 15,63 18,63 L21,63 L21,82 L18,82 C15,82 12,80 12,77 Z M87,63 L90,63 C93,63 96,65 96,68 L96,77 C96,80 93,82 90,82 L87,82 Z" />
+    <path android:fillColor="#A4C639"
+        android:pathData="M35,86 L47,86 L47,98 C47,101 44,103 41,103 C38,103 35,101 35,98 Z M61,86 L73,86 L73,98 C73,101 70,103 67,103 C64,103 61,101 61,98 Z" />
+</vector>
+"""
+
+    private const val ADAPTIVE_LAUNCHER = """<?xml version="1.0" encoding="utf-8"?>
+<!-- qtcm-default-launcher: replace this resource or add mipmap/ic_launcher.png to use custom art. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/qtcm_launcher_background" />
+    <foreground android:drawable="@drawable/qtcm_launcher_foreground" />
+</adaptive-icon>
+"""
 
     private fun File.put(relative: String, text: String) {
         val target = File(this, relative)

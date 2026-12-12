@@ -16,6 +16,28 @@ class Aapt2LinkCommandBuilderTest {
         assertEquals("/toolchain/packaging/android.jar", command[command.indexOf("-I") + 1])
         assertEquals("app/AndroidManifest.xml", command[command.indexOf("--manifest") + 1])
         assertEquals("build/app/output/app.apk", command[command.indexOf("-o") + 1])
+        assertEquals("26", command[command.indexOf("--min-sdk-version") + 1])
+        assertEquals("36", command[command.indexOf("--target-sdk-version") + 1])
+    }
+
+    @Test
+    fun `aapt2 compile command scans the resource tree into an archive`() {
+        val command = Aapt2CompileCommandBuilder.build("/tools/aapt2", "app/res", "build/resources.zip")
+        assertEquals(listOf("/tools/aapt2", "compile", "--dir", "app/res", "-o", "build/resources.zip"), command)
+    }
+
+    @Test
+    fun `aapt2 link includes all compiled flat resources`() {
+        val config = Aapt2Config("/tools/aapt2", "/sdk/android.jar")
+        val command = Aapt2LinkCommandBuilder.build(
+            "AndroidManifest.xml",
+            "output.apk",
+            config,
+            listOf("compiled/drawable_icon.flat", "compiled/values_values.arsc.flat"),
+        )
+        assertEquals(2, command.windowed(2).count { it[0] == "-R" })
+        assertTrue(command.contains("compiled/drawable_icon.flat"))
+        assertTrue(command.contains("compiled/values_values.arsc.flat"))
     }
 }
 

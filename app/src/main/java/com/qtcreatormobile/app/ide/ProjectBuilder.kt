@@ -36,6 +36,7 @@ import com.qtcreatormobile.projectmodel.AndroidSdkSupport
 import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
+import com.qtcreatormobile.projectmodel.ProjectTemplates
 import com.qtcreatormobile.projectmodel.ProjectLanguageDetector
 import com.qtcreatormobile.projectmodel.Target
 import com.qtcreatormobile.projectmodel.TargetSources
@@ -348,6 +349,7 @@ class ProjectBuilder(private val app: Application) {
             "As ferramentas de empacotamento Android nao estao completas."
         }
 
+        ProjectTemplates.ensureLauncherResources(projectDir)
         val buildDir = File(projectDir, "build")
         buildDir.mkdirs()
         val manifest = File(buildDir, "AndroidManifest.xml")
@@ -426,7 +428,17 @@ class ProjectBuilder(private val app: Application) {
             executor,
             CppLinkExecutor(ndk, process, projectDir),
             dexer,
-            Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir),
+            Aapt2LinkExecutor(
+                Aapt2Config(
+                    aapt2Path = aapt2.absolutePath,
+                    androidJarPath = androidJar.absolutePath,
+                    resourcesDir = File(projectDir, "res").absolutePath,
+                    minSdkVersion = target.minSdk,
+                    targetSdkVersion = target.targetSdk,
+                ),
+                process,
+                projectDir,
+            ),
             ApkSignerExecutor(
                 ApkSignerConfig(
                     java.absolutePath,
@@ -489,7 +501,7 @@ class ProjectBuilder(private val app: Application) {
         return """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$packageName">
     <uses-sdk android:minSdkVersion="$minSdk" android:targetSdkVersion="$targetSdk" />
-    <application android:label="$escapedName" android:hasCode="${!native}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="$escapedName" android:hasCode="${!native}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="$activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             $nativeMeta

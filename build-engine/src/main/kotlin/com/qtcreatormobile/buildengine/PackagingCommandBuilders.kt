@@ -1,5 +1,14 @@
 package com.qtcreatormobile.buildengine
 
+/** Compiles an Android res/ tree into an archive of AAPT2 .flat resources. */
+object Aapt2CompileCommandBuilder {
+    fun build(aapt2Path: String, resourcesDir: String, outputZipPath: String): List<String> {
+        require(resourcesDir.isNotBlank()) { "O diretório res/ não foi definido." }
+        require(outputZipPath.isNotBlank()) { "O destino dos recursos compilados não foi definido." }
+        return listOf(aapt2Path, "compile", "--dir", resourcesDir, "-o", outputZipPath)
+    }
+}
+
 /** Monta o comando `aapt2 link`: gera o APK base (recursos + AndroidManifest.xml compilados). */
 object Aapt2LinkCommandBuilder {
 
@@ -7,13 +16,21 @@ object Aapt2LinkCommandBuilder {
         manifestPath: String,
         outputApkPath: String,
         config: Aapt2Config,
-    ): List<String> = listOf(
-        config.aapt2Path,
-        "link",
-        "-I", config.androidJarPath,
-        "--manifest", manifestPath,
-        "-o", outputApkPath,
-    )
+        compiledResourceFiles: List<String> = emptyList(),
+    ): List<String> {
+        require(config.minSdkVersion > 0) { "minSdk inválido para o AAPT2." }
+        require(config.targetSdkVersion >= config.minSdkVersion) { "targetSdk não pode ser inferior ao minSdk." }
+        return buildList {
+            add(config.aapt2Path)
+            add("link")
+            add("-I"); add(config.androidJarPath)
+            add("--manifest"); add(manifestPath)
+            add("--min-sdk-version"); add(config.minSdkVersion.toString())
+            add("--target-sdk-version"); add(config.targetSdkVersion.toString())
+            compiledResourceFiles.forEach { file -> add("-R"); add(file) }
+            add("-o"); add(outputApkPath)
+        }
+    }
 }
 
 /** Monta o comando que roda o d8 via JVM: `java -cp d8.jar com.android.tools.r8.D8 ...`. */

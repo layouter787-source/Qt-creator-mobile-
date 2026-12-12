@@ -1,6 +1,16 @@
 package com.qtcreatormobile.buildengine
 
 import java.io.File
+import java.math.BigInteger
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.util.Date
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -40,21 +50,60 @@ class D8ExecutorTest {
 
 class ApkSignerExecutorTest {
     @Test
-    fun `runs apksigner and reports success`() {
-        val config = ApkSignerConfig(
-            javaPath = "/t/java",
-            apksignerJarPath = "/t/apksigner.jar",
-            keystorePath = "/t/debug.keystore",
-            keystorePassword = "android",
-            keyAlias = "androiddebugkey",
-            keyPassword = "android",
-        )
-        val runner = FakeProcessRunner(ProcessResult(0, "signed", ""))
-        val executor = ApkSignerExecutor(config, runner, File("."))
+    fun `signs and verifies a ZIP APK in process without starting the external JVM`() {
+        val root = kotlin.io.path.createTempDirectory("qtcm-apksig-test").toFile()
+        try {
+            val password = "test-password"
+            val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val now = Date()
+            val subject = X500Name("CN=Qt Creator Mobile Test")
+            val certHolder = JcaX509v3CertificateBuilder(
+                subject,
+                BigInteger.ONE,
+                Date(now.time - 60_000),
+                Date(now.time + 86_400_000),
+                subject,
+                keyPair.public,
+            )
+            val certificate = JcaX509CertificateConverter().getCertificate(
+                certHolder.build(JcaContentSignerBuilder("SHA256withRSA").build(keyPair.private))
+            )
+            val keyStore = KeyStore.getInstance("PKCS12").apply {
+                load(null, null)
+                setKeyEntry("test-key", keyPair.private, password.toCharArray(), arrayOf(certificate))
+            }
+            val keyStoreFile = File(root, "test.p12")
+            keyStoreFile.outputStream().use { keyStore.store(it, password.toCharArray()) }
 
-        val result = executor.sign("build/app.apk")
+            val apk = File(root, "unsigned.apk")
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write("<manifest package=\"com.example.test\"/>".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("classes.dex"))
+                zip.write(byteArrayOf(0x64, 0x65, 0x78, 0x0A))
+                zip.closeEntry()
+            }
 
-        assertTrue(result.succeeded)
-        assertTrue(runner.lastCommand!!.contains("build/app.apk"))
+            val runner = FakeProcessRunner(ProcessResult(0, "external signer should not run", ""))
+            val config = ApkSignerConfig(
+                javaPath = "/unused/java",
+                apksignerJarPath = "/unused/apksigner.jar",
+                keystorePath = keyStoreFile.absolutePath,
+                keystorePassword = password,
+                keyAlias = "test-key",
+                keyPassword = password,
+                keystoreType = "PKCS12",
+                minSdkVersion = 26,
+            )
+            val result = ApkSignerExecutor(config, runner, root).sign(apk.absolutePath)
+
+            assertTrue(result.succeeded, result.log)
+            assertTrue(apk.length() > 0L)
+            assertEquals(null, runner.lastCommand)
+            assertTrue(ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(26).build().verify().isVerified)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

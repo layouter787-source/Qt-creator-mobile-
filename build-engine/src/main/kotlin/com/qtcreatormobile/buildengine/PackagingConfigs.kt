@@ -4,6 +4,11 @@ data class Aapt2Config(
     val aapt2Path: String,
     /** Caminho para o android.jar (framework) contra o qual os recursos sao resolvidos. */
     val androidJarPath: String,
+    /** Optional Android res/ source directory to compile before linking. */
+    val resourcesDir: String? = null,
+    /** SDK levels injected into the final manifest during resource linking. */
+    val minSdkVersion: Int = 26,
+    val targetSdkVersion: Int = 36,
 )
 
 /** d8 e uma ferramenta Java: `java -cp d8.jar com.android.tools.r8.D8 ...`. */
