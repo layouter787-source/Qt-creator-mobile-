@@ -91,7 +91,7 @@ private val KOTLIN_WORDS = arrayOf(
     "setContentView", "System.loadLibrary", "android.os.Bundle", "android.app.Activity", "android.widget.TextView",
 )
 
-private fun applyLanguage(editor: CodeEditor, fileName: String, highlight: Boolean, onError: (String) -> Unit) {
+private fun applyLanguage(editor: CodeEditor, fileName: String, documentText: String, highlight: Boolean, onError: (String) -> Unit) {
     val scope = if (highlight) scopeFor(fileName) else null
     try {
         if (scope == null) {
@@ -105,7 +105,17 @@ private fun applyLanguage(editor: CodeEditor, fileName: String, highlight: Boole
             "source.kotlin" -> KOTLIN_WORDS
             else -> null
         }
-        if (words != null) language.setCompleterKeywords(words)
+        if (words != null) {
+            // Sugestoes combinam palavras da linguagem com identificadores ja usados
+            // no arquivo, dando completions locais mesmo sem servidor LSP configurado.
+            val localSymbols = Regex("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b")
+                .findAll(documentText)
+                .map { it.value }
+                .distinct()
+                .take(300)
+                .toList()
+            language.setCompleterKeywords((words.asList() + localSymbols).distinct().toTypedArray())
+        }
         editor.setEditorLanguage(language)
     } catch (t: Throwable) {
         CrashLog.event(editor.context, "realce falhou para $fileName: ${t.javaClass.simpleName}: ${t.message}")
@@ -197,7 +207,7 @@ fun CodeEditorView(
         handle.loadedPath = null
         try {
             CrashLog.event(editor.context, "abrindo ${file.name}")
-            applyLanguage(editor, file.name, settings.syntaxHighlight, onError)
+            applyLanguage(editor, file.name, text, settings.syntaxHighlight, onError)
             editor.setText(text)
             handle.loadedPath = file.absolutePath
         } catch (t: Throwable) {
