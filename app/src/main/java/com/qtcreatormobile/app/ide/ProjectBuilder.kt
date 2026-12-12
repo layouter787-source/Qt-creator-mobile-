@@ -168,9 +168,9 @@ class ProjectBuilder(private val app: Application) {
             val cppRoot = File(File(app.filesDir, "toolchain"), ToolchainLayout.subdirFor(Language.CPP))
             val clang = File(cppRoot, "usr/bin/clang")
             val downloader = HttpDownloader()
+            val alias = "/data/data/" + app.packageName + "/files/usr"
             if (!clang.isFile) {
                 onStage("Preparando compilador C/C++")
-                val alias = "/data/data/" + app.packageName + "/files/usr"
                 TermuxToolchainInstaller(prefixAlias = alias, downloader = downloader).install(cppRoot)
             }
             ensureNativeRuntimeLibraries(cppRoot, downloader, alias, onStage)
