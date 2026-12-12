@@ -44,6 +44,13 @@ class DownloadControl {
 
 class HttpDownloader(private val control: DownloadControl = DownloadControl()) : Downloader {
     private companion object {
+        private const val MAX_RETRIES = 4
+        private const val RETRY_BASE_DELAY_MS = 1_000L
+        private const val CONNECT_TIMEOUT_MS = 30_000
+        private const val READ_TIMEOUT_MS = 60_000
+        private const val BUFFER_SIZE = 64 * 1024
+        private val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)")
+
         /**
          * Um trava por arquivo de destino (compartilhada por todas as instancias): duas chamadas
          * para o mesmo destino nunca escrevem/renomeiam o mesmo `.part` ao mesmo tempo.
@@ -64,39 +71,106 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
             listener.onProgress(DownloadProgress(destination.length(), destination.length()))
             return
         }
+
         val partial = File(destination.parentFile ?: File("."), destination.name + ".part")
         val partialSource = File(partial.parentFile ?: File("."), partial.name + ".source")
         if (partial.exists() && (!partialSource.isFile || partialSource.readText() != url)) partial.delete()
         partialSource.writeText(url)
+
+        var attempt = 0
+        while (true) {
+            if (control.isPaused()) throw DownloadPausedException()
+            try {
+                downloadAttempt(url, destination, partial, completeSource, partialSource, listener)
+                return
+            } catch (e: DownloadPausedException) {
+                throw e
+            } catch (e: IOException) {
+                if (control.isPaused()) throw DownloadPausedException()
+                if (attempt >= MAX_RETRIES) {
+                    throw IOException(
+                        "Falha ao descarregar ${destination.name} após ${MAX_RETRIES + 1} tentativas. " +
+                            "Os bytes recebidos foram preservados para retomar na próxima tentativa. " +
+                            "Último erro: ${e.message}",
+                        e,
+                    )
+                }
+                val delay = RETRY_BASE_DELAY_MS * (1L shl attempt.coerceAtMost(10))
+                try {
+                    Thread.sleep(delay)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("Download interrompido enquanto aguardava nova tentativa.", interrupted)
+                }
+                attempt++
+            }
+        }
+    }
+
+    private fun downloadAttempt(
+        url: String,
+        destination: File,
+        partial: File,
+        completeSource: File,
+        partialSource: File,
+        listener: DownloadProgressListener,
+    ) {
         var offset = partial.length()
         var connection: HttpURLConnection? = null
         try {
             connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 20_000
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = true
             if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
             control.bind(connection)
             val code = connection.responseCode
-            if (code == 416 && offset > 0L) {
+
+            if (code == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE && offset > 0L) {
                 val completeLength = connection.getHeaderField("Content-Range")?.substringAfter("*/")?.toLongOrNull()
-                if (completeLength == offset) {
+                if (completeLength == offset && offset > 0L) {
                     moveCompletedFile(partial, destination)
                     completeSource.writeText(url)
                     partialSource.delete()
                     listener.onProgress(DownloadProgress(offset, offset))
                     return
                 }
+                // Partial maior que o recurso remoto: descarta-a e tenta novamente do início.
+                partial.delete()
+                throw IOException("O servidor rejeitou o intervalo de retoma; a transferência será reiniciada.")
             }
             if (code !in 200..299) throw IOException("Servidor respondeu HTTP $code para $url")
-            val append = offset > 0 && code == HttpURLConnection.HTTP_PARTIAL
-            if (offset > 0 && !append) {
+
+            val append = offset > 0L && code == HttpURLConnection.HTTP_PARTIAL
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
+                val range = CONTENT_RANGE.matchEntire(connection.getHeaderField("Content-Range").orEmpty())
+                    ?: throw IOException("Resposta HTTP 206 sem Content-Range válido.")
+                val rangeStart = range.groupValues[1].toLongOrNull()
+                    ?: throw IOException("Content-Range inválido.")
+                if (rangeStart != if (append) offset else 0L) {
+                    partial.delete()
+                    throw IOException("O servidor retomou no byte $rangeStart, mas era esperado ${if (append) offset else 0L}.")
+                }
+            }
+            if (offset > 0L && !append) {
+                // O servidor ignorou Range e enviou 200: nunca anexar o corpo ao parcial antigo.
                 partial.delete()
                 offset = 0L
             }
-            val totalBytes = connection.contentLengthLong.let { if (it < 0) -1 else it + offset }
+
+            val responseLength = connection.contentLengthLong
+            val rangeTotal = connection.getHeaderField("Content-Range")
+                ?.substringAfterLast("/")
+                ?.toLongOrNull()
+            val totalBytes = when {
+                rangeTotal != null -> rangeTotal
+                responseLength >= 0L -> responseLength + offset
+                else -> -1L
+            }
+
             connection.inputStream.use { input ->
                 FileOutputStream(partial, append).buffered().use { output ->
-                    val buffer = ByteArray(64 * 1024)
+                    val buffer = ByteArray(BUFFER_SIZE)
                     var downloaded = offset
                     while (true) {
                         if (control.isPaused()) throw DownloadPausedException()
@@ -109,11 +183,13 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
                     output.flush()
                 }
             }
-            // Conexao que cai no meio pode terminar "limpa" (-1) com o arquivo cortado; sem esta
-            // checagem o arquivo truncado seria tratado como completo e falharia so na extracao.
-            if (totalBytes > 0 && partial.length() != totalBytes) {
-                throw IOException("Download incompleto de ${destination.name}: ${partial.length()} de $totalBytes bytes")
+            if (totalBytes > 0L && partial.length() != totalBytes) {
+                throw IOException(
+                    "Download incompleto de ${destination.name}: ${partial.length()} de $totalBytes bytes. " +
+                        "A transferência será retomada automaticamente.",
+                )
             }
+            if (partial.length() == 0L) throw IOException("O servidor devolveu um ficheiro vazio para ${destination.name}.")
             moveCompletedFile(partial, destination)
             completeSource.writeText(url)
             partialSource.delete()
