@@ -75,38 +75,44 @@ class KotlinInstaller(
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
+    private val includeComposeDependencies: Boolean = true,
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: java.io.File) {
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
         val kotlinVersion = ComposeMaterial3Artifacts.KOTLIN_VERSION
-        val kotlincUrl = releaseResolver.resolveReleaseAssetUrl(
-            owner = "JetBrains",
-            repo = "kotlin",
-            tag = "v$kotlinVersion",
-            assetName = "kotlin-compiler-$kotlinVersion.zip",
-        )
-        RemoteToolchainInstaller(
-            downloadUrl = kotlincUrl,
-            downloader = downloader,
-            extractor = ArchiveExtractors.forUrl(kotlincUrl),
-            flattenAfterExtract = true,
-            progressListener = progressListener,
-            stageListener = stageListener,
-        ).install(installRootDir)
-
+        // Prefer the distribution bundled in the APK. Remote installation is
+        // retained only as a fallback for older installations.
+        if (!java.io.File(installRootDir, "bin/kotlinc").isFile) {
+            val kotlincUrl = releaseResolver.resolveReleaseAssetUrl(
+                owner = "JetBrains",
+                repo = "kotlin",
+                tag = "v$kotlinVersion",
+                assetName = "kotlin-compiler-$kotlinVersion.zip",
+            )
+            RemoteToolchainInstaller(
+                downloadUrl = kotlincUrl,
+                downloader = downloader,
+                extractor = ArchiveExtractors.forUrl(kotlincUrl),
+                flattenAfterExtract = true,
+                progressListener = progressListener,
+                stageListener = stageListener,
+            ).install(installRootDir)
+        }
         stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         val libsDir = java.io.File(installRootDir, "compose-libs")
         libsDir.mkdirs()
 
-        downloadJarInto(
-            libsDir,
-            ComposeMaterial3Artifacts.composeCompilerPlugin,
-            "jar",
-            MavenArtifactDownloader.MAVEN_CENTRAL,
-        )
-
-        val artifacts = ComposeMaterial3Artifacts.artifacts
+        if (includeComposeDependencies) {
+            downloadJarInto(
+                libsDir,
+                ComposeMaterial3Artifacts.composeCompilerPlugin,
+                "jar",
+                MavenArtifactDownloader.MAVEN_CENTRAL,
+            )
+        }
+        val artifacts = if (includeComposeDependencies) ComposeMaterial3Artifacts.artifacts
+        else ComposeMaterial3Artifacts.artifacts.filter { it.first.artifact == "kotlin-stdlib" }
         artifacts.forEachIndexed { index, (coordinate, packaging, repository) ->
             downloadJarInto(libsDir, coordinate, packaging, repository)
             progressListener.onProgress(DownloadProgress((index + 1).toLong(), artifacts.size.toLong()))
