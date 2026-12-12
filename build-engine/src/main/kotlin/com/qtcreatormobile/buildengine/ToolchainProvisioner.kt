@@ -26,8 +26,9 @@ interface ToolchainInstaller {
  * (hash de cada arquivo obrigatorio).
  *  - Manifesto ausente e binario presente: instalacao anterior ao manifesto; ele e gravado agora
  *    (os hashes registrados sao os do que ja esta no disco).
- *  - Manifesto invalido (arquivo ausente ou alterado): a instalacao e considerada corrompida,
- *    a pasta e removida e o toolchain e instalado de novo.
+ *  - Manifesto invalido (arquivo ausente ou alterado): a instalacao e considerada corrompida;
+ *    so os arquivos do manifesto e os marcadores de pacote sao removidos (a pasta pode conter
+ *    outras coisas, como o sysroot do NDK) e o toolchain e instalado de novo.
  *  - Apos instalar, o manifesto e gravado.
  */
 class CachingToolchainProvisioner(
@@ -42,13 +43,14 @@ class CachingToolchainProvisioner(
         val binaryFile = File(expectedBinaryPath)
 
         var needsInstall = !binaryFile.exists()
-        if (!needsInstall && manifest != null) {
-            when (InstallManifestStore.verify(installRootDir)) {
+        var manifestMissing = false
+        if (manifest != null) {
+            when (InstallManifestStore.verify(installRootDir, manifest.toolId)) {
                 is ManifestVerification.Ok -> Unit
-                is ManifestVerification.Missing -> Unit // sera gravado apos a checagem final
+                is ManifestVerification.Missing -> manifestMissing = true
                 is ManifestVerification.Invalid -> {
-                    // Instalacao corrompida: recomeca do zero em vez de confiar em arquivos alterados.
-                    installRootDir.deleteRecursively()
+                    // Instalacao corrompida: recomeca em vez de confiar em arquivos alterados.
+                    InstallManifestStore.invalidate(installRootDir, manifest.toolId)
                     needsInstall = true
                 }
             }
@@ -67,7 +69,7 @@ class CachingToolchainProvisioner(
             )
         }
 
-        if (manifest != null && (needsInstall || InstallManifestStore.verify(installRootDir) is ManifestVerification.Missing)) {
+        if (manifest != null && (needsInstall || manifestMissing)) {
             InstallManifestStore.write(installRootDir, manifest)
         }
 

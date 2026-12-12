@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 class InstallManifestTest {
 
-    private fun spec(vararg files: String) = ManifestSpec("fake", "1.0", "test", files.toList())
+    private fun spec(vararg files: String, tool: String = "fake") = ManifestSpec(tool, "1.0", "test", files.toList())
 
     private fun tempRoot(): File = Files.createTempDirectory("manifest").toFile()
 
@@ -20,13 +20,13 @@ class InstallManifestTest {
         File(root, "bin").mkdirs()
         File(root, "bin/tool").writeText("binario")
         InstallManifestStore.write(root, spec("bin/tool"))
-        assertIs<ManifestVerification.Ok>(InstallManifestStore.verify(root))
-        assertEquals("fake", InstallManifestStore.read(root)?.toolId)
+        assertIs<ManifestVerification.Ok>(InstallManifestStore.verify(root, "fake"))
+        assertEquals("fake", InstallManifestStore.read(root, "fake")?.toolId)
     }
 
     @Test
     fun `sem manifesto retorna Missing`() {
-        assertIs<ManifestVerification.Missing>(InstallManifestStore.verify(tempRoot()))
+        assertIs<ManifestVerification.Missing>(InstallManifestStore.verify(tempRoot(), "fake"))
     }
 
     @Test
@@ -37,7 +37,7 @@ class InstallManifestTest {
         InstallManifestStore.write(root, spec("a", "b"))
         File(root, "a").writeText("alterado")
         File(root, "b").delete()
-        val result = InstallManifestStore.verify(root)
+        val result = InstallManifestStore.verify(root, "fake")
         assertIs<ManifestVerification.Invalid>(result)
         assertEquals(2, result.problems.size)
     }
@@ -48,7 +48,19 @@ class InstallManifestTest {
     }
 
     @Test
-    fun `provisionador reinstala quando o manifesto esta invalido`() {
+    fun `ferramentas que dividem a mesma pasta tem manifestos independentes`() {
+        val root = tempRoot()
+        File(root, "aapt2").writeText("a")
+        File(root, "android.jar").writeText("j")
+        InstallManifestStore.write(root, spec("aapt2", tool = "aapt2"))
+        InstallManifestStore.write(root, spec("android.jar", tool = "android-jar"))
+        File(root, "android.jar").writeText("corrompido")
+        assertIs<ManifestVerification.Ok>(InstallManifestStore.verify(root, "aapt2"))
+        assertIs<ManifestVerification.Invalid>(InstallManifestStore.verify(root, "android-jar"))
+    }
+
+    @Test
+    fun `provisionador reinstala quando o manifesto esta invalido sem apagar outros arquivos da pasta`() {
         val root = tempRoot()
         var installs = 0
         val installer = object : ToolchainInstaller {
@@ -63,6 +75,10 @@ class InstallManifestTest {
 
         provisioner.ensureAvailable()
         assertEquals(1, installs)
+        // Algo que o usuario importou na mesma pasta (ex.: sysroot do NDK) nao pode ser perdido.
+        File(root, "sysroot").mkdirs()
+        File(root, "sysroot/stdio.h").writeText("header")
+
         provisioner.ensureAvailable() // intacto: nao reinstala
         assertEquals(1, installs)
 
@@ -70,7 +86,8 @@ class InstallManifestTest {
         provisioner.ensureAvailable() // hash diferente: reinstala
         assertEquals(2, installs)
         assertEquals("ok", binary.readText())
-        assertTrue(InstallManifestStore.verify(root) is ManifestVerification.Ok)
+        assertTrue(InstallManifestStore.verify(root, "fake") is ManifestVerification.Ok)
+        assertEquals("header", File(root, "sysroot/stdio.h").readText())
     }
 
     @Test
