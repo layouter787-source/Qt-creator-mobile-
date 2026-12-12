@@ -2,10 +2,10 @@ package com.qtcreatormobile.buildengine
 
 /** Compiles an Android res/ tree into an archive of AAPT2 .flat resources. */
 object Aapt2CompileCommandBuilder {
-    fun build(aapt2Path: String, resourcesDir: String, outputZipPath: String): List<String> {
+    fun build(aapt2Path: String, resourcesDir: String, outputDirectory: String): List<String> {
         require(resourcesDir.isNotBlank()) { "O diretório res/ não foi definido." }
-        require(outputZipPath.isNotBlank()) { "O destino dos recursos compilados não foi definido." }
-        return listOf(aapt2Path, "compile", "--dir", resourcesDir, "-o", outputZipPath)
+        require(outputDirectory.isNotBlank()) { "O diretório de saída dos recursos compilados não foi definido." }
+        return listOf(aapt2Path, "compile", "--dir", resourcesDir, "-o", outputDirectory)
     }
 }
 

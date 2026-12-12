@@ -21,9 +21,9 @@ class Aapt2LinkCommandBuilderTest {
     }
 
     @Test
-    fun `aapt2 compile command scans the resource tree into an archive`() {
-        val command = Aapt2CompileCommandBuilder.build("/tools/aapt2", "app/res", "build/resources.zip")
-        assertEquals(listOf("/tools/aapt2", "compile", "--dir", "app/res", "-o", "build/resources.zip"), command)
+    fun `aapt2 compile command scans the resource tree into a flat output directory`() {
+        val command = Aapt2CompileCommandBuilder.build("/tools/aapt2", "app/res", "build/compiled-resources")
+        assertEquals(listOf("/tools/aapt2", "compile", "--dir", "app/res", "-o", "build/compiled-resources"), command)
     }
 
     @Test

@@ -9,7 +9,6 @@ import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
-import java.util.zip.ZipInputStream
 
 data class PackagingStepResult(
     val succeeded: Boolean,
@@ -41,21 +40,24 @@ class Aapt2LinkExecutor(
         val resourceDir = config.resourcesDir?.let(::File)
         if (resourceDir != null && resourceDir.isDirectory && resourceDir.walkTopDown().any { it.isFile }) {
             val intermediateRoot = File(File(outputApkPath).parentFile ?: workingDir, "aapt2-resources")
-            val archive = File(intermediateRoot, "compiled-resources.zip")
             val flatDirectory = File(intermediateRoot, "flat")
-            intermediateRoot.mkdirs()
-            archive.delete()
-            val compileCommand = Aapt2CompileCommandBuilder.build(config.aapt2Path, resourceDir.absolutePath, archive.absolutePath)
+            flatDirectory.deleteRecursively()
+            flatDirectory.mkdirs()
+            val compileCommand = Aapt2CompileCommandBuilder.build(
+                config.aapt2Path,
+                resourceDir.absolutePath,
+                flatDirectory.absolutePath,
+            )
             val compileResult = processRunner.run(compileCommand, workingDir)
             logs += "[aapt2 compile] " + if (compileResult.succeeded) compileResult.stdout else compileResult.stderr
             if (!compileResult.succeeded) {
                 return PackagingStepResult(false, logs.joinToString("\n"))
             }
-            try {
-                compiledResources += extractCompiledResources(archive, flatDirectory).map { it.absolutePath }
-            } catch (failure: Exception) {
-                return PackagingStepResult(false, logs.joinToString("\n") + "\nFalha ao extrair recursos AAPT2: " + failure.message)
-            }
+            compiledResources += flatDirectory.walkTopDown()
+                .filter { it.isFile && it.extension == "flat" }
+                .sortedBy { it.absolutePath }
+                .map { it.absolutePath }
+                .toList()
             if (compiledResources.isEmpty()) {
                 return PackagingStepResult(false, logs.joinToString("\n") + "\nO AAPT2 não produziu nenhum ficheiro .flat.")
             }
@@ -66,27 +68,6 @@ class Aapt2LinkExecutor(
         return PackagingStepResult(result.succeeded, logs.joinToString("\n"))
     }
 
-    private fun extractCompiledResources(archive: File, destination: File): List<File> {
-        require(archive.isFile) { "O arquivo de recursos compilados não foi criado." }
-        destination.deleteRecursively()
-        destination.mkdirs()
-        val canonicalRoot = destination.canonicalFile.toPath()
-        ZipInputStream(archive.inputStream().buffered()).use { input ->
-            while (true) {
-                val entry = input.nextEntry ?: break
-                val output = File(destination, entry.name).canonicalFile
-                require(output.toPath().startsWith(canonicalRoot)) { "Entrada ZIP fora da pasta de recursos: ${entry.name}" }
-                if (entry.isDirectory) {
-                    output.mkdirs()
-                } else {
-                    output.parentFile?.mkdirs()
-                    output.outputStream().buffered().use { input.copyTo(it) }
-                }
-                input.closeEntry()
-            }
-        }
-        return destination.walkTopDown().filter { it.isFile && it.extension == "flat" }.sortedBy { it.absolutePath }.toList()
-    }
 }
 
 /** Converte .class em classes.dex via `d8` de verdade (rodado como `java -cp d8.jar ...`). */
