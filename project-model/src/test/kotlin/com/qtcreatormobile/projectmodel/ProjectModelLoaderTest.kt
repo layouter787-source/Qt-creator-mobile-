@@ -17,6 +17,7 @@ class ProjectModelLoaderTest {
           - id: app
             type: android-app
             minSdk: 26
+            targetSdk: 36
             sources:
               cpp:
                 - src/native/foo.cpp
@@ -33,6 +34,22 @@ class ProjectModelLoaderTest {
         assertEquals(listOf(Language.CPP, Language.KOTLIN), model.languages)
         assertEquals(1, model.targets.size)
         assertEquals(EntryPoint.KOTLIN_WRAPPER, model.targets[0].entryPoint)
+        assertEquals(36, model.targets[0].targetSdk)
+    }
+
+    @Test
+    fun `legacy projects without targetSdk inherit minSdk`() {
+        val legacyYaml = validYaml.replace("            targetSdk: 36\n", "")
+        val model = ProjectModelLoader.loadFromStream(legacyYaml.byteInputStream())
+        assertEquals(26, model.targets.single().targetSdk)
+    }
+
+    @Test
+    fun `rejects targetSdk below minSdk`() {
+        val invalidYaml = validYaml.replace("targetSdk: 36", "targetSdk: 25")
+        assertFailsWith<ProjectModelException> {
+            ProjectModelLoader.loadFromStream(invalidYaml.byteInputStream())
+        }
     }
 
     @Test
