@@ -102,7 +102,12 @@ private fun scopeFor(fileName: String): String? {
     return when (fileName.substringAfterLast('.', "").lowercase()) {
         "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "source.cpp"
         "java" -> "source.java"
-        "kt", "kts" -> "source.kotlin"
+        "kt" -> "source.kotlin"
+        "py", "pyw" -> "source.python"
+        "js", "jsx", "mjs", "cjs" -> "source.js"
+        "ts", "tsx" -> "source.ts"
+        "html", "htm" -> "text.html.basic"
+        "css", "scss", "sass", "less" -> "source.css"
         "xml" -> "text.xml"
         "json" -> "source.json"
         "yaml", "yml" -> "source.yaml"
