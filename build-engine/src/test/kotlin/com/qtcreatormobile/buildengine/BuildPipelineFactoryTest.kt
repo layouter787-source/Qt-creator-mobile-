@@ -3,9 +3,12 @@ package com.qtcreatormobile.buildengine
 import com.qtcreatormobile.projectmodel.Language
 import java.io.File
 import java.nio.file.Files
+import java.security.KeyStore
+import java.security.MessageDigest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -66,25 +69,35 @@ class BuildPipelineFactoryTest {
     }
 
     @Test
-    fun `create generates the debug keystore once and reuses it afterwards`() {
+    fun `create generates a valid debug PKCS12 keystore and reuses it without invoking keytool`() {
         val paths = ToolchainPaths(File(tempDir, "toolchain"))
+        var processCalls = 0
         val runner = object : ProcessRunner {
-            var keytoolCalls = 0
             override fun run(command: List<String>, workingDir: File): ProcessResult {
-                if (command.contains("-genkeypair")) {
-                    keytoolCalls++
-                    paths.debugKeystore.parentFile.mkdirs()
-                    paths.debugKeystore.writeText("keystore")
-                }
-                return ProcessResult(0, "", "")
+                processCalls++
+                return ProcessResult(127, "", "No child process should be needed to create the debug keystore.")
             }
         }
 
         BuildPipelineFactory.create(paths, runner, tempDir)
-        assertTrue(paths.debugKeystore.exists())
-        assertEquals(1, runner.keytoolCalls)
+
+        assertTrue(paths.debugKeystore.isFile)
+        assertTrue(paths.debugKeystore.length() > 0L)
+        assertEquals(0, processCalls)
+
+        val keyStore = KeyStore.getInstance("PKCS12")
+        paths.debugKeystore.inputStream().use {
+            keyStore.load(it, DebugKeystoreDefaults.STORE_PASSWORD.toCharArray())
+        }
+        assertTrue(keyStore.isKeyEntry(DebugKeystoreDefaults.KEY_ALIAS))
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        val originalHash = digest.digest(paths.debugKeystore.readBytes())
 
         BuildPipelineFactory.create(paths, runner, tempDir)
-        assertEquals(1, runner.keytoolCalls)
+
+        val reusedHash = digest.digest(paths.debugKeystore.readBytes())
+        assertContentEquals(originalHash, reusedHash, "A valid debug keystore should be reused unchanged.")
+        assertEquals(0, processCalls)
     }
 }
