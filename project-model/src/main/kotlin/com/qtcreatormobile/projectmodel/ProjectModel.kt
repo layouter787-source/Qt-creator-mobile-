@@ -51,12 +51,16 @@ data class Target(
     val entryPoint: EntryPoint,
     /** Target behavior API; legacy project files default to their minSdk. */
     val targetSdk: Int = minSdk,
+    /** Android platform used to compile symbols; older projects default to API 36. */
+    val compileSdk: Int = AndroidSdkSupport.DEFAULT_COMPILE_API,
 )
 
 /** Stable Android API levels provided by the bundled framework/toolchain. */
 object AndroidSdkSupport {
     const val MIN_API = 26
+    const val MIN_COMPILE_API = 34
     const val MAX_STABLE_API = 36
+    const val DEFAULT_COMPILE_API = 36
 }
 
 data class ProjectModel(
@@ -76,8 +80,11 @@ data class ProjectModel(
             if (target.minSdk !in AndroidSdkSupport.MIN_API..AndroidSdkSupport.MAX_STABLE_API) {
                 throw ProjectModelException("Target '${target.id}': minSdk must be between API 26 and API 36.")
             }
-            if (target.targetSdk !in target.minSdk..AndroidSdkSupport.MAX_STABLE_API) {
-                throw ProjectModelException("Target '${target.id}': targetSdk must be >= minSdk and <= API 36.")
+            if (target.compileSdk !in AndroidSdkSupport.MIN_COMPILE_API..AndroidSdkSupport.MAX_STABLE_API) {
+                throw ProjectModelException("Target '${target.id}': compileSdk must be between API 34 and API 36.")
+            }
+            if (target.targetSdk !in target.minSdk..target.compileSdk) {
+                throw ProjectModelException("Target '${target.id}': targetSdk must be >= minSdk and <= compileSdk.")
             }
             if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
                 if (target.sources.kotlin.isNotEmpty() || target.sources.java.isNotEmpty()) {
