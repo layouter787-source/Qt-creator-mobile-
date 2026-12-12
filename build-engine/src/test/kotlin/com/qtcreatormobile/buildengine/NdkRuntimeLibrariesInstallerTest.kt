@@ -14,10 +14,12 @@ class NdkRuntimeLibrariesInstallerTest {
         val root = Files.createTempDirectory("qtcm-ndk-runtime").toFile()
         try {
             var calls = 0
-            val packageInstaller = ToolchainInstaller { installRoot ->
-                calls++
-                val lib = File(installRoot, "usr/lib").apply { mkdirs() }
-                NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.forEach { File(lib, it).writeBytes(byteArrayOf(1, 2, 3)) }
+            val packageInstaller = object : ToolchainInstaller {
+                override fun install(installRootDir: File) {
+                    calls++
+                    val lib = File(installRootDir, "usr/lib").apply { mkdirs() }
+                    NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.forEach { File(lib, it).writeBytes(byteArrayOf(1, 2, 3)) }
+                }
             }
 
             NdkRuntimeLibrariesInstaller(packageInstaller).install(root)
@@ -34,7 +36,9 @@ class NdkRuntimeLibrariesInstallerTest {
     fun `fails clearly when package did not provide required archives`() {
         val root = Files.createTempDirectory("qtcm-ndk-runtime-missing").toFile()
         try {
-            val packageInstaller = ToolchainInstaller { }
+            val packageInstaller = object : ToolchainInstaller {
+                override fun install(installRootDir: File) = Unit
+            }
             val error = assertFailsWith<BuildEngineException> {
                 NdkRuntimeLibrariesInstaller(packageInstaller).install(root)
             }

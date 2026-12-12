@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Preferencias do editor. */
 data class EditorSettings(
-    val fontSizeSp: Float = 14f,
+    val fontSizeSp: Float = 16f,
     val wordWrap: Boolean = false,
     val lineNumbers: Boolean = true,
     val tabSize: Int = 4,
@@ -27,7 +27,7 @@ class IdeSettings(context: Context) {
     val appearance: StateFlow<AppearanceSettings> = _appearance.asStateFlow()
 
     private fun loadEditor(): EditorSettings = EditorSettings(
-        fontSizeSp = prefs.getFloat("font_size", 14f).coerceIn(10f, 24f),
+        fontSizeSp = prefs.getFloat("font_size", 16f).coerceIn(12f, 24f),
         wordWrap = prefs.getBoolean("word_wrap", false),
         lineNumbers = prefs.getBoolean("line_numbers", true),
         tabSize = prefs.getInt("tab_size", 4).coerceIn(2, 8),
