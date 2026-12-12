@@ -59,6 +59,7 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         SectionTitle("Build e execução")
         SettingsGroup {
             SettingsRow(AppSymbol.Key, "Gerenciador de keystore", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
+            SettingsRow(AppSymbol.Terminal, "NDK para C/C++", "Importar ou verificar o sysroot do Android NDK") { onNavigate("ndk") }
         }
         SectionTitle("Extensões")
         SettingsGroup {
