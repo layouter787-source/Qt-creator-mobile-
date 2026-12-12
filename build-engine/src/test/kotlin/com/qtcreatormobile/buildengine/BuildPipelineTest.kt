@@ -137,6 +137,38 @@ class BuildPipelineTest {
         assertFalse(File(outputApk).exists())
     }
 
+
+    @Test
+    fun `Java only build skips native linker and still packages dex`() {
+        val javaTarget = Target(
+            id = "javaapp",
+            type = "android-app",
+            minSdk = 26,
+            sources = TargetSources(java = listOf("src/Main.java")),
+            entryPoint = EntryPoint.KOTLIN_WRAPPER,
+        )
+        val neverLink = object : LinkExecutor {
+            override fun execute(linkTask: LinkTask, graph: TaskGraph): TaskResult {
+                error("Native linker must not run for a Java-only target.")
+            }
+        }
+        val pipeline = BuildPipeline(
+            taskExecutor = AlwaysSucceedsTaskExecutor(),
+            linkExecutor = neverLink,
+            dexer = AlwaysSucceedsDexer(),
+            aapt2Linker = FakeAapt2Linker(),
+            apkSigner = AlwaysSucceedsApkSigner(),
+        )
+
+        val outputApk = File(tempDir, "out/javaapp.apk").absolutePath
+        val result = pipeline.build(javaTarget, "AndroidManifest.xml", outputApk, buildDir())
+
+        assertTrue(result.succeeded)
+        assertTrue(result.steps.any { it.stepName.startsWith("dex:") })
+        assertTrue(result.steps.none { it.stepName.startsWith("link:") })
+        assertTrue(File(outputApk).isFile)
+    }
+
     @Test
     fun `reports a failed assemble step instead of crashing when the linked so is missing`() {
         val pipeline = BuildPipeline(
