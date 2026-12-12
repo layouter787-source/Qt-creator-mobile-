@@ -16,4 +16,5 @@ object PackagingLayout {
 
     /** Caminhos relativos a raiz do JDK instalado (subdiretorio `java`). */
     const val JAVA_BINARY = "bin/java"
+    const val KEYTOOL_BINARY = "bin/keytool"
 }
