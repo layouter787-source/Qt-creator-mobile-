@@ -161,7 +161,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             ) {
                                 Text(
                                     (if (dirty) "● " else "") + file.name,
-                                    color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(file).takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
+                                    color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(file, MaterialTheme.colorScheme.onSurfaceVariant),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
@@ -409,11 +409,14 @@ private fun fileSymbol(file: File): AppSymbol = when (file.extension.lowercase()
     else -> AppSymbol.Description
 }
 
-private fun languageFileTint(file: File): Color = when (file.extension.lowercase()) {
-    "kt", "kts" -> Color(0xFF8BC9A8)
-    "java" -> Color(0xFFE5A35B)
-    "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> Color(0xFF83B6ED)
-    else -> Color.Unspecified
+private fun languageFileTint(file: File, fallback: Color): Color {
+    val tint = when (file.extension.lowercase()) {
+        "kt", "kts" -> Color(0xFF8BC9A8)
+        "java" -> Color(0xFFE5A35B)
+        "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> Color(0xFF83B6ED)
+        else -> Color.Unspecified
+    }
+    return if (tint == Color.Unspecified) fallback else tint
 }
 
 @Composable
@@ -443,7 +446,7 @@ private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> 
                         AppIcon(if (expanded) AppSymbol.FolderOpen else AppSymbol.Folder, contentDescription = "Pasta", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Spacer(Modifier.width(18.dp))
-                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file).takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant })
+                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file, MaterialTheme.colorScheme.onSurfaceVariant))
                     }
                     Text(
                         entry.file.name,
@@ -451,7 +454,7 @@ private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> 
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file).takeOrElse { MaterialTheme.colorScheme.onSurface },
+                        color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file, MaterialTheme.colorScheme.onSurface),
                     )
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
