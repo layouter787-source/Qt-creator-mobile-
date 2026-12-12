@@ -30,12 +30,23 @@ class ProjectTemplatesTest {
             val dir = ProjectTemplates.create(template.id, "Proj-${template.id}", "com.exemplo.app", root)
             val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
             assertEquals("Proj-${template.id}", model.name, template.id)
+            assertEquals(36, model.targets.single().targetSdk, template.id)
             val sources = model.targets.single().sources
             val declared = sources.cpp + sources.java + sources.kotlin
             assertTrue(declared.isNotEmpty(), template.id)
             // Padroes glob precisam encontrar pelo menos um arquivo real.
             val onDisk = ProjectFiles.allTextFiles(dir).map { ProjectFiles.relativePath(dir, it) }
             assertTrue(onDisk.any { it.startsWith("src/") }, "${template.id}: $onDisk")
+        }
+    }
+
+    @Test
+    fun `rejects unsupported and inverted SDK ranges`() {
+        assertFailsWith<IllegalArgumentException> {
+            ProjectTemplates.create(ProjectTemplates.KOTLIN, "TooHigh", "com.exemplo.toohigh", root, minSdk = 37)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ProjectTemplates.create(ProjectTemplates.KOTLIN, "Inverted", "com.exemplo.inverted", root, minSdk = 29, targetSdk = 28)
         }
     }
 
