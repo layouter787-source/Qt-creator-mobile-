@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Debug, Signed Release and AAB
+    name: Test and build Android packages
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -33,14 +33,45 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
+          packages: platform-tools
 
-      - name: Install Android NDK and CMake
+      - name: Install Android platform, Build Tools, NDK and CMake
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --channel=0 "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
+          set -eu
+          yes 2>/dev/null | sdkmanager --licenses >/dev/null
+          sdkmanager --channel=0 \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.22.1"
 
-      - name: Validate signing secrets
+      - name: Run project unit tests
+        run: |
+          ./gradlew :project-model:test :build-engine:test :ai-client:test --no-daemon --console=plain
+
+      - name: Build Debug APK
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon --console=plain
+
+      - name: Verify Debug APK
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-creator-mobile-debug-apk
+          if-no-files-found: error
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Check release signing secrets
+        id: release-signing
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -48,14 +79,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error::GitHub Secret ausente: $name"
-              exit 1
-            fi
-          done
+          if [[ -n "$KEYSTORE_BASE64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed Release APK/AAB skipped. Configure all four RELEASE_* secrets to enable release packaging."
+          fi
 
       - name: Restore private signing key
+        if: steps.release-signing.outputs.available == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -73,15 +105,13 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Run project tests
+      - name: Build signed Release APK and AAB
+        if: steps.release-signing.outputs.available == 'true'
         run: |
-          ./gradlew :project-model:test :build-engine:test --no-daemon --console=plain
-
-      - name: Build all Android packages
-        run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon --console=plain
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --console=plain
 
       - name: Verify signed Release APK
+        if: steps.release-signing.outputs.available == 'true'
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -91,29 +121,15 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
 
       - name: Verify signed AAB
+        if: steps.release-signing.outputs.available == 'true'
         run: |
           set -euo pipefail
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
           jarsigner -verify -verbose -certs "$AAB"
 
-      - name: Verify all three outputs exist
-        run: |
-          set -euo pipefail
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          test -s app/build/outputs/apk/release/app-release.apk
-          test -s app/build/outputs/bundle/release/app-release.aab
-          echo "Debug APK, signed Release APK and signed AAB generated successfully."
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: qt-creator-mobile-debug-apk
-          if-no-files-found: error
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
-
       - name: Upload signed Release APK
+        if: steps.release-signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: qt-creator-mobile-release-apk
@@ -122,6 +138,7 @@ jobs:
           retention-days: 30
 
       - name: Upload signed AAB
+        if: steps.release-signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: qt-creator-mobile-release-aab
