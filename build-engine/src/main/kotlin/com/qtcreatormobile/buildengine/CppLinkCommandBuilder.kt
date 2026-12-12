@@ -1,5 +1,7 @@
 package com.qtcreatormobile.buildengine
 
+import java.io.File
+
 /**
  * Monta a linha de comando do clang para linkar varios .o num unico .so
  * (biblioteca compartilhada). clang serve como driver de link (invoca o lld).
@@ -15,6 +17,13 @@ object CppLinkCommandBuilder {
             add(config.clangPath)
             add("--target=${NdkTarget.tripleFor(config)}")
             add("--sysroot=${config.sysrootPath}")
+            // As bibliotecas de runtime do Clang (libunwind.a, libatomic.a) ficam no mesmo prefixo do
+            // clang: <prefixo>/bin/clang -> <prefixo>/lib. Sem este -L o lld nao resolve
+            // -l:libunwind.a / -l:libatomic.a mesmo com o pacote ndk-sysroot instalado.
+            val prefixLibDir = File(config.clangPath).parentFile?.parentFile?.resolve("lib")
+            if (prefixLibDir != null) {
+                add("-L${prefixLibDir.absolutePath}")
+            }
             add("-shared")
             add("-o")
             add(linkTask.outputPath)
