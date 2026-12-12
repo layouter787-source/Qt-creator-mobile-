@@ -40,7 +40,6 @@ object KotlinCompileCommandBuilder {
         val compilerHome = File(config.kotlincPath).parentFile?.parentFile
             ?: throw BuildEngineException("Kotlin compiler home ausente.")
         val javaExecutable = File(config.javaHome, "bin/java")
-        check(javaExecutable.isFile) { "Java Runtime ausente para executar o compilador Kotlin." }
         return buildList {
             add(javaExecutable.absolutePath)
             add("-Dkotlin.home=" + compilerHome.absolutePath)
