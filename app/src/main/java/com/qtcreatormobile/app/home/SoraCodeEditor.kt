@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import org.eclipse.tm4e.core.registry.IThemeSource
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.time.Duration
 
 /**
  * TextMate is prepared once while the IDE home screen is being shown.
@@ -57,6 +58,44 @@ object SoraTextMate {
         future
     }
 
+
+    /**
+     * Force tm4e to compile its first-line regular expressions for the bundled languages
+     * during application startup. Without this, the first document of each grammar pays
+     * the lazy grammar/Oniguruma initialization cost while it is already visible.
+     *
+     * This is deliberately a small set of representative lines: normal incremental
+     * analysis remains owned by Sora, and this warm-up does not replace its lexer.
+     */
+    private fun warmUpTokenizers(registry: GrammarRegistry) {
+        val samples = listOf(
+            "source.cpp" to listOf("#include <vector>", "int main() { return 0; }"),
+            "source.java" to listOf("class Warmup {", "  String value = \"ready\"; }"),
+            "source.kotlin" to listOf("fun main() {", "  val value = \"ready\" }"),
+            "source.python" to listOf("def main():", "    value = 'ready'"),
+            "source.js" to listOf("function main() {", "  const value = 'ready'; }"),
+            "source.ts" to listOf("const value: string = 'ready';", "export default value;"),
+            "text.html.basic" to listOf("<main>", "  <p class=\"ready\">ready</p>"),
+            "source.css" to listOf(".main {", "  color: red; }"),
+            "text.xml" to listOf("<root>", "  <item value=\"ready\"/>"),
+            "source.json" to listOf("{", "  \"ready\": true"),
+            "source.yaml" to listOf("app:", "  enabled: true"),
+            "text.html.markdown" to listOf("# Ready", "- code"),
+            "source.shell" to listOf("if [ -n \"$HOME\" ]; then", "  echo ready"),
+            "source.toml" to listOf("[app]", "enabled = true"),
+            "source.cmake" to listOf("project(Warmup)", "add_library(app SHARED main.cpp)"),
+            "source.groovy" to listOf("plugins {", "  id 'com.android.application'"),
+            "source.ini" to listOf("[app]", "enabled=true"),
+        )
+        for ((scope, lines) in samples) {
+            runCatching {
+                val grammar = registry.findGrammar(scope) ?: return@runCatching
+                val first = grammar.tokenizeLine2(lines[0], null, Duration.ofSeconds(2))
+                grammar.tokenizeLine2(lines[1], first.ruleStack, Duration.ofSeconds(2))
+            }
+        }
+    }
+
     /** Suspend without blocking the UI while the one-time grammar preparation completes. */
     suspend fun awaitReady(context: Context) {
         withContext(Dispatchers.IO) {
@@ -82,7 +121,9 @@ object SoraTextMate {
             }
         )
         ThemeRegistry.getInstance().setTheme("dark_vs")
-        GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
+        val grammarRegistry = GrammarRegistry.getInstance()
+        grammarRegistry.loadGrammars("textmate/languages.json")
+        warmUpTokenizers(grammarRegistry)
         initialized = true
     }
 }
