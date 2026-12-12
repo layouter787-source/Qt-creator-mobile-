@@ -67,7 +67,7 @@ object ProjectTemplates {
             "Pacote invalido. Exemplo: com.exemplo.meuapp (minusculas, sem palavras reservadas do Java)."
         }
         require(all.any { it.id == templateId }) { "Modelo desconhecido: $templateId" }
-        require(minSdk in 26..34) { "SDK mínimo não suportado. Escolha entre API 26 e API 34." }
+        require(minSdk in 26..37) { "SDK mínimo não suportado. Escolha entre API 26 e API 37." }
         val dir = File(projectsRoot, name)
         require(!dir.exists()) { "Ja existe um projeto chamado $name." }
         try {
