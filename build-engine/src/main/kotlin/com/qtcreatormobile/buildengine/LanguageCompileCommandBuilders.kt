@@ -43,9 +43,16 @@ object KotlinCompileCommandBuilder {
             ?: throw BuildEngineException("Kotlin compiler home ausente.")
         val javaExecutable = File(config.javaHome, "bin/java")
         val compilerLibDir = File(compilerHome, "lib")
+        // The desktop Kotlin distribution ships Jansi and the JLine Jansi provider.
+        // They try to extract/load a glibc Linux .so on Android (Bionic), which fails with
+        // "libc.so.6 not found". The compiler itself does not need an interactive terminal.
+        // Exclude the complete Jansi integration family, not just the jansi-*.jar filename.
         val compilerJars = compilerLibDir.listFiles { file ->
-            file.isFile && file.extension.equals("jar", ignoreCase = true) &&
-                !file.name.startsWith("jansi-", ignoreCase = true)
+            val name = file.name.lowercase()
+            file.isFile &&
+                file.extension.equals("jar", ignoreCase = true) &&
+                !name.contains("jansi") &&
+                !name.contains("jline-terminal")
         }?.sortedBy { it.name }.orEmpty()
         val compilerClasspath = if (compilerJars.isNotEmpty()) {
             compilerJars.joinToString(File.pathSeparator) { it.absolutePath }
@@ -57,6 +64,9 @@ object KotlinCompileCommandBuilder {
             add(javaExecutable.absolutePath)
             add("-Dkotlin.home=" + compilerHome.absolutePath)
             add("-Djansi.graceful=true")
+            add("-Djansi.mode=strip")
+            add("-Dorg.jline.terminal.dumb=true")
+            add("-Djava.awt.headless=true")
             add("-cp")
             add(compilerClasspath)
             add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")

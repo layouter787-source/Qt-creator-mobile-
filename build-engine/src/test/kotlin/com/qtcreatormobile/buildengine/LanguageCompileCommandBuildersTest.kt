@@ -108,6 +108,36 @@ class KotlinCompileCommandBuilderTest {
     }
 
     @Test
+    fun `excludes Jansi and JLine terminal native providers on Android`() {
+        val home = kotlin.io.path.createTempDirectory("qtcm-kotlin-home").toFile()
+        try {
+            val lib = java.io.File(home, "lib").apply { mkdirs() }
+            listOf(
+                "kotlin-compiler.jar",
+                "kotlin-stdlib.jar",
+                "jansi-2.4.0.jar",
+                "jline-terminal-jansi-3.27.1.jar",
+                "jline-terminal-3.27.1.jar",
+            ).forEach { java.io.File(lib, it).writeBytes(byteArrayOf(1)) }
+
+            val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "src/Main.kt", "build/Main.class")
+            val command = KotlinCompileCommandBuilder.build(
+                task,
+                plainConfig.copy(kotlincPath = java.io.File(home, "bin/kotlinc").absolutePath),
+            )
+            val cp = command[command.indexOf("-cp") + 1]
+            assertTrue(cp.contains("kotlin-compiler.jar"))
+            assertTrue(cp.contains("kotlin-stdlib.jar"))
+            assertTrue(!cp.contains("jansi"))
+            assertTrue(!cp.contains("jline-terminal"))
+            assertTrue(command.contains("-Djansi.mode=strip"))
+            assertTrue(command.contains("-Dorg.jline.terminal.dumb=true"))
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `rejects non-kotlin tasks`() {
         val javaTask = CompileTask(
             id = "compile:app:Main.java",
