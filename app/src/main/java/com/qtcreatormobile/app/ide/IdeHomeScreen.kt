@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.qtcreatormobile.projectmodel.AndroidSdkSupport
 import com.qtcreatormobile.projectmodel.ProjectTemplates
 import java.text.DateFormat
 import java.util.Date
@@ -50,7 +51,7 @@ fun IdeHomeScreen(
     state: IdeUiState,
     onOpen: (ProjectEntry) -> Unit,
     onDelete: (ProjectEntry) -> Unit,
-    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int, targetSdk: Int) -> String?,
+    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int, targetSdk: Int, compileSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
 ) {
@@ -170,15 +171,18 @@ fun IdeHomeScreen(
 @Composable
 private fun NewProjectScreen(
     suggestPackage: (String) -> String,
-    onCreate: (String, String, String, Int, Int) -> String?,
+    onCreate: (String, String, String, Int, Int, Int) -> String?,
     onDismiss: () -> Unit,
 ) {
     var template by remember { mutableStateOf(ProjectTemplates.KOTLIN_CPP) }
+    var selectedLanguages by remember { mutableStateOf(setOf("Kotlin", "C++")) }
+    val matchingTemplate = ProjectTemplates.all.firstOrNull { it.languages.toSet() == selectedLanguages }
     var name by remember { mutableStateOf("") }
     var pkg by remember { mutableStateOf("") }
     var pkgEdited by remember { mutableStateOf(false) }
     var minSdk by remember { mutableStateOf(26) }
     var targetSdk by remember { mutableStateOf(36) }
+    var compileSdk by remember { mutableStateOf(AndroidSdkSupport.DEFAULT_COMPILE_API) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -212,7 +216,11 @@ private fun NewProjectScreen(
                         else -> AppSymbol.DataObject
                     }
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { template = item.id },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            template = item.id
+                            selectedLanguages = item.languages.toSet()
+                            error = null
+                        },
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(
                             if (selected) 1.5.dp else 1.dp,
@@ -233,6 +241,41 @@ private fun NewProjectScreen(
                                 Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (selected) AppIcon(AppSymbol.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Linguagens do projecto", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "O compilador e escolhido automaticamente a partir destas linguagens e dos ficheiros criados em src/.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf("C++", "Java", "Kotlin").forEach { language ->
+                            FilterChip(
+                                selected = language in selectedLanguages,
+                                onClick = {
+                                    val next = if (language in selectedLanguages) {
+                                        if (selectedLanguages.size > 1) selectedLanguages - language else selectedLanguages
+                                    } else {
+                                        selectedLanguages + language
+                                    }
+                                    selectedLanguages = next
+                                    val match = ProjectTemplates.all.firstOrNull { it.languages.toSet() == next }
+                                    if (match != null) {
+                                        template = match.id
+                                        error = null
+                                    } else {
+                                        error = "Essa combinação ainda não tem um modelo inicial."
+                                    }
+                                },
+                                label = { Text(language) },
+                            )
                         }
                     }
                 }
@@ -262,13 +305,40 @@ private fun NewProjectScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Compile SDK", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Versão da plataforma Android cujas APIs serão usadas durante a compilação.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        (AndroidSdkSupport.MIN_COMPILE_API..AndroidSdkSupport.MAX_STABLE_API).forEach { api ->
+                            FilterChip(
+                                selected = compileSdk == api,
+                                onClick = {
+                                    compileSdk = api
+                                    targetSdk = targetSdk.coerceAtMost(api).coerceAtLeast(minSdk)
+                                },
+                                label = { Text("API $api") },
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SDK mínimo", style = MaterialTheme.typography.titleMedium)
                     Text("Versão mínima do Android que o aplicativo poderá suportar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(26, 28, 29, 30, 33, 34, 35, 36).forEach { api ->
+                        listOf(26, 28, 29, 30, 33, 34, 35, 36).filter { it <= compileSdk }.forEach { api ->
                             FilterChip(
                                 selected = minSdk == api,
-                                onClick = { minSdk = api; targetSdk = maxOf(targetSdk, api) },
+                                onClick = {
+                                    minSdk = api
+                                    targetSdk = targetSdk.coerceAtLeast(api).coerceAtMost(compileSdk)
+                                },
                                 label = { Text("API $api") },
                             )
                         }
@@ -279,11 +349,11 @@ private fun NewProjectScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SDK de destino", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Define o nível de comportamento Android usado pelo projeto. Deve ser igual ou superior ao SDK mínimo.",
+                        "Define o nível de comportamento Android usado pelo projeto. Deve estar entre minSdk e compileSdk.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val targetOptions = listOf(26, 28, 29, 30, 33, 34, 35, 36).filter { it >= minSdk }
+                    val targetOptions = listOf(26, 28, 29, 30, 33, 34, 35, 36).filter { it >= minSdk && it <= compileSdk }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -316,11 +386,16 @@ private fun NewProjectScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Button(
                         onClick = {
-                            val result = onCreate(template, name, pkg, minSdk, targetSdk)
-                            if (result == null) onDismiss() else error = result
+                            val selectedTemplate = matchingTemplate
+                            if (selectedTemplate == null) {
+                                error = "Escolha uma combinação de linguagens suportada."
+                            } else {
+                                val result = onCreate(selectedTemplate.id, name, pkg, minSdk, targetSdk, compileSdk)
+                                if (result == null) onDismiss() else error = result
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = name.isNotBlank() && pkg.isNotBlank(),
+                        enabled = name.isNotBlank() && pkg.isNotBlank() && matchingTemplate != null,
                         contentPadding = PaddingValues(vertical = 15.dp),
                     ) {
                         AppIcon(AppSymbol.Add, contentDescription = null)
