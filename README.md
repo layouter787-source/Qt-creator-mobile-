@@ -1,11 +1,11 @@
-# QT Creator Mobile
+# Qt Creator Mobile
 
 IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O app prepara toolchains reais no dispositivo e oferece projetos locais com modelos iniciais, explorador de arquivos e editor de código.
 
 ## Estado do aplicativo
 
 - Setup obrigatório de C/C++, JDK e ferramentas Android com progresso.
-- Tela de projetos locais com modelos C++ NativeActivity, Kotlin Views e Java Views.
+- Tela de projetos locais com modelos C++ NativeActivity, Kotlin Views e Java Views, agora com criação em ecrã completo e SDK mínimo selecionável (API 26–34).
 - Arquivo `qtcm.project.yaml` criado para cada projeto.
 - Explorador dos arquivos do projeto e editor de texto com salvamento local, desfazer/refazer e localizar/substituir.
 - Build no dispositivo: APKs debug simples com fontes C/C++, Java ou Kotlin; padrões glob são expandidos no build.
@@ -31,6 +31,6 @@ O APK debug fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Limites atuais
 
-O app é uma IDE móvel em desenvolvimento, com núcleo C++ inicial ainda isolado do buffer ativo do Sora, editor Sora, explorador, busca/substituição e pipeline próprio para gerar APKs simples a partir dos modelos C++ NativeActivity, Kotlin Android Views e Java Android Views. O modelo também aceita fontes C, Java e Kotlin.
+O app é uma IDE móvel em desenvolvimento, com núcleo C++ inicial ainda isolado do buffer ativo do Sora, editor Sora 0.24.4 com realce TextMate e sugestões de palavras-chave/símbolos locais, explorador, busca/substituição e pipeline próprio para gerar APKs simples a partir dos modelos C++ NativeActivity, Kotlin Android Views e Java Android Views. O modelo também aceita fontes C, Java e Kotlin.
 
 Esse pipeline não executa Gradle de projetos arbitrários: ainda não resolve dependências Maven/Gradle, manifests e recursos XML do projeto, assets, múltiplos targets, plugins, flavors ou depuração. O modelo C++ NativeActivity é um esqueleto sem interface gráfica. Kotlin/Compose tem compilador e bibliotecas locais, mas o pipeline não processa o sistema de recursos do Android. Portanto, o app ainda não equivale ao Qt Creator ou ao VS Code.
