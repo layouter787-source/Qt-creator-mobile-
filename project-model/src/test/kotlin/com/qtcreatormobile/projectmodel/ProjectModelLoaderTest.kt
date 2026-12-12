@@ -3,6 +3,7 @@ package com.qtcreatormobile.projectmodel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 class ProjectModelLoaderTest {
 
@@ -39,7 +40,10 @@ class ProjectModelLoaderTest {
 
     @Test
     fun `legacy projects without targetSdk inherit minSdk`() {
-        val legacyYaml = validYaml.replace("            targetSdk: 36\n", "")
+        val legacyYaml = validYaml.lines()
+            .filterNot { it.trimStart().startsWith("targetSdk:") }
+            .joinToString("\n")
+        assertFalse(legacyYaml.contains("targetSdk:"))
         val model = ProjectModelLoader.loadFromStream(legacyYaml.byteInputStream())
         assertEquals(26, model.targets.single().targetSdk)
     }
