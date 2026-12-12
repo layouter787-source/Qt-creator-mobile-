@@ -48,6 +48,7 @@ object ProjectTemplates {
     const val KOTLIN_JAVA_CPP = "kotlin-java-cpp"
     const val JAVA = "java"
     const val KOTLIN = "kotlin"
+    const val JAVA_KOTLIN = "java-kotlin"
 
     val all: List<ProjectTemplate> = listOf(
         ProjectTemplate(CPP_NATIVE, "C++ (NativeActivity)", "App 100% nativo, sem Java nem Kotlin.", listOf("C++")),
@@ -56,6 +57,7 @@ object ProjectTemplates {
         ProjectTemplate(KOTLIN_JAVA_CPP, "Kotlin + Java + C++", "Kotlin, uma classe Java e C++ por JNI.", listOf("Kotlin", "Java", "C++")),
         ProjectTemplate(JAVA, "Java", "App simples em Java.", listOf("Java")),
         ProjectTemplate(KOTLIN, "Kotlin", "App simples em Kotlin.", listOf("Kotlin")),
+        ProjectTemplate(JAVA_KOTLIN, "Java + Kotlin", "Kotlin chama uma classe Java sem C/C++.", listOf("Java", "Kotlin")),
     )
 
     /** Cria a pasta do projeto dentro de [projectsRoot] e devolve a pasta criada. */
@@ -66,6 +68,7 @@ object ProjectTemplates {
         projectsRoot: File,
         minSdk: Int = AndroidSdkSupport.MIN_API,
         targetSdk: Int = AndroidSdkSupport.MAX_STABLE_API,
+        compileSdk: Int = AndroidSdkSupport.DEFAULT_COMPILE_API,
     ): File {
         require(ProjectNames.isValidProjectName(name)) {
             "Nome de projeto invalido. Use letras, numeros, '-' ou '_' e comece com uma letra."
@@ -77,8 +80,11 @@ object ProjectTemplates {
         require(minSdk in AndroidSdkSupport.MIN_API..AndroidSdkSupport.MAX_STABLE_API) {
             "SDK mínimo não suportado. Escolha entre API 26 e API 36."
         }
-        require(targetSdk in minSdk..AndroidSdkSupport.MAX_STABLE_API) {
-            "SDK de destino deve ser igual ou superior ao SDK mínimo e não pode exceder API 36."
+        require(compileSdk in AndroidSdkSupport.MIN_COMPILE_API..AndroidSdkSupport.MAX_STABLE_API) {
+            "Compile SDK nao suportado. Escolha API 34, 35 ou 36."
+        }
+        require(targetSdk in minSdk..compileSdk) {
+            "SDK de destino deve estar entre minSdk e compileSdk."
         }
         val dir = File(projectsRoot, name)
         require(!dir.exists()) { "Ja existe um projeto chamado $name." }
@@ -86,32 +92,37 @@ object ProjectTemplates {
             dir.mkdirs()
             when (templateId) {
                 CPP_NATIVE -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/main.cpp", NATIVE_ACTIVITY_CPP)
                 }
                 JAVA_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java", "cpp"), cpp = true, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java", "cpp"), cpp = true, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = true))
                 }
                 KOTLIN_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "cpp"), cpp = true, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "cpp"), cpp = true, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = false))
                 }
                 KOTLIN_JAVA_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "java", "cpp"), cpp = true, java = true, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "java", "cpp"), cpp = true, java = true, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = true))
                     dir.put("src/java/${packageName.replace('.', '/')}/Greeter.java", greeterJava(packageName))
                 }
                 JAVA -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java"), cpp = false, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java"), cpp = false, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = false))
                 }
                 KOTLIN -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = false))
+                }
+                JAVA_KOTLIN -> {
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java", "kotlin"), cpp = false, java = true, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
+                    dir.put("src/java/${packageName.replace('.', '/')}/Greeter.java", greeterJava(packageName))
+                    dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = true))
                 }
             }
         } catch (e: Exception) {
@@ -127,7 +138,7 @@ object ProjectTemplates {
         target.writeText(text)
     }
 
-    private fun yaml(name: String, packageName: String, languages: List<String>, cpp: Boolean, java: Boolean, kotlin: Boolean, entry: String, minSdk: Int, targetSdk: Int): String =
+    private fun yaml(name: String, packageName: String, languages: List<String>, cpp: Boolean, java: Boolean, kotlin: Boolean, entry: String, minSdk: Int, targetSdk: Int, compileSdk: Int): String =
         buildString {
             appendLine("name: $name")
             appendLine("package: $packageName")
@@ -139,6 +150,7 @@ object ProjectTemplates {
             appendLine("    type: android-app")
             appendLine("    minSdk: $minSdk")
             appendLine("    targetSdk: $targetSdk")
+            appendLine("    compileSdk: $compileSdk")
             appendLine("    sources:")
             if (cpp) {
                 appendLine("      cpp:")
