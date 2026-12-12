@@ -2,10 +2,10 @@ package com.qtcreatormobile.app.ide
 
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 
 /** Google Material Symbols Rounded assets bundled as Android Vector Drawables. */
@@ -38,12 +38,12 @@ fun AppIcon(
     symbol: AppSymbol,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = Color.Unspecified,
+    tint: Color? = null,
 ) {
     Icon(
         painter = painterResource(symbol.resourceId),
         contentDescription = contentDescription,
         modifier = modifier,
-        tint = tint,
+        tint = tint ?: LocalContentColor.current,
     )
 }
