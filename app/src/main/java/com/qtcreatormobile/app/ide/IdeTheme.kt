@@ -2,11 +2,14 @@ package com.qtcreatormobile.app.ide
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 
 /** Cores fixas (estado) que nao dependem da cor de destaque. */
 object IdeColors {
@@ -67,7 +70,17 @@ fun ideColorScheme(accentArgb: Int, amoled: Boolean): ColorScheme {
     )
 }
 
+private val IdeShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(26.dp),
+)
+
 @Composable
 fun IdeTheme(accentArgb: Int = DefaultAccentArgb, amoled: Boolean = false, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = ideColorScheme(accentArgb, amoled), content = content)
+    MaterialTheme(
+        colorScheme = ideColorScheme(accentArgb, amoled),
+        shapes = IdeShapes,
+        content = content,
+    )
 }
