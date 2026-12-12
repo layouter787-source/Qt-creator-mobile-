@@ -25,12 +25,18 @@ object D8CommandBuilder {
         config: D8Config,
     ): List<String> {
         require(classFilePaths.isNotEmpty()) { "Nenhum arquivo .class fornecido para o d8." }
+        require(config.androidJarPath.isNotBlank()) { "O D8 precisa do android.jar via --lib." }
+        require(config.minApi > 0) { "O min API do D8 deve ser maior que zero." }
 
         return buildList {
             add(config.javaPath)
             add("-cp")
             add(config.d8JarPath)
             add("com.android.tools.r8.D8")
+            add("--min-api")
+            add(config.minApi.toString())
+            add("--lib")
+            add(config.androidJarPath)
             add("--output")
             add(outputDir)
             addAll(classFilePaths)

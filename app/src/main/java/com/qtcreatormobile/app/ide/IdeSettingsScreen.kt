@@ -1,7 +1,5 @@
 package com.qtcreatormobile.app.ide
 
-import androidx.compose.ui.res.painterResource
-import com.qtcreatormobile.app.R
 
 import android.content.Context
 import android.content.Intent

@@ -22,7 +22,12 @@ class Aapt2LinkCommandBuilderTest {
 class D8CommandBuilderTest {
     @Test
     fun `builds a d8 command invoked through java -cp with the D8 main class`() {
-        val config = D8Config(javaPath = "/toolchain/java/bin/java", d8JarPath = "/toolchain/packaging/lib/d8.jar")
+        val config = D8Config(
+            javaPath = "/toolchain/java/bin/java",
+            d8JarPath = "/toolchain/packaging/lib/d8.jar",
+            androidJarPath = "/sdk/platforms/android-36/android.jar",
+            minApi = 29,
+        )
         val classFiles = listOf("build/app/classes/Main.class", "build/app/classes/Util.class")
 
         val command = D8CommandBuilder.build(classFiles, "build/app/dex", config)
@@ -31,13 +36,23 @@ class D8CommandBuilderTest {
         assertEquals("-cp", command[1])
         assertEquals("/toolchain/packaging/lib/d8.jar", command[2])
         assertEquals("com.android.tools.r8.D8", command[3])
+        assertEquals("29", command[command.indexOf("--min-api") + 1])
+        assertEquals(
+            "/sdk/platforms/android-36/android.jar",
+            command[command.indexOf("--lib") + 1],
+        )
         assertEquals("build/app/dex", command[command.indexOf("--output") + 1])
         assertTrue(command.containsAll(classFiles))
     }
 
     @Test
     fun `rejects an empty class file list`() {
-        val config = D8Config(javaPath = "/toolchain/java/bin/java", d8JarPath = "/toolchain/packaging/lib/d8.jar")
+        val config = D8Config(
+            javaPath = "/toolchain/java/bin/java",
+            d8JarPath = "/toolchain/packaging/lib/d8.jar",
+            androidJarPath = "/sdk/platforms/android-36/android.jar",
+            minApi = 26,
+        )
         assertFailsWith<IllegalArgumentException> { D8CommandBuilder.build(emptyList(), "build/app/dex", config) }
     }
 }

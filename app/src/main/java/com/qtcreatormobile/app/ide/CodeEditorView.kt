@@ -26,6 +26,36 @@ class EditorHandle {
     @Volatile var loadedPath: String? = null
     var loading = false
 
+    private var completionLanguage: TextMateLanguage? = null
+    private var completionBaseKeywords: Array<String> = emptyArray()
+
+    fun configureCompletions(language: TextMateLanguage?, baseKeywords: Array<String>, text: String) {
+        completionLanguage = language
+        completionBaseKeywords = baseKeywords
+        refreshLocalCompletions(text)
+    }
+
+    fun clearCompletions() {
+        completionLanguage = null
+        completionBaseKeywords = emptyArray()
+    }
+
+    /** Refresh document-local identifier completions after text changes. */
+    fun refreshLocalCompletions(text: String) {
+        val language = completionLanguage ?: return
+        val sample = if (text.length > MAX_COMPLETION_SCAN_CHARS) {
+            text.takeLast(MAX_COMPLETION_SCAN_CHARS)
+        } else {
+            text
+        }
+        val localSymbols = LOCAL_IDENTIFIER_PATTERN.findAll(sample)
+            .map { it.value }
+            .distinct()
+            .take(MAX_LOCAL_COMPLETIONS)
+            .toList()
+        language.setCompleterKeywords((completionBaseKeywords.asList() + localSymbols).distinct().toTypedArray())
+    }
+
     fun currentText(path: String): String? = if (loadedPath == path) editor?.text?.toString() else null
 
     fun undo() { editor?.undo() }
@@ -55,6 +85,10 @@ class EditorHandle {
     fun replaceAll(text: String) { editor?.searcher?.takeIf { it.hasQuery() }?.replaceAll(text) }
     fun stopFind() { editor?.searcher?.stopSearch() }
 }
+
+private const val MAX_COMPLETION_SCAN_CHARS = 64 * 1024
+private const val MAX_LOCAL_COMPLETIONS = 300
+private val LOCAL_IDENTIFIER_PATTERN = Regex("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b")
 
 private fun scopeFor(fileName: String): String? = when (fileName.substringAfterLast('.', "").lowercase()) {
     "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "source.cpp"
@@ -91,10 +125,18 @@ private val KOTLIN_WORDS = arrayOf(
     "setContentView", "System.loadLibrary", "android.os.Bundle", "android.app.Activity", "android.widget.TextView",
 )
 
-private fun applyLanguage(editor: CodeEditor, fileName: String, documentText: String, highlight: Boolean, onError: (String) -> Unit) {
+private fun applyLanguage(
+    editor: CodeEditor,
+    handle: EditorHandle,
+    fileName: String,
+    documentText: String,
+    highlight: Boolean,
+    onError: (String) -> Unit,
+) {
     val scope = if (highlight) scopeFor(fileName) else null
     try {
         if (scope == null) {
+            handle.clearCompletions()
             editor.setEditorLanguage(null)
             return
         }
@@ -105,19 +147,10 @@ private fun applyLanguage(editor: CodeEditor, fileName: String, documentText: St
             "source.kotlin" -> KOTLIN_WORDS
             else -> null
         }
-        if (words != null) {
-            // Sugestoes combinam palavras da linguagem com identificadores ja usados
-            // no arquivo, dando completions locais mesmo sem servidor LSP configurado.
-            val localSymbols = Regex("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b")
-                .findAll(documentText)
-                .map { it.value }
-                .distinct()
-                .take(300)
-                .toList()
-            language.setCompleterKeywords((words.asList() + localSymbols).distinct().toTypedArray())
-        }
+        handle.configureCompletions(language, words ?: emptyArray(), documentText)
         editor.setEditorLanguage(language)
     } catch (t: Throwable) {
+        handle.clearCompletions()
         CrashLog.event(editor.context, "realce falhou para $fileName: ${t.javaClass.simpleName}: ${t.message}")
         try {
             editor.setEditorLanguage(null)
@@ -160,7 +193,10 @@ private fun createEditor(context: Context, handle: EditorHandle, onChanged: () -
     val editor = CodeEditor(context)
     editor.typefaceText = Typeface.MONOSPACE
     editor.subscribeAlways(ContentChangeEvent::class.java) { _ ->
-        if (!handle.loading) onChanged()
+        if (!handle.loading) {
+            handle.refreshLocalCompletions(editor.text.toString())
+            onChanged()
+        }
     }
     handle.editor = editor
     CrashLog.event(context, "editor criado")
@@ -185,6 +221,7 @@ fun CodeEditorView(
         modifier = modifier.fillMaxSize(),
         factory = { context -> createEditor(context, handle, onChanged) },
         onRelease = {
+            handle.clearCompletions()
             handle.editor = null
             handle.loadedPath = null
             try {
@@ -207,7 +244,7 @@ fun CodeEditorView(
         handle.loadedPath = null
         try {
             CrashLog.event(editor.context, "abrindo ${file.name}")
-            applyLanguage(editor, file.name, text, settings.syntaxHighlight, onError)
+            applyLanguage(editor, handle, file.name, text, settings.syntaxHighlight, onError)
             editor.setText(text)
             handle.loadedPath = file.absolutePath
         } catch (t: Throwable) {

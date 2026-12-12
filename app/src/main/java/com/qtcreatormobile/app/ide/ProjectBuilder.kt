@@ -192,7 +192,16 @@ class ProjectBuilder(private val app: Application) {
         val dexer = object : Dexer {
             override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
                 val classes = classesDir.walkTopDown().filter { it.isFile && it.extension == "class" }.map { it.absolutePath }.toList()
-                return D8Executor(D8Config(java.absolutePath, d8Jar.absolutePath), process, projectDir).dex(classes + runtimeJars, outputDir)
+                return D8Executor(
+                    D8Config(
+                        javaPath = java.absolutePath,
+                        d8JarPath = d8Jar.absolutePath,
+                        androidJarPath = androidJar.absolutePath,
+                        minApi = target.minSdk,
+                    ),
+                    process,
+                    projectDir,
+                ).dex(classes + runtimeJars, outputDir)
             }
         }
 

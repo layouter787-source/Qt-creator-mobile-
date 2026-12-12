@@ -10,6 +10,10 @@ data class Aapt2Config(
 data class D8Config(
     val javaPath: String,
     val d8JarPath: String,
+    /** Android framework jar passed to D8 with --lib. */
+    val androidJarPath: String,
+    /** Minimum Android API level passed to D8 with --min-api. */
+    val minApi: Int,
 )
 
 /** apksigner tambem e uma ferramenta Java: `java -jar apksigner.jar sign ...`. */

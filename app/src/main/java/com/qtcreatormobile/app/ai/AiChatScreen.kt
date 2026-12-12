@@ -1,7 +1,5 @@
 package com.qtcreatormobile.app.ai
 
-import androidx.compose.ui.res.painterResource
-import com.qtcreatormobile.app.R
 
 import com.qtcreatormobile.app.ide.AppIcon
 import com.qtcreatormobile.app.ide.AppSymbol
