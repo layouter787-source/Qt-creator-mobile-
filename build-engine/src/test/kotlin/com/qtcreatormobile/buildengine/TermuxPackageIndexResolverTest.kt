@@ -13,6 +13,16 @@ class TermuxPackageIndexResolverTest {
         Version: 5.2.21
         Filename: pool/main/b/bash/bash_5.2.21_aarch64.deb
 
+        Package: coreutils
+        Version: 9.6
+        Depends: bash
+        Filename: pool/main/c/coreutils/coreutils_9.6_aarch64.deb
+
+        Package: grep
+        Version: 3.12
+        Depends: coreutils
+        Filename: pool/main/g/grep/grep_3.12_aarch64.deb
+
         Package: libc++
         Version: 21.1.8
         Filename: pool/main/libc/libc++/libc++_21.1.8_aarch64.deb
@@ -55,6 +65,19 @@ class TermuxPackageIndexResolverTest {
         assertTrue(names.indexOf("libc++") < names.indexOf("libllvm"))
         assertTrue(names.indexOf("libllvm") < names.indexOf("clang"))
         assertEquals(listOf("libc++", "libllvm", "clang"), names)
+    }
+
+    @Test
+    fun `combines multiple package roots and shared dependencies without duplicates`() {
+        val closure = resolver().resolveDependencyClosure(
+            "https://packages.termux.dev/apt/termux-main",
+            listOf("bash", "coreutils", "grep"),
+        )
+
+        val names = closure.packages.map { it.name }
+        assertEquals(1, names.count { it == "bash" })
+        assertTrue(names.indexOf("bash") < names.indexOf("coreutils"))
+        assertTrue(names.indexOf("coreutils") < names.indexOf("grep"))
     }
 
     @Test

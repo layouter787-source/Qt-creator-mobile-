@@ -123,6 +123,39 @@ class TermuxToolchainInstallerTest {
     }
 
     @Test
+    fun `installs multiple root packages into the same Termux prefix`() {
+        val installRoot = File(tempDir, "shell")
+        val fakeIndex = TermuxPackageIndexResolver(TextFetcher {
+            """
+                Package: bash
+                Version: 1.0
+                Filename: pool/bash.deb
+
+                Package: coreutils
+                Version: 1.0
+                Filename: pool/coreutils.deb
+            """.trimIndent()
+        })
+        val debs = mapOf(
+            "pool/bash.deb" to buildFakeDeb("bash"),
+            "pool/coreutils.deb" to buildFakeDeb("coreutils"),
+        )
+        val installer = TermuxToolchainInstaller(
+            rootPackage = "bash",
+            indexResolver = fakeIndex,
+            downloader = CountingDownloader(debs),
+            prefixAlias = alias,
+            linkAlias = false,
+            additionalRootPackages = listOf("coreutils"),
+        )
+
+        installer.install(installRoot)
+
+        assertTrue(File(installRoot, "usr/bin/bash").isFile)
+        assertTrue(File(installRoot, "usr/bin/coreutils").isFile)
+    }
+
+    @Test
     fun `cleans up every downloaded deb file after extracting`() {
         val installRoot = File(tempDir, "cpp")
         val installer = TermuxToolchainInstaller(

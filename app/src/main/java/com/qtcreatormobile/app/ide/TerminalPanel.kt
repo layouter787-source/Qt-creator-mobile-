@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.qtcreatormobile.buildengine.HttpDownloader
+import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
 import java.io.File
 
 /**
@@ -46,9 +48,12 @@ fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
     val cppBin = remember(toolchain) { File(toolchain, "cpp/usr/bin") }
     val javaBin = remember(toolchain) { File(toolchain, "java/bin") }
     val kotlinBin = remember(toolchain) { File(toolchain, "kotlin/bin") }
+    val packagingBin = remember(toolchain) { File(toolchain, "packaging/bin") }
     var currentDir by remember(projectDir) { mutableStateOf(projectDir.canonicalFile) }
     var command by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
+    var installingShell by remember { mutableStateOf(false) }
+    var shellReady by remember { mutableStateOf(File(cppBin, "bash").isFile) }
     val output = remember(projectDir) { mutableStateListOf<String>().apply {
         add("Qt Creator Mobile — Terminal")
         add("Projeto: ${projectDir.absolutePath}")
@@ -68,6 +73,47 @@ fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
+            TextButton(
+                enabled = !installingShell,
+                onClick = {
+                    if (!shellReady) {
+                        scope.launch {
+                            installingShell = true
+                            output.add("A preparar Bash e utilitários Termux no prefixo privado da IDE…")
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val cppRoot = File(toolchain, "cpp")
+                                    val alias = "/data/data/${context.packageName}/files/usr"
+                                    TermuxToolchainInstaller(
+                                        rootPackage = "bash",
+                                        downloader = HttpDownloader(),
+                                        prefixAlias = alias,
+                                        additionalRootPackages = listOf(
+                                            "coreutils", "findutils", "grep", "sed", "tar", "gzip", "less", "nano", "procps", "termux-tools",
+                                        ),
+                                    ).install(cppRoot)
+                                }
+                            }
+                            shellReady = File(cppBin, "bash").isFile
+                            result.onSuccess {
+                                output.add("Ambiente Termux preparado: Bash + utilitários instalados.")
+                            }.onFailure {
+                                output.add("Falha ao preparar Termux: ${it.message ?: it.javaClass.simpleName}")
+                            }
+                            installingShell = false
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    when {
+                        installingShell -> "A instalar…"
+                        shellReady -> "Bash pronto"
+                        else -> "Preparar Termux"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             IconButton(onClick = onClose) { AppIcon(AppSymbol.Close, contentDescription = "Fechar terminal") }
         }
         Column(
@@ -104,7 +150,7 @@ fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
                         val result = withContext(Dispatchers.IO) {
                             runShellCommand(
                                 entered, currentDir, projectDir, context.filesDir, context.cacheDir,
-                                cppBin, javaBin, kotlinBin,
+                                cppBin, javaBin, kotlinBin, packagingBin, context.packageName,
                             )
                         }
                         currentDir = result.directory
@@ -129,6 +175,8 @@ private fun runShellCommand(
     cppBin: File,
     javaBin: File,
     kotlinBin: File,
+    packagingBin: File,
+    packageName: String,
 ): ShellResult {
     if (command == "clear") return ShellResult(currentDir, emptyList())
     if (command == "pwd") return ShellResult(currentDir, listOf(currentDir.absolutePath))
@@ -145,16 +193,28 @@ private fun runShellCommand(
         else ShellResult(currentDir, listOf("cd: diretório não encontrado: $destination"))
     }
     return try {
-        val process = ProcessBuilder("/system/bin/sh", "-c", command)
+        val bash = File(cppBin, "bash")
+        val shellCommand = if (bash.isFile) {
+            listOf(bash.absolutePath, "-c", command)
+        } else {
+            listOf("/system/bin/sh", "-c", command)
+        }
+        val home = File(filesDir, "home").apply { mkdirs() }
+        val temp = File(filesDir, "tmp").apply { mkdirs() }
+        val prefixAlias = "/data/data/$packageName/files/usr"
+        val process = ProcessBuilder(shellCommand)
             .directory(currentDir)
             .redirectErrorStream(true)
             .apply {
                 val env = environment()
                 env["PATH"] = listOf(
-                    cppBin.absolutePath, javaBin.absolutePath, kotlinBin.absolutePath, "/system/bin", env["PATH"].orEmpty(),
+                    cppBin.absolutePath, javaBin.absolutePath, kotlinBin.absolutePath,
+                    packagingBin.absolutePath, "/system/bin", env["PATH"].orEmpty(),
                 ).filter { it.isNotBlank() }.joinToString(File.pathSeparator)
-                env["HOME"] = filesDir.absolutePath
-                env["TMPDIR"] = cacheDir.absolutePath
+                env["HOME"] = home.absolutePath
+                env["TMPDIR"] = temp.absolutePath
+                env["PREFIX"] = prefixAlias
+                env["TERMUX_PREFIX"] = prefixAlias
                 env["TERM"] = "dumb"
                 env["MEMTAG_OPTIONS"] = "off"
                 env["JAVA_HOME"] = javaBin.parentFile?.absolutePath.orEmpty()

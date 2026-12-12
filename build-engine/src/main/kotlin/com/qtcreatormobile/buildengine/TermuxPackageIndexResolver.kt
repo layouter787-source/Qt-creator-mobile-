@@ -22,7 +22,12 @@ class TermuxPackageIndexResolver(
      * certa de instalacao (dependencias primeiro). Pacotes citados em `Depends`
      * que nao existem no indice entram em [DependencyClosure.unresolved].
      */
-    fun resolveDependencyClosure(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): DependencyClosure {
+    fun resolveDependencyClosure(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): DependencyClosure =
+        resolveDependencyClosure(repoBaseUrl, listOf(packageName), arch)
+
+    /** Resolves a union of package roots from one index fetch, sharing their dependency graph. */
+    fun resolveDependencyClosure(repoBaseUrl: String, packageNames: List<String>, arch: String = "aarch64"): DependencyClosure {
+        require(packageNames.isNotEmpty()) { "A lista de pacotes raiz não pode estar vazia." }
         val index = fetchIndex(repoBaseUrl, arch)
         val visited = LinkedHashSet<String>()
         val unresolved = mutableSetOf<String>()
@@ -36,7 +41,7 @@ class TermuxPackageIndexResolver(
                 if (chosen != null) visit(chosen) else unresolved += group.first()
             }
         }
-        visit(packageName)
+        packageNames.distinct().forEach(::visit)
 
         val ordered = visited.sortedBy { name -> dependencyDepth(name, index) }
         val packages = ordered.map { name ->

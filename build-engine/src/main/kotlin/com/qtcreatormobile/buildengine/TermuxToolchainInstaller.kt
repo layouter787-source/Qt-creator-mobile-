@@ -52,6 +52,8 @@ class TermuxToolchainInstaller(
     private val linkAlias: Boolean = true,
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
+    /** Extra roots installed into the same private Termux prefix, e.g. shell and core utilities. */
+    private val additionalRootPackages: List<String> = emptyList(),
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: File) {
@@ -66,7 +68,8 @@ class TermuxToolchainInstaller(
         installRootDir.mkdirs()
 
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
-        val closure = indexResolver.resolveDependencyClosure(repoBaseUrl, rootPackage)
+        val roots = (listOf(rootPackage) + additionalRootPackages).map(String::trim).filter(String::isNotEmpty).distinct()
+        val closure = indexResolver.resolveDependencyClosure(repoBaseUrl, roots)
 
         // Alvos absolutos de links simbolicos apontam para o diretorio REAL (qualquer tamanho serve).
         val symlinkRewrite = TermuxConstants.PREFIX to usrDir.absolutePath

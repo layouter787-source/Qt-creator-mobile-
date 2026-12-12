@@ -134,7 +134,6 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openProject(dir: File) {
         buffers.clear()
-        rebuildEditorSymbols(dir)
         dir.setLastModified(System.currentTimeMillis())
         val src = File(dir, "src")
         val expanded = if (src.isDirectory) {
@@ -150,6 +149,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         refreshTree()
+        rebuildEditorSymbols(dir)
         val first = ProjectFiles.allTextFiles(dir).firstOrNull { it.path.contains("/src/") }
         if (first != null) openFile(first)
     }
