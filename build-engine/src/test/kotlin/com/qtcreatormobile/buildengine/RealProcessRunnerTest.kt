@@ -27,7 +27,7 @@ class RealProcessRunnerTest {
     @Test
     fun `disables tagged pointers for native child processes`() {
         val result = RealProcessRunner().run(
-            listOf(sh, "-c", "printf %s \\$MEMTAG_OPTIONS"),
+            listOf(sh, "-c", "printf %s \$MEMTAG_OPTIONS"),
             File("."),
         )
 
