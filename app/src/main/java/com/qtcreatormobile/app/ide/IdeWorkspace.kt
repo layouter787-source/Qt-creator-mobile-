@@ -22,18 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -109,16 +103,16 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Fechar projeto") }
+                    IconButton(onClick = { viewModel.closeProject() }) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Fechar projeto") }
                     Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo() || historyTick >= 0) { Text("↶", fontSize = 20.sp) }
                     TextButton(onClick = { handle.redo(); historyTick++ }) { Text("↷", fontSize = 20.sp) }
                     TextButton(onClick = { viewModel.save() }, enabled = state.dirty.isNotEmpty()) { Text("Salvar") }
                     IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Executar", tint = IdeColors.Accent)
+                        AppIcon(AppSymbol.PlayArrow, contentDescription = "Executar", tint = IdeColors.Accent)
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais") }
+                        IconButton(onClick = { menuOpen = true }) { AppIcon(AppSymbol.MoreVert, contentDescription = "Mais") }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
@@ -148,7 +142,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Fechar aba", modifier = Modifier.width(14.dp).height(14.dp))
+                                    AppIcon(AppSymbol.Close, contentDescription = "Fechar aba", modifier = Modifier.width(14.dp).height(14.dp))
                                 }
                             }
                         }
@@ -313,7 +307,7 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
             )
             TextButton(onClick = { handle.findPrevious() }) { Text("▲") }
             TextButton(onClick = { handle.findNext() }) { Text("▼") }
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar busca") }
+            IconButton(onClick = onClose) { AppIcon(AppSymbol.Close, contentDescription = "Fechar busca") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -384,7 +378,7 @@ private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> 
                     )
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.width(36.dp).height(36.dp)) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Ações", modifier = Modifier.width(18.dp).height(18.dp))
+                            AppIcon(AppSymbol.MoreVert, contentDescription = "Ações", modifier = Modifier.width(18.dp).height(18.dp))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (entry.isDirectory) {
@@ -412,7 +406,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             Spacer(Modifier.width(8.dp))
             FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar") }
+            IconButton(onClick = onClose) { AppIcon(AppSymbol.Close, contentDescription = "Fechar") }
         }
         if (mode == 0) {
             OutlinedTextField(value = fileQuery, onValueChange = { fileQuery = it }, label = { Text("Nome do arquivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -445,7 +439,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Build", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar") }
+            IconButton(onClick = onClose) { AppIcon(AppSymbol.Close, contentDescription = "Fechar") }
         }
         when (val build = state.build) {
             is BuildPanelState.Idle -> {
