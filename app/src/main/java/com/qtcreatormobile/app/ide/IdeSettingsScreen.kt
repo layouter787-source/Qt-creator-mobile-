@@ -153,8 +153,20 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
                     Slider(
                         value = settings.fontSizeSp,
                         onValueChange = { v -> onChange { it.copy(fontSizeSp = v.toInt().toFloat()) } },
-                        valueRange = 10f..24f,
+                        valueRange = 12f..24f,
                     )
+                }
+                Column {
+                    Text("Fonte do código")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EditorFont.values().forEach { font ->
+                            FilterChip(
+                                selected = settings.fontFamily == font,
+                                onClick = { onChange { it.copy(fontFamily = font) } },
+                                label = { Text(font.label) },
+                            )
+                        }
+                    }
                 }
                 Column {
                     Text("Tamanho do Tab: ${settings.tabSize}")
@@ -250,6 +262,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("• Sora Editor (editor de código)")
                 Text("• TextMate grammars e tm4e (realce de sintaxe)")
+                Text("• JetBrains Mono (fonte do editor, SIL Open Font License 1.1)")
                 Text("• Pacotes do Termux (clang, aapt2) — baixados no primeiro uso")
                 Text("• OpenJDK 17 para Android (itsaky) — baixado no primeiro uso")
                 Text("• Ferramentas de build do Android (d8, apksigner, android.jar)")

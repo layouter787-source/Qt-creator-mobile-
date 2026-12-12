@@ -1,13 +1,13 @@
 package com.qtcreatormobile.app.ide
 
 import android.content.Context
-import android.graphics.Typeface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.qtcreatormobile.app.CrashLog
+import com.qtcreatormobile.app.home.EditorTypeface
 import com.qtcreatormobile.app.home.SoraTextMate
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme
@@ -162,7 +162,6 @@ private fun applyLanguage(
             editor.setEditorLanguage(null)
             return
         }
-        SoraTextMate.initialize(editor.context)
         val language = TextMateLanguage.create(scope, true)
         val words = when (scope) {
             "source.cpp" -> CPP_WORDS
@@ -203,7 +202,6 @@ private fun plainDarkScheme(): EditorColorScheme {
 private fun applyColorScheme(editor: CodeEditor, highlight: Boolean, onError: (String) -> Unit) {
     try {
         if (highlight) {
-            SoraTextMate.initialize(editor.context)
             editor.colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
         } else {
             editor.colorScheme = plainDarkScheme()
@@ -218,9 +216,11 @@ private fun applyColorScheme(editor: CodeEditor, highlight: Boolean, onError: (S
     }
 }
 
-private fun createEditor(context: Context, handle: EditorHandle, onChanged: () -> Unit): CodeEditor {
+private fun createEditor(context: Context, handle: EditorHandle, onChanged: () -> Unit, fontFamily: EditorFont): CodeEditor {
     val editor = CodeEditor(context)
-    editor.typefaceText = Typeface.MONOSPACE
+    val typeface = EditorTypeface.resolve(context, fontFamily)
+    editor.typefaceText = typeface
+    editor.setTypefaceLineNumber(typeface)
     editor.subscribeAlways(ContentChangeEvent::class.java) { _ ->
         if (!handle.loading) {
             handle.refreshLocalCompletions(editor.text.toString())
@@ -248,7 +248,7 @@ fun CodeEditorView(
 ) {
     AndroidView(
         modifier = modifier.fillMaxSize(),
-        factory = { context -> createEditor(context, handle, onChanged) },
+        factory = { context -> createEditor(context, handle, onChanged, settings.fontFamily) },
         onRelease = {
             handle.clearCompletions()
             handle.editor = null
@@ -260,12 +260,6 @@ fun CodeEditorView(
         },
     )
 
-    // Tema (cores): refeito quando o modo seguro liga/desliga.
-    LaunchedEffect(settings.syntaxHighlight) {
-        val editor = handle.editor ?: return@LaunchedEffect
-        applyColorScheme(editor, settings.syntaxHighlight, onError)
-    }
-
     // Troca de arquivo / recarga: so quando a revisao muda (nunca a cada recomposicao).
     LaunchedEffect(revision, file.absolutePath, settings.syntaxHighlight) {
         val editor = handle.editor ?: return@LaunchedEffect
@@ -273,6 +267,10 @@ fun CodeEditorView(
         handle.loadedPath = null
         try {
             CrashLog.event(editor.context, "abrindo ${file.name}")
+            if (settings.syntaxHighlight) {
+                SoraTextMate.awaitReady(editor.context)
+            }
+            applyColorScheme(editor, settings.syntaxHighlight, onError)
             applyLanguage(editor, handle, file.name, text, settings.syntaxHighlight, onError)
             editor.setText(text)
             handle.loadedPath = file.absolutePath
@@ -287,6 +285,9 @@ fun CodeEditorView(
     LaunchedEffect(settings) {
         val editor = handle.editor ?: return@LaunchedEffect
         try {
+            val typeface = EditorTypeface.resolve(editor.context, settings.fontFamily)
+            editor.typefaceText = typeface
+            editor.setTypefaceLineNumber(typeface)
             editor.setTextSize(settings.fontSizeSp)
             editor.isWordwrap = settings.wordWrap
             editor.isLineNumberEnabled = settings.lineNumbers

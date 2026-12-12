@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.qtcreatormobile.app.ide.EditorFont
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
 import io.github.rosemoe.sora.langs.textmate.registry.FileProviderRegistry
@@ -12,16 +13,63 @@ import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel
 import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolver
-import org.eclipse.tm4e.core.registry.IThemeSource
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.eclipse.tm4e.core.registry.IThemeSource
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 
-/** TextMate grammars power incremental highlighting; Sora supplies mobile editing behavior. */
+/**
+ * TextMate is prepared once while the IDE home screen is being shown.
+ *
+ * Loading every grammar (including the large C/C++ grammar) on the first file-open
+ * was causing a visible interval in which the document appeared without colors.
+ * The registry is now initialized on a dedicated worker and the editor waits for
+ * that one-time preparation before attaching a language to the document.
+ */
 object SoraTextMate {
     @Volatile private var initialized = false
+    private val lock = Any()
+    private var initialization: CompletableFuture<Unit>? = null
+    private val worker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "qtcm-textmate-bootstrap").apply { isDaemon = true }
+    }
 
-    @Synchronized
+    fun warmUp(context: Context): CompletableFuture<Unit> = synchronized(lock) {
+        initialization?.let { existing ->
+            if (!existing.isCompletedExceptionally && !existing.isCancelled) return@synchronized existing
+        }
+        val future = CompletableFuture<Unit>()
+        initialization = future
+        worker.execute {
+            try {
+                initializeRegistries(context.applicationContext)
+                future.complete(Unit)
+            } catch (error: Throwable) {
+                future.completeExceptionally(error)
+                synchronized(lock) {
+                    if (initialization === future) initialization = null
+                }
+            }
+        }
+        future
+    }
+
+    /** Suspend without blocking the UI while the one-time grammar preparation completes. */
+    suspend fun awaitReady(context: Context) {
+        withContext(Dispatchers.IO) {
+            warmUp(context).get()
+        }
+    }
+
+    /** Compatibility entry point for the older standalone editor screen. */
     fun initialize(context: Context) {
+        warmUp(context).get()
+    }
+
+    private fun initializeRegistries(context: Context) {
         if (initialized) return
         val appContext = context.applicationContext
         FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(appContext.assets))
@@ -29,11 +77,31 @@ object SoraTextMate {
         val themeInput = FileProviderRegistry.getInstance().tryGetInputStream(themePath)
             ?: error("Editor theme asset is missing: $themePath")
         ThemeRegistry.getInstance().loadTheme(
-            ThemeModel(IThemeSource.fromInputStream(themeInput, themePath, null), "dark_vs").apply { setDark(true) }
+            ThemeModel(IThemeSource.fromInputStream(themeInput, themePath, null), "dark_vs").apply {
+                setDark(true)
+            }
         )
         ThemeRegistry.getInstance().setTheme("dark_vs")
         GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
         initialized = true
+    }
+}
+
+/** Bundled, offline code typeface with a reliable platform fallback. */
+object EditorTypeface {
+    @Volatile private var jetBrainsMono: Typeface? = null
+
+    fun resolve(context: Context, font: EditorFont): Typeface {
+        if (font == EditorFont.SYSTEM) return Typeface.MONOSPACE
+        jetBrainsMono?.let { return it }
+        return synchronized(this) {
+            jetBrainsMono ?: runCatching {
+                Typeface.createFromAsset(
+                    context.applicationContext.assets,
+                    "fonts/JetBrainsMono-Regular.ttf",
+                )
+            }.getOrElse { Typeface.MONOSPACE }.also { jetBrainsMono = it }
+        }
     }
 }
 
@@ -59,51 +127,32 @@ fun SoraCodeEditor(
 private fun createEditor(context: Context, fileName: String, text: String, onTextChanged: (String) -> Unit): CodeEditor {
     SoraTextMate.initialize(context)
     val editor = CodeEditor(context)
-    editor.typefaceText = Typeface.MONOSPACE
+    val typeface = EditorTypeface.resolve(context, EditorFont.JETBRAINS_MONO)
+    editor.typefaceText = typeface
+    editor.setTypefaceLineNumber(typeface)
     editor.colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
-    editor.setText(text)
-    val languageName = when (fileName.substringAfterLast('.', "").lowercase()) {
-        "c", "h" -> "c"
-        "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "cpp"
-        "java" -> "java"
-        "kt" -> "kotlin"
-        "py", "pyw" -> "python"
-        "js", "jsx", "mjs", "cjs" -> "javascript"
-        "ts", "tsx" -> "typescript"
-        "html", "htm" -> "html"
-        "css", "scss", "sass", "less" -> "css"
-        "xml" -> "xml"
-        "json" -> "json"
-        "yaml", "yml" -> "yaml"
-        "md", "markdown", "mdx" -> "markdown"
-        "sh", "bash", "zsh" -> "shell"
-        "toml" -> "toml"
-        "cmake" -> "cmake"
-        "gradle" -> "groovy"
-        "ini", "properties", "conf" -> "ini"
-        else -> null
-    }
-    val scopeName = when (languageName) {
-        "c", "cpp" -> "source.cpp"
+    val scopeName = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "source.cpp"
         "java" -> "source.java"
-        "kotlin" -> "source.kotlin"
-        "python" -> "source.python"
-        "javascript" -> "source.js"
-        "typescript" -> "source.ts"
-        "html" -> "text.html.basic"
-        "css" -> "source.css"
+        "kt", "kts" -> "source.kotlin"
+        "py", "pyw" -> "source.python"
+        "js", "jsx", "mjs", "cjs" -> "source.js"
+        "ts", "tsx" -> "source.ts"
+        "html", "htm" -> "text.html.basic"
+        "css", "scss", "sass", "less" -> "source.css"
         "xml" -> "text.xml"
         "json" -> "source.json"
-        "yaml" -> "source.yaml"
-        "markdown" -> "text.html.markdown"
-        "shell" -> "source.shell"
+        "yaml", "yml" -> "source.yaml"
+        "md", "markdown", "mdx" -> "text.html.markdown"
+        "sh", "bash", "zsh" -> "source.shell"
         "toml" -> "source.toml"
         "cmake" -> "source.cmake"
-        "groovy" -> "source.groovy"
-        "ini" -> "source.ini"
+        "gradle" -> "source.groovy"
+        "ini", "properties", "conf" -> "source.ini"
         else -> null
     }
     if (scopeName != null) editor.setEditorLanguage(TextMateLanguage.create(scopeName, true))
+    editor.setText(text)
     editor.subscribeAlways(ContentChangeEvent::class.java) { _ ->
         onTextChanged(editor.text.toString())
     }

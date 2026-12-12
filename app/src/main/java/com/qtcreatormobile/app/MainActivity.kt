@@ -25,6 +25,7 @@ import com.qtcreatormobile.app.ide.IdeApp
 import com.qtcreatormobile.app.ide.IdeTheme
 import com.qtcreatormobile.app.ide.IdeViewModel
 import com.qtcreatormobile.app.ide.copyToClipboard
+import com.qtcreatormobile.app.home.SoraTextMate
 
 class MainActivity : ComponentActivity() {
 
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
         // e mostra o relatorio para que o utilizador possa recuperar o trabalho.
         val crashAtLaunch = CrashLog.pending(this)
         CrashLog.event(this, "abriu o app")
+        // Preparar tema e gramáticas TextMate durante o arranque, antes de o utilizador abrir código.
+        SoraTextMate.warmUp(applicationContext)
         setContent {
             val appearance by ideViewModel.settings.appearance.collectAsStateWithLifecycle()
             var crash by remember { mutableStateOf(crashAtLaunch) }

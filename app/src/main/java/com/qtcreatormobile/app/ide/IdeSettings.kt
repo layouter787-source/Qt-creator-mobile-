@@ -5,9 +5,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Fontes disponíveis no editor; a fonte escolhida é armazenada como uma preferência estável. */
+enum class EditorFont(val key: String, val label: String) {
+    JETBRAINS_MONO("jetbrains_mono", "JetBrains Mono"),
+    SYSTEM("system", "Sistema");
+
+    companion object {
+        fun fromKey(key: String?): EditorFont =
+            values().firstOrNull { it.key == key } ?: JETBRAINS_MONO
+    }
+}
+
 /** Preferencias do editor. */
 data class EditorSettings(
-    val fontSizeSp: Float = 16f,
+    val fontSizeSp: Float = 17f,
+    val fontFamily: EditorFont = EditorFont.JETBRAINS_MONO,
     val wordWrap: Boolean = false,
     val lineNumbers: Boolean = true,
     val tabSize: Int = 4,
@@ -27,7 +39,8 @@ class IdeSettings(context: Context) {
     val appearance: StateFlow<AppearanceSettings> = _appearance.asStateFlow()
 
     private fun loadEditor(): EditorSettings = EditorSettings(
-        fontSizeSp = prefs.getFloat("font_size", 16f).coerceIn(12f, 24f),
+        fontSizeSp = prefs.getFloat("font_size", 17f).coerceIn(12f, 24f),
+        fontFamily = EditorFont.fromKey(prefs.getString("font_family", EditorFont.JETBRAINS_MONO.key)),
         wordWrap = prefs.getBoolean("word_wrap", false),
         lineNumbers = prefs.getBoolean("line_numbers", true),
         tabSize = prefs.getInt("tab_size", 4).coerceIn(2, 8),
@@ -35,16 +48,12 @@ class IdeSettings(context: Context) {
         syntaxHighlight = prefs.getBoolean("syntax_highlight", true),
     )
 
-    private fun loadAppearance(): AppearanceSettings = AppearanceSettings(
-        accent = prefs.getInt("accent", DefaultAccentArgb),
-        amoled = prefs.getBoolean("amoled", false),
-    )
-
     fun update(transform: (EditorSettings) -> EditorSettings) {
         val next = transform(_editor.value)
         _editor.value = next
         prefs.edit()
             .putFloat("font_size", next.fontSizeSp)
+            .putString("font_family", next.fontFamily.key)
             .putBoolean("word_wrap", next.wordWrap)
             .putBoolean("line_numbers", next.lineNumbers)
             .putInt("tab_size", next.tabSize)
