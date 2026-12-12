@@ -1,3 +1,9 @@
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -15,6 +21,59 @@ val hasReleaseSigning = listOf(
     releaseKeyAlias,
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
+
+// Official JetBrains Kotlin 2.5.0 standalone compiler, embedded in the APK.
+val embeddedKotlinVersion = "2.5.0"
+val embeddedKotlinSha256 = "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
+val embeddedKotlinAssetsDir = layout.buildDirectory.dir("generated/embedded-kotlin-assets")
+val embeddedKotlinAsset = embeddedKotlinAssetsDir.map {
+    it.file("toolchains/kotlin-compiler-" + embeddedKotlinVersion + ".zip")
+}
+val prepareEmbeddedKotlinCompiler = tasks.register("prepareEmbeddedKotlinCompiler") {
+    outputs.file(embeddedKotlinAsset)
+    doLast {
+        val destination = embeddedKotlinAsset.get().asFile
+        fun sha256(file: java.io.File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(128 * 1024)
+                while (true) {
+                    val size = input.read(buffer)
+                    if (size < 0) break
+                    digest.update(buffer, 0, size)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!destination.isFile || sha256(destination) != embeddedKotlinSha256) {
+            destination.parentFile.mkdirs()
+            val partial = java.io.File(destination.parentFile, destination.name + ".part")
+            partial.delete()
+            val connection = URL(
+                "https://github.com/JetBrains/kotlin/releases/download/v" +
+                    embeddedKotlinVersion + "/kotlin-compiler-" + embeddedKotlinVersion + ".zip"
+            ).openConnection() as HttpURLConnection
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 240_000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", "QtCreatorMobile-embedded-toolchain")
+            try {
+                check(connection.responseCode in 200..299) {
+                    "Download do Kotlin compiler falhou: HTTP " + connection.responseCode
+                }
+                connection.inputStream.use { input ->
+                    partial.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+            } finally {
+                connection.disconnect()
+            }
+            check(sha256(partial) == embeddedKotlinSha256) {
+                "SHA-256 do Kotlin compiler nao corresponde ao release oficial."
+            }
+            Files.move(partial.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
 
 android {
     ndkVersion = "30.0.16248370"
@@ -77,6 +136,9 @@ android {
         }
     }
 
+    sourceSets.getByName("main").assets.srcDir(embeddedKotlinAssetsDir)
+    androidResources { noCompress += "zip" }
+
     buildFeatures {
         compose = true
     }
@@ -137,4 +199,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(prepareEmbeddedKotlinCompiler)
 }

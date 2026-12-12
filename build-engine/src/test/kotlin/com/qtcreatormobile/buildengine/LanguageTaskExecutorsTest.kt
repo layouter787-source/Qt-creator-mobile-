@@ -6,17 +6,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private class FakeEnvironmentProcessRunner(private val result: ProcessResult) : EnvironmentProcessRunner {
-    var lastCommand: List<String>? = null
-    var lastEnv: Map<String, String>? = null
-    override fun run(command: List<String>, workingDir: File): ProcessResult = run(command, workingDir, emptyMap())
-    override fun run(command: List<String>, workingDir: File, env: Map<String, String>): ProcessResult {
-        lastCommand = command
-        lastEnv = env
-        return result
-    }
-}
-
 class JavaTaskExecutorTest {
     @Test
     fun `compiles a java task successfully`() {
@@ -57,14 +46,15 @@ class KotlinTaskExecutorTest {
     }
 
     @Test
-    fun `passes JAVA_HOME to the process when the runner supports environment`() {
-        val runner = FakeEnvironmentProcessRunner(ProcessResult(0, "ok", ""))
+    fun `starts Kotlin compiler through the Java JVM entry point`() {
+        val runner = FakeProcessRunner(ProcessResult(0, "ok", ""))
         val executor = KotlinTaskExecutor(config(), runner, File("."))
         val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
 
         executor.execute(task)
 
-        assertEquals("/toolchain/java", runner.lastEnv?.get("JAVA_HOME"))
+        assertEquals("/toolchain/java/bin/java", runner.lastCommand?.first())
+        assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
     }
 
     @Test

@@ -14,8 +14,6 @@ import com.qtcreatormobile.buildengine.DownloadPausedException
 import com.qtcreatormobile.buildengine.DownloadProgressListener
 import com.qtcreatormobile.buildengine.HttpDownloader
 import com.qtcreatormobile.buildengine.JdkInstaller
-import com.qtcreatormobile.buildengine.KotlinInstaller
-import com.qtcreatormobile.buildengine.MavenArtifactDownloader
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingToolsInstaller
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
@@ -88,7 +86,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             // O sysroot do NDK NAO faz parte do setup automatico: o usuario baixa o NDK e o importa
             // (ver NdkImportViewModel), porque o pacote tem ~700 MB.
             Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled()
-            Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/material3-1.5.0.jar").exists()
+            Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/kotlin-stdlib-2.5.0.jar").exists()
             Language.JAVA -> true
         }
     }
@@ -146,13 +144,13 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     fun startKotlinSetup() {
         if (states.getValue(Language.KOTLIN).value is ToolchainUiState.Downloading || activeJob?.isActive == true) return
         launchSetup(Language.KOTLIN) { stateFlow, progress, stages ->
-            val installer = KotlinInstaller(
+            BundledKotlinInstaller(
+                context = getApplication<Application>(),
                 downloader = downloader,
-                mavenDownloader = MavenArtifactDownloader(downloader),
                 progressListener = progress,
                 stageListener = stages,
-            )
-            CachingToolchainProvisioner(mainBinaryFile(Language.KOTLIN).absolutePath, installRootDir(Language.KOTLIN), installer, stages).ensureAvailable()
+                includeComposeDependencies = true,
+            ).install(installRootDir(Language.KOTLIN))
         }
     }
 
