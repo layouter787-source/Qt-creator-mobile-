@@ -26,6 +26,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Install Android NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
+
       - name: Validate signing secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
