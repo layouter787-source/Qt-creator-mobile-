@@ -1,22 +1,18 @@
 package com.qtcreatormobile.buildengine
 
 /**
- * Conjunto curado (nao resolucao transitiva automatica de POM) das bibliotecas
- * essenciais para compilar um app Kotlin com Jetpack Compose + Material3.
- * Versoes reais e atuais, confirmadas em developer.android.com/jetpack/androidx/releases/compose
- * e no indice de plugins do Gradle (Kotlin 2.4.0 / Compose Compiler plugin 2.4.0).
+ * Conjunto curado das dependencias AndroidX usadas pelo compilador Kotlin
+ * instalado no dispositivo. As versoes estao alinhadas com o projeto host:
+ * Kotlin 2.5.0, Compose BOM estavel 2026.12.00 e Activity/Lifecycle atuais.
  *
- * NOTA HONESTA: lista fixa, escolhida a dedo - nao e um resolvedor de
- * dependencias transitivas completo (que exigiria interpretar POMs
- * recursivamente, incluindo BOM e heranca de POM pai). Cobre o necessario para
- * telas comuns de Compose+Material3; bibliotecas adicionais exigiriam entradas
- * novas aqui ate um resolvedor transitivo de verdade existir.
+ * Esta lista NAO e um resolvedor Maven transitivo completo. So inclui os
+ * modulos necessarios para os templates Compose actualmente suportados.
  */
 object ComposeMaterial3Artifacts {
     const val KOTLIN_VERSION = "2.5.0"
     const val COMPOSE_VERSION = "1.13.1"
     const val MATERIAL3_VERSION = "1.5.0"
-    const val ACTIVITY_VERSION = ACTIVITY_VERSION
+    const val ACTIVITY_VERSION = "1.13.0"
     const val LIFECYCLE_VERSION = "2.11.1"
 
     private const val ANDROIDX_ANNOTATION_VERSION = "1.11.0"
@@ -24,44 +20,54 @@ object ComposeMaterial3Artifacts {
 
     /** (coordenada, "aar" ou "jar", repositorio) */
     val artifacts: List<Triple<MavenCoordinate, String, String>> = listOf(
-        Triple(MavenCoordinate("org.jetbrains.kotlin", "kotlin-stdlib", KOTLIN_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
-
-        Triple(MavenCoordinate("androidx.annotation", "annotation-jvm", ANDROIDX_ANNOTATION_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
-        Triple(MavenCoordinate("androidx.collection", "collection-jvm", ANDROIDX_COLLECTION_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
+        Triple(
+            MavenCoordinate("org.jetbrains.kotlin", "kotlin-stdlib", KOTLIN_VERSION),
+            "jar",
+            MavenArtifactDownloader.MAVEN_CENTRAL,
+        ),
+        Triple(
+            MavenCoordinate("androidx.annotation", "annotation-jvm", ANDROIDX_ANNOTATION_VERSION),
+            "jar",
+            MavenArtifactDownloader.MAVEN_CENTRAL,
+        ),
+        Triple(
+            MavenCoordinate("androidx.collection", "collection-jvm", ANDROIDX_COLLECTION_VERSION),
+            "jar",
+            MavenArtifactDownloader.MAVEN_CENTRAL,
+        ),
 
         Triple(MavenCoordinate("androidx.compose.runtime", "runtime", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-graphics", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-unit", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-text", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.foundation", "foundation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.animation", "animation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-
+        Triple(MavenCoordinate("androidx.compose.ui", "ui", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-graphics", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-unit", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-text", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.foundation", "foundation", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.animation", "animation", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material", "material-ripple", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.material3", "material3", MATERIAL3_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material", "material-ripple", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
 
-        Triple(MavenCoordinate("androidx.activity", "activity-compose", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.activity", "activity", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.activity", "activity-compose", ACTIVITY_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.activity", "activity", ACTIVITY_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-common", "2.10.0"), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-common", LIFECYCLE_VERSION), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime-compose", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-viewmodel", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-viewmodel-compose", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
     )
 
-    Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime-compose", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-    Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-viewmodel", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-    Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-viewmodel-compose", LIFECYCLE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+    /** O plugin Compose tem obrigatoriamente a mesma versao do compilador Kotlin. */
+    val composeCompilerPlugin = MavenCoordinate(
+        "org.jetbrains.kotlin",
+        "kotlin-compose-compiler-plugin-embeddable",
+        KOTLIN_VERSION,
     )
-
-    /** Plugin compilador do Compose sincronizado com KOTLIN_VERSION. */
-    val composeCompilerPlugin = MavenCoordinate("org.jetbrains.kotlin", "kotlin-compose-compiler-plugin-embeddable", KOTLIN_VERSION)
 }
 
 /**
- * Instala o Kotlin completo: `kotlinc` + plugin compilador do Compose + as
- * bibliotecas de Compose/Material3. Tudo dentro de `toolchain/kotlin/` - `bin/`
- * para o compilador, `compose-libs/` para os jars (extraidos de `.aar` quando
- * necessario) que entram no classpath de qualquer compilacao que use Compose.
+ * Instala kotlinc, o plugin Compose e as bibliotecas AndroidX seleccionadas
+ * dentro de toolchain/kotlin/.
  */
 class KotlinInstaller(
     private val releaseResolver: GitHubReleaseResolver = GitHubReleaseResolver(),
@@ -72,7 +78,6 @@ class KotlinInstaller(
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: java.io.File) {
-        // 1) O compilador em si - distribuicao oficial JetBrains (JVM pura).
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
         val kotlinVersion = ComposeMaterial3Artifacts.KOTLIN_VERSION
         val kotlincUrl = releaseResolver.resolveReleaseAssetUrl(
@@ -90,36 +95,46 @@ class KotlinInstaller(
             stageListener = stageListener,
         ).install(installRootDir)
 
-        // 2) Plugin compilador do Compose + libs de Compose/Material3.
         stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         val libsDir = java.io.File(installRootDir, "compose-libs")
         libsDir.mkdirs()
 
-        downloadJarInto(libsDir, ComposeMaterial3Artifacts.composeCompilerPlugin, "jar", MavenArtifactDownloader.MAVEN_CENTRAL)
+        downloadJarInto(
+            libsDir,
+            ComposeMaterial3Artifacts.composeCompilerPlugin,
+            "jar",
+            MavenArtifactDownloader.MAVEN_CENTRAL,
+        )
 
-        val total = ComposeMaterial3Artifacts.artifacts.size
-        ComposeMaterial3Artifacts.artifacts.forEachIndexed { index, (coordinate, packaging, repo) ->
-            downloadJarInto(libsDir, coordinate, packaging, repo)
-            progressListener.onProgress(DownloadProgress((index + 1).toLong(), total.toLong()))
+        val artifacts = ComposeMaterial3Artifacts.artifacts
+        artifacts.forEachIndexed { index, (coordinate, packaging, repository) ->
+            downloadJarInto(libsDir, coordinate, packaging, repository)
+            progressListener.onProgress(DownloadProgress((index + 1).toLong(), artifacts.size.toLong()))
         }
     }
 
-    private fun downloadJarInto(libsDir: java.io.File, coordinate: MavenCoordinate, packaging: String, repo: String) {
+    private fun downloadJarInto(
+        libsDir: java.io.File,
+        coordinate: MavenCoordinate,
+        packaging: String,
+        repository: String,
+    ) {
         val finalJar = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.jar")
         if (finalJar.isFile && finalJar.length() > 0L) return
 
         if (packaging == "jar") {
-            mavenDownloader.download(repo, coordinate, "jar", finalJar)
-        } else {
-            val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
-            var extracted = false
-            try {
-                mavenDownloader.download(repo, coordinate, "aar", aarFile)
-                AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
-                extracted = true
-            } finally {
-                if (extracted) aarFile.delete()
-            }
+            mavenDownloader.download(repository, coordinate, "jar", finalJar)
+            return
+        }
+
+        val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
+        var extracted = false
+        try {
+            mavenDownloader.download(repository, coordinate, "aar", aarFile)
+            AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
+            extracted = true
+        } finally {
+            if (extracted) aarFile.delete()
         }
     }
 }
