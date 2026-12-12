@@ -19,18 +19,39 @@ class PackagingToolsInstaller(
     override fun install(installRootDir: File) {
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
 
-        val steps = listOf<Pair<String, () -> Unit>>(
-            "build-tools" to {
-                downloadAndExtract(repositoryResolver.resolveLatestBuildToolsUrl(), FilteredZipExtractor.buildToolsJarsOnly(), installRootDir)
-            },
-            "platform" to {
-                downloadAndExtract(repositoryResolver.resolvePlatformUrl(platformApiLevel), FilteredZipExtractor.platformAndroidJarOnly(PackagingLayout.ANDROID_JAR), installRootDir)
-            },
-        )
+        // Atualizacao incremental: nao voltar a baixar o pacote inteiro se os
+        // artefatos necessarios ja existem no armazenamento privado do app.
+        val steps = buildList<Pair<String, () -> Unit>> {
+            val d8 = File(installRootDir, PackagingLayout.D8_JAR)
+            val signer = File(installRootDir, PackagingLayout.APKSIGNER_JAR)
+            val androidJar = File(installRootDir, PackagingLayout.ANDROID_JAR)
+
+            if (!d8.isFile || d8.length() == 0L || !signer.isFile || signer.length() == 0L) {
+                add("build-tools" to {
+                    downloadAndExtract(
+                        repositoryResolver.resolveLatestBuildToolsUrl(),
+                        FilteredZipExtractor.buildToolsJarsOnly(),
+                        installRootDir,
+                    )
+                })
+            }
+            if (!androidJar.isFile || androidJar.length() == 0L) {
+                add("platform" to {
+                    downloadAndExtract(
+                        repositoryResolver.resolvePlatformUrl(platformApiLevel),
+                        FilteredZipExtractor.platformAndroidJarOnly(PackagingLayout.ANDROID_JAR),
+                        installRootDir,
+                    )
+                })
+            }
+        }
 
         steps.forEachIndexed { index, (_, action) ->
             action()
             progressListener.onProgress(DownloadProgress((index + 1).toLong(), steps.size.toLong()))
+        }
+        if (steps.isEmpty()) {
+            progressListener.onProgress(DownloadProgress(1, 1))
         }
     }
 
