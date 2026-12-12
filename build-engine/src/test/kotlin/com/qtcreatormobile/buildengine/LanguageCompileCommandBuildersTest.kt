@@ -73,8 +73,8 @@ class KotlinCompileCommandBuilderTest {
         val command = KotlinCompileCommandBuilder.build(task, config)
 
         val classpathArg = command[command.indexOf("-classpath") + 1]
-        assertTrue(classpathArg.contains("runtime-1.12.0.jar"))
-        assertTrue(classpathArg.contains("material3-1.4.0.jar"))
+        assertTrue(classpathArg.contains("runtime-1.13.1.jar"))
+        assertTrue(classpathArg.contains("material3-1.5.0.jar"))
         assertTrue(command.any { it.startsWith("-Xplugin=") && it.contains("kotlin-compose-compiler-plugin") })
     }
 
