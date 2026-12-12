@@ -1,5 +1,6 @@
 package com.qtcreatormobile.buildengine
 
+import com.android.apksig.ApkVerifier
 import java.io.File
 import java.math.BigInteger
 import java.security.KeyPairGenerator
