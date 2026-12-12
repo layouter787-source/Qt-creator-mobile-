@@ -24,7 +24,7 @@ class PackagingToolsInstaller(
         val steps = buildList<Pair<String, () -> Unit>> {
             val d8 = File(installRootDir, PackagingLayout.D8_JAR)
             val signer = File(installRootDir, PackagingLayout.APKSIGNER_JAR)
-            val androidJar = File(installRootDir, PackagingLayout.ANDROID_JAR)
+            val androidJar = File(installRootDir, PackagingLayout.androidJarName(platformApiLevel))
 
             if (!d8.isFile || d8.length() == 0L || !signer.isFile || signer.length() == 0L) {
                 add("build-tools" to {
@@ -39,7 +39,7 @@ class PackagingToolsInstaller(
                 add("platform" to {
                     downloadAndExtract(
                         repositoryResolver.resolvePlatformUrl(platformApiLevel),
-                        FilteredZipExtractor.platformAndroidJarOnly(PackagingLayout.ANDROID_JAR),
+                        FilteredZipExtractor.platformAndroidJarOnly(PackagingLayout.androidJarName(platformApiLevel)),
                         installRootDir,
                     )
                 })
