@@ -1,5 +1,8 @@
 package com.qtcreatormobile.app.ide
 
+import androidx.compose.ui.res.painterResource
+import com.qtcreatormobile.app.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

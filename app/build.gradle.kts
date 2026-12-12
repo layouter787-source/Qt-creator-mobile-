@@ -126,8 +126,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    // A biblioteca antiga de ícones será substituída por recursos XML Material Symbols.
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
