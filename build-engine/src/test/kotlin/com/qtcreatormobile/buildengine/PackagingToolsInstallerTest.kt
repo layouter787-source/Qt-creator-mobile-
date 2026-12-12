@@ -45,8 +45,8 @@ class PackagingToolsInstallerTest {
             <revision><major>35</major><minor>0</minor><micro>0</micro></revision>
             <archives><archive><host-os>linux</host-os><complete><url>build-tools.zip</url></complete></archive></archives>
           </remotePackage>
-          <remotePackage path="platforms;android-34">
-            <revision><major>3</major></revision>
+          <remotePackage path="platforms;android-37.0">
+            <revision><major>3</major><minor>7</minor><micro>0</micro></revision>
             <archives><archive><complete><url>platform.zip</url></complete></archive></archives>
           </remotePackage>
         </sdk:sdk-repository>
