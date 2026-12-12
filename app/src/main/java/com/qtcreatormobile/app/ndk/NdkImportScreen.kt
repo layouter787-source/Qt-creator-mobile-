@@ -18,6 +18,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ fun NdkImportScreen(
     onUseCandidate: (NdkArchiveCandidate) -> Unit,
     onCancel: () -> Unit,
     onDismissSuccess: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -71,10 +73,20 @@ fun NdkImportScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Falta o NDK do Android", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = onBack) { Text("Voltar às configurações") }
 
         when {
+            state.ready && state.successMessage == null && !state.importing -> {
+                Text("NDK instalado", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "O sysroot do Android NDK já está disponível. Os projectos C/C++ podem usá-lo durante a compilação.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Concluir") }
+            }
+
             state.importing -> {
+                Text("Importando NDK do Android", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text("Importando ${state.sourceName ?: "o NDK"}...", style = MaterialTheme.typography.titleMedium)
                 LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
                 Text(
