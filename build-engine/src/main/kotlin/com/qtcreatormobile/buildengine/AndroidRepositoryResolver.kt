@@ -30,8 +30,13 @@ class AndroidRepositoryResolver(
         resolveLatest(pathPrefix = "build-tools;", hostOs = "linux")
 
     /** URL do .zip da plataforma Android [apiLevel] (contem android.jar). Nao depende de host. */
-    fun resolvePlatformUrl(apiLevel: Int): String =
-        resolveExact(path = "platforms;android-$apiLevel", hostOs = null)
+    fun resolvePlatformUrl(apiLevel: Int): String {
+        require(apiLevel > 0) { "API level invalido: $apiLevel" }
+        // O pacote Android 17 introduz uma revisao semantica na identidade do pacote:
+        // platforms;android-37.0 (nao platforms;android-37).
+        val packagePath = if (apiLevel >= 37) "platforms;android-$apiLevel.0" else "platforms;android-$apiLevel"
+        return resolveExact(path = packagePath, hostOs = null)
+    }
 
     private fun resolveLatest(pathPrefix: String, hostOs: String?): String {
         val candidates = loadPackages()
