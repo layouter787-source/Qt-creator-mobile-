@@ -1,5 +1,7 @@
 package com.qtcreatormobile.app.ide
 
+import com.qtcreatormobile.app.R
+
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
