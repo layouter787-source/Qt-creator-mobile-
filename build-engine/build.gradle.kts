@@ -14,6 +14,8 @@ dependencies {
     // reimplementamos parsing de arquivo binario.
     implementation("org.apache.commons:commons-compress:1.26.2")
     implementation("org.tukaani:xz:1.9")
+    // Certificados X.509 gerados em processo Java; elimina a dependência de keytool nativo no Android.
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
 
