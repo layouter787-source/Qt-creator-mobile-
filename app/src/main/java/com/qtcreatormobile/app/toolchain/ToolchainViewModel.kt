@@ -15,6 +15,7 @@ import com.qtcreatormobile.buildengine.DownloadProgressListener
 import com.qtcreatormobile.buildengine.HttpDownloader
 import com.qtcreatormobile.buildengine.JdkInstaller
 import com.qtcreatormobile.buildengine.KotlinInstaller
+import com.qtcreatormobile.buildengine.ManifestSpec
 import com.qtcreatormobile.buildengine.MavenArtifactDownloader
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingToolsInstaller
@@ -118,14 +119,14 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         if (states.getValue(Language.CPP).value is ToolchainUiState.Downloading || activeJob?.isActive == true) return
         launchSetup(Language.CPP) { stateFlow, progress, stages ->
             val prefixAlias = "/data/data/${getApplication<Application>().packageName}/files/usr"
-            runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages) {
+            runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages, "clang", "packages.termux.dev (termux-main, aarch64)") {
                 TermuxToolchainInstaller(downloader = downloader, prefixAlias = prefixAlias, progressListener = progress, stageListener = stages)
             }
-            runStep(mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages) {
+            runStep(mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages, "jdk", "github.com/itsaky/openjdk-17-android") {
                 JdkInstaller(downloader = downloader, progressListener = progress, stageListener = stages)
             }
             // aapt2 nativo: pacote do Termux (o antigo link direto do ReVanced Manager deu HTTP 404).
-            runStep(File(packagingDir, PackagingLayout.AAPT2_BINARY), packagingDir, stateFlow, stages) {
+            runStep(File(packagingDir, PackagingLayout.AAPT2_BINARY), packagingDir, stateFlow, stages, "aapt2", "packages.termux.dev (pacote aapt2)") {
                 Aapt2TermuxInstaller(
                     termuxRoot = installRootDir(Language.CPP),
                     termuxInstaller = TermuxToolchainInstaller(
@@ -137,7 +138,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                     ),
                 )
             }
-            runStep(File(packagingDir, PackagingLayout.ANDROID_JAR), packagingDir, stateFlow, stages) {
+            runStep(File(packagingDir, PackagingLayout.ANDROID_JAR), packagingDir, stateFlow, stages, "android-jar", "dl.google.com/android/repository (repository2-3.xml)") {
                 PackagingToolsInstaller(downloader = downloader, progressListener = progress, stageListener = stages)
             }
         }
@@ -279,15 +280,25 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /**
+     * Instala (se preciso) uma ferramenta e confere sua integridade por manifesto SHA-256 do
+     * binario principal. [toolId] precisa ser unico por ferramenta: varias dividem a mesma pasta
+     * (ex.: aapt2 e android.jar em packaging/), e cada uma tem o proprio manifesto. A versao nao
+     * e conhecida por este metodo, entao e registrada como "nao registrada".
+     */
     private fun runStep(
         expectedFile: File,
         installRoot: File,
         stateFlow: MutableStateFlow<ToolchainUiState>,
         stages: ToolchainStageListener,
+        toolId: String,
+        source: String,
         installerFactory: () -> ToolchainInstaller,
     ) {
         stateFlow.value = ToolchainUiState.Downloading(0f)
-        CachingToolchainProvisioner(expectedFile.absolutePath, installRoot, installerFactory(), stages).ensureAvailable()
+        val relative = runCatching { expectedFile.relativeTo(installRoot).path }.getOrNull()
+        val manifest = relative?.let { ManifestSpec(toolId, "nao registrada", source, listOf(it)) }
+        CachingToolchainProvisioner(expectedFile.absolutePath, installRoot, installerFactory(), stages, manifest).ensureAvailable()
     }
 
     private fun progressListenerFor(language: Language, stateFlow: MutableStateFlow<ToolchainUiState>) = DownloadProgressListener { progress ->
