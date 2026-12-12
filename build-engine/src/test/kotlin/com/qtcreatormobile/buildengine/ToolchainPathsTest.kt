@@ -38,7 +38,7 @@ class ToolchainPathsTest {
         assertTrue(paths.aapt2.path.endsWith("packaging/bin/aapt2"))
         assertTrue(paths.d8Jar.path.endsWith("packaging/lib/d8.jar"))
         assertTrue(paths.apksignerJar.path.endsWith("packaging/lib/apksigner.jar"))
-        assertTrue(paths.androidJar.path.endsWith("packaging/android.jar"))
+        assertEquals(File(paths.packagingDir, PackagingLayout.ANDROID_JAR), paths.androidJar)
     }
 
     @Test

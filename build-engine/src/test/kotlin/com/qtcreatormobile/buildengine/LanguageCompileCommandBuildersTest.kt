@@ -65,8 +65,8 @@ class KotlinCompileCommandBuilderTest {
     @Test
     fun `includes classpath and compose plugin when configured`() {
         val config = plainConfig.copy(
-            classpathJars = listOf("/toolchain/kotlin/compose-libs/runtime-1.12.0.jar", "/toolchain/kotlin/compose-libs/material3-1.4.0.jar"),
-            composeCompilerPluginJar = "/toolchain/kotlin/compose-libs/kotlin-compose-compiler-plugin-embeddable-2.4.0.jar",
+            classpathJars = listOf("/toolchain/kotlin/compose-libs/runtime-1.13.1.jar", "/toolchain/kotlin/compose-libs/material3-1.5.0.jar"),
+            composeCompilerPluginJar = "/toolchain/kotlin/compose-libs/kotlin-compose-compiler-plugin-embeddable-2.5.0.jar",
         )
         val task = CompileTask("compile:app:Screen.kt", Language.KOTLIN, "src/Screen.kt", "build/Screen.class")
 

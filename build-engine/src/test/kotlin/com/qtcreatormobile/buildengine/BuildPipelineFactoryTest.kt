@@ -64,7 +64,7 @@ class BuildPipelineFactoryTest {
         assertTrue(result.succeeded)
         assertEquals(paths.javaDir.absolutePath, runner.env?.get("JAVA_HOME"))
         val command = runner.command!!
-        assertTrue(command[command.indexOf("-classpath") + 1].contains("material3-1.4.0.jar"))
+        assertTrue(command[command.indexOf("-classpath") + 1].contains("material3-${ComposeMaterial3Artifacts.MATERIAL3_VERSION}.jar"))
         assertTrue(command.any { it.startsWith("-Xplugin=") && it.contains("kotlin-compose-compiler-plugin") })
     }
 

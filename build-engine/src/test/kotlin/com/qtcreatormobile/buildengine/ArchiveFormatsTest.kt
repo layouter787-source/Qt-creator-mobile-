@@ -116,7 +116,7 @@ class ArchiveFormatsTest {
         }
 
         val target = File(tempDir, "packaging2")
-        FilteredZipExtractor.platformAndroidJarOnly().extract(zip, target)
+        FilteredZipExtractor.platformAndroidJarOnly(PackagingLayout.ANDROID_JAR).extract(zip, target)
 
         assertEquals("framework", File(target, PackagingLayout.ANDROID_JAR).readText())
         assertFalse(File(target, "build.prop").exists())
