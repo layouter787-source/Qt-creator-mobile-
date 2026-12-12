@@ -22,7 +22,3 @@ data class ApkSignerConfig(
     val keyPassword: String,
 )
 
-/** keytool E um binario nativo, incluso no JDK (bin/keytool). */
-data class KeytoolConfig(
-    val keytoolPath: String,
-)
