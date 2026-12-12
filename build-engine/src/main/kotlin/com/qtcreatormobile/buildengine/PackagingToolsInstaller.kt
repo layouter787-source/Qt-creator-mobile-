@@ -9,7 +9,7 @@ import java.io.File
  * Tudo cai no mesmo `installRootDir` (`toolchain/packaging`).
  */
 class PackagingToolsInstaller(
-    private val platformApiLevel: Int = 37,
+    private val platformApiLevel: Int = 36,
     private val repositoryResolver: AndroidRepositoryResolver = AndroidRepositoryResolver(),
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
