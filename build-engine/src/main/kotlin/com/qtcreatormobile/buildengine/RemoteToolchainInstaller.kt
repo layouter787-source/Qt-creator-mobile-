@@ -89,6 +89,17 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
             }
             if (code !in 200..299) throw IOException("Servidor respondeu HTTP $code para $url")
             val append = offset > 0 && code == HttpURLConnection.HTTP_PARTIAL
+            if (append) {
+                // Nunca concatenar bytes de um intervalo diferente do pedido: descarta o parcial
+                // e falha, para que a proxima tentativa recomece do zero.
+                val contentRange = connection.getHeaderField("Content-Range")
+                if (!RangeValidation.startsAt(contentRange, offset)) {
+                    partial.delete()
+                    throw IOException(
+                        "Content-Range inesperado ('${contentRange ?: "ausente"}') ao retomar ${destination.name} no byte $offset; o parcial foi descartado."
+                    )
+                }
+            }
             if (offset > 0 && !append) {
                 partial.delete()
                 offset = 0L
@@ -150,6 +161,17 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
     }
 }
 
+/** Validação do cabeçalho `Content-Range` de respostas HTTP 206. */
+object RangeValidation {
+    /** `true` se [contentRange] (ex.: `bytes 100-999/1000`) começa exatamente em [expectedStart]. */
+    fun startsAt(contentRange: String?, expectedStart: Long): Boolean {
+        if (contentRange == null) return false
+        val match = Regex("""^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$""", RegexOption.IGNORE_CASE).find(contentRange)
+            ?: return false
+        return match.groupValues[1].toLongOrNull() == expectedStart
+    }
+}
+
 /** Extrai um arquivo compactado para um diretorio, preservando permissao de execucao. */
 interface ArchiveExtractor {
     fun extract(archive: File, targetDir: File)
@@ -157,10 +179,16 @@ interface ArchiveExtractor {
 
 class ZipArchiveExtractor : ArchiveExtractor {
     override fun extract(archive: File, targetDir: File) {
+        val canonicalRoot = targetDir.canonicalFile
         java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
+                // Bloqueia zip-slip: nenhuma entrada pode resolver para fora do destino.
                 val outFile = File(targetDir, entry.name)
+                val canonicalOut = outFile.canonicalFile
+                if (canonicalOut != canonicalRoot && !canonicalOut.path.startsWith(canonicalRoot.path + File.separator)) {
+                    throw BuildEngineException("Entrada de ZIP recusada por sair do diretório de destino: ${entry.name}")
+                }
                 if (entry.isDirectory) {
                     outFile.mkdirs()
                 } else {
