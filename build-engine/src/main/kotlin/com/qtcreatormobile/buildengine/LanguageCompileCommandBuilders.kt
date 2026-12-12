@@ -42,11 +42,23 @@ object KotlinCompileCommandBuilder {
         val compilerHome = File(config.kotlincPath).parentFile?.parentFile
             ?: throw BuildEngineException("Kotlin compiler home ausente.")
         val javaExecutable = File(config.javaHome, "bin/java")
+        val compilerLibDir = File(compilerHome, "lib")
+        val compilerJars = compilerLibDir.listFiles { file ->
+            file.isFile && file.extension.equals("jar", ignoreCase = true) &&
+                !file.name.startsWith("jansi-", ignoreCase = true)
+        }?.sortedBy { it.name }.orEmpty()
+        val compilerClasspath = if (compilerJars.isNotEmpty()) {
+            compilerJars.joinToString(File.pathSeparator) { it.absolutePath }
+        } else {
+            // Fallback for fake paths in command-builder unit tests and custom layouts.
+            File(compilerLibDir, "*").absolutePath
+        }
         return buildList {
             add(javaExecutable.absolutePath)
             add("-Dkotlin.home=" + compilerHome.absolutePath)
+            add("-Djansi.graceful=true")
             add("-cp")
-            add(File(compilerHome, "lib/*").absolutePath)
+            add(compilerClasspath)
             add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
             val classpath = config.classpathJars + listOfNotNull(config.classOutputDir)
             if (classpath.isNotEmpty()) {

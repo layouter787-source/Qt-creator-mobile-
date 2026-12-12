@@ -2,6 +2,7 @@ package com.qtcreatormobile.buildengine
 
 import com.qtcreatormobile.projectmodel.Language
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -55,6 +56,31 @@ class KotlinTaskExecutorTest {
 
         assertEquals("/toolchain/java/bin/java", runner.lastCommand?.first())
         assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
+    }
+
+    @Test
+    fun `excludes Jansi native bridge from Kotlin compiler classpath`() {
+        val home = Files.createTempDirectory("qtcm-kotlin-home").toFile()
+        try {
+            val lib = File(home, "lib").apply { mkdirs() }
+            File(lib, "kotlin-compiler.jar").writeBytes(byteArrayOf(1))
+            File(lib, "kotlin-stdlib.jar").writeBytes(byteArrayOf(1))
+            File(lib, "jansi-2.4.0.jar").writeBytes(byteArrayOf(1))
+            val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
+            val localConfig = KotlinToolchainConfig(
+                kotlincPath = File(home, "bin/kotlinc").absolutePath,
+                javaHome = "/toolchain/java",
+            )
+
+            val command = KotlinCompileCommandBuilder.build(task, localConfig)
+            val classpath = command[command.indexOf("-cp") + 1]
+
+            assertTrue(classpath.contains("kotlin-compiler.jar"))
+            assertTrue(classpath.contains("kotlin-stdlib.jar"))
+            kotlin.test.assertFalse(classpath.contains("jansi-2.4.0.jar"))
+        } finally {
+            home.deleteRecursively()
+        }
     }
 
     @Test

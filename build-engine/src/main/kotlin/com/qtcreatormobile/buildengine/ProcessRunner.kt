@@ -41,8 +41,9 @@ class RealProcessRunner : EnvironmentProcessRunner {
         // Desliga o "heap tagging" (MTE/TBI) do Android nos processos filhos: o JDK portado para
         // Android guarda dados nos bits altos dos ponteiros e o libc aborta com "Pointer tag for
         // 0x... was truncated" (visto no keytool). O chamador pode sobrescrever.
-        builder.environment()["MEMTAG_OPTIONS"] = "off"
         builder.environment().putAll(env)
+        // Must win over caller values: Bionic reads this when the child starts.
+        builder.environment()["MEMTAG_OPTIONS"] = "off"
 
         val process = try {
             builder.start()

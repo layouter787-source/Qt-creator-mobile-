@@ -25,6 +25,16 @@ class RealProcessRunnerTest {
     }
 
     @Test
+    fun `disables tagged pointers for native child processes`() {
+        val result = RealProcessRunner().run(
+            listOf(sh, "-c", "printf %s \\$MEMTAG_OPTIONS"),
+            File("."),
+        )
+
+        assertEquals("off", result.stdout.trim())
+    }
+
+    @Test
     fun `passes environment variables to the process`() {
         val result = RealProcessRunner().run(
             listOf(sh, "-c", "echo \$JAVA_HOME"),
