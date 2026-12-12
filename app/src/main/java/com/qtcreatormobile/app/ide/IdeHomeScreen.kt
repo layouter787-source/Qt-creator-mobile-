@@ -283,13 +283,15 @@ private fun NewProjectScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val targetOptions = listOf(29, 30, 33, 34, 35, 36).filter { it >= minSdk }
+                    val targetOptions = listOf(26, 28, 29, 30, 33, 34, 35, 36).filter { it >= minSdk }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         targetOptions.forEach { api ->
                             val androidVersion = when (api) {
+                                26 -> "8.0"
+                                28 -> "9"
                                 29 -> "10"
                                 30 -> "11"
                                 33 -> "13"
