@@ -12,6 +12,7 @@ class MissingToolchainExecutor(private val message: String) : TaskExecutor {
  * ferramentas instaladas em [ToolchainPaths]. E aqui que todas as pecas
  * construidas separadamente (clang, javac, kotlinc, aapt2, d8, apksigner,
  * keystore de debug) se encontram.
+ * A chave de debug e gerada em Java/BouncyCastle, sem executar o keytool nativo.
  */
 object BuildPipelineFactory {
 
@@ -38,16 +39,11 @@ object BuildPipelineFactory {
     }
 
     /**
-     * Cria o pipeline completo. Gera o keystore de debug (via `keytool` do JDK) se ainda
-     * nao existir - sem ele o apksigner nao tem com o que assinar.
+     * Cria o pipeline completo e garante um keystore PKCS12 valido.
+     * A geracao ocorre no processo Java, sem iniciar o keytool nativo do JDK Android.
      */
     fun create(paths: ToolchainPaths, processRunner: ProcessRunner, workingDir: File): BuildPipeline {
-        DebugKeystoreProvisioner(
-            keystorePath = paths.debugKeystore.absolutePath,
-            keytoolConfig = KeytoolConfig(paths.keytool.absolutePath),
-            processRunner = processRunner,
-            workingDir = workingDir,
-        ).ensureAvailable()
+        DebugKeystoreProvisioner(paths.debugKeystore.absolutePath).ensureAvailable()
 
         return BuildPipeline(
             taskExecutor = createTaskExecutor(paths, processRunner, workingDir),
