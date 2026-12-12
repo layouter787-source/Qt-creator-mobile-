@@ -87,16 +87,33 @@ class EditorHandle {
 }
 
 private const val MAX_COMPLETION_SCAN_CHARS = 64 * 1024
+private val YAML_WORDS = arrayOf("true", "false", "null", "yes", "no", "on", "off", "include", "extends")
+private val SHELL_WORDS = arrayOf("if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac", "function", "in", "export", "local", "return", "exit")
+private val TOML_WORDS = arrayOf("true", "false", "inf", "nan")
+private val CMAKE_WORDS = arrayOf("cmake_minimum_required", "project", "add_executable", "add_library", "target_link_libraries", "target_include_directories", "find_package", "include", "set", "option", "if", "elseif", "else", "endif", "foreach", "endforeach", "function", "endfunction", "macro", "endmacro")
+private val GROOVY_WORDS = arrayOf("def", "class", "interface", "trait", "enum", "import", "package", "extends", "implements", "if", "else", "for", "while", "return", "new", "null", "true", "false", "this", "super")
+private val INI_WORDS = arrayOf("true", "false", "yes", "no", "on", "off", "null")
+
 private const val MAX_LOCAL_COMPLETIONS = 300
 private val LOCAL_IDENTIFIER_PATTERN = Regex("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b")
 
-private fun scopeFor(fileName: String): String? = when (fileName.substringAfterLast('.', "").lowercase()) {
-    "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "source.cpp"
-    "java" -> "source.java"
-    "kt", "kts" -> "source.kotlin"
-    "xml" -> "text.xml"
-    "json" -> "source.json"
-    else -> null
+private fun scopeFor(fileName: String): String? {
+    if (fileName.equals("CMakeLists.txt", ignoreCase = true)) return "source.cmake"
+    return when (fileName.substringAfterLast('.', "").lowercase()) {
+        "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "source.cpp"
+        "java" -> "source.java"
+        "kt", "kts" -> "source.kotlin"
+        "xml" -> "text.xml"
+        "json" -> "source.json"
+        "yaml", "yml" -> "source.yaml"
+        "md", "markdown", "mdx" -> "text.html.markdown"
+        "sh", "bash", "zsh" -> "source.shell"
+        "toml" -> "source.toml"
+        "cmake" -> "source.cmake"
+        "gradle" -> "source.groovy"
+        "ini", "properties", "conf" -> "source.ini"
+        else -> null
+    }
 }
 
 private val CPP_WORDS = arrayOf(
@@ -146,6 +163,12 @@ private fun applyLanguage(
             "source.cpp" -> CPP_WORDS
             "source.java" -> JAVA_WORDS
             "source.kotlin" -> KOTLIN_WORDS
+            "source.yaml" -> YAML_WORDS
+            "source.shell" -> SHELL_WORDS
+            "source.toml" -> TOML_WORDS
+            "source.cmake" -> CMAKE_WORDS
+            "source.groovy" -> GROOVY_WORDS
+            "source.ini" -> INI_WORDS
             else -> null
         }
         handle.configureCompletions(language, words ?: emptyArray(), documentText)

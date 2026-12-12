@@ -188,6 +188,8 @@ dependencies {
     implementation(platform("io.github.rosemoe:editor-bom:0.24.4"))
     implementation("io.github.rosemoe:editor")
     implementation("io.github.rosemoe:language-textmate")
+    // Native Oniguruma: closer VS Code regex compatibility and lower allocation pressure.
+    implementation("io.github.rosemoe:oniguruma-native")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     // Compose BOM estável de dezembro de 2026: Compose UI/Foundation 1.13.1 e Material 3 1.5.0.

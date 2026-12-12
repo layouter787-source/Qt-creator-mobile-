@@ -1,10 +1,73 @@
 {
   "languages": [
-    {"grammar":"textmate/syntaxes/cpp.tmLanguage.json","name":"c","scopeName":"source.cpp","languageConfiguration":"textmate/configurations/c.json"},
-    {"grammar":"textmate/syntaxes/cpp.tmLanguage.json","name":"cpp","scopeName":"source.cpp","languageConfiguration":"textmate/configurations/cpp.json"},
-    {"grammar":"textmate/syntaxes/java.tmLanguage.json","name":"java","scopeName":"source.java","languageConfiguration":"textmate/configurations/java.json"},
-    {"grammar":"textmate/syntaxes/kotlin.tmLanguage.json","name":"kotlin","scopeName":"source.kotlin","languageConfiguration":"textmate/configurations/kotlin.json"},
-    {"grammar":"textmate/syntaxes/xml.tmLanguage.json","name":"xml","scopeName":"text.xml"},
-    {"grammar":"textmate/syntaxes/JSON.tmLanguage.json","name":"json","scopeName":"source.json"}
+    {
+      "grammar": "textmate/syntaxes/cpp.tmLanguage.json",
+      "name": "c",
+      "scopeName": "source.cpp",
+      "languageConfiguration": "textmate/configurations/c.json"
+    },
+    {
+      "grammar": "textmate/syntaxes/cpp.tmLanguage.json",
+      "name": "cpp",
+      "scopeName": "source.cpp",
+      "languageConfiguration": "textmate/configurations/cpp.json"
+    },
+    {
+      "grammar": "textmate/syntaxes/java.tmLanguage.json",
+      "name": "java",
+      "scopeName": "source.java",
+      "languageConfiguration": "textmate/configurations/java.json"
+    },
+    {
+      "grammar": "textmate/syntaxes/kotlin.tmLanguage.json",
+      "name": "kotlin",
+      "scopeName": "source.kotlin",
+      "languageConfiguration": "textmate/configurations/kotlin.json"
+    },
+    {
+      "grammar": "textmate/syntaxes/xml.tmLanguage.json",
+      "name": "xml",
+      "scopeName": "text.xml"
+    },
+    {
+      "grammar": "textmate/syntaxes/JSON.tmLanguage.json",
+      "name": "json",
+      "scopeName": "source.json"
+    },
+    {
+      "grammar": "textmate/syntaxes/yaml.tmLanguage.json",
+      "name": "yaml",
+      "scopeName": "source.yaml"
+    },
+    {
+      "grammar": "textmate/syntaxes/markdown.tmLanguage.json",
+      "name": "markdown",
+      "scopeName": "text.html.markdown"
+    },
+    {
+      "grammar": "textmate/syntaxes/shell.tmLanguage.json",
+      "name": "shell",
+      "scopeName": "source.shell"
+    },
+    {
+      "grammar": "textmate/syntaxes/toml.tmLanguage.json",
+      "name": "toml",
+      "scopeName": "source.toml"
+    },
+    {
+      "grammar": "textmate/syntaxes/cmake.tmLanguage.json",
+      "name": "cmake",
+      "scopeName": "source.cmake"
+    },
+    {
+      "grammar": "textmate/syntaxes/groovy.tmLanguage.json",
+      "name": "groovy",
+      "scopeName": "source.groovy"
+    },
+    {
+      "grammar": "textmate/syntaxes/ini.tmLanguage.json",
+      "name": "ini",
+      "scopeName": "source.ini"
+    }
   ]
 }

@@ -1,0 +1,47 @@
+{
+  "scopeName": "source.shell",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "match": "\\\\$\\\\{?[A-Za-z_][A-Za-z0-9_]*\\\\}?",
+      "name": "variable.other.shell"
+    },
+    {
+      "match": "\\\\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|in|select|until|time)\\\\b",
+      "name": "keyword.control.shell"
+    },
+    {
+      "match": "\\\\b(export|local|readonly|declare|typeset|source|alias|return|exit)\\\\b",
+      "name": "storage.type.shell"
+    },
+    {
+      "match": "\\\\b[0-9]+\\\\b",
+      "name": "constant.numeric.shell"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.shell"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.shell"
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.shell"
+        }
+      ]
+    }
+  }
+}

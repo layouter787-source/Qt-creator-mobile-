@@ -1,0 +1,47 @@
+{
+  "scopeName": "source.cmake",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "match": "\\\\$\\\\{[^}]+\\\\}",
+      "name": "variable.other.cmake"
+    },
+    {
+      "match": "\\\\b(if|elseif|else|endif|foreach|endforeach|while|endwhile|function|endfunction|macro|endmacro|return|break|continue)\\\\b",
+      "name": "keyword.control.cmake"
+    },
+    {
+      "match": "\\\\b(add_executable|add_library|target_link_libraries|target_include_directories|find_package|include|set|option|project|cmake_minimum_required|message|install|configure_file)\\\\b(?=\\\\s*\\\\()",
+      "name": "support.function.cmake"
+    },
+    {
+      "match": "\\\\b[0-9]+(?:\\\\.[0-9]+)?\\\\b",
+      "name": "constant.numeric.cmake"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.cmake"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.cmake"
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.cmake"
+        }
+      ]
+    }
+  }
+}

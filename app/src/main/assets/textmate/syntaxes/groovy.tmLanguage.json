@@ -1,0 +1,56 @@
+{
+  "scopeName": "source.groovy",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "match": "\\\\b(def|class|interface|trait|enum|import|package|extends|implements|if|else|for|while|do|return|new|try|catch|finally|throw|throws|public|private|protected|static|final|void|as|in)\\\\b",
+      "name": "keyword.control.groovy"
+    },
+    {
+      "match": "@[A-Za-z_][A-Za-z0-9_]*",
+      "name": "storage.type.annotation.groovy"
+    },
+    {
+      "match": "\\\\b(true|false|null)\\\\b",
+      "name": "constant.language.groovy"
+    },
+    {
+      "match": "\\\\b[0-9]+(?:\\\\.[0-9]+)?\\\\b",
+      "name": "constant.numeric.groovy"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "match": "//.*$",
+          "name": "comment.line.double-slash.groovy"
+        },
+        {
+          "begin": "/\\\\*",
+          "end": "\\\\*/",
+          "name": "comment.block.groovy"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.groovy"
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.groovy"
+        }
+      ]
+    }
+  }
+}

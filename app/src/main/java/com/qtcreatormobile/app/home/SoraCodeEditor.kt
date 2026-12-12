@@ -69,6 +69,13 @@ private fun createEditor(context: Context, fileName: String, text: String, onTex
         "kt", "kts" -> "kotlin"
         "xml" -> "xml"
         "json" -> "json"
+        "yaml", "yml" -> "yaml"
+        "md", "markdown", "mdx" -> "markdown"
+        "sh", "bash", "zsh" -> "shell"
+        "toml" -> "toml"
+        "cmake" -> "cmake"
+        "gradle" -> "groovy"
+        "ini", "properties", "conf" -> "ini"
         else -> null
     }
     val scopeName = when (languageName) {
@@ -77,6 +84,13 @@ private fun createEditor(context: Context, fileName: String, text: String, onTex
         "kotlin" -> "source.kotlin"
         "xml" -> "text.xml"
         "json" -> "source.json"
+        "yaml" -> "source.yaml"
+        "markdown" -> "text.html.markdown"
+        "shell" -> "source.shell"
+        "toml" -> "source.toml"
+        "cmake" -> "source.cmake"
+        "groovy" -> "source.groovy"
+        "ini" -> "source.ini"
         else -> null
     }
     if (scopeName != null) editor.setEditorLanguage(TextMateLanguage.create(scopeName, true))

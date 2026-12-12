@@ -1,0 +1,47 @@
+{
+  "scopeName": "source.toml",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "match": "^\\\\s*\\\\[[^\\\\]]+\\\\]\\\\s*$",
+      "name": "entity.name.section.toml"
+    },
+    {
+      "match": "^\\\\s*[A-Za-z0-9_.-]+(?=\\\\s*=)",
+      "name": "variable.other.property.toml"
+    },
+    {
+      "match": "(?<![A-Za-z0-9_])(true|false)(?![A-Za-z0-9_])",
+      "name": "constant.language.toml"
+    },
+    {
+      "match": "(?<![A-Za-z0-9_])[-+]?\\\\d+(?:\\\\.\\\\d+)?(?:[eE][-+]?\\\\d+)?(?![A-Za-z0-9_])",
+      "name": "constant.numeric.toml"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.toml"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.toml"
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.toml"
+        }
+      ]
+    }
+  }
+}
