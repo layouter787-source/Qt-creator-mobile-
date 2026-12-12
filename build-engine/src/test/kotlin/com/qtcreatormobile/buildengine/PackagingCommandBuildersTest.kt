@@ -81,15 +81,3 @@ class ApkSignerCommandBuilderTest {
         assertEquals("build/app/output/app.apk", command.last())
     }
 }
-
-class DebugKeystoreCommandBuilderTest {
-    @Test
-    fun `builds a keytool command using the fixed debug credentials`() {
-        val command = DebugKeystoreCommandBuilder.build("/data/app/debug.keystore", "/toolchain/java/bin/keytool")
-
-        assertEquals("-genkeypair", command[1])
-        assertEquals("/data/app/debug.keystore", command[command.indexOf("-keystore") + 1])
-        assertEquals(DebugKeystoreDefaults.KEY_ALIAS, command[command.indexOf("-alias") + 1])
-        assertEquals(DebugKeystoreDefaults.STORE_PASSWORD, command[command.indexOf("-storepass") + 1])
-    }
-}

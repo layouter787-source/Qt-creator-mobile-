@@ -109,7 +109,7 @@ class AndroidRepositoryResolverTest {
     }
 
     @Test
-    fun `resolves Android 17 using the versioned android-37.0 package id`() {
+    fun `resolves Android 17 using its versioned platform package id`() {
         val resolver = AndroidRepositoryResolver(TextFetcher { fakeManifest })
 
         assertEquals(

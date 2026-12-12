@@ -1,12 +1,8 @@
 package com.qtcreatormobile.buildengine
 
 import java.io.File
-import java.nio.file.Files
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class Aapt2LinkExecutorTest {
@@ -26,7 +22,12 @@ class Aapt2LinkExecutorTest {
 class D8ExecutorTest {
     @Test
     fun `runs d8 and reports failure with stderr`() {
-        val config = D8Config(javaPath = "/t/java", d8JarPath = "/t/d8.jar")
+        val config = D8Config(
+            javaPath = "/t/java",
+            d8JarPath = "/t/d8.jar",
+            androidJarPath = "/t/android.jar",
+            minApi = 26,
+        )
         val runner = FakeProcessRunner(ProcessResult(1, "", "d8: bad class file"))
         val executor = D8Executor(config, runner, File("."))
 
@@ -55,66 +56,5 @@ class ApkSignerExecutorTest {
 
         assertTrue(result.succeeded)
         assertTrue(runner.lastCommand!!.contains("build/app.apk"))
-    }
-}
-
-class DebugKeystoreProvisionerTest {
-
-    private lateinit var tempDir: File
-
-    @BeforeTest
-    fun setUp() {
-        tempDir = Files.createTempDirectory("qtcm-keystore-test").toFile()
-    }
-
-    @AfterTest
-    fun tearDown() {
-        tempDir.deleteRecursively()
-    }
-
-    @Test
-    fun `generates the keystore when it does not exist yet`() {
-        val keystorePath = File(tempDir, "debug.keystore").absolutePath
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult {
-                File(keystorePath).createNewFile() // o keytool real criaria o arquivo
-                return ProcessResult(0, "keystore gerado", "")
-            }
-        }
-        val provisioner = DebugKeystoreProvisioner(keystorePath, KeytoolConfig("/t/keytool"), runner, tempDir)
-
-        provisioner.ensureAvailable()
-
-        assertTrue(File(keystorePath).exists())
-    }
-
-    @Test
-    fun `does not regenerate an existing keystore`() {
-        val keystoreFile = File(tempDir, "debug.keystore")
-        keystoreFile.createNewFile()
-        var callCount = 0
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult {
-                callCount++
-                return ProcessResult(0, "", "")
-            }
-        }
-        val provisioner = DebugKeystoreProvisioner(keystoreFile.absolutePath, KeytoolConfig("/t/keytool"), runner, tempDir)
-
-        provisioner.ensureAvailable()
-
-        assertEquals(0, callCount)
-    }
-
-    @Test
-    fun `fails loudly when keytool reports an error`() {
-        val keystorePath = File(tempDir, "debug.keystore").absolutePath
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult =
-                ProcessResult(1, "", "keytool error: disk full")
-        }
-        val provisioner = DebugKeystoreProvisioner(keystorePath, KeytoolConfig("/t/keytool"), runner, tempDir)
-
-        assertFailsWith<BuildEngineException> { provisioner.ensureAvailable() }
     }
 }

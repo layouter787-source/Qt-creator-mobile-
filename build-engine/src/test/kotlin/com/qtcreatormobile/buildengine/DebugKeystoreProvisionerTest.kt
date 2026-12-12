@@ -5,9 +5,12 @@ import java.nio.file.Files
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
+import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -66,6 +69,40 @@ class DebugKeystoreProvisionerTest {
             assertTrue(file.length() > 0L)
             val loaded = load(file)
             assertTrue(loaded.isKeyEntry(DebugKeystoreDefaults.KEY_ALIAS))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reusesAnAlreadyValidKeystoreWithoutChangingItsBytes() {
+        val root = Files.createTempDirectory("qtcm-keystore-reuse-test").toFile()
+        try {
+            val file = File(root, "debug.p12")
+            val provisioner = DebugKeystoreProvisioner(file.absolutePath)
+            provisioner.ensureAvailable()
+            val digest = MessageDigest.getInstance("SHA-256")
+            val originalHash = digest.digest(file.readBytes())
+
+            provisioner.ensureAvailable()
+
+            assertContentEquals(originalHash, digest.digest(file.readBytes()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failsClearlyWhenTheKeystoreParentIsAFile() {
+        val root = Files.createTempDirectory("qtcm-keystore-parent-test").toFile()
+        try {
+            val parentFile = File(root, "not-a-directory")
+            parentFile.writeText("occupied")
+            val target = File(parentFile, "debug.p12")
+
+            assertFailsWith<BuildEngineException> {
+                DebugKeystoreProvisioner(target.absolutePath).ensureAvailable()
+            }
         } finally {
             root.deleteRecursively()
         }
