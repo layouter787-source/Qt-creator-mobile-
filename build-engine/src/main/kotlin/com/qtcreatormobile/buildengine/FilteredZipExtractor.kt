@@ -52,9 +52,9 @@ class FilteredZipExtractor(
         }
 
         /** Do zip da plataforma Android, extrai so o `android.jar` (raiz do destino). */
-        fun platformAndroidJarOnly(): FilteredZipExtractor = FilteredZipExtractor(
+        fun platformAndroidJarOnly(destinationName: String = "android.jar"): FilteredZipExtractor = FilteredZipExtractor(
             entryFilter = { name -> name.endsWith("/android.jar") },
-            pathTransform = { "android.jar" },
+            pathTransform = { destinationName },
         )
     }
 }
