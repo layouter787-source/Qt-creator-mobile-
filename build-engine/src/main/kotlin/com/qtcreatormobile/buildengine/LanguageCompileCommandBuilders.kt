@@ -55,12 +55,14 @@ object KotlinCompileCommandBuilder {
                 !name.contains("jline-native") &&
                 !Regex("""jline-terminal-(jansi|jna|jni)-.*""").matches(name)
         }?.sortedBy { it.name }.orEmpty()
-        val compilerClasspath = if (compilerJars.isNotEmpty()) {
-            compilerJars.joinToString(File.pathSeparator) { it.absolutePath }
-        } else {
-            // Fallback for fake paths in command-builder unit tests and custom layouts.
-            File(compilerLibDir, "*").absolutePath
+        if (compilerJars.isEmpty()) {
+            throw BuildEngineException(
+                "Kotlin compiler libraries not found or no Android-compatible JARs in: ${compilerLibDir.absolutePath}"
+            )
         }
+        // Never fall back to a wildcard classpath: it would re-introduce Jansi/JLine native
+        // providers that were deliberately excluded above.
+        val compilerClasspath = compilerJars.joinToString(File.pathSeparator) { it.absolutePath }
         return buildList {
             add(javaExecutable.absolutePath)
             add("-Dkotlin.home=" + compilerHome.absolutePath)

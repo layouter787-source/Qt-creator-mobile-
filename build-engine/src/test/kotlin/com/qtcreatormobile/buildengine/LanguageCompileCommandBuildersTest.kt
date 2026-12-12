@@ -59,8 +59,14 @@ class JavaCompileCommandBuilderTest {
 
 class KotlinCompileCommandBuilderTest {
 
+    private val testCompilerHome = kotlin.io.path.createTempDirectory("qtcm-kotlin-builder").toFile().apply {
+        val lib = java.io.File(this, "lib").apply { mkdirs() }
+        listOf("kotlin-compiler.jar", "kotlin-stdlib.jar").forEach {
+            java.io.File(lib, it).writeBytes(byteArrayOf(1))
+        }
+    }
     private val plainConfig = KotlinToolchainConfig(
-        kotlincPath = "/toolchain/kotlin/bin/kotlinc",
+        kotlincPath = java.io.File(testCompilerHome, "bin/kotlinc").absolutePath,
         javaHome = "/toolchain/java",
     )
 
@@ -132,8 +138,28 @@ class KotlinCompileCommandBuilderTest {
             assertTrue(cp.contains("jline-terminal-3.27.1.jar"))
             assertTrue(!cp.contains("jansi"))
             assertTrue(!cp.contains("jline-terminal-jna"))
+            assertTrue(!cp.contains("jline-terminal-jni"))
+            assertTrue(!cp.contains("jline-terminal-jansi"))
+            assertTrue(!cp.contains("*"))
             assertTrue(command.contains("-Djansi.mode=strip"))
             assertTrue(command.contains("-Dorg.jline.terminal.dumb=true"))
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `fails closed when Kotlin compiler libraries are missing`() {
+        val home = kotlin.io.path.createTempDirectory("qtcm-kotlin-missing").toFile()
+        try {
+            val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "src/Main.kt", "build/Main.class")
+            val error = assertFailsWith<BuildEngineException> {
+                KotlinCompileCommandBuilder.build(
+                    task,
+                    plainConfig.copy(kotlincPath = java.io.File(home, "bin/kotlinc").absolutePath),
+                )
+            }
+            assertTrue(error.message.orEmpty().contains("Kotlin compiler libraries not found"))
         } finally {
             home.deleteRecursively()
         }
