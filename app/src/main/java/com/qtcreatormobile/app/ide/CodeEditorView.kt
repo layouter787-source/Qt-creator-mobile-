@@ -140,6 +140,7 @@ private fun applyLanguage(
             editor.setEditorLanguage(null)
             return
         }
+        SoraTextMate.initialize(editor.context)
         val language = TextMateLanguage.create(scope, true)
         val words = when (scope) {
             "source.cpp" -> CPP_WORDS
