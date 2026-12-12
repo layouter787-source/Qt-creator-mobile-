@@ -17,9 +17,9 @@ class NdkRuntimeLibrariesInstaller(
     override fun install(installRootDir: File) {
         val libraryDir = File(installRootDir, "usr/lib")
         val required = REQUIRED_LIBRARIES.map { File(libraryDir, it) }
-        if (required.all { it.isFile && it.length() > 0L }) return
-
-        packageInstaller.install(installRootDir)
+        if (!required.all { it.isFile && it.length() > 0L }) {
+            packageInstaller.install(installRootDir)
+        }
 
         val missing = required.filterNot { it.isFile && it.length() > 0L }
         if (missing.isNotEmpty()) {
@@ -28,9 +28,11 @@ class NdkRuntimeLibrariesInstaller(
                     missing.joinToString { it.name } + ". Reinstale o ambiente C/C++."
             )
         }
+        File(libraryDir, READY_MARKER).writeText("ok")
     }
 
     companion object {
+        const val READY_MARKER = ".qtcm-ndk-runtime-ready"
         val REQUIRED_LIBRARIES = listOf("libunwind.a", "libatomic.a")
     }
 }

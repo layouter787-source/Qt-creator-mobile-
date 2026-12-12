@@ -125,7 +125,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages) {
                 TermuxToolchainInstaller(downloader = downloader, prefixAlias = prefixAlias, progressListener = progress, stageListener = stages)
             }
-            runStep(File(installRootDir(Language.CPP), "usr/lib/libunwind.a"), installRootDir(Language.CPP), stateFlow, stages) {
+            runStep(File(installRootDir(Language.CPP), "usr/lib/${NdkRuntimeLibrariesInstaller.READY_MARKER}"), installRootDir(Language.CPP), stateFlow, stages) {
                 NdkRuntimeLibrariesInstaller(
                     TermuxToolchainInstaller(
                         rootPackage = "ndk-sysroot",
