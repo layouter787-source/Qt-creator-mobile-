@@ -6,6 +6,7 @@ import com.qtcreatormobile.buildengine.Aapt2LinkExecutor
 import com.qtcreatormobile.buildengine.ApkSignerConfig
 import com.qtcreatormobile.buildengine.ApkSignerExecutor
 import com.qtcreatormobile.buildengine.BuildPipeline
+import com.qtcreatormobile.buildengine.BuildPlanner
 import com.qtcreatormobile.buildengine.CompositeTaskExecutor
 import com.qtcreatormobile.buildengine.CppLinkExecutor
 import com.qtcreatormobile.buildengine.CppTaskExecutor
@@ -13,6 +14,8 @@ import com.qtcreatormobile.buildengine.D8Config
 import com.qtcreatormobile.buildengine.D8Executor
 import com.qtcreatormobile.buildengine.DebugKeystoreDefaults
 import com.qtcreatormobile.buildengine.DebugKeystoreProvisioner
+import com.qtcreatormobile.buildengine.HttpDownloader
+import com.qtcreatormobile.buildengine.JdkInstaller
 import com.qtcreatormobile.buildengine.Dexer
 import com.qtcreatormobile.buildengine.JavaTaskExecutor
 import com.qtcreatormobile.buildengine.JavaToolchainConfig
@@ -24,14 +27,22 @@ import com.qtcreatormobile.buildengine.PackagingStepResult
 import com.qtcreatormobile.buildengine.PipelineStepResult
 import com.qtcreatormobile.buildengine.RealProcessRunner
 import com.qtcreatormobile.buildengine.ToolchainLayout
+import com.qtcreatormobile.buildengine.ToolchainRequirements
+import com.qtcreatormobile.buildengine.Aapt2TermuxInstaller
+import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
 import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
+import com.qtcreatormobile.projectmodel.ProjectLanguageDetector
+import com.qtcreatormobile.projectmodel.Target
+import com.qtcreatormobile.projectmodel.TargetSources
+import com.qtcreatormobile.app.toolchain.BundledKotlinInstaller
 import java.io.File
 
 enum class BuildVariant(val label: String, val title: String) {
     DEBUG("debug", "Debug"),
     RELEASE("release", "Release"),
+    NATIVE("native", "C/C++ isolado"),
 }
 
 /** Chave de assinatura de um build release. */
@@ -49,6 +60,7 @@ data class BuildOutcome(
     val steps: List<PipelineStepResult>,
     val apk: File?,
     val durationMs: Long,
+    val artifact: File? = null,
 ) {
     val fullLog: String
         get() = steps.joinToString("\n\n") { "[${if (it.succeeded) "OK" else "ERRO"}] ${it.stepName}\n${it.log}".trimEnd() }
@@ -87,7 +99,136 @@ class ProjectBuilder(private val app: Application) {
         }
     }
 
+    /**
+     * Combines manifest patterns with actual source files found under src/.
+     * Adding a new .c/.cpp/.java/.kt file automatically activates its compiler.
+     */
+    private fun resolveTargetSources(projectDir: File, declared: Target): Target {
+        fun expand(patterns: List<String>): List<String> = patterns.flatMap { pattern ->
+            if ('*' !in pattern && '?' !in pattern && '{' !in pattern) {
+                listOf(pattern)
+            } else {
+                val fs = projectDir.toPath().fileSystem
+                val matcher = fs.getPathMatcher("glob:" + pattern)
+                projectDir.walkTopDown()
+                    .onEnter { it == projectDir || (it.name != "build" && !it.name.startsWith(".")) }
+                    .filter { it.isFile }
+                    .map { it.relativeTo(projectDir).path.replace(File.separatorChar, '/') }
+                    .filter { matcher.matches(fs.getPath(it)) }
+                    .toList()
+            }
+        }
+        val discovered = projectDir.walkTopDown()
+            .onEnter { it == projectDir || (it.name != "build" && !it.name.startsWith(".")) }
+            .filter { it.isFile }
+            .map { it.relativeTo(projectDir).path.replace(File.separatorChar, '/') }
+            .filter { it.startsWith("src/") }
+            .toList()
+
+        fun merge(configured: List<String>, language: Language): List<String> =
+            (expand(configured) + discovered.filter { ProjectLanguageDetector.languageForPath(it) == language })
+                .distinct()
+                .sorted()
+
+        return declared.copy(
+            sources = TargetSources(
+                c = merge(declared.sources.c, Language.C),
+                cpp = merge(declared.sources.cpp, Language.CPP),
+                java = merge(declared.sources.java, Language.JAVA),
+                kotlin = merge(declared.sources.kotlin, Language.KOTLIN),
+            ),
+        )
+    }
+
+    /** Build only the native shared library, without invoking Java/Kotlin or APK packaging. */
+    private fun buildNativeModule(projectDir: File, onStage: (String) -> Unit): BuildOutcome {
+        val started = System.currentTimeMillis()
+        val steps = mutableListOf<PipelineStepResult>()
+        return try {
+            onStage("Detectando fontes C/C++")
+            val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
+            val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
+            val target = resolveTargetSources(projectDir, declared)
+            val nativeSources = target.sources.c + target.sources.cpp
+            check(nativeSources.isNotEmpty()) {
+                "Nao foram encontrados ficheiros C/C++ em src/. Crie um ficheiro .c ou .cpp."
+            }
+
+            val projectRoot = projectDir.canonicalFile
+            nativeSources.forEach { relative ->
+                val source = File(projectDir, relative).canonicalFile
+                check(source.toPath().startsWith(projectRoot.toPath()) && source.isFile) {
+                    "Fonte nativa invalida: " + relative
+                }
+            }
+
+            val cppRoot = File(File(app.filesDir, "toolchain"), ToolchainLayout.subdirFor(Language.CPP))
+            val clang = File(cppRoot, "usr/bin/clang")
+            if (!clang.isFile) {
+                onStage("Preparando compilador C/C++")
+                val alias = "/data/data/" + app.packageName + "/files/usr"
+                TermuxToolchainInstaller(prefixAlias = alias).install(cppRoot)
+            }
+
+            val sysroot = File(cppRoot, "sysroot")
+            val requiredHeader = if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
+                File(sysroot, "usr/include/android/native_activity.h")
+            } else {
+                File(sysroot, "usr/include/jni.h")
+            }
+            check(
+                clang.isFile && requiredHeader.isFile &&
+                    File(sysroot, "usr/lib/aarch64-linux-android/libc++_shared.so").isFile
+            ) {
+                "O compilador C/C++ esta pronto, mas falta o NDK/sysroot. Importe o NDK em Configuracoes."
+            }
+
+            val nativeTarget = target.copy(
+                sources = target.sources.copy(java = emptyList(), kotlin = emptyList()),
+            )
+            val graph = BuildPlanner.plan(nativeTarget, File(projectDir, "build/native-only").absolutePath)
+            val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
+            val process = RealProcessRunner()
+            val compiler = CppTaskExecutor(ndk, process, projectDir)
+            val linker = CppLinkExecutor(ndk, process, projectDir)
+
+            onStage("Compilando C/C++")
+            for (task in graph.compileTasks) {
+                val result = compiler.execute(task)
+                steps += PipelineStepResult("compile:" + task.sourcePath, result.succeeded, result.log)
+                if (!result.succeeded) {
+                    return BuildOutcome(
+                        false, "A compilacao nativa falhou em " + task.sourcePath,
+                        steps, null, System.currentTimeMillis() - started,
+                    )
+                }
+            }
+
+            onStage("Ligando biblioteca nativa")
+            val linkTask = graph.linkTasks.single()
+            val linkResult = linker.execute(linkTask, graph)
+            steps += PipelineStepResult("link:" + target.id, linkResult.succeeded, linkResult.log)
+            val artifact = File(linkTask.outputPath)
+            if (!linkResult.succeeded || !artifact.isFile) {
+                return BuildOutcome(false, "Nao foi possivel gerar a biblioteca nativa.", steps, null, System.currentTimeMillis() - started)
+            }
+            steps += PipelineStepResult("artifact:" + artifact.name, true, "Biblioteca gerada em " + artifact.absolutePath)
+            BuildOutcome(
+                true, "Biblioteca C/C++ compilada: " + artifact.name,
+                steps, null, System.currentTimeMillis() - started, artifact,
+            )
+        } catch (e: Exception) {
+            steps += PipelineStepResult(
+                "native-setup:" + e.javaClass.simpleName,
+                false,
+                e.javaClass.name + "\n" + (e.message ?: "Falha ao compilar C/C++.") + "\n" + e.stackTraceToString(),
+            )
+            BuildOutcome(false, e.message ?: "Falha ao compilar C/C++.", steps, null, System.currentTimeMillis() - started)
+        }
+    }
+
     private fun execute(projectDir: File, variant: BuildVariant, signing: SigningSpec?, onStage: (String) -> Unit, started: Long): BuildOutcome {
+        if (variant == BuildVariant.NATIVE) return buildNativeModule(projectDir, onStage)
         onStage("Lendo o projeto")
         val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
@@ -100,29 +241,7 @@ class ProjectBuilder(private val app: Application) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
         }
 
-        fun expand(patterns: List<String>): List<String> = patterns.flatMap { pattern ->
-            if ('*' !in pattern && '?' !in pattern && '{' !in pattern) {
-                listOf(pattern)
-            } else {
-                val fs = projectDir.toPath().fileSystem
-                val matcher = fs.getPathMatcher("glob:$pattern")
-                projectDir.walkTopDown()
-                    .onEnter { it == projectDir || it.name != "build" }
-                    .filter { it.isFile }
-                    .map { it.relativeTo(projectDir).path.replace(File.separatorChar, '/') }
-                    .filter { matcher.matches(fs.getPath(it)) }
-                    .toList()
-            }
-        }.distinct().sorted()
-
-        val target = declared.copy(
-            sources = declared.sources.copy(
-                c = expand(declared.sources.c),
-                cpp = expand(declared.sources.cpp),
-                java = expand(declared.sources.java),
-                kotlin = expand(declared.sources.kotlin),
-            ),
-        )
+        val target = resolveTargetSources(projectDir, declared)
         val all = target.sources.c + target.sources.cpp + target.sources.java + target.sources.kotlin
         check(all.isNotEmpty()) { "Nenhuma fonte encontrada. Confira os padrões em qtcm.project.yaml." }
         val canonicalProject = projectDir.canonicalFile
@@ -143,19 +262,79 @@ class ProjectBuilder(private val app: Application) {
         val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
         val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
         val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-        listOf(java, javac, androidJar, d8Jar, signerJar, aapt2).forEach {
-            check(it.exists()) { "Ferramenta ausente: ${it.name}. Reinstale o ambiente em Configurações." }
+        val requirements = ToolchainRequirements.from(target.sources)
+        val downloader = HttpDownloader()
+
+        // The Java runtime serves signing and the Kotlin JVM compiler.
+        // javac itself is only required when .java sources are present.
+        if (!java.isFile || (requirements.needsJava && !javac.isFile)) {
+            onStage("Preparando Java Runtime")
+            JdkInstaller(downloader = downloader).install(javaRoot)
         }
-        val usesNative = target.sources.c.isNotEmpty() || target.sources.cpp.isNotEmpty()
+        check(java.isFile) { "Java Runtime nao foi instalado corretamente." }
+
+        if (!aapt2.isFile) {
+            onStage("Preparando AAPT2")
+            val alias = "/data/data/" + app.packageName + "/files/usr"
+            Aapt2TermuxInstaller(
+                termuxRoot = cppRoot,
+                termuxInstaller = TermuxToolchainInstaller(
+                    rootPackage = "aapt2",
+                    downloader = downloader,
+                    prefixAlias = alias,
+                ),
+            ).install(packagingRoot)
+        }
+        onStage("Verificando ferramentas Android")
+        PackagingToolsInstaller(downloader = downloader).install(packagingRoot)
+
+        if (requirements.needsJava) {
+            check(javac.isFile) { "Este projeto contem fontes Java, mas javac nao esta instalado." }
+        }
+        if (requirements.needsDexer) {
+            check(d8Jar.isFile) { "D8 nao esta instalado. As ferramentas Android estao incompletas." }
+        }
+
+        val usesCompose = target.sources.kotlin.any { relative ->
+            val source = File(projectDir, relative).readText()
+            "androidx.compose" in source || "@Composable" in source
+        }
+        if (requirements.needsKotlin) {
+            onStage("Preparando Kotlin integrado")
+            BundledKotlinInstaller(
+                context = app,
+                downloader = downloader,
+                includeComposeDependencies = usesCompose,
+            ).install(kotlinRoot)
+        }
+        val kotlinCompiler = File(kotlinRoot, "bin/kotlinc")
+        if (requirements.needsKotlin) {
+            check(kotlinCompiler.isFile) { "O compilador Kotlin integrado nao foi encontrado." }
+        }
+
+        val usesNative = requirements.needsNative
         val clang = File(cppRoot, "usr/bin/clang")
         val sysroot = File(cppRoot, "sysroot")
         if (usesNative) {
-            check(clang.exists() && File(sysroot, "usr/include/android/native_activity.h").exists()) {
-                "Toolchain C/C++ ou headers do NDK não estão instalados."
+            if (!clang.isFile) {
+                onStage("Preparando compilador C/C++")
+                val alias = "/data/data/" + app.packageName + "/files/usr"
+                TermuxToolchainInstaller(prefixAlias = alias).install(cppRoot)
+            }
+            val requiredHeader = if (declared.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
+                File(sysroot, "usr/include/android/native_activity.h")
+            } else {
+                File(sysroot, "usr/include/jni.h")
+            }
+            check(
+                clang.isFile && requiredHeader.isFile &&
+                    File(sysroot, "usr/lib/aarch64-linux-android/libc++_shared.so").isFile
+            ) {
+                "O compilador C/C++ esta pronto, mas falta o NDK/sysroot. Importe o NDK em Configuracoes."
             }
         }
-        if (target.sources.kotlin.isNotEmpty()) {
-            check(File(kotlinRoot, "bin/kotlinc").exists()) { "Instale o Kotlin em Configurações antes de compilar este projeto." }
+        check(androidJar.isFile && signerJar.isFile && aapt2.isFile) {
+            "As ferramentas de empacotamento Android nao estao completas."
         }
 
         val buildDir = File(projectDir, "build")
@@ -168,7 +347,11 @@ class ProjectBuilder(private val app: Application) {
         File(buildDir, "intermediates").deleteRecursively()
 
         val process = RealProcessRunner()
-        val libs = File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" }.orEmpty()
+        val libs = if (requirements.needsKotlin) {
+            File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" && it.length() > 0L }.orEmpty()
+        } else {
+            emptyList()
+        }
         val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
         val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
         val usesCompose = target.sources.kotlin.any { File(projectDir, it).readText().contains("androidx.compose") }
@@ -181,13 +364,21 @@ class ProjectBuilder(private val app: Application) {
         val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
 
         val executor = CompositeTaskExecutor(
-            cppExecutor = CppTaskExecutor(ndk, process, projectDir),
-            javaExecutor = JavaTaskExecutor(JavaToolchainConfig(javac.absolutePath, androidJar.absolutePath, classesDir.absolutePath, target.sources.java), process, projectDir),
-            kotlinExecutor = KotlinTaskExecutor(
-                KotlinToolchainConfig(File(kotlinRoot, "bin/kotlinc").absolutePath, javaRoot.absolutePath, androidClasspath, kotlinPlugin, classesDir.absolutePath, target.sources.kotlin, target.sources.java),
-                process,
-                projectDir,
-            ),
+            cppExecutor = if (requirements.needsNative) CppTaskExecutor(ndk, process, projectDir) else null,
+            javaExecutor = if (requirements.needsJava) {
+                JavaTaskExecutor(
+                    JavaToolchainConfig(javac.absolutePath, androidJar.absolutePath, classesDir.absolutePath, target.sources.java),
+                    process,
+                    projectDir,
+                )
+            } else null,
+            kotlinExecutor = if (requirements.needsKotlin) {
+                KotlinTaskExecutor(
+                    KotlinToolchainConfig(kotlinCompiler.absolutePath, javaRoot.absolutePath, androidClasspath, kotlinPlugin, classesDir.absolutePath, target.sources.kotlin, target.sources.java),
+                    process,
+                    projectDir,
+                )
+            } else null,
         )
         val dexer = object : Dexer {
             override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
