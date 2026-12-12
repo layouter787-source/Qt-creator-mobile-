@@ -45,6 +45,7 @@ O motor executa compiladores locais e produz APKs simples para um target por pro
 5. Packaging (dentro de :build-engine) - aapt2, D8, apksigner.
 6. Project Model (:project-model) - formato `qtcm.project.yaml`.
 7. Gerenciamento local de projetos, explorador e editor Compose (:app).
+8. Núcleo C++ nativo (`app/src/main/cpp`) - biblioteca `qtcm_engine`, compilada por CMake/NDK e exposta à camada Kotlin através de JNI. A primeira API (`NativeDocument`) implementa armazenamento de texto, contagem de linhas e estado modificado; ainda não substitui o buffer do editor Sora.
 
 ## Bugs encontrados e corrigidos (revisao de integracao)
 
@@ -115,6 +116,7 @@ resolvedor transitivo de verdade existir.
 - [ ] Keystore de RELEASE nao existe - decisao do usuario, o app nao pode gerar isso sozinho com seguranca.
 - [x] Tela de projetos locais, criação por modelos C++ Native/Kotlin Android, explorador e editor com salvamento.
 - [x] Tela de toolchains com acionamento do setup opcional de Kotlin + Compose + Material3.
+- [x] Primeiro núcleo C++ nativo com CMake/NDK, API de documento e ponte JNI; integração progressiva com o editor ainda pendente.
 - [x] Build UI ligada ao `BuildPipeline`: manifesto minimo, expansao de fontes por glob, compilacao, DEX, APK debug assinado e instalacao do artefato.
 - [ ] Recursos Android customizados e multiplos targets ainda nao sao empacotados pela UI.
 - [ ] Importacao/exportacao de projetos via armazenamento compartilhado.
