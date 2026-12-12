@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.concurrent.TimeUnit
 import com.qtcreatormobile.buildengine.HttpDownloader
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
 import java.io.File
@@ -137,10 +139,10 @@ fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
                 placeholder = { Text("comando…", style = MaterialTheme.typography.bodySmall) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                enabled = !running,
+                enabled = !running && !installingShell,
             )
             TextButton(
-                enabled = command.isNotBlank() && !running,
+                enabled = command.isNotBlank() && !running && !installingShell,
                 onClick = {
                     val entered = command.trim()
                     command = ""
@@ -163,6 +165,9 @@ fun TerminalPanel(projectDir: File, onClose: () -> Unit) {
         }
     }
 }
+
+private const val MAX_TERMINAL_OUTPUT_LINES = 500
+private const val MAX_TERMINAL_LINE_CHARS = 4_000
 
 private data class ShellResult(val directory: File, val lines: List<String>)
 
@@ -225,11 +230,35 @@ private fun runShellCommand(
                     .filter { it.isNotBlank() }.joinToString(File.pathSeparator)
             }
             .start()
-        val text = process.inputStream.bufferedReader().use { it.readText() }
-        val exit = process.waitFor()
-        val lines = text.lineSequence().toList().ifEmpty { listOf(if (exit == 0) "(concluído)" else "(sem saída)") }
-            .let { if (exit == 0) it else it + "exit code: $exit" }
-        ShellResult(currentDir, lines)
+        process.outputStream.close()
+        val capturedOutput = Collections.synchronizedList(mutableListOf<String>())
+        val readerThread = Thread({
+            runCatching {
+                process.inputStream.bufferedReader().useLines { sequence ->
+                    sequence.forEach { line ->
+                        synchronized(capturedOutput) {
+                            if (capturedOutput.size >= MAX_TERMINAL_OUTPUT_LINES) capturedOutput.removeAt(0)
+                            capturedOutput += line.take(MAX_TERMINAL_LINE_CHARS)
+                        }
+                    }
+                }
+            }
+        }, "qtcm-terminal-output").apply {
+            isDaemon = true
+            start()
+        }
+
+        val completed = process.waitFor(5, TimeUnit.MINUTES)
+        if (!completed) {
+            process.destroyForcibly()
+            runCatching { process.waitFor(2, TimeUnit.SECONDS) }
+        }
+        readerThread.join(2_000)
+        val lines = synchronized(capturedOutput) { capturedOutput.toList() }
+        val exit = if (completed) process.exitValue() else 124
+        val resultLines = lines.ifEmpty { listOf(if (exit == 0) "(concluído)" else "(sem saída)") }
+            .let { if (exit == 0) it else it + if (exit == 124) "Comando encerrado após 5 minutos." else "exit code: $exit" }
+        ShellResult(currentDir, resultLines)
     } catch (error: Throwable) {
         ShellResult(currentDir, listOf("Erro ao executar comando: ${error.message ?: error.javaClass.simpleName}"))
     }
