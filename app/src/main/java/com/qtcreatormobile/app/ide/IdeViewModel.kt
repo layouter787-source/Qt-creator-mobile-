@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.qtcreatormobile.projectmodel.AndroidSdkSupport
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectFiles
+import com.qtcreatormobile.projectmodel.ProjectLanguageDetector
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
 import com.qtcreatormobile.projectmodel.ProjectNames
 import com.qtcreatormobile.projectmodel.ProjectTemplates
@@ -79,9 +80,18 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         (projectsRoot.listFiles() ?: emptyArray())
             .filter { it.isDirectory && File(it, "qtcm.project.yaml").isFile }
             .map { dir ->
-                val languages = runCatching {
-                    ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml")).languages.joinToString(" · ") { languageLabel(it) }
-                }.getOrDefault("")
+                val declared = runCatching {
+                    ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml")).languages
+                }.getOrDefault(emptyList())
+                val sourcePaths = dir.walkTopDown()
+                    .onEnter { it == dir || (it.name != "build" && !it.name.startsWith(".")) }
+                    .filter { it.isFile }
+                    .map { it.relativeTo(dir).path.replace(File.separatorChar, '/') }
+                    .filter { it.startsWith("src/") }
+                    .toList()
+                val detected = ProjectLanguageDetector.detect(sourcePaths)
+                val languages = (detected.ifEmpty { declared.toSet() })
+                    .joinToString(" · ") { languageLabel(it) }
                 ProjectEntry(dir.name, dir, dir.lastModified(), languages)
             }
             .sortedByDescending { it.modified }
