@@ -1,5 +1,8 @@
 package com.qtcreatormobile.app.ai
 
+import com.qtcreatormobile.app.ide.AppIcon
+import com.qtcreatormobile.app.ide.AppSymbol
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,17 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -96,7 +91,7 @@ fun AiChatScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                IconButton(onClick = onClose) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar") }
                 Column(modifier = Modifier.weight(1f).clickable { showProviders = true }) {
                     Text("Assistente IA", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -146,7 +141,7 @@ fun AiChatScreen(
             state.error?.let { error ->
                 Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                    IconButton(onClick = viewModel::dismissError) { Icon(Icons.Default.Close, contentDescription = "Fechar aviso") }
+                    IconButton(onClick = viewModel::dismissError) { AppIcon(AppSymbol.Close, contentDescription = "Fechar aviso") }
                 }
             }
 
@@ -177,7 +172,7 @@ fun AiChatScreen(
                             viewModel.send(text, fileName, fileText())
                         },
                         enabled = input.isNotBlank() && state.providers.isNotEmpty(),
-                    ) { Icon(Icons.Default.Send, contentDescription = "Enviar") }
+                    ) { AppIcon(AppSymbol.Send, contentDescription = "Enviar") }
                 }
             }
         }
@@ -247,9 +242,9 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                IconButton(onClick = onBack) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar") }
                 Text("Provedores de IA", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { creating = true }) { Icon(Icons.Default.Add, contentDescription = "Adicionar provedor") }
+                IconButton(onClick = { creating = true }) { AppIcon(AppSymbol.Add, contentDescription = "Adicionar provedor") }
             }
             if (state.providers.isEmpty()) {
                 Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -270,8 +265,8 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                                     Text(provider.model.ifBlank { "sem modelo" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     Text(provider.baseUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick = { editing = provider }) { Icon(Icons.Default.Edit, contentDescription = "Editar") }
-                                IconButton(onClick = { viewModel.deleteProvider(provider.id) }) { Icon(Icons.Default.Delete, contentDescription = "Excluir") }
+                                IconButton(onClick = { editing = provider }) { AppIcon(AppSymbol.EditNote, contentDescription = "Editar") }
+                                IconButton(onClick = { viewModel.deleteProvider(provider.id) }) { AppIcon(AppSymbol.Delete, contentDescription = "Excluir") }
                             }
                         }
                     }
