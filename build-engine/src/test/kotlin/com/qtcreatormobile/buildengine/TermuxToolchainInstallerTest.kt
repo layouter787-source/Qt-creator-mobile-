@@ -139,6 +139,26 @@ class TermuxToolchainInstallerTest {
     }
 
     @Test
+    fun `removes an invalid downloaded deb so retry cannot reuse it`() {
+        val installRoot = File(tempDir, "cpp")
+        val invalidDebs = mapOf(
+            "pool/clang.deb" to "not a deb archive".toByteArray(),
+            "pool/libc++.deb" to "not a deb archive".toByteArray(),
+        )
+        val installer = TermuxToolchainInstaller(
+            indexResolver = fakeIndexResolver(),
+            downloader = CountingDownloader(invalidDebs),
+            prefixAlias = alias,
+            linkAlias = false,
+        )
+
+        assertFailsWith<Exception> { installer.install(installRoot) }
+
+        assertFalse(File(installRoot, "download-libc++.deb").exists())
+        assertFalse(File(installRoot, "download-libc++.deb.source").exists())
+    }
+
+    @Test
     fun `fails BEFORE downloading anything when the install path cannot fit the termux prefix`() {
         val downloader = CountingDownloader(bothDebs())
         // Sem alias: usa o caminho real (a pasta temporaria, muito mais longa que 31 caracteres).
