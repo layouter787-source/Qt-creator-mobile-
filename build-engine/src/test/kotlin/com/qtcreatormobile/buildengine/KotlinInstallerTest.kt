@@ -58,7 +58,7 @@ class KotlinInstallerTest {
     }
 
     private val fakeKotlinRelease = """
-        { "assets": [ { "name": "kotlin-compiler-2.4.0.zip", "browser_download_url": "https://example.com/kotlin-compiler-2.4.0.zip" } ] }
+        { "tag_name": "v2.5.0", "assets": [ { "name": "kotlin-compiler-2.5.0.zip", "browser_download_url": "https://example.com/kotlin-compiler-2.5.0.zip" } ] }
     """.trimIndent()
 
     @Test
@@ -68,7 +68,7 @@ class KotlinInstallerTest {
         val downloader = object : Downloader {
             override fun download(url: String, destination: File, listener: DownloadProgressListener) {
                 val bytes = when {
-                    url.endsWith("kotlin-compiler-2.4.0.zip") -> kotlincZip
+                    url.endsWith("kotlin-compiler-2.5.0.zip") -> kotlincZip
                     url.endsWith(".aar") -> aarBytes("class bytes for ${url.substringAfterLast('/')}")
                     else -> "jar bytes for ${url.substringAfterLast('/')}".toByteArray()
                 }
@@ -77,8 +77,12 @@ class KotlinInstallerTest {
             }
         }
 
+        var requestedReleaseUrl: String? = null
         val installer = KotlinInstaller(
-            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            releaseResolver = GitHubReleaseResolver(TextFetcher { url ->
+                requestedReleaseUrl = url
+                fakeKotlinRelease
+            }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
         )
@@ -86,13 +90,19 @@ class KotlinInstallerTest {
 
         installer.install(installRoot)
 
+        assertEquals("https://api.github.com/repos/JetBrains/kotlin/releases/tags/v2.5.0", requestedReleaseUrl)
+        assertEquals(ComposeMaterial3Artifacts.KOTLIN_VERSION, ComposeMaterial3Artifacts.composeCompilerPlugin.version)
         assertTrue(File(installRoot, "bin/kotlinc").exists())
         assertTrue(!File(installRoot, "kotlinc").exists()) // pasta-raiz do zip foi achatada
 
         val libsDir = File(installRoot, "compose-libs")
-        assertTrue(File(libsDir, "runtime-1.12.0.jar").exists())
-        assertTrue(File(libsDir, "material3-1.4.0.jar").exists())
-        assertTrue(File(libsDir, "kotlin-stdlib-2.4.0.jar").exists())
-        assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.4.0.jar").exists())
+        assertTrue(File(libsDir, "runtime-1.13.1.jar").exists())
+        assertTrue(File(libsDir, "material3-1.5.0.jar").exists())
+        assertTrue(File(libsDir, "kotlin-stdlib-2.5.0.jar").exists())
+        assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").exists())
+        assertTrue(File(libsDir, "annotation-jvm-1.11.0.jar").exists())
+        assertTrue(File(libsDir, "collection-jvm-1.7.0.jar").exists())
+        assertTrue(File(libsDir, "lifecycle-runtime-2.11.1.jar").exists())
+        assertTrue(File(libsDir, "lifecycle-runtime-compose-2.11.1.jar").exists())
     }
 }

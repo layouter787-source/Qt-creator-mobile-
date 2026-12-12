@@ -53,6 +53,23 @@ class HttpTextFetcher(
 class GitHubReleaseResolver(
     private val textFetcher: TextFetcher = HttpTextFetcher(),
 ) {
+    fun resolveReleaseAssetUrl(owner: String, repo: String, tag: String, assetName: String): String {
+        require(tag.matches(Regex("[A-Za-z0-9._-]+"))) { "Tag de release invalida: $tag" }
+        require(assetName.isNotBlank()) { "Nome do asset nao pode estar vazio." }
+
+        val apiUrl = "https://api.github.com/repos/$owner/$repo/releases/tags/$tag"
+        val release = org.json.JSONObject(textFetcher.fetch(apiUrl))
+        val assets = release.getJSONArray("assets")
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            if (asset.getString("name").equals(assetName, ignoreCase = true)) {
+                return asset.getString("browser_download_url")
+            }
+        }
+
+        throw BuildEngineException("O asset '$assetName' nao foi encontrado no release '$tag' de $owner/$repo.")
+    }
+
     fun resolveLatestAssetUrl(owner: String, repo: String, assetNameContains: String): String =
         resolveLatestAssetUrlAny(owner, repo, listOf(assetNameContains))
 

@@ -54,9 +54,9 @@ class ToolchainPathsTest {
     fun `kotlin classpath lists only jars and leaves the compose plugin out`() {
         val paths = ToolchainPaths(File(tempDir, "toolchain"))
         paths.composeLibsDir.mkdirs()
-        File(paths.composeLibsDir, "runtime-1.12.0.jar").writeText("x")
-        File(paths.composeLibsDir, "material3-1.4.0.jar").writeText("x")
-        File(paths.composeLibsDir, "kotlin-compose-compiler-plugin-embeddable-2.4.0.jar").writeText("x")
+        File(paths.composeLibsDir, "runtime-1.13.1.jar").writeText("x")
+        File(paths.composeLibsDir, "material3-1.5.0.jar").writeText("x")
+        File(paths.composeLibsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").writeText("x")
         File(paths.composeLibsDir, "notes.txt").writeText("x")
 
         val classpath = paths.kotlinClasspathJars()

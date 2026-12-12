@@ -44,8 +44,8 @@ class BuildPipelineFactoryTest {
         paths.kotlinc.parentFile.mkdirs()
         paths.kotlinc.writeText("fake kotlinc")
         paths.composeLibsDir.mkdirs()
-        File(paths.composeLibsDir, "material3-1.4.0.jar").writeText("x")
-        File(paths.composeLibsDir, "kotlin-compose-compiler-plugin-embeddable-2.4.0.jar").writeText("x")
+        File(paths.composeLibsDir, "material3-1.5.0.jar").writeText("x")
+        File(paths.composeLibsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").writeText("x")
 
         val runner = object : EnvironmentProcessRunner {
             var command: List<String>? = null
