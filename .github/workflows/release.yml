@@ -37,8 +37,7 @@ jobs:
 
       - name: Install Android platform, Build Tools, NDK and CMake
         run: |
-          set -eu
-          yes 2>/dev/null | sdkmanager --licenses >/dev/null
+          set -euo pipefail
           sdkmanager --channel=0 \
             "platforms;android-36" \
             "build-tools;36.0.0" \
