@@ -37,8 +37,16 @@ object KotlinCompileCommandBuilder {
 
         val outputDir = File(task.outputPath).parentFile?.path ?: "."
 
+        val compilerHome = File(config.kotlincPath).parentFile?.parentFile
+            ?: throw BuildEngineException("Kotlin compiler home ausente.")
+        val javaExecutable = File(config.javaHome, "bin/java")
+        check(javaExecutable.isFile) { "Java Runtime ausente para executar o compilador Kotlin." }
         return buildList {
-            add(config.kotlincPath)
+            add(javaExecutable.absolutePath)
+            add("-Dkotlin.home=" + compilerHome.absolutePath)
+            add("-cp")
+            add(File(compilerHome, "lib/*").absolutePath)
+            add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
             val classpath = config.classpathJars + listOfNotNull(config.classOutputDir)
             if (classpath.isNotEmpty()) {
                 add("-classpath")
