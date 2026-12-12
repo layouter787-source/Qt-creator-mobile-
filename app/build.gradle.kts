@@ -18,11 +18,21 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
+    ndkVersion = "26.1.10909125"
+
     // O codigo continua nos pacotes com.qtcreatormobile.app.*; so o applicationId e curto.
     namespace = "com.qtcreatormobile.app"
     compileSdk = 34
 
     defaultConfig {
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17")
+            }
+        }
         // IMPORTANTE: precisa ter NO MAXIMO 10 caracteres. Os binarios do clang (Termux) tem
         // o caminho "/data/data/com.termux/files/usr" (31 caracteres) gravado dentro deles, e so
         // podem ser corrigidos para um caminho que caiba nesse espaco:
@@ -72,6 +82,13 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // A API 28 e uma restricao intencional do modelo atual de execucao das toolchains.
