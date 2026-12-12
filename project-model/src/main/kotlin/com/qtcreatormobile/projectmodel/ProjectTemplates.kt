@@ -101,6 +101,9 @@ object ProjectTemplates {
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = false))
                 }
             }
+            // O YAML continua a ser consumido pelo build engine legado, mas novos projetos
+            // também recebem uma estrutura Android/Gradle real e editável.
+            writeGradleProject(dir, name, packageName, templateId)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
@@ -112,6 +115,114 @@ object ProjectTemplates {
         val target = File(this, relative)
         target.parentFile?.mkdirs()
         target.writeText(text)
+    }
+
+    private fun writeGradleProject(dir: File, name: String, packageName: String, templateId: String) {
+        val hasKotlin = templateId == KOTLIN || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP
+        val hasJava = templateId == JAVA || templateId == JAVA_CPP || templateId == KOTLIN_JAVA_CPP
+        val hasNative = templateId == CPP_NATIVE || templateId == JAVA_CPP || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP
+        val isNativeActivity = templateId == CPP_NATIVE
+        val nativeSource = if (isNativeActivity) "main.cpp" else "native-lib.cpp"
+        val logLibrary = "${'$'}{log-lib}"
+        dir.put("settings.gradle.kts", """
+            import org.gradle.api.initialization.resolve.RepositoriesMode
+
+            pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+            dependencyResolutionManagement {
+                repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+                repositories { google(); mavenCentral() }
+            }
+            rootProject.name = "$name"
+            include(":app")
+        """.trimIndent() + "\n")
+        dir.put("build.gradle.kts", """
+            plugins {
+                id("com.android.application") version "8.7.3" apply false
+                ${if (hasKotlin) "id(\"org.jetbrains.kotlin.android\") version \"2.0.21\" apply false" else ""}
+            }
+        """.trimIndent() + "\n")
+        dir.put("gradle.properties", """
+            org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+            android.useAndroidX=true
+            kotlin.code.style=official
+        """.trimIndent() + "\n")
+        val plugins = buildString {
+            appendLine("plugins {")
+            appendLine("    id(\"com.android.application\")")
+            if (hasKotlin) appendLine("    id(\"org.jetbrains.kotlin.android\")")
+            appendLine("}")
+        }
+        val sourceSets = buildString {
+            appendLine("    sourceSets {")
+            appendLine("        getByName(\"main\") {")
+            appendLine("            manifest.srcFile(\"src/main/AndroidManifest.xml\")")
+            if (hasJava) appendLine("            java.srcDirs(\"src/java\")")
+            if (hasKotlin) appendLine("            kotlin.srcDirs(\"src/kotlin\")")
+            appendLine("            res.srcDirs(\"src/main/res\")")
+            appendLine("        }")
+            appendLine("    }")
+        }
+        val nativeBlock = if (hasNative) """
+            externalNativeBuild {
+                cmake { path = file("src/main/cpp/CMakeLists.txt") }
+            }
+            """.trimIndent() else ""
+        dir.put("app/build.gradle.kts", """
+            $plugins
+
+            android {
+                namespace = "$packageName"
+                compileSdk = 35
+                defaultConfig {
+                    applicationId = "$packageName"
+                    minSdk = 26
+                    targetSdk = 35
+                    versionCode = 1
+                    versionName = "1.0"
+                }
+                $sourceSets
+                $nativeBlock
+            }
+        """.trimIndent() + "\n")
+        val activity = if (isNativeActivity) """
+                    <activity android:name="android.app.NativeActivity" android:exported="true">
+                        <meta-data android:name="android.app.lib_name" android:value="app" />
+                        <intent-filter>
+                            <action android:name="android.intent.action.MAIN" />
+                            <category android:name="android.intent.category.LAUNCHER" />
+                        </intent-filter>
+                    </activity>
+        """.trimIndent() else """
+                    <activity android:name="$packageName.MainActivity" android:exported="true">
+                        <intent-filter>
+                            <action android:name="android.intent.action.MAIN" />
+                            <category android:name="android.intent.category.LAUNCHER" />
+                        </intent-filter>
+                    </activity>
+        """.trimIndent()
+        dir.put("app/src/main/AndroidManifest.xml", """
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                <application android:theme="@style/AppTheme" android:label="$name">
+                    $activity
+                </application>
+            </manifest>
+        """.trimIndent() + "\n")
+        dir.put("app/src/main/res/values/styles.xml", """
+            <resources>
+                <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar" />
+            </resources>
+        """.trimIndent() + "\n")
+        if (hasNative) {
+            dir.put("app/src/main/cpp/CMakeLists.txt", """
+                cmake_minimum_required(VERSION 3.22.1)
+                project("$name")
+                add_library(app SHARED
+                    ../../../../src/native/$nativeSource
+                )
+                find_library(log-lib log)
+                target_link_libraries(app $logLibrary)
+            """.trimIndent() + "\n")
+        }
     }
 
     private fun yaml(name: String, packageName: String, languages: List<String>, cpp: Boolean, java: Boolean, kotlin: Boolean, entry: String): String =

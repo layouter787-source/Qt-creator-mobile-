@@ -36,6 +36,13 @@ class ProjectTemplatesTest {
             // Padroes glob precisam encontrar pelo menos um arquivo real.
             val onDisk = ProjectFiles.allTextFiles(dir).map { ProjectFiles.relativePath(dir, it) }
             assertTrue(onDisk.any { it.startsWith("src/") }, "${template.id}: $onDisk")
+            assertTrue(File(dir, "settings.gradle.kts").exists(), template.id)
+            assertTrue(File(dir, "build.gradle.kts").exists(), template.id)
+            assertTrue(File(dir, "app/build.gradle.kts").exists(), template.id)
+            assertTrue(File(dir, "app/src/main/AndroidManifest.xml").exists(), template.id)
+            if (template.languages.any { it == "C" || it == "C++" }) {
+                assertTrue(File(dir, "app/src/main/cpp/CMakeLists.txt").exists(), template.id)
+            }
         }
     }
 
