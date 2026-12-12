@@ -41,6 +41,23 @@ class ProjectTemplatesTest {
     }
 
     @Test
+    fun `persists selected minimum and target SDK in the generated project manifest`() {
+        val dir = ProjectTemplates.create(
+            ProjectTemplates.KOTLIN,
+            "SelectedSdk",
+            "com.exemplo.selectedsdk",
+            root,
+            minSdk = 28,
+            targetSdk = 34,
+        )
+        val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
+        val target = model.targets.single()
+        assertEquals(28, target.minSdk)
+        assertEquals(34, target.targetSdk)
+        assertTrue(File(dir, "qtcm.project.yaml").readText().contains("targetSdk: 34"))
+    }
+
+    @Test
     fun `rejects unsupported and inverted SDK ranges`() {
         assertFailsWith<IllegalArgumentException> {
             ProjectTemplates.create(ProjectTemplates.KOTLIN, "TooHigh", "com.exemplo.toohigh", root, minSdk = 37)
