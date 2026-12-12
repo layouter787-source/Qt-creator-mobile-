@@ -30,6 +30,7 @@ import com.qtcreatormobile.buildengine.ToolchainLayout
 import com.qtcreatormobile.buildengine.ToolchainRequirements
 import com.qtcreatormobile.buildengine.Aapt2TermuxInstaller
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
+import com.qtcreatormobile.projectmodel.AndroidSdkSupport
 import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
@@ -233,9 +234,14 @@ class ProjectBuilder(private val app: Application) {
         val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
-        check(declared.minSdk in 26..36) { "minSdk deve estar entre API 26 e API 36; o framework Android instalado é API 36." }
-        check(declared.targetSdk in declared.minSdk..36) {
-            "targetSdk deve ser igual ou superior a minSdk e não pode exceder API 36."
+        check(declared.minSdk in AndroidSdkSupport.MIN_API..AndroidSdkSupport.MAX_STABLE_API) {
+            "minSdk deve estar entre API 26 e API 36."
+        }
+        check(declared.compileSdk in AndroidSdkSupport.MIN_COMPILE_API..AndroidSdkSupport.MAX_STABLE_API) {
+            "compileSdk deve ser API 34, 35 ou 36."
+        }
+        check(declared.targetSdk in declared.minSdk..declared.compileSdk) {
+            "targetSdk deve ser igual ou superior a minSdk e nao pode exceder compileSdk."
         }
         if (variant == BuildVariant.RELEASE) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
@@ -258,7 +264,7 @@ class ProjectBuilder(private val app: Application) {
         val packagingRoot = File(toolchain, PackagingLayout.SUBDIR)
         val java = File(javaRoot, "bin/java")
         val javac = File(javaRoot, "bin/javac")
-        val androidJar = File(packagingRoot, PackagingLayout.ANDROID_JAR)
+        val androidJar = File(packagingRoot, PackagingLayout.androidJarName(declared.compileSdk))
         val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
         val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
         val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
@@ -286,7 +292,7 @@ class ProjectBuilder(private val app: Application) {
             ).install(packagingRoot)
         }
         onStage("Verificando ferramentas Android")
-        PackagingToolsInstaller(downloader = downloader).install(packagingRoot)
+        PackagingToolsInstaller(platformApiLevel = declared.compileSdk, downloader = downloader).install(packagingRoot)
 
         if (requirements.needsJava) {
             check(javac.isFile) { "Este projeto contem fontes Java, mas javac nao esta instalado." }
