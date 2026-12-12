@@ -137,7 +137,7 @@ android {
         }
     }
 
-    sourceSets.getByName("main").assets.srcDir(embeddedKotlinAssetsDir)
+    sourceSets.getByName("main").assets.srcDir(embeddedKotlinAssetsDir.get().asFile)
     androidResources { noCompress += "zip" }
 
     buildFeatures {
