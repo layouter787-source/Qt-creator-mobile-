@@ -20,5 +20,7 @@ data class ApkSignerConfig(
     val keystorePassword: String,
     val keyAlias: String,
     val keyPassword: String,
+    /** Optional explicit PKCS12/JKS type; null retains apksigner's default for imported release keys. */
+    val keystoreType: String? = null,
 )
 
