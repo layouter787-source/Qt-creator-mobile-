@@ -119,9 +119,9 @@ dependencies {
     implementation(project(":ai-client"))
 
     // Sora Editor 0.23.6 mantém os pacotes io.github.rosemoe.sora usados pelo wrapper atual.
-    implementation(platform("io.github.Rosemoe.sora-editor:bom:0.23.6"))
-    implementation("io.github.Rosemoe.sora-editor:editor")
-    implementation("io.github.Rosemoe.sora-editor:language-textmate")
+    implementation(platform("io.github.rosemoe:editor-bom:0.24.4"))
+    implementation("io.github.rosemoe:editor")
+    implementation("io.github.rosemoe:language-textmate")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     implementation("androidx.activity:activity-compose:1.9.2")
