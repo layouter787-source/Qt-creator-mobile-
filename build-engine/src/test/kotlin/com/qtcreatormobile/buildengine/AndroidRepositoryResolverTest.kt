@@ -67,6 +67,14 @@ class AndroidRepositoryResolverTest {
               </archive>
             </archives>
           </remotePackage>
+          <remotePackage path="platforms;android-37.0">
+            <revision><major>3</major><minor>7</minor><micro>0</micro></revision>
+            <archives>
+              <archive>
+                <complete><url>platform-37_r00.zip</url></complete>
+              </archive>
+            </archives>
+          </remotePackage>
         </sdk:sdk-repository>
     """.trimIndent()
 
@@ -97,6 +105,16 @@ class AndroidRepositoryResolverTest {
         assertEquals(
             "https://dl.google.com/android/repository/platform-34_r03.zip",
             resolver.resolvePlatformUrl(34),
+        )
+    }
+
+    @Test
+    fun `resolves Android 17 using the versioned android-37.0 package id`() {
+        val resolver = AndroidRepositoryResolver(TextFetcher { fakeManifest })
+
+        assertEquals(
+            "https://dl.google.com/android/repository/platform-37_r00.zip",
+            resolver.resolvePlatformUrl(37),
         )
     }
 
