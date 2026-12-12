@@ -360,7 +360,6 @@ class ProjectBuilder(private val app: Application) {
         }
         val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
         val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
-        val usesCompose = target.sources.kotlin.any { File(projectDir, it).readText().contains("androidx.compose") }
         // So empacota no dex o que o app usa: a stdlib do Kotlin e, se houver Compose, as bibliotecas dele.
         val runtimeJars = composeJars.filter { path ->
             usesCompose || File(path).name.startsWith("kotlin-stdlib")
