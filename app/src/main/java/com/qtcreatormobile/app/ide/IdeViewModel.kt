@@ -90,8 +90,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Cria o projeto e o abre. Devolve a mensagem de erro, ou null se deu certo. */
-    fun createProject(templateId: String, name: String, packageName: String): String? = try {
-        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot)
+    fun createProject(templateId: String, name: String, packageName: String, minSdk: Int = 26): String? = try {
+        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot, minSdk)
         refreshProjects()
         openProject(dir)
         null
