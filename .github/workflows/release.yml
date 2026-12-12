@@ -38,10 +38,10 @@ jobs:
       - name: Install Android platform, Build Tools, NDK and CMake
         run: |
           set -euo pipefail
-          android sdk install \\
-            platforms/android-36 \\
-            build-tools/36.0.0 \\
-            ndk/30.0.16248370 \\
+          android sdk install \
+            platforms/android-36 \
+            build-tools/36.0.0 \
+            ndk/30.0.16248370 \
             cmake/3.22.1
 
       - name: Run project unit tests
