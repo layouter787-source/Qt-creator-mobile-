@@ -1,9 +1,12 @@
 package com.qtcreatormobile.app.ide
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,36 +14,44 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DataObject
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qtcreatormobile.projectmodel.ProjectTemplates
 import java.text.DateFormat
@@ -51,81 +62,111 @@ fun IdeHomeScreen(
     state: IdeUiState,
     onOpen: (ProjectEntry) -> Unit,
     onDelete: (ProjectEntry) -> Unit,
-    onCreate: (templateId: String, name: String, packageName: String) -> String?,
+    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
 
+    if (creating) {
+        NewProjectScreen(
+            suggestPackage = suggestPackage,
+            onCreate = onCreate,
+            onDismiss = { creating = false },
+        )
+        return
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("QT Creator Mobile", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                        Text("IDE para Android, direto no celular", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Qt Creator Mobile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Ambiente de desenvolvimento Android", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (state.projects.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Nenhum projeto ainda", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Toque em \"Novo projeto\" e escolha um modelo: C++, Java + C++, Kotlin + C++ e mais.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Configurações")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Projetos recentes", style = MaterialTheme.typography.titleLarge)
+                    Text("${state.projects.size} projeto(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Button(onClick = { creating = true }) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Novo")
+                }
+            }
+
+            if (state.projects.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("Nenhum projeto criado", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Crie um projeto Android, Kotlin, Java ou C++ para começar a desenvolver.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = { creating = true }) {
+                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Criar primeiro projeto")
                         }
                     }
-                } else {
-                    Text("Projetos", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
-                    ) {
-                        items(state.projects, key = { it.dir.absolutePath }) { entry ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            ) {
-                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.titleMedium)
-                                        if (entry.languages.isNotEmpty()) {
-                                            Text(entry.languages, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        Text(
-                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                ) {
+                    androidx.compose.foundation.lazy.items(state.projects, key = { it.dir.absolutePath }) { entry ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.Code, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
-                                    IconButton(onClick = { pendingDelete = entry }) { Icon(Icons.Default.Delete, contentDescription = "Excluir projeto") }
+                                }
+                                Spacer(Modifier.size(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.languages.ifBlank { "Projeto Android" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { pendingDelete = entry }) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = "Excluir projeto")
                                 }
                             }
                         }
                     }
                 }
             }
-            ExtendedFloatingActionButton(
-                onClick = { creating = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Novo projeto") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-            )
         }
     }
 
-    if (creating) {
-        NewProjectDialog(suggestPackage = suggestPackage, onCreate = onCreate, onDismiss = { creating = false })
-    }
     pendingDelete?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -138,62 +179,133 @@ fun IdeHomeScreen(
 }
 
 @Composable
-private fun NewProjectDialog(
+private fun NewProjectScreen(
     suggestPackage: (String) -> String,
-    onCreate: (String, String, String) -> String?,
+    onCreate: (String, String, String, Int) -> String?,
     onDismiss: () -> Unit,
 ) {
-    var template by remember { mutableStateOf(ProjectTemplates.all.first().id) }
+    var template by remember { mutableStateOf(ProjectTemplates.KOTLIN_CPP) }
     var name by remember { mutableStateOf("") }
     var pkg by remember { mutableStateOf("") }
     var pkgEdited by remember { mutableStateOf(false) }
+    var minSdk by remember { mutableStateOf(26) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Novo projeto") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Modelo", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                ProjectTemplates.all.forEach { t ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { template = t.id },
-                        verticalAlignment = Alignment.CenterVertically,
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Voltar") }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Novo projeto", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Configure o projeto inicial", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Modelos de projeto", style = MaterialTheme.typography.titleMedium)
+                    Text("Escolha a estrutura e as linguagens que pretende usar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                ProjectTemplates.all.forEach { item ->
+                    val selected = template == item.id
+                    val icon = when (item.id) {
+                        ProjectTemplates.CPP_NATIVE -> Icons.Outlined.Terminal
+                        ProjectTemplates.JAVA, ProjectTemplates.KOTLIN -> Icons.Outlined.Android
+                        ProjectTemplates.JAVA_CPP, ProjectTemplates.KOTLIN_CPP, ProjectTemplates.KOTLIN_JAVA_CPP -> Icons.Outlined.Code
+                        else -> Icons.Outlined.DataObject
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { template = item.id },
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(
+                            if (selected) 1.5.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f) else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
                     ) {
-                        RadioButton(selected = template == t.id, onClick = { template = t.id })
-                        Column {
-                            Text(t.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(t.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.size(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        if (!pkgEdited) pkg = if (it.isBlank()) "" else suggestPackage(it)
-                        error = null
-                    },
-                    label = { Text("Nome do projeto") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pkg,
-                    onValueChange = { pkg = it; pkgEdited = true; error = null },
-                    label = { Text("Pacote") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Detalhes do projeto", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            if (!pkgEdited) pkg = if (it.isBlank()) "" else suggestPackage(it)
+                            error = null
+                        },
+                        label = { Text("Nome do projeto") },
+                        placeholder = { Text("MeuProjeto") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pkg,
+                        onValueChange = { pkg = it; pkgEdited = true; error = null },
+                        label = { Text("Nome do pacote") },
+                        placeholder = { Text("com.exemplo.meuprojeto") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SDK mínimo", style = MaterialTheme.typography.titleMedium)
+                    Text("Versão mínima do Android que o aplicativo poderá suportar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(26, 28, 29, 30, 33, 34).forEach { api ->
+                            FilterChip(
+                                selected = minSdk == api,
+                                onClick = { minSdk = api },
+                                label = { Text("API $api") },
+                            )
+                        }
+                    }
+                    Text("Este compilador suporta atualmente API 26–34.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Spacer(Modifier.height(8.dp))
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val result = onCreate(template, name, pkg)
-                if (result == null) onDismiss() else error = result
-            }) { Text("Criar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
+
+            Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    Button(
+                        onClick = {
+                            val result = onCreate(template, name, pkg, minSdk)
+                            if (result == null) onDismiss() else error = result
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = name.isNotBlank() && pkg.isNotBlank(),
+                        contentPadding = PaddingValues(vertical = 15.dp),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Criar projeto")
+                    }
+                }
+            }
+        }
+    }
 }
