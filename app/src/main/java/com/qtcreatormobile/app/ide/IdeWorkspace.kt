@@ -1,5 +1,7 @@
 package com.qtcreatormobile.app.ide
 
+import android.widget.Toast
+
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -189,6 +191,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             settings = settings,
                             onChanged = { viewModel.markDirty(); historyTick++ },
                             onJumped = viewModel::consumeJump,
+                            onError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() },
                         )
                     }
                 }

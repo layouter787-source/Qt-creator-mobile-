@@ -204,6 +204,63 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 
+
+val verifyTextMateGrammars = tasks.register("verifyTextMateGrammars") {
+    val textMateDir = layout.projectDirectory.dir("src/main/assets/textmate")
+    inputs.dir(textMateDir)
+    doLast {
+        val root = textMateDir.asFile
+        val assetRoot = root.parentFile
+        val parser = groovy.json.JsonSlurper()
+        val manifest = parser.parse(File(root, "languages.json")) as? Map<*, *>
+            ?: error("TextMate languages.json must contain a JSON object.")
+        val languages = manifest["languages"] as? List<*>
+            ?: error("TextMate languages.json is missing its languages array.")
+        val names = mutableSetOf<String>()
+        languages.forEach { raw ->
+            val entry = raw as? Map<*, *> ?: error("Invalid TextMate language entry.")
+            val name = entry["name"] as? String ?: error("TextMate language entry has no name.")
+            require(names.add(name)) { "Duplicate TextMate language name: $name" }
+            val grammarPath = entry["grammar"] as? String ?: error("TextMate language $name has no grammar path.")
+            require(grammarPath.startsWith("textmate/")) { "Invalid TextMate grammar path for $name: $grammarPath" }
+            val grammarFile = File(assetRoot, grammarPath)
+            require(grammarFile.isFile) { "Missing TextMate grammar for $name: $grammarPath" }
+            val grammar = parser.parse(grammarFile) as? Map<*, *>
+                ?: error("TextMate grammar is not a JSON object: $grammarPath")
+            val declaredScope = entry["scopeName"] as? String
+            require(!declaredScope.isNullOrBlank() && grammar["scopeName"] == declaredScope) {
+                "TextMate scope mismatch for $name in $grammarPath"
+            }
+            val repository = grammar["repository"] as? Map<*, *> ?: emptyMap<Any?, Any?>()
+            fun validatePatterns(node: Any?, location: String) {
+                when (node) {
+                    is Map<*, *> -> {
+                        val patterns = node["patterns"]
+                        if (patterns != null) {
+                            val list = patterns as? List<*>
+                                ?: error("$location.patterns must be an array.")
+                            list.forEachIndexed { index, rawPattern ->
+                                val pattern = rawPattern as? Map<*, *>
+                                    ?: error("$location.patterns[$index] must be a TextMate pattern object.")
+                                val include = pattern["include"] as? String
+                                if (include != null && include.startsWith("#")) {
+                                    require(repository.containsKey(include.removePrefix("#"))) {
+                                        "Unresolved TextMate include $include in $grammarPath"
+                                    }
+                                }
+                            }
+                        }
+                        node.forEach { (key, value) -> validatePatterns(value, "$location.$key") }
+                    }
+                    is List<*> -> node.forEachIndexed { index, value -> validatePatterns(value, "$location[$index]") }
+                }
+            }
+            validatePatterns(grammar, name)
+        }
+        logger.lifecycle("Validated ${languages.size} TextMate grammars: ${names.sorted().joinToString()}")
+    }
+}
+
 tasks.named("preBuild").configure {
-    dependsOn(prepareEmbeddedKotlinCompiler)
+    dependsOn(prepareEmbeddedKotlinCompiler, verifyTextMateGrammars)
 }

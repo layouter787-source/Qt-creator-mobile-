@@ -2,14 +2,30 @@
   "name": "Markdown",
   "scopeName": "text.html.markdown",
   "patterns": [
-    "#fenced",
-    "#headings",
-    "#inline-code",
-    "#bold",
-    "#italic",
-    "#links",
-    "#quotes",
-    "#lists"
+    {
+      "include": "#fenced"
+    },
+    {
+      "include": "#headings"
+    },
+    {
+      "include": "#inline-code"
+    },
+    {
+      "include": "#bold"
+    },
+    {
+      "include": "#italic"
+    },
+    {
+      "include": "#links"
+    },
+    {
+      "include": "#quotes"
+    },
+    {
+      "include": "#lists"
+    }
   ],
   "repository": {
     "fenced": {

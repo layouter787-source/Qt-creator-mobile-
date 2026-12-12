@@ -2,11 +2,21 @@
   "name": "YAML",
   "scopeName": "source.yaml",
   "patterns": [
-    "#comments",
-    "#keys",
-    "#strings",
-    "#booleans",
-    "#numbers"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#keys"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#booleans"
+    },
+    {
+      "include": "#numbers"
+    }
   ],
   "repository": {
     "comments": {

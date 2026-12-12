@@ -2,12 +2,24 @@
   "name": "CSS",
   "scopeName": "source.css",
   "patterns": [
-    "#comments",
-    "#strings",
-    "#selectors",
-    "#properties",
-    "#colors",
-    "#numbers"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#selectors"
+    },
+    {
+      "include": "#properties"
+    },
+    {
+      "include": "#colors"
+    },
+    {
+      "include": "#numbers"
+    }
   ],
   "repository": {
     "comments": {

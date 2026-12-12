@@ -2,12 +2,24 @@
   "name": "Python",
   "scopeName": "source.python",
   "patterns": [
-    "#comments",
-    "#strings",
-    "#decorators",
-    "#keywords",
-    "#numbers",
-    "#functions"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#decorators"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#functions"
+    }
   ],
   "repository": {
     "comments": {

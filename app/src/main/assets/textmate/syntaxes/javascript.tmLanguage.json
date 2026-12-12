@@ -2,12 +2,24 @@
   "name": "JavaScript",
   "scopeName": "source.js",
   "patterns": [
-    "#comments",
-    "#strings",
-    "#template",
-    "#keywords",
-    "#numbers",
-    "#functions"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#template"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#functions"
+    }
   ],
   "repository": {
     "comments": {

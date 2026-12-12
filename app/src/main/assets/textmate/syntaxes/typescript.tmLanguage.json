@@ -2,13 +2,27 @@
   "name": "TypeScript",
   "scopeName": "source.ts",
   "patterns": [
-    "#comments",
-    "#strings",
-    "#template",
-    "#keywords",
-    "#types",
-    "#numbers",
-    "#functions"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#template"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#functions"
+    }
   ],
   "repository": {
     "comments": {

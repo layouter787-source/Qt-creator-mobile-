@@ -2,10 +2,18 @@
   "name": "HTML",
   "scopeName": "text.html.basic",
   "patterns": [
-    "#comments",
-    "#tags",
-    "#strings",
-    "#entities"
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#tags"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#entities"
+    }
   ],
   "repository": {
     "comments": {
