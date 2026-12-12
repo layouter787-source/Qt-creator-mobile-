@@ -30,9 +30,11 @@ import androidx.compose.ui.unit.dp
 fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar") }
-                Text(title, style = MaterialTheme.typography.titleLarge)
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                    AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar", modifier = Modifier.size(19.dp))
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -51,28 +53,28 @@ fun SectionTitle(text: String) {
 /** Cartao arredondado que agrupa linhas de configuracao. */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(content = content)
     }
 }
 
 /** Quadrado arredondado com icone, no estilo do app de referencia. */
 @Composable
-fun IconTile(icon: AppSymbol, size: Int = 48) {
+fun IconTile(icon: AppSymbol, size: Int = 40) {
     Box(
-        modifier = Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)),
+        modifier = Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.5f).dp))
+        AppIcon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.48f).dp))
     }
 }
 
 @Composable
 fun SettingsRow(icon: AppSymbol, title: String, subtitle: String? = null, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         IconTile(icon)
         Column(modifier = Modifier.weight(1f)) {

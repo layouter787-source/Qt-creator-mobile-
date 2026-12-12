@@ -52,7 +52,8 @@ object KotlinCompileCommandBuilder {
             file.isFile &&
                 file.extension.equals("jar", ignoreCase = true) &&
                 !name.contains("jansi") &&
-                !name.contains("jline-terminal")
+                !name.contains("jline-native") &&
+                !Regex("""jline-terminal-(jansi|jna|jni)-.*""").matches(name)
         }?.sortedBy { it.name }.orEmpty()
         val compilerClasspath = if (compilerJars.isNotEmpty()) {
             compilerJars.joinToString(File.pathSeparator) { it.absolutePath }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -110,25 +111,29 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.closeProject() }) { AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar aos projetos") }
-                    IconButton(onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }) {
-                        AppIcon(AppSymbol.SidePanelOpen, contentDescription = "Abrir árvore do projeto", tint = if (panel == Panel.FILES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.ArrowBack, contentDescription = "Voltar aos projetos", modifier = Modifier.size(19.dp))
                     }
-                    Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { viewModel.save(); historyTick++ }, enabled = state.dirty.isNotEmpty()) {
-                        AppIcon(AppSymbol.Save, contentDescription = "Salvar arquivo")
+                    IconButton(onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }, modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.SidePanelOpen, contentDescription = "Abrir árvore do projeto", modifier = Modifier.size(19.dp), tint = if (panel == Panel.FILES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
-                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo()) {
-                        AppIcon(AppSymbol.Undo, contentDescription = "Desfazer")
+                    Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { viewModel.save(); historyTick++ }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.Save, contentDescription = "Salvar arquivo", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { handle.redo(); historyTick++ }) {
-                        AppIcon(AppSymbol.Redo, contentDescription = "Refazer")
+                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running) {
-                        AppIcon(AppSymbol.PlayArrow, contentDescription = "Executar", tint = IdeColors.Accent)
+                    IconButton(onClick = { handle.redo(); historyTick++ }, modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.PlayArrow, contentDescription = "Executar", modifier = Modifier.size(19.dp), tint = IdeColors.Accent)
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { AppIcon(AppSymbol.MoreVert, contentDescription = "Mais") }
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                            AppIcon(AppSymbol.MoreVert, contentDescription = "Mais", modifier = Modifier.size(18.dp))
+                        }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar somente C/C++") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.NATIVE, false) })
@@ -156,7 +161,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             ) {
                                 Text(
                                     (if (dirty) "● " else "") + file.name,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(file).takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
@@ -249,7 +254,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             // ----- gaveta da arvore de arquivos -----
             if (panel == Panel.FILES) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val sidebarWidth = minOf(maxWidth * 0.86f, 320.dp)
+                    val sidebarWidth = minOf(maxWidth * 0.78f, 280.dp)
                     Row(modifier = Modifier.fillMaxSize()) {
                         Surface(
                             modifier = Modifier.fillMaxHeight().width(sidebarWidth).statusBarsPadding().navigationBarsPadding(),
@@ -276,6 +281,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     viewModel = aiViewModel,
                     fileName = state.activeFile?.name,
                     fileText = { state.activeFile?.let { viewModel.currentText(it) } },
+                    projectContext = { viewModel.agentContext() },
                     onInsert = { handle.insert(it) },
                     onReplaceFile = { code -> handle.editor?.setText(code) },
                     onClose = { aiOpen = false },
@@ -398,14 +404,22 @@ private fun NameDialog(title: String, initial: String, confirmLabel: String, onC
 }
 
 private fun fileSymbol(file: File): AppSymbol = when (file.extension.lowercase()) {
-    "kt", "java", "c", "cc", "cpp", "h", "hpp", "js", "ts", "xml", "json", "gradle", "kts" -> AppSymbol.Code
+    "kt", "kts", "java", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx",
+    "js", "jsx", "ts", "tsx", "xml", "json", "gradle" -> AppSymbol.Code
     else -> AppSymbol.Description
+}
+
+private fun languageFileTint(file: File): Color = when (file.extension.lowercase()) {
+    "kt", "kts" -> Color(0xFF8BC9A8)
+    "java" -> Color(0xFFE5A35B)
+    "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> Color(0xFF83B6ED)
+    else -> Color.Unspecified
 }
 
 @Composable
 private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> Unit, onOpen: (File) -> Unit, onDialog: (TreeDialog) -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 3.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(project.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = { onDialog(TreeDialog.NewFile(project)) }) { Text("+ Arquivo") }
             TextButton(onClick = { onDialog(TreeDialog.NewFolder(project)) }) { Text("+ Pasta") }
@@ -420,28 +434,28 @@ private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> 
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
-                        .padding(start = (12 + entry.depth * 16).dp, end = 6.dp)
-                    .height(44.dp),
+                        .padding(start = (8 + entry.depth * 12).dp, end = 4.dp)
+                    .height(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (entry.isDirectory) {
-                        AppIcon(if (expanded) AppSymbol.ExpandMore else AppSymbol.ChevronRight, contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta", modifier = Modifier.width(18.dp).height(18.dp))
-                        AppIcon(if (expanded) AppSymbol.FolderOpen else AppSymbol.Folder, contentDescription = "Pasta", modifier = Modifier.width(20.dp).height(20.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        AppIcon(if (expanded) AppSymbol.ExpandMore else AppSymbol.ChevronRight, contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta", modifier = Modifier.size(16.dp))
+                        AppIcon(if (expanded) AppSymbol.FolderOpen else AppSymbol.Folder, contentDescription = "Pasta", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Spacer(Modifier.width(18.dp))
-                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.width(20.dp).height(20.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        AppIcon(fileSymbol(entry.file), contentDescription = "Arquivo", modifier = Modifier.size(17.dp), tint = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file).takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant })
                     }
                     Text(
                         entry.file.name,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.weight(1f).padding(start = 7.dp, top = 4.dp, bottom = 4.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (active) MaterialTheme.colorScheme.primary else languageFileTint(entry.file).takeOrElse { MaterialTheme.colorScheme.onSurface },
                     )
                     Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.width(36.dp).height(36.dp)) {
-                            AppIcon(AppSymbol.MoreVert, contentDescription = "Ações", modifier = Modifier.width(18.dp).height(18.dp))
+                        IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
+                            AppIcon(AppSymbol.MoreVert, contentDescription = "Ações", modifier = Modifier.size(16.dp))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (entry.isDirectory) {

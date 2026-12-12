@@ -14,7 +14,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class UiMessage(val id: Long, val role: String, val text: String)
+data class UiAttachment(val name: String, val text: String, val mediaType: String? = null)
+
+data class UiMessage(
+    val id: Long,
+    val role: String,
+    val text: String,
+    val attachments: List<UiAttachment> = emptyList(),
+)
 
 data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
@@ -34,7 +41,9 @@ private const val SYSTEM_PROMPT =
     "Você é um assistente de programação dentro de uma IDE Android (QT Creator Mobile). " +
         "O usuário desenvolve apps Android em C++, Java e Kotlin e compila no próprio aparelho " +
         "(clang/NDK, javac, kotlinc, d8, aapt2). Responda no idioma do usuário, de forma objetiva, " +
-        "e coloque todo código em blocos cercados por ``` com a linguagem indicada."
+        "e coloque todo código em blocos cercados por ``` com a linguagem indicada. " +
+        "Quando houver um snapshot do projeto, analise os ficheiros e os logs fornecidos; " +
+        "não afirme ter editado ficheiros, executado comandos ou compilado sem que a IDE confirme essa ação."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -109,7 +118,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(error = null) }
     }
 
-    fun send(text: String, fileName: String?, fileText: String?) {
+    fun send(
+        text: String,
+        fileName: String?,
+        fileText: String?,
+        attachments: List<UiAttachment> = emptyList(),
+        projectContext: String? = null,
+    ) {
         val snapshot = _state.value
         val provider = snapshot.active
         if (provider == null) {
@@ -117,15 +132,51 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val clean = text.trim()
-        if (clean.isEmpty() || snapshot.sending) return
+        if ((clean.isEmpty() && attachments.isEmpty()) || snapshot.sending) return
 
-        val history = snapshot.messages.filter { it.text.isNotBlank() }.takeLast(20).map { ChatMessage(it.role, it.text) }
-        val prompt = if (snapshot.includeFile && fileName != null && fileText != null) {
-            "Arquivo aberto no editor ($fileName):\n```\n${fileText.take(24_000)}\n```\n\n$clean"
-        } else {
-            clean
+        val history = snapshot.messages.filter { it.text.isNotBlank() || it.attachments.isNotEmpty() }.takeLast(20).map { message ->
+            ChatMessage(
+                message.role,
+                buildString {
+                    append(message.text)
+                    message.attachments.forEach { attachment ->
+                        append("\n\nFicheiro anexado: ")
+                        append(attachment.name)
+                        append("\n```text\n")
+                        append(attachment.text)
+                        append("\n```")
+                    }
+                },
+            )
         }
-        val userMessage = UiMessage(nextId++, ChatMessage.USER, clean)
+        val prompt = buildString {
+            if (snapshot.includeFile && fileName != null && fileText != null) {
+                append("Ficheiro aberto no editor ($fileName):\n```\n")
+                append(fileText.take(24_000))
+                append("\n```\n\n")
+            }
+            attachments.forEach { attachment ->
+                append("Ficheiro anexado: ")
+                append(attachment.name)
+                append("\n```")
+                append(attachment.name.substringAfterLast('.', "text"))
+                append("\n")
+                append(attachment.text)
+                append("\n```\n\n")
+            }
+            if (!projectContext.isNullOrBlank()) {
+                append("CONTEXTO ATUAL DA IDE (snapshot de leitura do projeto e logs):\n")
+                append(projectContext.take(160_000))
+                append("\n\n")
+            }
+            append(clean)
+        }
+        val userMessage = UiMessage(
+            nextId++,
+            ChatMessage.USER,
+            clean.ifBlank { "Ficheiros anexados para análise." },
+            attachments,
+        )
         val replyId = nextId++
         stopRequested = false
         _state.update {

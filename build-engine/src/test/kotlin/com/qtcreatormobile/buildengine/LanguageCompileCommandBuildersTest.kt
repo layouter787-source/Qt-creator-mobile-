@@ -117,6 +117,7 @@ class KotlinCompileCommandBuilderTest {
                 "kotlin-stdlib.jar",
                 "jansi-2.4.0.jar",
                 "jline-terminal-jansi-3.27.1.jar",
+                "jline-terminal-jna-3.27.1.jar",
                 "jline-terminal-3.27.1.jar",
             ).forEach { java.io.File(lib, it).writeBytes(byteArrayOf(1)) }
 
@@ -128,8 +129,9 @@ class KotlinCompileCommandBuilderTest {
             val cp = command[command.indexOf("-cp") + 1]
             assertTrue(cp.contains("kotlin-compiler.jar"))
             assertTrue(cp.contains("kotlin-stdlib.jar"))
+            assertTrue(cp.contains("jline-terminal-3.27.1.jar"))
             assertTrue(!cp.contains("jansi"))
-            assertTrue(!cp.contains("jline-terminal"))
+            assertTrue(!cp.contains("jline-terminal-jna"))
             assertTrue(command.contains("-Djansi.mode=strip"))
             assertTrue(command.contains("-Dorg.jline.terminal.dumb=true"))
         } finally {

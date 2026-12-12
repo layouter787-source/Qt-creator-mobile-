@@ -3,6 +3,8 @@ package com.qtcreatormobile.app.ide
 import com.qtcreatormobile.app.R
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ enum class AppSymbol(@DrawableRes val resourceId: Int) {
     MoreVert(R.drawable.symbol_more_vert),
     PlayArrow(R.drawable.symbol_play_arrow),
     Send(R.drawable.symbol_send),
+    Mic(R.drawable.symbol_mic),
 }
 
 /** Single icon component: color and size are controlled by each Material 3 screen. */
@@ -53,7 +56,7 @@ fun AppIcon(
     Icon(
         painter = painterResource(symbol.resourceId),
         contentDescription = contentDescription,
-        modifier = modifier,
+        modifier = modifier.size(20.dp),
         tint = tint ?: LocalContentColor.current,
     )
 }

@@ -1,5 +1,26 @@
 package com.qtcreatormobile.app.ai
 
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
+
 
 import com.qtcreatormobile.app.ide.AppIcon
 import com.qtcreatormobile.app.ide.AppSymbol
@@ -69,14 +90,44 @@ fun AiChatScreen(
     viewModel: AiViewModel,
     fileName: String?,
     fileText: () -> String?,
+    projectContext: () -> String,
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showProviders by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    var attachments by remember { mutableStateOf(emptyList<UiAttachment>()) }
+    var shareWorkspace by remember { mutableStateOf(true) }
+    var attachmentNotice by remember { mutableStateOf<String?>(null) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) input = listOf(input.trim(), spoken.trim()).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+    val startSpeech: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-PT")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dita o comando para a IDE")
+        }
+        runCatching { speechLauncher.launch(intent) }.onFailure {
+            Toast.makeText(context, "Reconhecimento de voz indisponível.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startSpeech()
+        else Toast.makeText(context, "Permissão do microfone recusada.", Toast.LENGTH_SHORT).show()
+    }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val loaded = uris.mapNotNull { readTextAttachment(context, it) }
+        attachments = (attachments + loaded).distinctBy { it.name to it.text }.take(8)
+        attachmentNotice = if (loaded.isEmpty() && uris.isNotEmpty()) "Nenhum ficheiro de texto legível foi selecionado." else null
+    }
 
     if (showProviders) {
         BackHandler { showProviders = false }
@@ -146,38 +197,116 @@ fun AiChatScreen(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(
-                    selected = state.includeFile && fileName != null,
-                    onClick = { viewModel.setIncludeFile(!state.includeFile) },
-                    enabled = fileName != null,
-                    label = { Text(if (fileName != null) "Arquivo atual: $fileName" else "Nenhum arquivo aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    selected = shareWorkspace,
+                    onClick = { shareWorkspace = !shareWorkspace },
+                    label = { Text(if (shareWorkspace) "Projeto ligado" else "Projeto desligado") },
                 )
+                if (fileName != null) {
+                    FilterChip(
+                        selected = state.includeFile,
+                        onClick = { viewModel.setIncludeFile(!state.includeFile) },
+                        label = { Text("Ficheiro atual") },
+                    )
+                }
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Mensagem") },
-                    maxLines = 5,
-                )
-                Spacer(Modifier.width(8.dp))
-                if (state.sending) {
-                    OutlinedButton(onClick = viewModel::stop) { Text("Parar") }
-                } else {
-                    Button(
+            attachmentNotice?.let { Text(it, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+            if (attachments.isNotEmpty()) {
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    attachments.forEach { item ->
+                        FilterChip(selected = true, onClick = { attachments = attachments.filterNot { it == item } }, label = { Text("× " + item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    }
+                }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }, enabled = !state.sending, modifier = Modifier.size(40.dp)) {
+                        AppIcon(AppSymbol.Add, contentDescription = "Anexar ficheiros", modifier = Modifier.size(20.dp))
+                    }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Mensagem ou comando…") },
+                        maxLines = 5,
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    IconButton(
                         onClick = {
-                            val text = input
-                            input = ""
-                            viewModel.send(text, fileName, fileText())
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startSpeech()
+                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         },
-                        enabled = input.isNotBlank() && state.providers.isNotEmpty(),
-                    ) { AppIcon(AppSymbol.Send, contentDescription = "Enviar") }
+                        enabled = !state.sending,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        AppIcon(AppSymbol.Mic, contentDescription = "Comando por voz", modifier = Modifier.size(20.dp))
+                    }
+                    if (state.sending) {
+                        IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp)) {
+                            AppIcon(AppSymbol.Close, contentDescription = "Parar", modifier = Modifier.size(19.dp))
+                        }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                val text = input.trim()
+                                if (text.isNotEmpty() || attachments.isNotEmpty()) {
+                                    viewModel.send(
+                                        text = text,
+                                        fileName = fileName,
+                                        fileText = fileText(),
+                                        attachments = attachments,
+                                        projectContext = if (shareWorkspace) projectContext() else null,
+                                    )
+                                    input = ""
+                                    attachments = emptyList()
+                                    attachmentNotice = null
+                                }
+                            },
+                            enabled = (input.isNotBlank() || attachments.isNotEmpty()) && state.providers.isNotEmpty(),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            AppIcon(AppSymbol.Send, contentDescription = "Enviar", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+private fun readTextAttachment(context: Context, uri: Uri): UiAttachment? {
+    val name = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ficheiro"
+    val mime = context.contentResolver.getType(uri)
+    val extension = name.substringAfterLast('.', "").lowercase()
+    val supported = setOf("txt", "md", "kt", "kts", "java", "c", "h", "cc", "cpp", "hpp", "xml", "json", "yaml", "yml", "toml", "gradle", "groovy", "sh", "py", "js", "ts", "html", "css", "sql", "log", "csv", "ini", "rs", "go")
+    val isText = mime?.startsWith("text/") == true || extension in supported ||
+        mime in setOf("application/json", "application/xml", "application/javascript", "application/x-yaml")
+    if (!isText) return UiAttachment(name, "[Ficheiro binário: conteúdo não incorporado.]", mime)
+    return runCatching {
+        val output = ByteArrayOutputStream()
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (total < 262144) {
+                val count = stream.read(buffer, 0, minOf(buffer.size, 262144 - total))
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                total += count
+            }
+        } ?: return null
+        val text = output.toString("UTF-8")
+        UiAttachment(name, text + if (text.length >= 262144) "\n[Conteúdo limitado a 256 KB.]" else "", mime)
+    }.getOrNull()
 }
 
 @Composable
@@ -187,23 +316,37 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(if (mine) 0.85f else 1f),
-        ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (mine) {
-                    SelectionContainer { Text(message.text) }
-                } else {
-                    val blocks = MarkdownBlocks.split(message.text)
-                    if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    blocks.forEach { block ->
-                        when (block) {
-                            is MessageBlock.Text -> SelectionContainer { Text(block.text) }
-                            is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
+        Text(if (mine) "Tu" else "Agente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (mine) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 5.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(0.90f),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    MarkdownContent(message.text)
+                    message.attachments.forEach { item ->
+                        Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), shape = RoundedCornerShape(9.dp)) {
+                            Text("📎 " + item.name, modifier = Modifier.fillMaxWidth().padding(8.dp), style = MaterialTheme.typography.labelMedium)
                         }
+                    }
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val blocks = MarkdownBlocks.split(message.text)
+                if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                blocks.forEach { block ->
+                    when (block) {
+                        is MessageBlock.Text -> MarkdownContent(block.text)
+                        is MessageBlock.Code -> CodeBlock(
+                            block, hasFile,
+                            onCopy = { copyToClipboard(context, "código", block.code) },
+                            onInsert = onInsert,
+                            onReplace = onReplaceFile,
+                        )
                     }
                 }
             }
@@ -212,24 +355,155 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
 }
 
 @Composable
+private fun MarkdownContent(source: String) {
+    val lines = source.lines()
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        var index = 0
+        while (index < lines.size) {
+            val line = lines[index]
+            val trimmed = line.trim()
+            when {
+                trimmed.isBlank() -> { Spacer(Modifier.height(2.dp)); index++ }
+                trimmed.startsWith("|") && index + 1 < lines.size && lines[index + 1].contains("---") -> {
+                    val rows = mutableListOf<List<String>>()
+                    rows += cells(trimmed)
+                    index += 2
+                    while (index < lines.size && lines[index].trim().startsWith("|")) {
+                        rows += cells(lines[index].trim())
+                        index++
+                    }
+                    MarkdownTable(rows)
+                }
+                trimmed == "$$" -> {
+                    index++
+                    val formula = StringBuilder()
+                    while (index < lines.size && lines[index].trim() != "$$") {
+                        formula.appendLine(lines[index])
+                        index++
+                    }
+                    if (index < lines.size) index++
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(9.dp)) {
+                        Text(formula.toString().trim(), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(10.dp), fontFamily = FontFamily.Monospace)
+                    }
+                }
+                trimmed.matches(Regex("""^#{1,6}\s+.*""")) -> {
+                    val level = trimmed.takeWhile { it == '#' }.length
+                    val heading = trimmed.drop(level).trim()
+                    val headingStyle = when (level) {
+                        1 -> MaterialTheme.typography.headlineSmall
+                        2 -> MaterialTheme.typography.titleLarge
+                        3 -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.titleSmall
+                    }
+                    MarkdownInline(heading, headingStyle)
+                    index++
+                }
+                trimmed.startsWith(">") -> {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(3.dp).height(25.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+                        MarkdownInline(trimmed.removePrefix(">").trim())
+                    }
+                    index++
+                }
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ") -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Text("•", color = MaterialTheme.colorScheme.primary)
+                        MarkdownInline(trimmed.drop(2))
+                    }
+                    index++
+                }
+                Regex("""^\d+[.)]\s+.*""").matches(trimmed) -> {
+                    val number = trimmed.takeWhile { it.isDigit() || it == '.' || it == ')' }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Text(number, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        MarkdownInline(trimmed.drop(number.length).trim())
+                    }
+                    index++
+                }
+                else -> { MarkdownInline(line); index++ }
+            }
+        }
+    }
+}
+
+private fun cells(line: String): List<String> =
+    line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
+
+@Composable
+private fun MarkdownTable(rows: List<List<String>>) {
+    if (rows.isEmpty()) return
+    Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        rows.forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                row.forEach { value ->
+                    Surface(
+                        color = if (rowIndex == 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(3.dp),
+                    ) {
+                        Text(
+                            value,
+                            modifier = Modifier.widthIn(min = 90.dp, max = 220.dp).padding(horizontal = 8.dp, vertical = 7.dp),
+                            style = if (rowIndex == 0) MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownInline(source: String, style: TextStyle = MaterialTheme.typography.bodyMedium) {
+    val codeBackground = MaterialTheme.colorScheme.surfaceVariant
+    val formulaColor = MaterialTheme.colorScheme.tertiary
+    val tokens = Regex("""(\*\*[^*]+\*\*|\x60[^\x60]+\x60|\*[^*]+\*|\$[^$]+\$)""")
+    val annotated = buildAnnotatedString {
+        var cursor = 0
+        tokens.findAll(source).forEach { match ->
+            append(source.substring(cursor, match.range.first))
+            val token = match.value
+            when {
+                token.startsWith("**") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(token.removePrefix("**").removeSuffix("**"))
+                }
+                token.startsWith(36.toChar()) -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, color = formulaColor)) {
+                    append(token.trim(36.toChar()))
+                }
+                token.startsWith(96.toChar()) -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)) {
+                    append(token.trim(96.toChar()))
+                }
+                token.startsWith("*") -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) {
+                    append(token.removeSurrounding("*"))
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        append(source.substring(cursor))
+    }
+    SelectionContainer { Text(annotated, style = style, color = MaterialTheme.colorScheme.onSurface) }
+}
+
+@Composable
 private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, onCopy: () -> Unit, onInsert: (String) -> Unit, onReplace: (String) -> Unit) {
-    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp)) {
                 Text(block.language.ifBlank { "código" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                 TextButton(onClick = onCopy) { Text("Copiar") }
                 if (hasFile) {
                     TextButton(onClick = { onInsert(block.code) }) { Text("Inserir") }
-                    TextButton(onClick = { onReplace(block.code) }) { Text("Substituir arquivo") }
+                    TextButton(onClick = { onReplace(block.code) }) { Text("Substituir") }
                 }
             }
-            Text(
-                block.code,
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                softWrap = false,
-            )
+            SelectionContainer {
+                Text(
+                    block.code,
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
