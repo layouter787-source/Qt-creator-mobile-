@@ -131,7 +131,8 @@ fun IdeHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 ) {
-                    items(state.projects, key = { it.dir.absolutePath }) { entry ->
+                    items(count = state.projects.size, key = { index -> state.projects[index].dir.absolutePath }) { index ->
+                        val entry = state.projects[index]
                         Card(
                             modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
                             shape = RoundedCornerShape(18.dp),
