@@ -1,5 +1,6 @@
 package com.qtcreatormobile.app.toolchain
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,8 +45,11 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                Icon(IdeIcons.arrowBack, contentDescription = "Voltar")
+            Box(
+                Modifier.size(36.dp).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(IdeIcons.arrowBack, contentDescription = "Voltar", modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text("SDK e Toolchains", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
