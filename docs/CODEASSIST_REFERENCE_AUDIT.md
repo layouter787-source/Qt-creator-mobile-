@@ -66,22 +66,112 @@ Para os projetos gerados:
 
 Não aumentar o `compileSdk` mostrado no formulário sem instalar/validar o `android.jar` correspondente e adaptar AAPT2/D8/build pipeline.
 
-## 4. Referências de layout e escala
+## 4. Auditoria dimensional e visual da UI original
 
-| Elemento | CodeAssist observado | QT Creator Mobile atual |
+**Fonte:** `tyron12233/CodeAssist`, branch `main`, árvore consultada em 13/12/2026 (`4fea7ee1557ce2305b7b4214ff944e6f821afa2c`). Os valores abaixo foram lidos nas chamadas Compose indicadas, não estimados a partir de screenshots.
+
+### Navegação e Home
+
+| Elemento original | Medida confirmada | Fonte |
+|---|---:|---|
+| Breakpoint para Home com painel lateral | 840 dp | `HomeScreen.kt`: `HomeSidebarBreakpoint` |
+| Largura do painel lateral Home | 220 dp | `HomeScreen.kt`: `HomeSidebarWidth` |
+| Item da navegação lateral | 40 dp de altura; raio 12 dp | `HomeScreen.kt`: `HomeSidebarItem` |
+| Ícone da navegação lateral | 20 dp | `HomeScreen.kt`: `HomeSidebarItem` |
+| Separação entre itens laterais | 2 dp | `HomeScreen.kt`: `HomeSidebar` |
+| Divisor da sidebar | 1 dp | `HomeScreen.kt`: `HomeSidebar` |
+| Barra inferior móvel | 82 dp de altura; padding horizontal 8 dp | `BottomNav.kt`: `SeasonalAppNavBar` |
+| Cápsula do ícone inferior | 76 dp selecionado / 52 dp não selecionado; 34 dp de altura | `BottomNav.kt` |
+| Ícone na navegação inferior | 24 dp | `BottomNav.kt` |
+| Distância entre ícone e texto inferior | 5 dp | `BottomNav.kt` |
+| Tile de modelo na galeria | 44 dp; glifo de 24 dp | `CreateProjectScreen.kt` |
+
+O Home do CodeAssist troca a barra inferior por uma sidebar a partir de 840 dp; não há uma largura única de painel aplicável a todos os painéis do editor.
+
+### Árvore de ficheiros
+
+| Elemento original | Medida confirmada | Fonte |
+|---|---:|---|
+| Linha da árvore em toque | 40 dp | `FileNavigator.kt`: `rowHeight` |
+| Linha da árvore com rato/desktop | 30 dp | `FileNavigator.kt`: `rowHeight` |
+| Recuo externo da linha | 6 dp | `TREE_ROW_INSET` e `TREE_PILL_INSET` |
+| Indentação por nível | 12 dp em toque / 16 dp com rato | `treeIndentStep()` |
+| Área do caret | 18 dp de largura | `FileNavigator.kt`: slot do disclosure |
+| Glifo do caret | 14 dp | `FileNavigator.kt` |
+| Espaço entre ícone do nó e texto | 8 dp | `FileNavigator.kt` |
+| Texto do nó | `bodyMedium` da tipografia do IDE | `FileNavigator.kt` |
+| Tile do projeto no cabeçalho da árvore | 32 dp | `FileNavigator.kt` |
+
+A seleção usa uma cápsula arredondada com `secondaryContainer`; o foco de teclado e o destino de arrastar usam contorno, e os itens gerados/excluídos ficam visualmente mais discretos. A hierarquia mantém guias de indentação em vez de depender apenas de espaços vazios.
+
+### Painéis, divisores e diálogos
+
+| Elemento original | Medida confirmada | Fonte |
+|---|---:|---|
+| Cabeçalho de Tool Window | 40 dp | `ToolWindowHeader.kt`: `ToolWindowHeaderHeight` |
+| Linha secundária do cabeçalho | mínimo 36 dp | `ToolWindowHeader.kt` |
+| Padding horizontal do cabeçalho | 12 dp à esquerda / 6 dp à direita | `ToolWindowHeader.kt` |
+| Ícones compactos de controlo de painel | 16 dp | `ToolWindowHeader.kt` |
+| Divisor visual entre painéis | 1 dp | `EditorPaneArea.kt` |
+| Diálogo de criação: largura máxima | 520 dp | `NewFileDialog.kt` |
+| Margem horizontal externa do diálogo | 12 dp | `NewFileDialog.kt` |
+| Padding interno do diálogo | 20 dp | `NewFileDialog.kt` |
+| Campo de entrada compacto | 40 dp | `NewFileDialog.kt` |
+| Espaço entre botões de ação | 10 dp | `NewFileDialog.kt` |
+
+Não foi encontrada uma largura fixa universal para as tool windows do editor: o código permite painéis e divisores adaptáveis ao layout disponível. Por isso, não atribuo larguras constantes aos painéis laterais ou inferiores.
+
+### Tipografia e formas
+
+Os estilos de texto vêm de `ExpressiveType.kt` e usam `sp`, respeitando a escala de acessibilidade do Android. Os valores definidos são:
+
+| Estilo | Tamanho / entrelinha | Peso |
+|---|---:|---|
+| displayLarge | 57 / 64 sp | Light |
+| displayMedium | 45 / 52 sp | Light |
+| displaySmall | 34 / 40 sp | Light |
+| headlineLarge | 30 / 36 sp | Normal |
+| headlineMedium | 26 / 32 sp | Normal |
+| headlineSmall | 22 / 28 sp | Normal |
+| titleLarge | 24 / 29 sp | Medium |
+| titleMedium | 17 / 22 sp | Medium |
+| titleSmall | 16 / 21 sp | Medium |
+| bodyLarge | 14,5 / 23 sp | Normal |
+| bodyMedium | 14 / 22 sp | Normal |
+| bodySmall | 12,5 / 18 sp | Normal |
+| labelLarge | 14 / 20 sp | Medium |
+| labelMedium | 13 / 18 sp | Medium |
+| labelSmall | 12 / 16 sp | Medium |
+
+`ExpressiveShapes.kt` define raios de 8, 10, 20, 26 e 32 dp (extraSmall → extraLarge). Os componentes também podem usar raios específicos por contexto.
+
+### Ícones e cores
+
+- `CaIcons.kt` define vetores próprios numa grelha de 24 × 24 dp, traço de 1,7 dp e terminais/junções arredondados.
+- A UI também usa **Material Symbols Rounded**, com variantes outline e filled. O componente `Symbol` usa 24 dp por omissão e evita que a escala de texto aumente o tamanho físico do ícone.
+- A árvore usa um registo de ícones por tipo de ficheiro/módulo. As cores são resolvidas semanticamente no tema: accent, primary, secondary, tertiary, success, warning, error, info ou uma cor fixa da linguagem.
+- Exemplos de cores de linguagem confirmadas em `TreeIcons.kt`: Android `#3DDC84`, Kotlin `#CD7EE0`, Java `#D9A066`, XML `#61AFEF`, JSON `#C9A227`, Gradle `#6BA84F` e Git `#DE6E43`.
+- O CodeAssist não tem uma única cor de destaque global: usa esquemas M3 com diferentes sementes/temas e cores dinâmicas quando disponíveis. O esquema escuro neutro consultado tem fundo/superfície `#131316`, texto `#E4E1E9` e níveis de superfície `#0E0E11`, `#1B1B1F`, `#1F1F23`, `#2A2A2D` e `#353438`.
+
+### Aplicação no QT Creator Mobile
+
+| Token / componente QT Creator Mobile | Antes desta revisão | Agora |
 |---|---:|---:|
-| Breakpoint de navegação larga | cerca de 840 dp | ainda sem shell adaptativo equivalente completo |
-| Painel lateral Home | cerca de 220 dp | Home simples de projetos |
-| Cartão de modelo | largura mínima ~260 dp; padding 14 dp | cartões de modelo com padding 16 dp |
-| Tile de ícone de modelo | 44 dp; glifo 24 dp | tile 58 dp; glifo 28 dp |
+| Raio extraSmall / small / medium / large / extraLarge | 6 / 9 / 14 / 18 / 24 dp | 8 / 10 / 20 / 26 / 32 dp |
+| Cabeçalho de painel | 38 dp | 40 dp |
+| Tile de projeto | 38 dp | 46 dp |
+| Linha mínima da árvore | 34 dp | 40 dp |
+| Barra inferior Home | 58 dp | 82 dp |
 | Alvo de toque | 44 dp | 44 dp |
-| Ícone de toolbar | ~18–20 dp | 18 dp |
-| Ícone de navegação | ~24 dp | 24 dp |
-| Linha da árvore | varia conforme densidade | mínimo 34 dp |
-| Barra superior da IDE | dependente do layout | 52 dp |
-| Dock inferior | adaptativo/redimensionável | painel inferior redimensionável, com mínimo definido |
+| Botão compacto (token) | 40 dp | 40 dp |
+| Ícone inline / toolbar / padrão / navegação | 14 / 18 / 20 / 24 dp | mantidos |
+| Indentação por nível na árvore | 14 dp | 12 dp |
 
-A escala do QT Creator Mobile deve permanecer coerente com os seus próprios tokens de `IdeUiMetrics`; estas medidas são uma referência de hierarquia e ergonomia, não uma obrigação de copiar pixel por pixel.
+A tipografia global do QT Creator Mobile passou a usar a escala verificada de `ExpressiveType.kt`, com a fonte de sistema e sem importar a tipografia/branding do CodeAssist. A navegação inferior adotou o padrão de cápsula selecionada 76/52 × 34 dp e ícones de 24 dp. Os cartões de projetos/modelos foram compactados para reduzir o excesso de espaço.
+
+**Identidade preservada:** o QT Creator Mobile mantém o seu fundo azul-escuro, acento verde-água, cores de estado e vetores `IdeIcons` próprios. A referência orienta escala, ergonomia, estados e hierarquia; não copiamos o conjunto gráfico nem a paleta global do CodeAssist.
+
+**Limite ainda conhecido:** o Home do QT Creator Mobile continua sem o breakpoint/sidebar de 840 dp do CodeAssist. Esta revisão aplicou as medidas aos componentes móveis existentes, mas ainda não converteu todo o Home num layout de painel lateral para tablets/janelas largas.
 
 ## 5. Estado de paridade e trabalho restante
 
