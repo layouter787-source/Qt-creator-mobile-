@@ -64,6 +64,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var stopRequested = false
     private var nextId = 1L
     private var pendingWriteRoot: File? = null
+    private var pendingWriteMessageId: Long? = null
 
     // ---------- provedores ----------
 
@@ -122,6 +123,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     fun clearChat() {
         stopRequested = true
         pendingWriteRoot = null
+        pendingWriteMessageId = null
         _state.update { it.copy(messages = emptyList(), error = null, sending = false, pendingWrite = null) }
     }
 
@@ -191,7 +193,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
-                    val result = executeWorkspaceTool(workspaceRoot, call)
+                    val result = if (snapshot.includeWorkspace) executeWorkspaceTool(workspaceRoot, call) else "Acesso ao workspace está desligado no controlo Workspace."
                     if (call.name == "write_file") {
                         _state.update { s ->
                             s.copy(messages = s.messages.map {
@@ -303,6 +305,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
                     pendingWriteRoot = root
+                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
                     _state.update { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
                     "Proposta preparada. É necessária aprovação do utilizador antes da escrita."
                 }
@@ -312,8 +315,18 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rejectWorkspaceWrite() {
+        val messageId = pendingWriteMessageId
         pendingWriteRoot = null
-        _state.update { it.copy(pendingWrite = null) }
+        pendingWriteMessageId = null
+        _state.update { current ->
+            current.copy(
+                pendingWrite = null,
+                messages = current.messages.map { message ->
+                    if (message.id == messageId) message.copy(text = message.text + "\n\nProposta cancelada; nenhum ficheiro foi alterado.")
+                    else message
+                },
+            )
+        }
     }
 
     fun approveWorkspaceWrite(onComplete: () -> Unit = {}) {
@@ -325,6 +338,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val target = resolveWorkspacePath(root, pending.path)
                 if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
                 target.parentFile?.mkdirs()
+                if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
                 val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.qtcm-tmp")
                 temp.writeText(pending.content)
                 try {
@@ -336,9 +350,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 failure = error.message ?: error.javaClass.simpleName
             }
             pendingWriteRoot = null
+            val messageId = pendingWriteMessageId
+            pendingWriteMessageId = null
             _state.update { current ->
-                val updatedMessages = current.messages.mapIndexed { index, message ->
-                    if (index == current.messages.lastIndex && message.role == ChatMessage.ASSISTANT) {
+                val updatedMessages = current.messages.map { message ->
+                    if (message.id == messageId) {
                         message.copy(text = message.text + if (failure == null) "\n\nFicheiro ${pending.path} gravado após aprovação." else "\n\nFalha ao gravar ${pending.path}: $failure")
                     } else message
                 }
