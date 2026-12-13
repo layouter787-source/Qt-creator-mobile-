@@ -40,6 +40,21 @@ class QBuildEngine(
     private val dependencyResolver: QBuildDependencyResolver = QBuildDependencyResolver(),
     private val moduleCompiler: QBuildJvmModuleCompiler = QBuildJvmModuleCompiler(processRunner),
 ) {
+    fun compileNativeModules(
+        compilation: QBuildCompilationResult,
+        ndkConfig: NdkConfig,
+        outputDirectory: File,
+    ): QBuildNativeCompilationResult {
+        if (!compilation.succeeded) {
+            throw BuildEngineException("A compilação JVM falhou; as bibliotecas nativas não podem avançar.")
+        }
+        return QBuildNativeModuleCompiler(processRunner).compile(
+            compilation.moduleOutputs,
+            ndkConfig,
+            outputDirectory,
+        )
+    }
+
     fun compileJvmModules(
         workspaceRoot: File,
         applicationModuleId: String,
