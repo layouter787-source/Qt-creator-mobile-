@@ -650,6 +650,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     TextButton(onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) }) {
                         Text("Copy")
                     }
+                    TextButton(onClick = viewModel::clearBuildLogs) { Text("Clear") }
                 }
                 val visibleLogs = state.buildLogEntries.filter { entry ->
                     val bySeverity = when (logFilter) {
