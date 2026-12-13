@@ -119,6 +119,44 @@ class BuildPipelineTest {
     }
 
     @Test
+    fun `pure native target skips D8 and stores shared libraries in the APK`() {
+        val nativeTarget = Target(
+            id = "app",
+            type = "android-app",
+            minSdk = 26,
+            sources = TargetSources(cpp = listOf("src/main.cpp")),
+            entryPoint = EntryPoint.NATIVE_ACTIVITY,
+        )
+        val runtime = File(tempDir, "libc++_shared.so").apply { writeText("fake libc++ runtime") }
+        var dexInvoked = false
+        val pipeline = BuildPipeline(
+            taskExecutor = AlwaysSucceedsTaskExecutor(),
+            linkExecutor = WritingLinkExecutor(),
+            dexer = object : Dexer {
+                override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
+                    dexInvoked = true
+                    return PackagingStepResult(false, "D8 must not run for native-only targets")
+                }
+            },
+            aapt2Linker = FakeAapt2Linker(),
+            apkSigner = AlwaysSucceedsApkSigner(),
+            nativeRuntimeLibraries = mapOf("lib/arm64-v8a/libc++_shared.so" to runtime.absolutePath),
+        )
+
+        val outputApk = File(tempDir, "out/native.apk").absolutePath
+        val result = pipeline.build(nativeTarget, "AndroidManifest.xml", outputApk, buildDir())
+
+        assertTrue(result.succeeded)
+        assertFalse(dexInvoked, "A NativeActivity with only C/C++ sources must not invoke D8")
+        assertFalse(result.steps.any { it.stepName.startsWith("dex:") })
+        ZipFile(outputApk).use { zip ->
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libapp.so").method)
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libc++_shared.so").method)
+            assertEquals(null, zip.getEntry("classes.dex"))
+        }
+    }
+
+    @Test
     fun `stops immediately when a compile task fails, never reaching later steps`() {
         val pipeline = BuildPipeline(
             taskExecutor = FailingTaskExecutor(failingSourcePath = "src/main.cpp"),
