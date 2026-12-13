@@ -117,6 +117,147 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     /** Preenchido pelo gerenciador de keystore: chave usada no build Release. */
     var signingProvider: (() -> SigningSpec?)? = null
 
+    private fun loadPreviousBuildLog(): List<BuildLogEntry> = runCatching {
+        if (!buildLogFile.isFile) return@runCatching emptyList()
+        buildLogFile.readLines().takeLast(8_000).mapIndexed { index, line ->
+            val parts = line.split('\t', limit = 3)
+            val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+            val channel = parts.getOrNull(1) ?: "LOG"
+            val message = parts.getOrNull(2).orEmpty().replace("\\n", "\n")
+            BuildLogEntry(index.toLong(), timestamp, channel, message)
+        }
+    }.getOrDefault(emptyList())
+
+    private fun appendBuildLog(channel: String, message: String) {
+        val timestamp = System.currentTimeMillis()
+        val lines = message.replace("\r", "").split('\n').filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return
+        synchronized(buildLogLock) {
+            val entries = lines.map { line ->
+                BuildLogEntry(System.nanoTime(), timestamp, channel, line)
+            }
+            runCatching {
+                buildLogFile.parentFile?.mkdirs()
+                entries.forEach { entry ->
+                    val safeMessage = entry.message.replace("\t", " ").replace("\n", "\\n")
+                    buildLogFile.appendText("\${entry.timestampMillis}\t\${entry.channel}\t$safeMessage\n")
+                }
+            }
+            _state.update { current ->
+                current.copy(
+                    buildLogEntries = (current.buildLogEntries + entries).takeLast(8_000),
+                    buildLogPath = buildLogFile.absolutePath,
+                )
+            }
+        }
+    }
+
+    private fun onBuildOutput(event: ProcessOutputEvent) {
+        appendBuildLog(event.channel, event.message)
+        when (event.channel) {
+            "COMMAND" -> {
+                val id = System.nanoTime()
+                activeBuildStepId = id
+                _state.update { current ->
+                    current.copy(buildSteps = current.buildSteps + BuildStepEntry(id, event.message, "RUNNING"))
+                }
+            }
+            "EXIT" -> {
+                val id = activeBuildStepId
+                if (id != null) {
+                    val code = event.message.substringAfter("exitCode=", "unknown").toIntOrNull()
+                    _state.update { current ->
+                        current.copy(buildSteps = current.buildSteps.map { step ->
+                            if (step.id == id) step.copy(
+                                status = if (code == 0) "SUCCESS" else "FAILED",
+                                detail = event.message,
+                            ) else step
+                        })
+                    }
+                    activeBuildStepId = null
+                }
+            }
+            "STEP_OK", "STEP_ERROR" -> {
+                val parts = event.message.split(':', limit = 2)
+                val id = System.nanoTime()
+                _state.update { current ->
+                    current.copy(
+                        buildSteps = current.buildSteps + BuildStepEntry(
+                            id,
+                            parts.first(),
+                            if (event.channel == "STEP_OK") "SUCCESS" else "FAILED",
+                            parts.getOrNull(1).orEmpty().trim(),
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun fullBuildLog(): String = runCatching {
+        if (buildLogFile.isFile) buildLogFile.readText() else
+            _state.value.buildLogEntries.joinToString("\n") { "\${it.displayTime()} [\${it.channel}] \${it.message}" }
+    }.getOrDefault("Não foi possível ler o ficheiro de log.")
+
+    fun startLogcat() {
+        if (_state.value.logcatRunning || logcatJob?.isActive == true) return
+        _state.update { it.copy(logcatStatus = "Starting Logcat…") }
+        logcatJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val pid = AndroidProcess.myPid()
+                val executable = if (File("/system/bin/logcat").canExecute()) "/system/bin/logcat" else "logcat"
+                val process = ProcessBuilder(executable, "-v", "threadtime", "--pid=$pid")
+                    .redirectErrorStream(true)
+                    .start()
+                logcatProcess = process
+                _state.update {
+                    it.copy(logcatRunning = true, logcatStatus = "Own app process only · PID $pid")
+                }
+                process.inputStream.bufferedReader().use { reader ->
+                    while (isActive) {
+                        val line = reader.readLine() ?: break
+                        val entry = LogcatEntry(System.nanoTime(), line)
+                        _state.update { current ->
+                            current.copy(logcatEntries = (current.logcatEntries + entry).takeLast(2_000))
+                        }
+                    }
+                }
+                val exitCode = process.waitFor()
+                if (isActive && exitCode != 0) {
+                    _state.update {
+                        it.copy(
+                            logcatRunning = false,
+                            logcatStatus = "Logcat stopped (exit $exitCode). Android may restrict access.",
+                        )
+                    }
+                } else if (isActive) {
+                    _state.update { it.copy(logcatRunning = false, logcatStatus = "Logcat stopped.") }
+                }
+            } catch (error: Exception) {
+                if (isActive) {
+                    val message = error.message ?: error.javaClass.simpleName
+                    _state.update {
+                        it.copy(logcatRunning = false, logcatStatus = "Logcat unavailable: $message")
+                    }
+                }
+            } finally {
+                logcatProcess = null
+            }
+        }
+    }
+
+    fun stopLogcat() {
+        logcatProcess?.destroy()
+        logcatProcess = null
+        logcatJob?.cancel()
+        logcatJob = null
+        _state.update { it.copy(logcatRunning = false, logcatStatus = "Stopped") }
+    }
+
+    fun clearLogcat() {
+        _state.update { it.copy(logcatEntries = emptyList()) }
+    }
+
     // ---------- projetos ----------
 
     private fun languageLabel(language: Language): String = when (language) {
