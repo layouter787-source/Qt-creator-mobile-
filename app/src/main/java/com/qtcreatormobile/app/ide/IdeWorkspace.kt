@@ -11,7 +11,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,6 +39,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -258,15 +259,38 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 // ----- barra de simbolos -----
                 if (state.activeFile != null) SymbolBar(handle = handle, tabSize = settings.tabSize)
 
-                // ----- barra de ferramentas -----
-                Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ToolItem("Arquivos", IdeIcons.folder, panel == Panel.FILES) { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }
-                    ToolItem("Buscar", IdeIcons.search, panel == Panel.SEARCH) {
-                        if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
-                    }
-                    ToolItem("IA", IdeIcons.code, aiOpen) { aiOpen = true }
-                    ToolItem("Build", IdeIcons.terminal, panel == Panel.BUILD) { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD }
-                    ToolItem("Ajustes", IdeIcons.settings, false) { onSettings() }
+                // ----- navegação inferior: ícones sem legendas quando há símbolo claro -----
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                    NavigationBarItem(
+                        selected = panel == Panel.FILES,
+                        onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES },
+                        icon = { Icon(IdeIcons.folder, contentDescription = "Arquivos") },
+                        label = null,
+                    )
+                    NavigationBarItem(
+                        selected = panel == Panel.SEARCH,
+                        onClick = { if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH } },
+                        icon = { Icon(IdeIcons.search, contentDescription = "Buscar") },
+                        label = null,
+                    )
+                    NavigationBarItem(
+                        selected = aiOpen,
+                        onClick = { aiOpen = true },
+                        icon = { Icon(IdeIcons.code, contentDescription = "IA") },
+                        label = null,
+                    )
+                    NavigationBarItem(
+                        selected = panel == Panel.BUILD,
+                        onClick = { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
+                        icon = { Icon(IdeIcons.terminal, contentDescription = "Build") },
+                        label = null,
+                    )
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = onSettings,
+                        icon = { Icon(IdeIcons.settings, contentDescription = "Ajustes") },
+                        label = null,
+                    )
                 }
             }
 
@@ -378,19 +402,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
 private fun IdeViewModel.activeFileUndo(handle: EditorHandle) = handle.undo()
 
-@Composable
-private fun ToolItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
-    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
-            Text(label, color = tint, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
-        }
-    }
-}
+
 
 @Composable
 private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
