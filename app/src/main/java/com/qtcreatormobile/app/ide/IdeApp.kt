@@ -93,7 +93,7 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
                 "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
                 "keystore" -> KeystoreScreen(keystoreViewModel, back)
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
-                "logs" -> LogsScreen((state.build as? BuildPanelState.Done)?.outcome?.fullLog, back)
+                "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
                 "about" -> AboutScreen(back)
                 else -> SettingsHub(onNavigate = { route = it }, onBack = { route = null })
             }
