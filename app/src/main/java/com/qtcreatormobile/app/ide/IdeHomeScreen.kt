@@ -267,54 +267,79 @@ fun IdeHomeScreen(
                     ) {
                         items(visibleProjects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
-                                colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                            if (wideLayout) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = HomePalette.Surface,
                                 ) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
-                                        Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
-                                            ProjectLauncherIcon(entry.launcherIcon)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 10.dp, end = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF0A211F)) {
+                                            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                                ProjectLauncherIcon(entry.launcherIcon)
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(entry.name, color = HomePalette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(entry.dir.absolutePath, color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (wideProjectMetadata) {
+                                            Text(entry.languages.ifBlank { "Android" }, color = HomePalette.Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.width(92.dp), overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                DateFormat.getDateInstance(DateFormat.SHORT).format(Date(entry.modified)),
+                                                color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 10.sp, maxLines = 1,
+                                                modifier = Modifier.width(72.dp), textAlign = TextAlign.End,
+                                            )
+                                        }
+                                        Box {
+                                            Box(Modifier.size(36.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                                                Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
+                                            }
+                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
+                                                DropdownMenuItem(text = { Text("Change app icon") }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
+                                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
+                                            }
                                         }
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text(
-                                            "Android  ·  ${entry.languages.ifBlank { "Project" }}",
-                                            color = HomePalette.Muted,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
-                                            color = HomePalette.Muted.copy(alpha = 0.75f),
-                                            fontSize = 11.sp,
-                                        )
-                                    }
-                                    Box {
-                                        IconButton(onClick = { menu = true }) {
-                                            Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
+                                }
+                            } else {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
+                                    shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
+                                    colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
+                                            Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
+                                                ProjectLauncherIcon(entry.launcherIcon)
+                                            }
                                         }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
-                                            DropdownMenuItem(
-                                                text = { Text("Change app icon") },
-                                                onClick = {
-                                                    menu = false
-                                                    iconTarget = entry
-                                                    iconPicker.launch("image/*")
-                                                },
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text("Android  ·  ${entry.languages.ifBlank { "Project" }}", color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(
+                                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
+                                                color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 11.sp,
                                             )
-                                            DropdownMenuItem(
-                                                text = { Text("Delete") },
-                                                leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
-                                                onClick = { menu = false; pendingDelete = entry },
-                                            )
+                                        }
+                                        Box {
+                                            IconButton(onClick = { menu = true }) {
+                                                Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
+                                            }
+                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
+                                                DropdownMenuItem(text = { Text("Change app icon") }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
+                                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
+                                            }
                                         }
                                     }
                                 }
