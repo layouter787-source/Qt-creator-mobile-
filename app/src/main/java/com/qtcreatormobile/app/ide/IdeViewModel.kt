@@ -52,7 +52,14 @@ data class BuildStepEntry(
 
 data class LogcatEntry(val id: Long, val message: String)
 
-data class ProjectEntry(val name: String, val dir: File, val modified: Long, val languages: String)
+data class ProjectEntry(
+    val name: String,
+    val dir: File,
+    val modified: Long,
+    val languages: String,
+    /** Launcher artwork found in the project's mipmap resources, if available. */
+    val launcherIcon: File? = null,
+)
 
 sealed interface BuildPanelState {
     data object Idle : BuildPanelState
@@ -267,7 +274,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 val languages = runCatching {
                     ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml")).languages.joinToString(" · ") { languageLabel(it) }
                 }.getOrDefault("")
-                ProjectEntry(dir.name, dir, dir.lastModified(), languages)
+                val icon = listOf("xxxhdpi", "xxhdpi", "xhdpi", "hdpi", "mdpi")
+                    .asSequence()
+                    .map { File(dir, "res/mipmap-$it/ic_launcher.png") }
+                    .firstOrNull { it.isFile }
+                ProjectEntry(dir.name, dir, dir.lastModified(), languages, icon)
             }
             .sortedByDescending { it.modified }
 
