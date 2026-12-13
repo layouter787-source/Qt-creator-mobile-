@@ -2,15 +2,18 @@ package com.qtcreatormobile.app.ide
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 /** Cores fixas (estado) que nao dependem da cor de destaque. */
 object IdeColors {
-    // CodeAssist Aurora dark palette, matched to the supplied reference screenshots.
+    // QT Creator Mobile keeps its own dark teal identity and language/status colors.
     val Accent = Color(0xFF6FE0C8)
     val AccentStrong = Color(0xFF4FCDB2)
     val Violet = Color(0xFFB9A6FF)
@@ -31,6 +34,28 @@ object IdeColors {
     val Proguard = Color(0xFF56B6C2)
     val Json = Color(0xFFC9A227)
 }
+
+/**
+ * UI type scale measured in CodeAssist's ExpressiveType.kt and adapted to the system sans font.
+ * Sizes remain in sp so Android accessibility font scaling is respected.
+ */
+private val IdeTypography = Typography(
+    displayLarge = TextStyle(fontWeight = FontWeight.Light, fontSize = 57.sp, lineHeight = 64.sp, letterSpacing = (-1.5).sp),
+    displayMedium = TextStyle(fontWeight = FontWeight.Light, fontSize = 45.sp, lineHeight = 52.sp, letterSpacing = (-1.2).sp),
+    displaySmall = TextStyle(fontWeight = FontWeight.Light, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-1).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.7).sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.6).sp),
+    headlineSmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.6).sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.2).sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = (-0.2).sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.5.sp, lineHeight = 23.sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp),
+)
 
 val DefaultAccentArgb: Int = 0xFF6FE0C8.toInt()
 
@@ -88,5 +113,9 @@ fun ideColorScheme(accentArgb: Int, amoled: Boolean): ColorScheme {
 
 @Composable
 fun IdeTheme(accentArgb: Int = DefaultAccentArgb, amoled: Boolean = false, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = ideColorScheme(accentArgb, amoled), content = content)
+    MaterialTheme(
+        colorScheme = ideColorScheme(accentArgb, amoled),
+        typography = IdeTypography,
+        content = content,
+    )
 }
