@@ -130,14 +130,14 @@ fun IdeHomeScreen(
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 18.dp, bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         "Your projects",
                         modifier = Modifier.weight(1f),
                         color = HomePalette.Text,
-                        fontSize = 27.sp,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     IconButton(onClick = onLogs, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.terminal, contentDescription = "Build logs", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.navigation)) }
@@ -147,27 +147,27 @@ fun IdeHomeScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
                         onClick = { creating = true; selectedTemplate = null },
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.weight(1f).height(IdeUiMetrics.Layout.buttonHeight),
                         shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = HomePalette.Mint,
                             contentColor = Color(0xFF052B2B),
                         ),
-                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
                     ) {
-                        Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.navigation))
-                        Spacer(Modifier.width(12.dp))
-                        Text("New project", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("New project", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box {
                         Surface(
-                            modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget).clickable { moreMenu = true },
+                            modifier = Modifier.size(40.dp).clickable { moreMenu = true },
                             shape = RoundedCornerShape(18.dp),
                             color = HomePalette.Purple,
                         ) {
@@ -184,14 +184,14 @@ fun IdeHomeScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
                         Text(
                             "Projects  ${state.projects.size}",
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             color = HomePalette.Mint,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -215,8 +215,8 @@ fun IdeHomeScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
                     ) {
                         items(state.projects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
@@ -226,7 +226,7 @@ fun IdeHomeScreen(
                                 colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
@@ -234,13 +234,13 @@ fun IdeHomeScreen(
                                             ProjectLauncherIcon(entry.launcherIcon)
                                         }
                                     }
-                                    Spacer(Modifier.width(14.dp))
+                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(entry.name, color = HomePalette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
                                             "Android  ·  ${entry.languages.ifBlank { "Project" }}",
                                             color = HomePalette.Muted,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
                                         )
                                         Text(
@@ -404,18 +404,15 @@ private fun HomeNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(top = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .height(48.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .width(if (selected) 76.dp else 52.dp)
-                .height(34.dp)
+                .size(width = if (selected) 48.dp else 40.dp, height = 34.dp)
                 .background(
                     color = if (selected) HomePalette.MintDark else Color.Transparent,
                     shape = RoundedCornerShape(IdeUiMetrics.Radius.pill),
@@ -425,17 +422,10 @@ private fun HomeNavItem(
             Icon(
                 icon,
                 contentDescription = label,
-                modifier = Modifier.size(IdeUiMetrics.Icon.navigation),
+                modifier = Modifier.size(21.dp),
                 tint = if (selected) HomePalette.Mint else HomePalette.Muted,
             )
         }
-        Text(
-            label,
-            color = if (selected) HomePalette.Text else HomePalette.Muted,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-        )
     }
 }
 
@@ -461,17 +451,17 @@ private fun NewProjectTemplatePicker(
         matchesQuery && matchesCategory(template, category)
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(IdeIcons.arrowBack, contentDescription = "Voltar", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
             }
             Column(Modifier.weight(1f)) {
-                Text("New Project", color = HomePalette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                Text("New Project", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text("Choose a starting point.", color = HomePalette.Muted, fontSize = 14.sp)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -499,7 +489,7 @@ private fun NewProjectTemplatePicker(
                 )
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { template ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onSelect(template) },
@@ -507,22 +497,22 @@ private fun NewProjectTemplatePicker(
                     colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
-                            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                                 Icon(IdeIcons.code, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.navigation), tint = HomePalette.Green)
                             }
                         }
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(template.title, color = HomePalette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
+                            Text(template.title, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(template.description, color = HomePalette.Muted, fontSize = 12.sp)
                             Text(
                                 (template.languages + if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) listOf("CMake") else emptyList()).joinToString(" · "),
                                 color = HomePalette.Green,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                             )
                         }
                     }
