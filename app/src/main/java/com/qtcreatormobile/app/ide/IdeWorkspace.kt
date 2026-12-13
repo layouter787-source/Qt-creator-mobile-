@@ -878,8 +878,8 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
     val tabs = listOf("Problems", "Log", "Steps", "Logcat")
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -927,29 +927,30 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { index, title ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    TextButton(onClick = { selectedTab = index }) {
-                        Text(
-                            when (index) {
-                                0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
-                                2 -> "$title ${state.buildSteps.count { it.status == "SUCCESS" }}/${state.buildSteps.size}"
-                                else -> title
-                            },
-                            color = if (selectedTab == index) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (selectedTab == index) IdeColors.Accent else Color.Transparent)
-                    )
+                val label = when (index) {
+                    0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
+                    2 -> "$title ${state.buildSteps.count { it.status == "SUCCESS" }}/${state.buildSteps.size}"
+                    else -> title
                 }
+                Text(
+                    label,
+                    modifier = Modifier
+                        .background(
+                            if (selectedTab == index) IdeColors.Accent.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable { selectedTab = index }
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    color = if (selectedTab == index) IdeColors.Accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
             }
         }
 
@@ -980,9 +981,10 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 OutlinedTextField(
                     value = logQuery,
                     onValueChange = { logQuery = it },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     singleLine = true,
-                    placeholder = { Text("Filter log…") },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    placeholder = { Text("Filter log…", style = MaterialTheme.typography.bodySmall) },
                     leadingIcon = { Text("⌕", color = IdeColors.Accent) },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
