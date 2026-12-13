@@ -620,6 +620,10 @@ private fun FileTreePanel(
         }
     }
 
+    val displayEntries = remember(visibleEntries, sourceRoots) {
+        compactSourcePackageEntries(visibleEntries, sourceRoots.map { it.second })
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Compact project identity and tree-wide actions: no oversized title row.
         Row(
@@ -835,7 +839,7 @@ private fun FileTreePanel(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 12.dp),
             ) {
-                items(visibleEntries, key = { it.file.absolutePath }) { entry ->
+                items(displayEntries, key = { it.file.absolutePath }) { entry ->
                     var menu by remember(entry.file.absolutePath) { mutableStateOf(false) }
                     val expanded = entry.file.absolutePath in state.expanded
                     val active = state.activeFile?.absolutePath == entry.file.absolutePath
@@ -879,7 +883,7 @@ private fun FileTreePanel(
                         Spacer(Modifier.width(4.dp))
                         ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
                         Text(
-                            entry.file.name,
+                            entry.displayName,
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -934,6 +938,97 @@ private fun FileTreePanel(
                 }
             }
         }
+    }
+}
+
+
+private data class CompactProjectTreeEntry(
+    val file: File,
+    val depth: Int,
+    val isDirectory: Boolean,
+    val displayName: String,
+)
+
+/**
+ * Compacta cadeias de diretórios de package Java/Kotlin (com/exemplo/app) numa linha
+ * "com.exemplo.app", sem alterar o caminho físico nem a expansão real do workspace.
+ * Só colapsa segmentos quando cada pasta intermédia tem exatamente um filho e esse
+ * filho também é um diretório-package; pastas com ficheiros ou vários filhos mantêm-se.
+ */
+private fun compactSourcePackageEntries(
+    entries: List<ProjectFiles.Entry>,
+    sourceRoots: List<File>,
+): List<CompactProjectTreeEntry> {
+    if (entries.isEmpty() || sourceRoots.isEmpty()) {
+        return entries.map { CompactProjectTreeEntry(it.file, it.depth, it.isDirectory, it.file.name) }
+    }
+    val roots = sourceRoots.mapNotNull { root ->
+        runCatching { root.canonicalFile.toPath() }.getOrNull()
+    }
+    fun isPackageDirectory(file: File): Boolean {
+        if (!file.isDirectory) return false
+        val path = runCatching { file.canonicalFile.toPath() }.getOrNull() ?: return false
+        if (roots.none { path.startsWith(it) && path != it }) return false
+        return file.name.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))
+    }
+    val collapsedPaths = HashSet<String>()
+    val labels = HashMap<String, String>()
+    var index = 0
+    while (index < entries.size) {
+        val start = entries[index]
+        if (!isPackageDirectory(start.file)) {
+            index++
+            continue
+        }
+        val chain = mutableListOf(index)
+        var currentIndex = index
+        while (true) {
+            val current = entries[currentIndex]
+            var scan = currentIndex + 1
+            val directChildren = mutableListOf<Int>()
+            while (scan < entries.size && entries[scan].depth > current.depth) {
+                val candidate = entries[scan]
+                if (candidate.depth == current.depth + 1 &&
+                    candidate.file.parentFile?.absolutePath == current.file.absolutePath
+                ) {
+                    directChildren += scan
+                }
+                scan++
+            }
+            if (directChildren.size != 1) break
+            val childIndex = directChildren.single()
+            val child = entries[childIndex]
+            if (!isPackageDirectory(child.file)) break
+            chain += childIndex
+            currentIndex = childIndex
+        }
+        if (chain.size > 1) {
+            val segments = chain.map { entries[it].file.name }
+            val deepest = entries[chain.last()]
+            val deepestPath = deepest.file.absolutePath
+            labels[deepestPath] = segments.joinToString(".")
+            chain.dropLast(1).forEach { collapsedPaths += entries[it].file.absolutePath }
+        }
+        index++
+    }
+    if (collapsedPaths.isEmpty()) {
+        return entries.map { CompactProjectTreeEntry(it.file, it.depth, it.isDirectory, it.file.name) }
+    }
+    return entries.mapNotNull { entry ->
+        val path = entry.file.absolutePath
+        if (path in collapsedPaths) return@mapNotNull null
+        var depthOffset = 0
+        var parent = entry.file.parentFile
+        while (parent != null) {
+            if (parent.absolutePath in collapsedPaths) depthOffset++
+            parent = parent.parentFile
+        }
+        CompactProjectTreeEntry(
+            file = entry.file,
+            depth = (entry.depth - depthOffset).coerceAtLeast(0),
+            isDirectory = entry.isDirectory,
+            displayName = labels[path] ?: entry.file.name,
+        )
     }
 }
 
