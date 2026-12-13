@@ -48,10 +48,15 @@ class ProjectTemplatesTest {
             assertFalse("org.jetbrains.kotlin.android" in rootGradle, template.id)
             val appGradle = File(dir, "app/build.gradle.kts").readText()
             assertFalse("org.jetbrains.kotlin.android" in appGradle, template.id)
+            assertTrue("java.srcDirs(\"../src/java\")" in appGradle, template.id)
+            assertFalse("java.srcDirs(\"../src/java\", \"../src/kotlin\")" in appGradle, template.id)
             if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
                 template.id == ProjectTemplates.KOTLIN_JAVA_CPP
             ) {
                 assertTrue("compilerOptions" in appGradle, template.id)
+                assertTrue("kotlin.srcDirs(\"../src/kotlin\")" in appGradle, template.id)
+            } else {
+                assertFalse("kotlin.srcDirs" in appGradle, template.id)
             }
             assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
             assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
