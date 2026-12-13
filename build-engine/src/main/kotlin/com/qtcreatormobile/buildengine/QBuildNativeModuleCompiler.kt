@@ -44,11 +44,17 @@ class QBuildNativeModuleCompiler(
             objectDirectory.mkdirs()
             libraryDirectory.mkdirs()
 
-            val includeDirectories = listOf(
-                File(moduleOutput.sources.cpp.firstOrNull()?.parentFile ?: moduleOutput.sources.c.first().parentFile, "include"),
-                File(moduleOutput.sources.cpp.firstOrNull()?.parentFile ?: moduleOutput.sources.c.first().parentFile, "..").canonicalFile,
-                File(moduleOutput.sources.cpp.firstOrNull()?.parentFile ?: moduleOutput.sources.c.first().parentFile, "../include").canonicalFile,
-            ).filter { it.isDirectory }.distinctBy { it.canonicalPath }
+            val moduleRoot = File(sourceFiles.first().first.absolutePath.substringBefore("/src/main/"))
+            val mainSourceRoot = File(moduleRoot, "src/main")
+            val includeDirectories = (
+                sourceFiles.map { it.first.parentFile } +
+                    listOf(
+                        File(mainSourceRoot, "cpp/include"),
+                        File(mainSourceRoot, "include"),
+                        File(mainSourceRoot, "cpp"),
+                        File(mainSourceRoot, "c"),
+                    )
+                ).filter { it.isDirectory }.distinctBy { it.canonicalPath }
 
             val compileTasks = mutableListOf<CompileTask>()
             val objectFiles = mutableListOf<File>()
@@ -73,7 +79,15 @@ class QBuildNativeModuleCompiler(
                     result.succeeded,
                     if (result.succeeded) result.stdout else result.stderr,
                 )
-                if (!result.succeeded) return QBuildNativeCompilationResult(steps, outputs)
+                if (!result.succeeded || !objectFile.isFile) {
+                    if (result.succeeded) {
+                        steps[steps.lastIndex] = steps.last().copy(
+                            succeeded = false,
+                            log = "Clang terminou sem produzir o objeto esperado: ${objectFile.path}",
+                        )
+                    }
+                    return QBuildNativeCompilationResult(steps, outputs)
+                }
 
                 compileTasks += task
                 objectFiles += objectFile
@@ -93,7 +107,15 @@ class QBuildNativeModuleCompiler(
                 linkResult.succeeded,
                 if (linkResult.succeeded) linkResult.stdout else linkResult.stderr,
             )
-            if (!linkResult.succeeded) return QBuildNativeCompilationResult(steps, outputs)
+            if (!linkResult.succeeded || !library.isFile) {
+                if (linkResult.succeeded) {
+                    steps[steps.lastIndex] = steps.last().copy(
+                        succeeded = false,
+                        log = "LLD terminou sem produzir a biblioteca esperada: ${library.path}",
+                    )
+                }
+                return QBuildNativeCompilationResult(steps, outputs)
+            }
 
             outputs[moduleId] = QBuildNativeModuleOutput(moduleId, library, objectFiles)
         }
