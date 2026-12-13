@@ -316,13 +316,45 @@ private fun ProjectLauncherIcon(iconFile: java.io.File?) {
 }
 
 @Composable
-private fun HomeNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun HomeNavItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 2.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(IdeUiMetrics.Icon.navigation), tint = if (selected) HomePalette.Mint else HomePalette.Muted)
-        Text(label, color = if (selected) HomePalette.Mint else HomePalette.Muted, fontSize = 11.sp)
+        Box(
+            modifier = Modifier
+                .width(if (selected) 76.dp else 52.dp)
+                .height(34.dp)
+                .background(
+                    color = if (selected) HomePalette.MintDark else Color.Transparent,
+                    shape = RoundedCornerShape(IdeUiMetrics.Radius.pill),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                modifier = Modifier.size(IdeUiMetrics.Icon.navigation),
+                tint = if (selected) HomePalette.Mint else HomePalette.Muted,
+            )
+        }
+        Text(
+            label,
+            color = if (selected) HomePalette.Text else HomePalette.Muted,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
