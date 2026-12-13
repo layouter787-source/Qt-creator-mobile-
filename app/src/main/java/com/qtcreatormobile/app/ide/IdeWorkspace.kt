@@ -1295,10 +1295,13 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     strokeWidth = 2.dp,
                 )
             }
-            TextButton(
+            IconButton(
                 onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
                 enabled = state.buildLogEntries.isNotEmpty(),
-            ) { Text("Copy") }
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(IdeIcons.copy, contentDescription = "Copiar log", modifier = Modifier.size(16.dp))
+            }
             if (state.build is BuildPanelState.Done) {
                 TextButton(onClick = { viewModel.build(state.build.variant, false) }) { Text("↻") }
             }
@@ -1373,25 +1376,45 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 OutlinedTextField(
                     value = logQuery,
                     onValueChange = { logQuery = it },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall,
                     placeholder = { Text("Filter log…", style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Text("⌕", color = IdeColors.Accent) },
+                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = IdeColors.Accent) },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     listOf("All", "Warnings", "Errors").forEachIndexed { index, label ->
-                        FilterChip(
-                            selected = logFilter == index,
-                            onClick = { logFilter = index },
-                            label = { Text(label) },
+                        Text(
+                            label,
+                            modifier = Modifier
+                                .background(
+                                    if (logFilter == index) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                    RoundedCornerShape(50),
+                                )
+                                .clickable { logFilter = index }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            color = if (logFilter == index) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) }) {
-                        Text("Copy")
+                    Spacer(Modifier.weight(1f, fill = false))
+                    IconButton(
+                        onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(IdeIcons.copy, contentDescription = "Copiar log", modifier = Modifier.size(15.dp))
                     }
-                    TextButton(onClick = viewModel::clearBuildLogs) { Text("Clear") }
+                    IconButton(onClick = viewModel::clearBuildLogs, modifier = Modifier.size(30.dp)) {
+                        Icon(IdeIcons.delete, contentDescription = "Limpar log", modifier = Modifier.size(15.dp))
+                    }
                 }
                 val visibleLogs = state.buildLogEntries.filter { entry ->
                     val bySeverity = when (logFilter) {
@@ -1528,9 +1551,11 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 OutlinedTextField(
                     value = logcatQuery,
                     onValueChange = { logcatQuery = it },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
                     singleLine = true,
-                    placeholder = { Text("Filter Logcat…") },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    placeholder = { Text("Filter Logcat…", style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = IdeColors.Accent) },
                 )
                 Text(
                     "Showing this IDE process only. Android restricts access to other apps' and system logs.",
