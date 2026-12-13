@@ -124,20 +124,47 @@ object ProjectTemplates {
     }
 
     /**
-     * Every Android app template receives real launcher PNG resources, not a letter placeholder.
-     * The five density buckets are generated artwork owned by this project and can be replaced by
-     * the user by overwriting the matching mipmap/ic_launcher.png resources.
+     * Supplies a default launcher icon only when the project has no user artwork.
+     *
+     * Older projects may contain just one density or an adaptive/vector launcher resource.
+     * Filling the other density buckets with our default artwork would make the project list
+     * display that fallback instead of the user's icon. If custom artwork is present, remove
+     * only PNGs that exactly match our generated fallback and preserve every user resource.
      */
     fun ensureDefaultLauncherIcons(projectDir: File) {
         val buckets = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
-        for (bucket in buckets) {
+        val defaultBytes = buckets.associateWith { bucket ->
             val resource = "/project-icons/ic_launcher_${bucket}.png"
-            val bytes = ProjectTemplates::class.java.getResourceAsStream(resource)?.use { it.readBytes() }
+            ProjectTemplates::class.java.getResourceAsStream(resource)?.use { it.readBytes() }
                 ?: error("Recurso padrão do ícone ausente: $resource")
-            val target = File(projectDir, "res/mipmap-${bucket}/ic_launcher.png")
+        }
+
+        val resourceRoot = File(projectDir, "res")
+        val hasCustomLauncher = resourceRoot.takeIf { it.isDirectory }
+            ?.walkTopDown()
+            ?.filter { it.isFile && it.nameWithoutExtension == "ic_launcher" }
+            ?.any { file ->
+                val bucket = file.parentFile?.name?.removePrefix("mipmap-")
+                val generated = if (file.name == "ic_launcher.png") defaultBytes[bucket] else null
+                generated == null || !runCatching { file.readBytes().contentEquals(generated) }.getOrDefault(false)
+            } == true
+
+        if (hasCustomLauncher) {
+            for (bucket in buckets) {
+                val target = File(resourceRoot, "mipmap-$bucket/ic_launcher.png")
+                val generated = defaultBytes.getValue(bucket)
+                if (target.isFile && runCatching { target.readBytes().contentEquals(generated) }.getOrDefault(false)) {
+                    target.delete()
+                }
+            }
+            return
+        }
+
+        for (bucket in buckets) {
+            val target = File(resourceRoot, "mipmap-$bucket/ic_launcher.png")
             if (!target.isFile) {
                 target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
+                target.writeBytes(defaultBytes.getValue(bucket))
             }
         }
     }
