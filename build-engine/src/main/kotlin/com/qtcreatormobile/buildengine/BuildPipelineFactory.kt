@@ -41,7 +41,15 @@ object BuildPipelineFactory {
         return BuildPipeline(
             taskExecutor = createTaskExecutor(paths, processRunner, workingDir),
             linkExecutor = CppLinkExecutor(ndkConfig(paths), processRunner, workingDir),
-            dexer = D8Executor(D8Config(paths.java.absolutePath, paths.d8Jar.absolutePath), processRunner, workingDir),
+            dexer = D8Executor(
+                D8Config(
+                    javaPath = paths.java.absolutePath,
+                    d8JarPath = paths.d8Jar.absolutePath,
+                    androidJarPath = paths.androidJar.absolutePath,
+                ),
+                processRunner,
+                workingDir,
+            ),
             aapt2Linker = Aapt2LinkExecutor(
                 Aapt2Config(paths.aapt2.absolutePath, paths.androidJar.absolutePath), processRunner, workingDir,
             ),
