@@ -12,7 +12,11 @@ data class D8Config(
     val d8JarPath: String,
 )
 
-/** apksigner tambem e uma ferramenta Java: `java -jar apksigner.jar sign ...`. */
+/**
+ * Configuracao de assinatura. A assinatura roda EM PROCESSO (apksig); [javaPath] e
+ * [apksignerJarPath] ficam por compatibilidade com quem ja constroi esta classe e nao sao usados
+ * pelo [ApkSignerExecutor] (ver [ApkSignerCommandBuilder] para o caminho antigo via CLI).
+ */
 data class ApkSignerConfig(
     val javaPath: String,
     val apksignerJarPath: String,
@@ -20,9 +24,16 @@ data class ApkSignerConfig(
     val keystorePassword: String,
     val keyAlias: String,
     val keyPassword: String,
+    /** Tipo explicito PKCS12/JKS; null tenta PKCS12 e depois JKS. */
+    val keystoreType: String? = null,
+    /**
+     * minSdk do APK, usado por apksig para escolher os esquemas de assinatura: abaixo de 24 inclui
+     * v1 (JAR) alem de v2/v3. O padrao 21 e conservador (assina com v1+v2+v3).
+     */
+    val minSdkVersion: Int = 21,
 )
 
-/** keytool E um binario nativo, incluso no JDK (bin/keytool). */
+/** keytool E um binario nativo, incluso no JDK (bin/keytool). Mantido por compatibilidade; nao e mais usado. */
 data class KeytoolConfig(
     val keytoolPath: String,
 )

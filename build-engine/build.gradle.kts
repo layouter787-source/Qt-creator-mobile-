@@ -14,6 +14,11 @@ dependencies {
     // reimplementamos parsing de arquivo binario.
     implementation("org.apache.commons:commons-compress:1.26.2")
     implementation("org.tukaani:xz:1.9")
+    // Certificados X.509 gerados em processo Java; elimina a dependencia do keytool nativo no Android.
+    // (versoes iguais as da branch codex/amatch-creator-development, onde resolvem na CI)
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
+    // Assinatura de APK em processo (apksig) em vez de iniciar outra JVM com o apksigner.jar.
+    implementation("com.android.tools.build:apksig:9.5.1")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
 

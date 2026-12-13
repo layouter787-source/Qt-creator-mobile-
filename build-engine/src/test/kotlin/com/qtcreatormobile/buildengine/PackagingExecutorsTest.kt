@@ -1,12 +1,15 @@
 package com.qtcreatormobile.buildengine
 
+import com.android.apksig.ApkVerifier
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class Aapt2LinkExecutorTest {
@@ -37,34 +40,13 @@ class D8ExecutorTest {
     }
 }
 
-class ApkSignerExecutorTest {
-    @Test
-    fun `runs apksigner and reports success`() {
-        val config = ApkSignerConfig(
-            javaPath = "/t/java",
-            apksignerJarPath = "/t/apksigner.jar",
-            keystorePath = "/t/debug.keystore",
-            keystorePassword = "android",
-            keyAlias = "androiddebugkey",
-            keyPassword = "android",
-        )
-        val runner = FakeProcessRunner(ProcessResult(0, "signed", ""))
-        val executor = ApkSignerExecutor(config, runner, File("."))
-
-        val result = executor.sign("build/app.apk")
-
-        assertTrue(result.succeeded)
-        assertTrue(runner.lastCommand!!.contains("build/app.apk"))
-    }
-}
-
-class DebugKeystoreProvisionerTest {
+class InProcessSigningTest {
 
     private lateinit var tempDir: File
 
     @BeforeTest
     fun setUp() {
-        tempDir = Files.createTempDirectory("qtcm-keystore-test").toFile()
+        tempDir = Files.createTempDirectory("qtcm-signing-test").toFile()
     }
 
     @AfterTest
@@ -72,49 +54,82 @@ class DebugKeystoreProvisionerTest {
         tempDir.deleteRecursively()
     }
 
-    @Test
-    fun `generates the keystore when it does not exist yet`() {
-        val keystorePath = File(tempDir, "debug.keystore").absolutePath
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult {
-                File(keystorePath).createNewFile() // o keytool real criaria o arquivo
-                return ProcessResult(0, "keystore gerado", "")
-            }
+    private fun config(keystore: File, minSdk: Int = 26) = ApkSignerConfig(
+        javaPath = "/nao/usado/java",
+        apksignerJarPath = "/nao/usado/apksigner.jar",
+        keystorePath = keystore.absolutePath,
+        keystorePassword = DebugKeystoreDefaults.STORE_PASSWORD,
+        keyAlias = DebugKeystoreDefaults.KEY_ALIAS,
+        keyPassword = DebugKeystoreDefaults.KEY_PASSWORD,
+        minSdkVersion = minSdk,
+    )
+
+    private fun unsignedApk(): File {
+        val apk = File(tempDir, "app.apk")
+        ZipOutputStream(apk.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("classes.dex")); zip.write(ByteArray(32) { it.toByte() }); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("res/raw/a.txt")); zip.write("x".toByteArray()); zip.closeEntry()
         }
-        val provisioner = DebugKeystoreProvisioner(keystorePath, KeytoolConfig("/t/keytool"), runner, tempDir)
-
-        provisioner.ensureAvailable()
-
-        assertTrue(File(keystorePath).exists())
+        return apk
     }
 
     @Test
-    fun `does not regenerate an existing keystore`() {
-        val keystoreFile = File(tempDir, "debug.keystore")
-        keystoreFile.createNewFile()
-        var callCount = 0
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult {
-                callCount++
-                return ProcessResult(0, "", "")
-            }
-        }
-        val provisioner = DebugKeystoreProvisioner(keystoreFile.absolutePath, KeytoolConfig("/t/keytool"), runner, tempDir)
-
-        provisioner.ensureAvailable()
-
-        assertEquals(0, callCount)
+    fun `gera keystore de debug em Java quando ele nao existe`() {
+        val keystore = File(tempDir, "debug.keystore")
+        DebugKeystoreProvisioner(keystore.absolutePath).ensureAvailable()
+        assertTrue(keystore.isFile && keystore.length() > 0L)
     }
 
     @Test
-    fun `fails loudly when keytool reports an error`() {
-        val keystorePath = File(tempDir, "debug.keystore").absolutePath
-        val runner = object : ProcessRunner {
-            override fun run(command: List<String>, workingDir: File): ProcessResult =
-                ProcessResult(1, "", "keytool error: disk full")
-        }
-        val provisioner = DebugKeystoreProvisioner(keystorePath, KeytoolConfig("/t/keytool"), runner, tempDir)
+    fun `nao regenera um keystore de debug valido`() {
+        val keystore = File(tempDir, "debug.keystore")
+        val provisioner = DebugKeystoreProvisioner(keystore.absolutePath)
+        provisioner.ensureAvailable()
+        val firstBytes = keystore.readBytes()
+        provisioner.ensureAvailable()
+        assertTrue(firstBytes.contentEquals(keystore.readBytes()))
+    }
 
-        assertFailsWith<BuildEngineException> { provisioner.ensureAvailable() }
+    @Test
+    fun `substitui keystore invalido deixado por versao antiga`() {
+        val keystore = File(tempDir, "debug.keystore").apply { writeText("lixo") }
+        DebugKeystoreProvisioner(keystore.absolutePath).ensureAvailable()
+        // Agora precisa abrir como keystore valido, o que o assinador exige.
+        val result = ApkSignerExecutor(config(keystore), FakeProcessRunner(ProcessResult(0, "", "")), tempDir).sign(unsignedApk().absolutePath)
+        assertTrue(result.succeeded, result.log)
+    }
+
+    @Test
+    fun `assina o APK em processo e a assinatura verifica`() {
+        val keystore = File(tempDir, "debug.keystore")
+        DebugKeystoreProvisioner(keystore.absolutePath).ensureAvailable()
+        val apk = unsignedApk()
+        val runner = FakeProcessRunner(ProcessResult(1, "", "nao deve ser chamado"))
+
+        val result = ApkSignerExecutor(config(keystore), runner, tempDir).sign(apk.absolutePath)
+
+        assertTrue(result.succeeded, result.log)
+        assertEquals(null, runner.lastCommand, "a assinatura nao pode iniciar processo externo")
+        val verification = ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(26).build().verify()
+        assertTrue(verification.isVerified, verification.errors.joinToString())
+        assertFalse(File(tempDir, "app.signed.tmp.apk").exists())
+    }
+
+    @Test
+    fun `falha sem excecao quando o keystore nao existe`() {
+        val apk = unsignedApk()
+        val result = ApkSignerExecutor(config(File(tempDir, "nao-existe.keystore")), FakeProcessRunner(ProcessResult(0, "", "")), tempDir)
+            .sign(apk.absolutePath)
+        assertFalse(result.succeeded)
+        assertTrue(result.log.contains("Keystore"))
+    }
+
+    @Test
+    fun `falha sem excecao quando o APK nao existe`() {
+        val keystore = File(tempDir, "debug.keystore")
+        DebugKeystoreProvisioner(keystore.absolutePath).ensureAvailable()
+        val result = ApkSignerExecutor(config(keystore), FakeProcessRunner(ProcessResult(0, "", "")), tempDir)
+            .sign(File(tempDir, "nao-existe.apk").absolutePath)
+        assertFalse(result.succeeded)
     }
 }
