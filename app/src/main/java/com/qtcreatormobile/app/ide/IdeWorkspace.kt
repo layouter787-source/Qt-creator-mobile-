@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,11 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,17 +116,17 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Fechar projeto") }
+                Row(modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.arrowBack, contentDescription = "Fechar projeto", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
                     Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo() || historyTick >= 0) { Text("↶", fontSize = 20.sp) }
-                    TextButton(onClick = { handle.redo(); historyTick++ }) { Text("↷", fontSize = 20.sp) }
-                    TextButton(onClick = { viewModel.save() }, enabled = state.dirty.isNotEmpty()) { Text("Salvar") }
-                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Executar", tint = IdeColors.Accent)
+                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.undo, contentDescription = "Desfazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                    IconButton(onClick = { handle.redo(); historyTick++ }, enabled = handle.canRedo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.redo, contentDescription = "Refazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                    IconButton(onClick = { viewModel.save() }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.save, contentDescription = "Guardar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
+                        Icon(IdeIcons.play, contentDescription = "Executar", modifier = Modifier.size(IdeUiMetrics.Icon.standard), tint = IdeColors.Accent)
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais") }
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.more, contentDescription = "Mais", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
@@ -159,7 +156,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Fechar aba", modifier = Modifier.width(14.dp).height(14.dp))
+                                    Icon(IdeIcons.close, contentDescription = "Fechar aba", modifier = Modifier.size(IdeUiMetrics.Icon.inline))
                                 }
                             }
                         }
@@ -348,7 +345,7 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
             )
             TextButton(onClick = { handle.findPrevious() }) { Text("▲") }
             TextButton(onClick = { handle.findNext() }) { Text("▼") }
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar busca") }
+            IconButton(onClick = onClose) { Icon(IdeIcons.close, contentDescription = "Fechar busca", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -430,10 +427,17 @@ private fun FileTreePanel(
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
+                        .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
                         .padding(start = (12 + entry.depth * 16).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (entry.isDirectory) (if (expanded) "▾ 📂" else "▸ 📁") else "   📄", fontSize = 15.sp)
+                    Text(if (entry.isDirectory) (if (expanded) "▾" else "›") else " ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        imageVector = if (entry.isDirectory) (if (expanded) IdeIcons.folderOpen else IdeIcons.folder) else IdeIcons.file,
+                        contentDescription = null,
+                        modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                        tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(
                         entry.file.name,
                         modifier = Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -443,8 +447,8 @@ private fun FileTreePanel(
                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
                     Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.width(36.dp).height(36.dp)) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Ações", modifier = Modifier.width(18.dp).height(18.dp))
+                        IconButton(onClick = { menu = true }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
+                            Icon(IdeIcons.more, contentDescription = "Ações", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (entry.isDirectory) {
@@ -472,7 +476,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             Spacer(Modifier.width(8.dp))
             FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar") }
+            IconButton(onClick = onClose) { Icon(IdeIcons.close, contentDescription = "Fechar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
         }
         if (mode == 0) {
             OutlinedTextField(value = fileQuery, onValueChange = { fileQuery = it }, label = { Text("Nome do arquivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -538,7 +542,10 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("▣  Build", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+                Text("Build", style = MaterialTheme.typography.titleMedium)
+            }
             Spacer(Modifier.width(8.dp))
             Text(
                 state.project?.name.orEmpty(),
@@ -564,7 +571,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 TextButton(onClick = { viewModel.build(state.build.variant, false) }) { Text("↻") }
             }
             IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Fechar painel")
+                Icon(IdeIcons.close, contentDescription = "Fechar painel", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
             }
         }
 
