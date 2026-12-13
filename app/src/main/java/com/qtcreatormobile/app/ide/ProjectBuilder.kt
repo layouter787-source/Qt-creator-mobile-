@@ -29,6 +29,7 @@ import com.qtcreatormobile.buildengine.ToolchainLayout
 import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
+import com.qtcreatormobile.projectmodel.ProjectTemplates
 import java.io.File
 
 enum class BuildVariant(val label: String, val title: String) {
@@ -162,6 +163,8 @@ class ProjectBuilder(private val app: Application) {
             }
         }
 
+        // Older projects and imported source trees also receive a default icon without overwriting user artwork.
+        ProjectTemplates.ensureDefaultLauncherIcons(projectDir)
         val buildDir = File(projectDir, "build")
         buildDir.mkdirs()
         val manifest = File(buildDir, "AndroidManifest.xml")
