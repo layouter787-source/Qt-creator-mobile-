@@ -264,6 +264,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onToggle = viewModel::toggleFolder,
                             onOpen = { viewModel.openFile(it); panel = Panel.NONE },
                             onDialog = { dialog = it },
+                            onRefresh = viewModel::refreshTree,
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0x66000000)).clickable { panel = Panel.NONE })
@@ -387,15 +388,40 @@ private fun NameDialog(title: String, initial: String, confirmLabel: String, onC
 }
 
 @Composable
-private fun FileTreePanel(state: IdeUiState, project: File, onToggle: (File) -> Unit, onOpen: (File) -> Unit, onDialog: (TreeDialog) -> Unit) {
+private fun FileTreePanel(
+    state: IdeUiState,
+    project: File,
+    onToggle: (File) -> Unit,
+    onOpen: (File) -> Unit,
+    onDialog: (TreeDialog) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    var treeQuery by remember(project) { mutableStateOf("") }
+    val visibleEntries = if (treeQuery.isBlank()) state.tree else {
+        val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
+        val keep = matches.flatMap { entry ->
+            generateSequence(entry.file.parentFile) { it.parentFile }
+                .takeWhile { it != null && it.absolutePath.startsWith(project.absolutePath) }
+                .mapNotNull { it?.absolutePath }
+        }.toSet() + matches.map { it.file.absolutePath }
+        state.tree.filter { it.file.absolutePath in keep }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(project.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onRefresh) { Text("↻") }
             TextButton(onClick = { onDialog(TreeDialog.NewFile(project)) }) { Text("+ Arquivo") }
             TextButton(onClick = { onDialog(TreeDialog.NewFolder(project)) }) { Text("+ Pasta") }
         }
+        OutlinedTextField(
+            value = treeQuery,
+            onValueChange = { treeQuery = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            singleLine = true,
+            placeholder = { Text("Filtrar arquivos e pastas") },
+        )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(state.tree, key = { it.file.absolutePath }) { entry ->
+            items(visibleEntries, key = { it.file.absolutePath }) { entry ->
                 var menu by remember { mutableStateOf(false) }
                 val expanded = entry.file.absolutePath in state.expanded
                 val active = state.activeFile?.absolutePath == entry.file.absolutePath
