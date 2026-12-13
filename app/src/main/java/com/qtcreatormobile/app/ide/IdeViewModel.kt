@@ -1,6 +1,7 @@
 package com.qtcreatormobile.app.ide
 
 import android.app.Application
+import android.os.Process as AndroidProcess
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qtcreatormobile.projectmodel.Language
@@ -15,8 +16,40 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import java.io.File
 import java.io.IOException
+import com.qtcreatormobile.buildengine.ProcessOutputEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class BuildLogEntry(
+    val id: Long,
+    val timestampMillis: Long,
+    val channel: String,
+    val message: String,
+) {
+    val severity: String
+        get() = when {
+            channel == "ERROR" || channel == "STEP_ERROR" -> "ERROR"
+            channel == "STDERR" && Regex("(?i)error|failed|exception|fatal").containsMatchIn(message) -> "ERROR"
+            channel == "STDERR" -> "WARNING"
+            else -> "INFO"
+        }
+
+    fun displayTime(): String =
+        SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(timestampMillis))
+}
+
+data class BuildStepEntry(
+    val id: Long,
+    val name: String,
+    val status: String,
+    val detail: String = "",
+)
+
+data class LogcatEntry(val id: Long, val message: String)
 
 data class ProjectEntry(val name: String, val dir: File, val modified: Long, val languages: String)
 
@@ -44,6 +77,12 @@ data class IdeUiState(
     val findQuery: String = "",
     val findHits: List<ProjectFiles.SearchHit> = emptyList(),
     val fileIndex: List<File> = emptyList(),
+    val buildLogEntries: List<BuildLogEntry> = emptyList(),
+    val buildLogPath: String? = null,
+    val buildSteps: List<BuildStepEntry> = emptyList(),
+    val logcatEntries: List<LogcatEntry> = emptyList(),
+    val logcatStatus: String = "Stopped",
+    val logcatRunning: Boolean = false,
 ) {
     val activeFile: File? get() = tabs.getOrNull(activeIndex)
 }
@@ -53,8 +92,21 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private val projectsRoot = File(application.filesDir, "projects").apply { mkdirs() }
     private val builder = ProjectBuilder(application)
     val settings = IdeSettings(application)
+    private val buildLogFile = File(application.filesDir, "logs/build-last.log").apply {
+        parentFile?.mkdirs()
+    }
+    private val buildLogLock = Any()
+    private var activeBuildStepId: Long? = null
+    private var logcatJob: Job? = null
+    @Volatile private var logcatProcess: Process? = null
 
-    private val _state = MutableStateFlow(IdeUiState(projects = scanProjects()))
+    private val _state = MutableStateFlow(
+        IdeUiState(
+            projects = scanProjects(),
+            buildLogEntries = loadPreviousBuildLog(),
+            buildLogPath = buildLogFile.absolutePath,
+        )
+    )
     val state: StateFlow<IdeUiState> = _state.asStateFlow()
 
     /** Texto de cada arquivo aberto (a versao mais recente conhecida). */
