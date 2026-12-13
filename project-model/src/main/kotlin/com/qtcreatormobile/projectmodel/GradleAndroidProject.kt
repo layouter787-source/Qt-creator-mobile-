@@ -106,13 +106,6 @@ internal object GradleAndroidProject {
                 appendLine("        targetCompatibility = JavaVersion.VERSION_17")
                 appendLine("    }")
             }
-            if (hasKotlin) {
-                appendLine("    kotlin {")
-                appendLine("        compilerOptions {")
-                appendLine("            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)")
-                appendLine("        }")
-                appendLine("    }")
-            }
             appendLine("    sourceSets {")
             appendLine("        getByName(\"main\") {")
             appendLine("            manifest.srcFile(\"src/main/AndroidManifest.xml\")")
@@ -122,6 +115,14 @@ internal object GradleAndroidProject {
             appendLine("    }")
             if (hasNative) appendLine(nativeBlock.prependIndent("    "))
             appendLine("}")
+            if (hasKotlin) {
+                appendLine()
+                appendLine("kotlin {")
+                appendLine("    compilerOptions {")
+                appendLine("        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)")
+                appendLine("    }")
+                appendLine("}")
+            }
             appendLine()
             appendLine("dependencies {")
             appendLine("    // Add AndroidX or third-party libraries here.")
