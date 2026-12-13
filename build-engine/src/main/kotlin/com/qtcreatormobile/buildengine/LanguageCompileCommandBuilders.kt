@@ -6,6 +6,7 @@ import java.io.File
 /** Inicia javac pelo runtime Android usando o modulo jdk.compiler, sem o launcher javac. */
 object JavaCompileCommandBuilder {
     private const val JAVAC_MAIN = "jdk.compiler/com.sun.tools.javac.Main"
+    private const val ANDROID_JAVA_RELEASE = "17"
 
     fun versionCommand(javaPath: String): List<String> =
         listOf(javaPath, "-m", JAVAC_MAIN, "-version")
@@ -20,6 +21,8 @@ object JavaCompileCommandBuilder {
         return buildList {
             add(config.javaPath)
             addAll(listOf("-m", JAVAC_MAIN))
+            // Android D8 targets Java 17 bytecode, although the compiler runtime is OpenJDK 25.
+            addAll(listOf("--release", ANDROID_JAVA_RELEASE))
             if (classpath.isNotEmpty()) addAll(listOf("-classpath", classpath.joinToString(File.pathSeparator)))
             addAll(listOf("-d", outputDir))
             addAll(sourcePaths)
@@ -32,6 +35,7 @@ object JavaCompileCommandBuilder {
  * sem executar bin/kotlinc nem depender de /usr/bin/env ou Bash no Android.
  */
 object KotlinCompileCommandBuilder {
+    private const val ANDROID_JAVA_RELEASE = "17"
     private const val PRELOADER_MAIN = "org.jetbrains.kotlin.preloading.Preloader"
     private const val COMPILER_MAIN = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"
 
@@ -66,6 +70,8 @@ object KotlinCompileCommandBuilder {
         return buildList {
             addAll(launcherPrefix(config))
             val classpath = config.classpathJars + listOfNotNull(config.classOutputDir)
+            add("-jvm-target")
+            add(ANDROID_JAVA_RELEASE)
             if (classpath.isNotEmpty()) {
                 add("-classpath")
                 add(classpath.joinToString(File.pathSeparator))
