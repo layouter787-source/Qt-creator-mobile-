@@ -80,6 +80,7 @@ data class IdeUiState(
     val tree: List<ProjectFiles.Entry> = emptyList(),
     val expanded: Set<String> = emptySet(),
     val treeMode: ProjectFiles.TreeMode = ProjectFiles.TreeMode.PROJECT,
+    val treeSort: ProjectFiles.TreeSort = ProjectFiles.TreeSort.NAME,
     val tabs: List<File> = emptyList(),
     val activeIndex: Int = -1,
     val activeText: String = "",
@@ -403,10 +404,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.
         // Mantém o explorador útil tanto para os templates nativos do QT Creator como para projetos importados.
         val treeMode = loadTreeMode(dir)
+        val treeSort = loadTreeSort(dir, treeMode)
         val expanded = loadTreeExpansion(dir, treeMode) ?: defaultExpandedTree(dir)
         _state.update {
             it.copy(
-                project = dir, expanded = expanded, treeMode = treeMode, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
+                project = dir, expanded = expanded, treeMode = treeMode, treeSort = treeSort, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
                 build = BuildPanelState.Idle, findQuery = "", findHits = emptyList(), fileIndex = emptyList(),
                 editorRevision = it.editorRevision + 1,
             )
@@ -561,6 +563,13 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }.getOrDefault(ProjectFiles.TreeMode.PROJECT)
 
+    private fun loadTreeSort(root: File, mode: ProjectFiles.TreeMode): ProjectFiles.TreeSort =
+        runCatching {
+            ProjectFiles.TreeSort.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "sort.${mode.name}"), null) ?: ProjectFiles.TreeSort.NAME.name
+            )
+        }.getOrDefault(ProjectFiles.TreeSort.NAME)
+
     private fun loadTreeExpansion(root: File, mode: ProjectFiles.TreeMode): Set<String>? {
         val stored = treePreferences.getStringSet(treePreferenceKey(root, "expanded.${mode.name}"), null)
             ?: return null
@@ -601,9 +610,22 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             emptySet()
         }
+        val sort = loadTreeSort(root, mode)
         _state.update { current ->
-            if (current.project?.absolutePath == root.absolutePath) current.copy(treeMode = mode, expanded = expanded)
+            if (current.project?.absolutePath == root.absolutePath) current.copy(treeMode = mode, treeSort = sort, expanded = expanded)
             else current
+        }
+        refreshTree()
+    }
+
+    fun setTreeSort(sort: ProjectFiles.TreeSort) {
+        val current = _state.value
+        val root = current.project ?: return
+        if (current.treeSort == sort) return
+        treePreferences.edit().putString(treePreferenceKey(root, "sort.${current.treeMode.name}"), sort.name).apply()
+        _state.update { state ->
+            if (state.project?.absolutePath == root.absolutePath && state.treeMode == current.treeMode) state.copy(treeSort = sort)
+            else state
         }
         refreshTree()
     }
@@ -611,7 +633,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshTree() {
         _state.update { s ->
             val root = s.project ?: return@update s
-            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded, s.treeMode))
+            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded, s.treeMode, s.treeSort))
         }
     }
 
