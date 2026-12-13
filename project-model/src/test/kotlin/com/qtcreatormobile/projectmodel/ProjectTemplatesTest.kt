@@ -54,6 +54,44 @@ class ProjectTemplatesTest {
     }
 
     @Test
+    fun `does not add fallback densities when a legacy project already has a custom icon`() {
+        val dir = File(root, "LegacyCustom").apply { mkdirs() }
+        val custom = File(dir, "res/mipmap-hdpi/ic_launcher.png")
+        custom.parentFile.mkdirs()
+        val customBytes = byteArrayOf(1, 2, 3, 4, 5)
+        custom.writeBytes(customBytes)
+
+        ProjectTemplates.ensureDefaultLauncherIcons(dir)
+
+        assertTrue(custom.readBytes().contentEquals(customBytes))
+        for (density in listOf("mdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+            assertFalse(File(dir, "res/mipmap-$density/ic_launcher.png").exists(), "Unexpected fallback in $density")
+        }
+    }
+
+    @Test
+    fun `removes only generated fallback pngs when a custom adaptive icon is added later`() {
+        val dir = ProjectTemplates.create(ProjectTemplates.KOTLIN, "AdaptiveCustom", "com.exemplo.adaptive", root)
+        val adaptive = File(dir, "res/mipmap-anydpi-v26/ic_launcher.xml")
+        adaptive.parentFile.mkdirs()
+        val customXml = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/custom_background" />
+    <foreground android:drawable="@drawable/custom_foreground" />
+</adaptive-icon>
+"""
+        adaptive.writeText(customXml)
+
+        ProjectTemplates.ensureDefaultLauncherIcons(dir)
+
+        assertTrue(adaptive.isFile)
+        assertEquals(customXml, adaptive.readText())
+        for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+            assertFalse(File(dir, "res/mipmap-$density/ic_launcher.png").exists(), "Generated fallback survived in $density")
+        }
+    }
+
+    @Test
     fun `selected min sdk is written to project configuration`() {
         val dir = ProjectTemplates.create(ProjectTemplates.CPP_NATIVE, "SdkChoice", "com.exemplo.sdk", root, minSdk = 33)
         val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
