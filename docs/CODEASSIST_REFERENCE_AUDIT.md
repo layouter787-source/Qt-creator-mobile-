@@ -159,6 +159,9 @@ Os estilos de texto vêm de `ExpressiveType.kt` e usam `sp`, respeitando a escal
 |---|---:|---:|
 | Raio extraSmall / small / medium / large / extraLarge | 6 / 9 / 14 / 18 / 24 dp | 8 / 10 / 20 / 26 / 32 dp |
 | Cabeçalho de painel | 38 dp | 40 dp |
+| Breakpoint Home largo | — | 840 dp |
+| Largura da sidebar Home | — | 220 dp |
+| Item da sidebar Home | — | 40 dp; raio 12 dp; ícone 20 dp |
 | Tile de projeto | 38 dp | 46 dp |
 | Linha mínima da árvore | 34 dp | 40 dp |
 | Barra inferior Home | 58 dp | 82 dp |
@@ -171,7 +174,7 @@ A tipografia global do QT Creator Mobile passou a usar a escala verificada de `E
 
 **Identidade preservada:** o QT Creator Mobile mantém o seu fundo azul-escuro, acento verde-água, cores de estado e vetores `IdeIcons` próprios. A referência orienta escala, ergonomia, estados e hierarquia; não copiamos o conjunto gráfico nem a paleta global do CodeAssist.
 
-**Limite ainda conhecido:** o Home do QT Creator Mobile continua sem o breakpoint/sidebar de 840 dp do CodeAssist. Esta revisão aplicou as medidas aos componentes móveis existentes, mas ainda não converteu todo o Home num layout de painel lateral para tablets/janelas largas.
+**Adaptação larga aplicada:** o Home do QT Creator Mobile agora troca a navegação inferior por uma sidebar de 220 dp a partir de 840 dp, com itens de 40 dp, ícones de 20 dp e divisor de 1 dp. Em ecrãs abaixo desse breakpoint mantém a barra inferior móvel de 82 dp. O fluxo de criação de projetos ocupa a área inteira e esconde ambas as navegações enquanto está ativo.
 
 ## 5. Estado de paridade e trabalho restante
 
