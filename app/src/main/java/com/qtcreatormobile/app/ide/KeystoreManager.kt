@@ -6,8 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qtcreatormobile.app.ai.KeyCipher
-import com.qtcreatormobile.buildengine.RealProcessRunner
-import com.qtcreatormobile.buildengine.ToolchainLayout
+import com.qtcreatormobile.buildengine.KeystoreCrypto
 import com.qtcreatormobile.projectmodel.Language
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +18,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Date
 import java.util.UUID
 
 data class KeystoreEntry(
@@ -26,10 +26,13 @@ data class KeystoreEntry(
     val name: String,
     val file: File,
     val alias: String,
+    /** Password that opens the keystore container. */
     val password: String,
+    /** Password of the private key. Imported keystores are normalized to PKCS12. */
+    val keyPassword: String = password,
 )
 
-/** Regras de validacao dos dados de um keystore (sem Android, facil de testar). */
+/** Regras de validação dos dados de um keystore (sem Android, fácil de testar). */
 object KeystoreRules {
     private val ALIAS = Regex("[A-Za-z0-9_.-]{1,40}")
 
@@ -40,7 +43,7 @@ object KeystoreRules {
         if (password.length >= 6) null else "A senha precisa ter pelo menos 6 caracteres."
 
     /** Remove caracteres que quebram um Distinguished Name (X.500). */
-    fun cleanDnValue(value: String): String = value.filterNot { it in ",=+<>#;\"\\" }.trim()
+    fun cleanDnValue(value: String): String = value.filterNot { it in ",=+<>#;\\" \\" }.trim()
 
     fun distinguishedName(commonName: String, organization: String, country: String): String =
         buildList {
@@ -63,7 +66,11 @@ class KeystoreStore(private val context: Context) {
             val o = array.getJSONObject(i)
             val id = o.getString("id")
             val file = fileFor(id)
-            if (!file.isFile) null else KeystoreEntry(id, o.getString("name"), file, o.getString("alias"), KeyCipher.decrypt(o.optString("pw", "")))
+            if (!file.isFile) null else {
+                val storePassword = KeyCipher.decrypt(o.optString("pw", ""))
+                val keyPassword = KeyCipher.decrypt(o.optString("kp", o.optString("pw", "")))
+                KeystoreEntry(id, o.getString("name"), file, o.getString("alias"), storePassword, keyPassword)
+            }
         }
     } catch (_: Exception) {
         emptyList()
@@ -72,7 +79,14 @@ class KeystoreStore(private val context: Context) {
     private fun save(items: List<KeystoreEntry>) {
         val array = JSONArray()
         items.forEach { e ->
-            array.put(JSONObject().put("id", e.id).put("name", e.name).put("alias", e.alias).put("pw", KeyCipher.encrypt(e.password)))
+            array.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("name", e.name)
+                    .put("alias", e.alias)
+                    .put("pw", KeyCipher.encrypt(e.password))
+                    .put("kp", KeyCipher.encrypt(e.keyPassword)),
+            )
         }
         prefs.edit().putString("items", array.toString()).apply()
     }
@@ -92,11 +106,11 @@ class KeystoreStore(private val context: Context) {
         if (selectedId == id) selectedId = list().firstOrNull()?.id
     }
 
-    /** Chave escolhida para o build Release (ou null se nao houver nenhuma). */
+    /** Chave escolhida para o build Release (ou null se não houver nenhuma). */
     fun selectedSpec(): SigningSpec? {
         val items = list()
         val entry = items.firstOrNull { it.id == selectedId } ?: items.firstOrNull() ?: return null
-        return SigningSpec(entry.file, entry.password, entry.alias, entry.password)
+        return SigningSpec(entry.file, entry.password, entry.alias, entry.keyPassword)
     }
 }
 
@@ -114,14 +128,13 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
 
     private fun snapshot(busy: Boolean = false, details: String? = null): KeystoreUiState {
         val items = store.list()
-        return KeystoreUiState(items, store.selectedId?.takeIf { id -> items.any { it.id == id } } ?: items.firstOrNull()?.id, busy, details)
+        return KeystoreUiState(
+            items,
+            store.selectedId?.takeIf { id -> items.any { it.id == id } } ?: items.firstOrNull()?.id,
+            busy,
+            details,
+        )
     }
-
-    private fun keytool(): File =
-        File(getApplication<Application>().filesDir, "toolchain/${ToolchainLayout.subdirFor(Language.JAVA)}/bin/keytool")
-
-    private fun requireKeytool(): String? =
-        if (keytool().isFile) null else "O JDK ainda não está instalado. Conclua a instalação do ambiente primeiro."
 
     fun select(id: String) {
         store.selectedId = id
@@ -137,7 +150,7 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(details = null) }
     }
 
-    /** Cria um keystore PKCS12 novo com o keytool do JDK instalado. [onResult] recebe a mensagem de erro, ou null. */
+    /** Cria uma chave RSA e o certificado PKCS12 em processo Java, sem executar keytool. */
     fun create(
         name: String,
         alias: String,
@@ -151,37 +164,40 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
         val problem = when {
             name.isBlank() -> "Informe um nome para o keystore."
             commonName.isBlank() -> "Informe o nome do titular (CN)."
-            else -> KeystoreRules.validateAlias(alias) ?: KeystoreRules.validatePassword(password) ?: requireKeytool()
+            country.isNotBlank() && !country.matches(Regex("[A-Za-z]{2}")) -> "O país deve usar o código de duas letras (por exemplo, AO)."
+            else -> KeystoreRules.validateAlias(alias) ?: KeystoreRules.validatePassword(password)
         }
         if (problem != null) {
             onResult(problem)
             return
         }
+
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val error = withContext(Dispatchers.IO) {
                 val id = UUID.randomUUID().toString()
                 val file = store.fileFor(id)
                 try {
-                    val command = listOf(
-                        keytool().absolutePath, "-genkeypair",
-                        "-keystore", file.absolutePath, "-storetype", "PKCS12",
-                        "-alias", alias, "-keyalg", "RSA", "-keysize", "2048",
-                        "-validity", (years.coerceIn(1, 100) * 365).toString(),
-                        "-storepass", password,
-                        "-dname", KeystoreRules.distinguishedName(commonName, organization, country),
+                    val result = KeystoreCrypto.create(
+                        file.toPath(),
+                        password,
+                        alias,
+                        commonName.trim(),
+                        organization.trim(),
+                        country.trim(),
+                        years,
+                        2048,
                     )
-                    val result = RealProcessRunner().run(command, file.parentFile!!)
                     if (!result.succeeded || !file.isFile) {
                         file.delete()
-                        "Falha ao criar o keystore: ${(result.stderr + result.stdout).trim().take(400)}"
+                        "Falha ao criar o keystore: ${result.message}"
                     } else {
-                        store.add(KeystoreEntry(id, name.trim(), file, alias, password))
+                        store.add(KeystoreEntry(id, name.trim(), file, alias, password, result.keyPassword ?: password))
                         null
                     }
                 } catch (e: Exception) {
                     file.delete()
-                    "Falha ao criar o keystore: ${e.message}"
+                    "Falha ao criar o keystore: ${e.message ?: e.javaClass.simpleName}"
                 }
             }
             _state.value = snapshot()
@@ -189,41 +205,68 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Importa um keystore existente (.jks, .keystore, .p12) e confere a senha e o alias. */
-    fun import(uri: Uri, name: String, alias: String, password: String, onResult: (String?) -> Unit) {
+    /** Importa JKS ou PKCS12 e converte uma cópia para PKCS12 compatível com o assinador do Android. */
+    fun import(
+        uri: Uri,
+        name: String,
+        alias: String,
+        password: String,
+        keyPassword: String = password,
+        onResult: (String?) -> Unit,
+    ) {
         val problem = when {
             name.isBlank() -> "Informe um nome para o keystore."
-            alias.isBlank() -> "Informe o alias da chave."
-            password.isEmpty() -> "Informe a senha."
-            else -> requireKeytool()
+            password.isEmpty() -> "Informe a senha do keystore."
+            keyPassword.isEmpty() -> "Informe a senha da chave privada."
+            else -> null
         }
         if (problem != null) {
             onResult(problem)
             return
         }
+
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val error = withContext(Dispatchers.IO) {
                 val id = UUID.randomUUID().toString()
                 val file = store.fileFor(id)
+                val temporary = try {
+                    File.createTempFile("keystore-import-", ".source", file.parentFile)
+                } catch (e: Exception) {
+                    _state.value = snapshot()
+                    return@withContext "Não foi possível preparar a importação: ${e.message}"
+                }
+
                 try {
                     val input = getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?: return@withContext "Não foi possível abrir o arquivo escolhido."
-                    input.use { source -> file.outputStream().use { source.copyTo(it) } }
-                    val check = RealProcessRunner().run(
-                        listOf(keytool().absolutePath, "-list", "-keystore", file.absolutePath, "-storepass", password, "-alias", alias),
-                        file.parentFile!!,
+                        ?: return@withContext "Não foi possível abrir o ficheiro escolhido."
+                    input.use { source -> temporary.outputStream().use { source.copyTo(it) } }
+
+                    val validation = KeystoreCrypto.validate(temporary.toPath(), password, keyPassword)
+                    if (!validation.valid) {
+                        return@withContext "Keystore inválido: ${validation.error ?: "senha, alias ou formato incorreto."}"
+                    }
+                    val selectedAlias = alias.trim().ifBlank { validation.aliases.first() }
+                    if (selectedAlias !in validation.aliases) {
+                        return@withContext "Alias '$selectedAlias' não encontrado. Disponíveis: ${validation.aliases.joinToString()}."
+                    }
+
+                    val imported = KeystoreCrypto.copyForSigning(
+                        temporary.toPath(), file.toPath(), password, selectedAlias, keyPassword,
                     )
-                    if (!check.succeeded) {
+                    if (!imported.succeeded) {
                         file.delete()
-                        "Senha ou alias incorretos, ou arquivo inválido: ${(check.stderr + check.stdout).trim().take(300)}"
+                        "Falha ao importar: ${imported.message}"
                     } else {
-                        store.add(KeystoreEntry(id, name.trim(), file, alias, password))
+                        // A conversão usa a senha do armazenamento para proteger também a chave no novo PKCS12.
+                        store.add(KeystoreEntry(id, name.trim(), file, selectedAlias, password, imported.keyPassword ?: password))
                         null
                     }
                 } catch (e: Exception) {
                     file.delete()
-                    "Falha ao importar: ${e.message}"
+                    "Falha ao importar: ${e.message ?: e.javaClass.simpleName}"
+                } finally {
+                    temporary.delete()
                 }
             }
             _state.value = snapshot()
@@ -231,30 +274,29 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Mostra titular, validade e impressoes digitais (SHA-1/SHA-256) da chave. */
+    /** Mostra titular, validade e impressões digitais (SHA-1/SHA-256) da chave. */
     fun describe(entry: KeystoreEntry) {
-        val problem = requireKeytool()
-        if (problem != null) {
-            _state.update { it.copy(details = problem) }
-            return
-        }
+        _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
-                val result = RealProcessRunner().run(
-                    listOf(keytool().absolutePath, "-list", "-v", "-keystore", entry.file.absolutePath, "-storepass", entry.password, "-alias", entry.alias),
-                    entry.file.parentFile!!,
+                val info = KeystoreCrypto.inspect(
+                    entry.file.toPath(), entry.password, entry.alias, entry.keyPassword,
                 )
-                if (!result.succeeded) {
-                    "Não foi possível ler: ${(result.stderr + result.stdout).trim().take(300)}"
+                if (info == null) {
+                    val validation = KeystoreCrypto.validate(entry.file.toPath(), entry.password, entry.keyPassword)
+                    "Não foi possível ler: ${validation.error ?: "chave/certificado inválido."}"
                 } else {
-                    result.stdout.lines()
-                        .map { it.trim() }
-                        .filter { l -> listOf("Owner", "Dono", "Valid", "Válido", "SHA1", "SHA-1", "SHA256", "SHA-256", "Alias").any { l.startsWith(it) } }
-                        .joinToString("\n")
-                        .ifBlank { result.stdout.take(600) }
+                    listOf(
+                        "Alias: ${info.alias}",
+                        "Titular: ${info.subject}",
+                        "Emissor: ${info.issuer}",
+                        "Válido de: ${Date(info.validFrom)} até ${Date(info.validUntil)}",
+                        "SHA-1: ${info.sha1}",
+                        "SHA-256: ${info.sha256}",
+                    ).joinToString("\n")
                 }
             }
-            _state.update { it.copy(details = text) }
+            _state.update { it.copy(busy = false, details = text) }
         }
     }
 }
