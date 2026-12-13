@@ -104,11 +104,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var historyTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val density = LocalDensity.current.density
+    val densityState = LocalDensity.current
+    val density = densityState.density
     // CodeAssist's compact layout keeps a 56 dp strip of the editor visible when the
     // left project drawer is open; the drawer itself never exceeds 320 dp.
     val drawerWidth = (configuration.screenWidthDp - 56f).coerceAtLeast(0f).coerceAtMost(320f).dp
     val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH
+    val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
+    val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
     val drawerOffset by animateDpAsState(if (drawerVisible) drawerWidth else 0.dp, label = "workspacePushDrawer")
     // The right tool window is an overlay, mirroring CodeAssist's phone-only AI drawer.
     val aiPanelWidth = (configuration.screenWidthDp - 48f).coerceAtLeast(0f).coerceAtMost(420f).dp
@@ -150,9 +153,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val wasOpen = panel == Panel.FILES || panel == Panel.SEARCH
-                        val edgeWidth = with(LocalDensity.current) { 24.dp.toPx() }
-                        val drawerWidthPx = with(LocalDensity.current) { drawerWidth.toPx() }
-                        val canOpen = !wasOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= edgeWidth
+                        val canOpen = !wasOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= drawerEdgeSwipePx
                         val canClose = wasOpen && down.position.x <= drawerWidthPx
                         if (!canOpen && !canClose) return@awaitEachGesture
 
@@ -335,9 +336,13 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     WorkspaceBottomBar(
                         selected = panel,
                         aiOpen = aiOpen,
-                        onSearch = { if (panel == Panel.SEARCH) panel = Panel.NONE else { viewModel.loadFileIndex(); panel = Panel.SEARCH } },
-                        onAi = { aiOpen = !aiOpen },
-                        onBuild = { panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
+                        onSearch = {
+                            aiOpen = false
+                            if (panel == Panel.SEARCH) panel = Panel.NONE
+                            else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
+                        },
+                        onAi = { panel = Panel.NONE; aiOpen = !aiOpen },
+                        onBuild = { aiOpen = false; panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
                         onSettings = onSettings,
                     )
                 }
@@ -730,6 +735,40 @@ private fun DirectoryPickerDialog(
 }
 
 @Composable
+private fun WorkspaceToolbarButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    boxSize: androidx.compose.ui.unit.Dp = 36.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(boxSize)
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                RoundedCornerShape(10.dp),
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(iconSize),
+            tint = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                selected -> MaterialTheme.colorScheme.onSecondaryContainer
+                else -> tint
+            },
+        )
+    }
+}
+
+@Composable
 private fun WorkspaceSidebarHeader(
     selected: Panel,
     onSelect: (Panel) -> Unit,
@@ -972,13 +1011,9 @@ private fun FileTreePanel(
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
-                Icon(IdeIcons.refresh, contentDescription = "Atualizar árvore", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            WorkspaceToolbarButton(IdeIcons.refresh, "Atualizar árvore", onClick = onRefresh, boxSize = 32.dp, iconSize = 16.dp)
             Box {
-                IconButton(onClick = { headerMenu = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.more, contentDescription = "Mais ações", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { headerMenu = true }, boxSize = 32.dp, iconSize = 16.dp)
                 DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
                     DropdownMenuItem(text = { Text("Novo arquivo na raiz") }, onClick = {
                         headerMenu = false; onDialog(TreeDialog.NewFile(project))
@@ -1030,7 +1065,7 @@ private fun FileTreePanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .height(IdeUiMetrics.Layout.fileRowMinimum)
                             .padding(horizontal = 5.dp, vertical = 0.5.dp)
                             .background(
                                 when {
@@ -1084,7 +1119,7 @@ private fun FileTreePanel(
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
@@ -1229,38 +1264,6 @@ private fun compactSourcePackageEntries(
     }
 }
 
-private data class ProjectTreeBadge(val label: String, val color: Color)
-
-private fun projectTreeBadge(fileName: String): ProjectTreeBadge? {
-    val name = fileName.lowercase()
-    return when {
-        name == "androidmanifest.xml" -> ProjectTreeBadge("A", IdeColors.Android)
-        name == "cmakelists.txt" || name.endsWith(".cmake") || name == "cmakepresets.json" -> ProjectTreeBadge("CM", IdeColors.Cpp)
-        name.endsWith(".java") -> ProjectTreeBadge("J", IdeColors.Java)
-        name.endsWith(".kt") || name.endsWith(".kts") -> ProjectTreeBadge("K", IdeColors.Kotlin)
-        name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
-            name.endsWith(".hpp") || name.endsWith(".hxx") || name.endsWith(".hh") ->
-            ProjectTreeBadge("C++", IdeColors.Cpp)
-        name.endsWith(".c") -> ProjectTreeBadge("C", IdeColors.C)
-        name.endsWith(".h") -> ProjectTreeBadge("H", IdeColors.C)
-        name.endsWith(".aidl") -> ProjectTreeBadge("AI", IdeColors.Android)
-        name.endsWith(".pro") -> ProjectTreeBadge("R8", IdeColors.Proguard)
-        name.endsWith(".xml") -> ProjectTreeBadge("<>", IdeColors.Xml)
-        name.endsWith(".json") -> ProjectTreeBadge("{}", IdeColors.Json)
-        name.endsWith(".toml") -> ProjectTreeBadge("T", Color(0xFFB0703A))
-        name.endsWith(".yaml") || name.endsWith(".yml") -> ProjectTreeBadge("Y", Color(0xFFCB4B34))
-        name.endsWith(".properties") -> ProjectTreeBadge("=", Color(0xFF8B8D96))
-        name.endsWith(".gradle") -> ProjectTreeBadge("G", IdeColors.Gradle)
-        name.endsWith(".md") || name.endsWith(".markdown") -> ProjectTreeBadge("M", Color(0xFF6C9BD1))
-        name == ".gitignore" || name == ".gitattributes" || name == ".gitmodules" || name == ".gitkeep" ->
-            ProjectTreeBadge("git", IdeColors.Git)
-        name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") ||
-            name.endsWith(".gif") || name.endsWith(".webp") || name.endsWith(".svg") ->
-            ProjectTreeBadge("▧", IdeColors.Xml)
-        else -> null
-    }
-}
-
 private fun projectDirectoryTint(name: String, fallback: Color): Color = when (name.lowercase()) {
     "app", "androidapp", "android-app", "res", "drawable", "mipmap", "mipmap-anydpi-v26", "values" -> IdeColors.Android
     "kotlin" -> IdeColors.Kotlin
@@ -1299,35 +1302,29 @@ private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean)
             }
         }
     } else {
-        val badge = projectTreeBadge(file.name)
-        if (badge == null) {
-            Icon(
-                imageVector = IdeIcons.file,
-                contentDescription = null,
-                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Surface(
-                color = badge.color.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(5.dp),
-            ) {
-                Box(
-                    Modifier.size(18.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        badge.label,
-                        color = badge.color,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (badge.label.length > 1) 7.sp else 10.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+        val name = file.name.lowercase()
+        val tint = when {
+            name == "androidmanifest.xml" -> IdeColors.Android
+            name.endsWith(".java") -> IdeColors.Java
+            name.endsWith(".kt") || name.endsWith(".kts") -> IdeColors.Kotlin
+            name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
+                name.endsWith(".hpp") || name.endsWith(".hxx") || name.endsWith(".hh") -> IdeColors.Cpp
+            name.endsWith(".c") || name.endsWith(".h") -> IdeColors.C
+            name.endsWith(".xml") || name.endsWith(".aidl") -> IdeColors.Xml
+            name.endsWith(".json") -> IdeColors.Json
+            name.endsWith(".gradle") -> IdeColors.Gradle
+            name == ".gitignore" || name == ".gitattributes" || name == ".gitmodules" -> IdeColors.Git
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
+        val codeFile = name.endsWith(".java") || name.endsWith(".kt") || name.endsWith(".kts") ||
+            name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
+            name.endsWith(".c") || name.endsWith(".h") || name.endsWith(".hpp")
+        Icon(
+            imageVector = if (codeFile) IdeIcons.code else IdeIcons.file,
+            contentDescription = null,
+            modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+            tint = tint,
+        )
     }
 }
 
