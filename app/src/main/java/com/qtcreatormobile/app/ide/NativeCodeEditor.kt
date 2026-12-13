@@ -51,6 +51,7 @@ internal class NativeCodeEditorView(
             setBackgroundColor(0xFF101727.toInt())
             setPadding(dp(10), dp(12), dp(10), dp(12))
             includeFontPadding = false
+            setLineSpacing(dp(2).toFloat(), 1.0f)
             text = "1"
         }
         code.apply {
@@ -134,6 +135,9 @@ internal class NativeCodeEditorController(
     private var pendingHighlight: Runnable? = null
     private var pendingBracketHighlight: Runnable? = null
     private var before = ""
+    private var changeStart = 0
+    private var replacedCount = 0
+    private var insertedCount = 0
     private var suppress = false
     private var fileName = ""
     private var searchQuery = ""
@@ -150,7 +154,11 @@ internal class NativeCodeEditorController(
         before = s?.toString().orEmpty()
     }
 
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+        changeStart = start
+        replacedCount = before
+        insertedCount = count
+    }
 
     override fun afterTextChanged(editable: Editable?) {
         if (suppress || editable == null) return
@@ -158,10 +166,56 @@ internal class NativeCodeEditorController(
         if (next == before) return
         pushBounded(undo, before)
         redo.clear()
+        applyTypingAssist(editable)
         updateGutter()
         updateCursor(selectionStart)
         scheduleHighlight()
         onChanged()
+    }
+
+    private fun applyTypingAssist(editable: Editable) {
+        if (replacedCount != 0 || insertedCount != 1) return
+        val index = changeStart.coerceIn(0, editable.length)
+        if (index >= editable.length) return
+        val typed = editable[index]
+        val closing = when (typed) {
+            '(' -> ")"
+            '[' -> "]"
+            '{' -> "}"
+            '"' -> "\""
+            '\'' -> "'"
+            else -> null
+        }
+        if (closing != null) {
+            if (index + 1 < editable.length && editable[index + 1].toString() == closing) return
+            suppress = true
+            try {
+                editable.insert(index + 1, closing)
+                editText.setSelection(index + 1)
+            } finally {
+                suppress = false
+            }
+            return
+        }
+        if (typed == '\n') {
+            val lineStart = if (index <= 0) 0 else before.lastIndexOf('\n', index - 1) + 1
+            val linePrefix = before.substring(lineStart, index.coerceAtMost(before.length))
+            val baseIndent = linePrefix.takeWhile { it == ' ' || it == '\t' }
+            val trimmed = linePrefix.trimEnd()
+            val extraIndent = if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")) {
+                " ".repeat(settings.tabSize)
+            } else ""
+            val indent = baseIndent + extraIndent
+            if (indent.isNotEmpty()) {
+                suppress = true
+                try {
+                    editable.insert(index + 1, indent)
+                    editText.setSelection(index + 1 + indent.length)
+                } finally {
+                    suppress = false
+                }
+            }
+        }
     }
 
     fun load(name: String, value: String) {
@@ -328,7 +382,8 @@ internal class NativeCodeEditorController(
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
         editText.isHorizontallyScrolling = !value.wordWrap
         gutter.visibility = if (value.lineNumbers) View.VISIBLE else View.GONE
-        gutter.setTextSize(TypedValue.COMPLEX_UNIT_SP, (value.fontSizeSp - 2f).coerceAtLeast(9f))
+        gutter.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
+        gutter.setLineSpacing(editText.lineSpacingExtra, editText.lineSpacingMultiplier)
         editText.setPadding(
             editText.paddingLeft,
             editText.paddingTop,
