@@ -210,7 +210,12 @@ fun IdeHomeScreen(
                                 ) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
                                         Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                                            Text("A", color = HomePalette.Mint, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                                            Icon(
+                                                IdeIcons.app,
+                                                contentDescription = "Ícone padrão do aplicativo",
+                                                tint = HomePalette.Mint,
+                                                modifier = Modifier.size(31.dp),
+                                            )
                                         }
                                     }
                                     Spacer(Modifier.width(14.dp))
