@@ -279,6 +279,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     viewModel = aiViewModel,
                     fileName = state.activeFile?.name,
                     fileText = { state.activeFile?.let { viewModel.currentText(it) } },
+                    projectRoot = project,
                     onInsert = { handle.insert(it) },
                     onReplaceFile = { code -> handle.editor?.setText(code) },
                     onClose = { aiOpen = false },
