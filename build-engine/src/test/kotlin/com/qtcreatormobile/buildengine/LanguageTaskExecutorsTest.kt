@@ -19,7 +19,7 @@ private class FakeEnvironmentProcessRunner(private val result: ProcessResult) : 
 
 class JavaTaskExecutorTest {
     @Test
-    fun `compiles Java through java and jdk.compiler`() {
+    fun `compiles Java through the JDK compiler module`() {
         val runner = FakeProcessRunner(ProcessResult(0, "ok", ""))
         val executor = JavaTaskExecutor(JavaToolchainConfig("/toolchain/java/bin/java"), runner, File("."))
         val task = CompileTask("compile:app:Main.java", Language.JAVA, "Main.java", "build/Main.class")
