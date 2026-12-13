@@ -7,10 +7,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class JavaCompileCommandBuilderTest {
-
     @Test
-    fun `builds a javac command with output directory and source`() {
-        val config = JavaToolchainConfig(javacPath = "/toolchain/java/bin/javac")
+    fun `builds javac through the Android Java runtime and includes Android classpath`() {
+        val config = JavaToolchainConfig(
+            javaPath = "/toolchain/java/bin/java",
+            androidJarPath = "/toolchain/packaging/android.jar",
+            classOutputDir = "build/app/classes",
+        )
         val task = CompileTask(
             id = "compile:app:Main.java",
             language = Language.JAVA,
@@ -20,83 +23,87 @@ class JavaCompileCommandBuilderTest {
 
         val command = JavaCompileCommandBuilder.build(task, config)
 
-        assertEquals("/toolchain/java/bin/javac", command[0])
+        assertEquals("/toolchain/java/bin/java", command[0])
+        assertTrue(command.contains("-m"))
+        assertTrue(command.contains("jdk.compiler/com.sun.tools.javac.Main"))
+        assertTrue(command.contains("-classpath"))
+        assertTrue(command[command.indexOf("-classpath") + 1].contains("android.jar"))
         assertEquals("build/app/classes", command[command.indexOf("-d") + 1])
         assertEquals("src/Main.java", command.last())
     }
 
     @Test
-    fun `rejects non-java tasks`() {
-        val config = JavaToolchainConfig(javacPath = "/toolchain/java/bin/javac")
-        val cppTask = CompileTask(
-            id = "compile:app:main.cpp",
-            language = Language.CPP,
-            sourcePath = "main.cpp",
-            outputPath = "main.o",
+    fun `provides a real Java compiler startup probe`() {
+        assertEquals(
+            listOf("/toolchain/java/bin/java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-version"),
+            JavaCompileCommandBuilder.versionCommand("/toolchain/java/bin/java"),
         )
+    }
 
+    @Test
+    fun `rejects non-java tasks`() {
+        val config = JavaToolchainConfig(javaPath = "/toolchain/java/bin/java")
+        val cppTask = CompileTask("compile:app:main.cpp", Language.CPP, "main.cpp", "main.o")
         assertFailsWith<IllegalArgumentException> { JavaCompileCommandBuilder.build(cppTask, config) }
     }
 }
 
 class KotlinCompileCommandBuilderTest {
-
     private val plainConfig = KotlinToolchainConfig(
-        kotlincPath = "/toolchain/kotlin/bin/kotlinc",
-        javaHome = "/toolchain/java",
+        javaPath = "/toolchain/java/bin/java",
+        kotlinHome = "/toolchain/kotlin",
     )
 
     @Test
-    fun `builds a kotlinc command with output directory and source`() {
-        val task = CompileTask(
-            id = "compile:app:Main.kt",
-            language = Language.KOTLIN,
-            sourcePath = "src/Main.kt",
-            outputPath = "build/app/classes/Main.class",
-        )
-
+    fun `builds a Kotlin command through the JVM preloader without the shell launcher`() {
+        val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "src/Main.kt", "build/app/classes/Main.class")
         val command = KotlinCompileCommandBuilder.build(task, plainConfig)
 
-        assertEquals("/toolchain/kotlin/bin/kotlinc", command[0])
+        assertEquals("/toolchain/java/bin/java", command[0])
+        assertTrue(command.contains("org.jetbrains.kotlin.preloading.Preloader"))
+        assertTrue(command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
+        assertTrue(command.contains("/toolchain/kotlin/lib/kotlin-preloader.jar"))
+        assertTrue(command.contains("/toolchain/kotlin/lib/kotlin-compiler.jar"))
         assertEquals("build/app/classes", command[command.indexOf("-d") + 1])
-        assertEquals("src/Main.kt", command.last())
+        assertTrue(command.contains("src/Main.kt"))
     }
 
     @Test
-    fun `includes classpath and compose plugin when configured`() {
+    fun `includes Android and Compose classpath and compiler plugin when configured`() {
         val config = plainConfig.copy(
-            classpathJars = listOf("/toolchain/kotlin/compose-libs/runtime-1.12.0.jar", "/toolchain/kotlin/compose-libs/material3-1.4.0.jar"),
-            composeCompilerPluginJar = "/toolchain/kotlin/compose-libs/kotlin-compose-compiler-plugin-embeddable-2.4.0.jar",
+            classpathJars = listOf("/toolchain/packaging/android.jar", "/toolchain/kotlin/compose-libs/runtime.jar"),
+            composeCompilerPluginJar = "/toolchain/kotlin/compose-libs/kotlin-compose-compiler-plugin-embeddable.jar",
         )
         val task = CompileTask("compile:app:Screen.kt", Language.KOTLIN, "src/Screen.kt", "build/Screen.class")
-
         val command = KotlinCompileCommandBuilder.build(task, config)
+        val classpath = command[command.indexOf("-classpath") + 1]
 
-        val classpathArg = command[command.indexOf("-classpath") + 1]
-        assertTrue(classpathArg.contains("runtime-1.12.0.jar"))
-        assertTrue(classpathArg.contains("material3-1.4.0.jar"))
+        assertTrue(classpath.contains("android.jar"))
+        assertTrue(classpath.contains("runtime.jar"))
         assertTrue(command.any { it.startsWith("-Xplugin=") && it.contains("kotlin-compose-compiler-plugin") })
     }
 
     @Test
-    fun `omits classpath and plugin flags when not configured`() {
-        val task = CompileTask("compile:app:Plain.kt", Language.KOTLIN, "src/Plain.kt", "build/Plain.class")
+    fun `provides a real Kotlin compiler startup probe`() {
+        val command = KotlinCompileCommandBuilder.versionCommand(plainConfig)
+        assertEquals("/toolchain/java/bin/java", command.first())
+        assertTrue(command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
+        assertEquals("-version", command.last())
+    }
 
-        val command = KotlinCompileCommandBuilder.build(task, plainConfig)
-
-        assertTrue(command.none { it == "-classpath" })
-        assertTrue(command.none { it.startsWith("-Xplugin=") })
+    @Test
+    fun `includes project Java sources for Kotlin symbol resolution`() {
+        val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
+        val command = KotlinCompileCommandBuilder.build(
+            task,
+            plainConfig.copy(javaSourceStubs = listOf("src/Greeter.java")),
+        )
+        assertTrue(command.contains("src/Greeter.java"))
     }
 
     @Test
     fun `rejects non-kotlin tasks`() {
-        val javaTask = CompileTask(
-            id = "compile:app:Main.java",
-            language = Language.JAVA,
-            sourcePath = "Main.java",
-            outputPath = "Main.class",
-        )
-
+        val javaTask = CompileTask("compile:app:Main.java", Language.JAVA, "Main.java", "Main.class")
         assertFailsWith<IllegalArgumentException> { KotlinCompileCommandBuilder.build(javaTask, plainConfig) }
     }
 }

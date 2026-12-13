@@ -3,28 +3,19 @@ package com.qtcreatormobile.buildengine
 /**
  * Conjunto curado (nao resolucao transitiva automatica de POM) das bibliotecas
  * essenciais para compilar um app Kotlin com Jetpack Compose + Material3.
- * Versoes reais e atuais, confirmadas em developer.android.com/jetpack/androidx/releases/compose
- * e no indice de plugins do Gradle (Kotlin 2.4.0 / Compose Compiler plugin 2.4.0).
- *
- * NOTA HONESTA: lista fixa, escolhida a dedo - nao e um resolvedor de
- * dependencias transitivas completo (que exigiria interpretar POMs
- * recursivamente, incluindo BOM e heranca de POM pai). Cobre o necessario para
- * telas comuns de Compose+Material3; bibliotecas adicionais exigiriam entradas
- * novas aqui ate um resolvedor transitivo de verdade existir.
+ * A lista e deliberadamente explicita; dependencias transitivas completas
+ * exigiriam um resolvedor Maven recursivo.
  */
 object ComposeMaterial3Artifacts {
-
     private const val ANDROIDX_ANNOTATION_VERSION = "1.9.1"
     private const val ANDROIDX_COLLECTION_VERSION = "1.5.0"
-    private const val KOTLIN_STDLIB_VERSION = "2.4.0"
+    const val KOTLIN_VERSION = "2.5.0"
 
     /** (coordenada, "aar" ou "jar", repositorio) */
     val artifacts: List<Triple<MavenCoordinate, String, String>> = listOf(
-        Triple(MavenCoordinate("org.jetbrains.kotlin", "kotlin-stdlib", KOTLIN_STDLIB_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
-
+        Triple(MavenCoordinate("org.jetbrains.kotlin", "kotlin-stdlib", KOTLIN_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
         Triple(MavenCoordinate("androidx.annotation", "annotation-jvm", ANDROIDX_ANNOTATION_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
         Triple(MavenCoordinate("androidx.collection", "collection-jvm", ANDROIDX_COLLECTION_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
-
         Triple(MavenCoordinate("androidx.compose.runtime", "runtime", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.ui", "ui", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.ui", "ui-graphics", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
@@ -33,26 +24,21 @@ object ComposeMaterial3Artifacts {
         Triple(MavenCoordinate("androidx.compose.foundation", "foundation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.animation", "animation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-
         Triple(MavenCoordinate("androidx.compose.material3", "material3", "1.4.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.material", "material-ripple", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-
         Triple(MavenCoordinate("androidx.activity", "activity-compose", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.activity", "activity", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime", "2.10.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-common", "2.10.0"), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
     )
 
-    /** Plugin compilador do Compose para Kotlin 2.4.0 - necessario para compilar @Composable. */
-    val composeCompilerPlugin = MavenCoordinate("org.jetbrains.kotlin", "kotlin-compose-compiler-plugin-embeddable", "2.4.0")
+    val composeCompilerPlugin = MavenCoordinate("org.jetbrains.kotlin", "kotlin-compose-compiler-plugin-embeddable", KOTLIN_VERSION)
 }
 
 /**
- * Instala o Kotlin completo: `kotlinc` + plugin compilador do Compose + as
- * bibliotecas de Compose/Material3. Tudo dentro de `toolchain/kotlin/` - `bin/`
- * para o compilador, `compose-libs/` para os jars (extraidos de `.aar` quando
- * necessario) que entram no classpath de qualquer compilacao que use Compose.
+ * Instala o compilador Kotlin, o plugin Compose e as bibliotecas Compose.
+ * A compilacao usa os JARs em lib/ via java Android, nao o script bin/kotlinc.
  */
 class KotlinInstaller(
     private val releaseResolver: GitHubReleaseResolver = GitHubReleaseResolver(),
@@ -63,11 +49,10 @@ class KotlinInstaller(
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: java.io.File) {
-        // 1) O compilador em si - distribuicao oficial JetBrains (JVM pura).
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
         val kotlincUrl = releaseResolver.resolveLatestAssetUrlAny(
             owner = "JetBrains", repo = "kotlin",
-            assetNameFragments = listOf("kotlin-compiler-"),
+            assetNameFragments = listOf("kotlin-compiler-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.zip"),
         )
         RemoteToolchainInstaller(
             downloadUrl = kotlincUrl,
@@ -78,7 +63,17 @@ class KotlinInstaller(
             stageListener = stageListener,
         ).install(installRootDir)
 
-        // 2) Plugin compilador do Compose + libs de Compose/Material3.
+        val requiredCompilerFiles = listOf(
+            "lib/kotlin-preloader.jar",
+            "lib/kotlin-compiler.jar",
+        )
+        val missing = requiredCompilerFiles.filterNot { java.io.File(installRootDir, it).isFile }
+        if (missing.isNotEmpty()) {
+            throw BuildEngineException(
+                "A distribuicao Kotlin foi extraida, mas faltam os ficheiros do compilador: ${missing.joinToString()}."
+            )
+        }
+
         stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         val libsDir = java.io.File(installRootDir, "compose-libs")
         libsDir.mkdirs()
@@ -90,6 +85,7 @@ class KotlinInstaller(
             downloadJarInto(libsDir, coordinate, packaging, repo)
             progressListener.onProgress(DownloadProgress((index + 1).toLong(), total.toLong()))
         }
+        java.io.File(installRootDir, ".kotlin-version").writeText(ComposeMaterial3Artifacts.KOTLIN_VERSION)
     }
 
     private fun downloadJarInto(libsDir: java.io.File, coordinate: MavenCoordinate, packaging: String, repo: String) {

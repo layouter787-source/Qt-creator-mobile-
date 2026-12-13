@@ -14,8 +14,10 @@ import com.qtcreatormobile.buildengine.D8Executor
 import com.qtcreatormobile.buildengine.DebugKeystoreDefaults
 import com.qtcreatormobile.buildengine.DebugKeystoreProvisioner
 import com.qtcreatormobile.buildengine.Dexer
+import com.qtcreatormobile.buildengine.JavaCompileCommandBuilder
 import com.qtcreatormobile.buildengine.JavaTaskExecutor
 import com.qtcreatormobile.buildengine.JavaToolchainConfig
+import com.qtcreatormobile.buildengine.KotlinCompileCommandBuilder
 import com.qtcreatormobile.buildengine.KotlinTaskExecutor
 import com.qtcreatormobile.buildengine.KotlinToolchainConfig
 import com.qtcreatormobile.buildengine.NdkConfig
@@ -34,7 +36,6 @@ enum class BuildVariant(val label: String, val title: String) {
     RELEASE("release", "Release"),
 }
 
-/** Chave de assinatura de um build release. */
 data class SigningSpec(
     val keystore: File,
     val storePassword: String,
@@ -53,7 +54,7 @@ data class BuildOutcome(
         get() = steps.joinToString("\n\n") { "[${if (it.succeeded) "OK" else "ERRO"}] ${it.stepName}\n${it.log}".trimEnd() }
 }
 
-/** Compila projetos inteiramente no aparelho, com as ferramentas instaladas (clang, javac, kotlinc, d8, aapt2, apksigner). */
+/** Compila projetos no aparelho usando Clang, JDK, Kotlin CLI, D8 e AAPT2. */
 class ProjectBuilder(private val app: Application) {
 
     fun build(
@@ -117,25 +118,30 @@ class ProjectBuilder(private val app: Application) {
         val cppRoot = File(toolchain, ToolchainLayout.subdirFor(Language.CPP))
         val kotlinRoot = File(toolchain, ToolchainLayout.subdirFor(Language.KOTLIN))
         val packagingRoot = File(toolchain, PackagingLayout.SUBDIR)
-        val java = File(javaRoot, "bin/java")
-        val javac = File(javaRoot, "bin/javac")
+        val java = File(javaRoot, PackagingLayout.JAVA_BINARY)
         val androidJar = File(packagingRoot, PackagingLayout.ANDROID_JAR)
         val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
         val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
         val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-        listOf(java, javac, androidJar, d8Jar, aapt2).forEach {
-            check(it.exists()) { "Ferramenta ausente: ${it.name}. Reinstale o ambiente em Configurações." }
+        listOf(java, androidJar, d8Jar, aapt2).forEach {
+            check(it.isFile) { "Ferramenta ausente: ${it.name}. Reinstale o ambiente em Configurações." }
         }
+
         val usesNative = target.sources.c.isNotEmpty() || target.sources.cpp.isNotEmpty()
         val clang = File(cppRoot, "usr/bin/clang")
         val sysroot = File(cppRoot, "sysroot")
         if (usesNative) {
-            check(clang.exists() && File(sysroot, "usr/include/android/native_activity.h").exists()) {
+            check(clang.isFile && File(sysroot, "usr/include/android/native_activity.h").isFile) {
                 "Toolchain C/C++ ou headers do NDK não estão instalados."
             }
         }
+
+        val kotlinCompilerJar = File(kotlinRoot, "lib/kotlin-compiler.jar")
+        val kotlinPreloaderJar = File(kotlinRoot, "lib/kotlin-preloader.jar")
         if (target.sources.kotlin.isNotEmpty()) {
-            check(File(kotlinRoot, "bin/kotlinc").exists()) { "Instale o Kotlin em Configurações antes de compilar este projeto." }
+            check(kotlinCompilerJar.isFile && kotlinPreloaderJar.isFile) {
+                "O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Configurações."
+            }
         }
 
         val buildDir = File(projectDir, "build")
@@ -152,22 +158,47 @@ class ProjectBuilder(private val app: Application) {
         val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
         val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
         val usesCompose = target.sources.kotlin.any { File(projectDir, it).readText().contains("androidx.compose") }
-        // So empacota no dex o que o app usa: a stdlib do Kotlin e, se houver Compose, as bibliotecas dele.
         val runtimeJars = composeJars.filter { path ->
             usesCompose || File(path).name.startsWith("kotlin-stdlib")
         }
         val androidClasspath = listOf(androidJar.absolutePath) + composeJars
         val classesDir = File(buildDir, "intermediates/${target.id}/classes")
         val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
+        val javaConfig = JavaToolchainConfig(
+            javaPath = java.absolutePath,
+            androidJarPath = androidJar.absolutePath,
+            classOutputDir = classesDir.absolutePath,
+            projectSources = target.sources.java,
+            classpathJars = composeJars,
+        )
+        val kotlinConfig = KotlinToolchainConfig(
+            javaPath = java.absolutePath,
+            kotlinHome = kotlinRoot.absolutePath,
+            classpathJars = androidClasspath,
+            composeCompilerPluginJar = if (usesCompose) kotlinPlugin else null,
+            classOutputDir = classesDir.absolutePath,
+            projectSources = target.sources.kotlin,
+            javaSourceStubs = target.sources.java,
+        )
+
+        // Probes reais: a presenca do ficheiro nao prova que o runtime/modulo do compilador arranca.
+        if (target.sources.java.isNotEmpty()) {
+            val probe = process.run(JavaCompileCommandBuilder.versionCommand(java.absolutePath), projectDir)
+            check(probe.succeeded) {
+                "O compilador Java do JDK nao iniciou (modulo jdk.compiler). ${probe.stderr.ifBlank { probe.stdout }}"
+            }
+        }
+        if (target.sources.kotlin.isNotEmpty()) {
+            val probe = process.run(KotlinCompileCommandBuilder.versionCommand(kotlinConfig), projectDir)
+            check(probe.succeeded) {
+                "O compilador Kotlin nao iniciou pelo runtime Java. Verifique os ficheiros lib/kotlin-*.jar. ${probe.stderr.ifBlank { probe.stdout }}"
+            }
+        }
 
         val executor = CompositeTaskExecutor(
             cppExecutor = CppTaskExecutor(ndk, process, projectDir),
-            javaExecutor = JavaTaskExecutor(JavaToolchainConfig(javac.absolutePath, androidJar.absolutePath, classesDir.absolutePath, target.sources.java), process, projectDir),
-            kotlinExecutor = KotlinTaskExecutor(
-                KotlinToolchainConfig(File(kotlinRoot, "bin/kotlinc").absolutePath, javaRoot.absolutePath, androidClasspath, kotlinPlugin, classesDir.absolutePath, target.sources.kotlin, target.sources.java),
-                process,
-                projectDir,
-            ),
+            javaExecutor = JavaTaskExecutor(javaConfig, process, projectDir),
+            kotlinExecutor = KotlinTaskExecutor(kotlinConfig, process, projectDir),
         )
         val dexer = object : Dexer {
             override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {

@@ -36,8 +36,8 @@ class JavaTaskExecutor(
 }
 
 /**
- * O script `kotlinc` oficial busca o Java via `JAVA_HOME` no ambiente do
- * processo. Por isso este executor sempre roda via [runWithEnv].
+ * O compilador Kotlin e iniciado pelo java Android, sem depender do script shell
+ * bin/kotlinc nem de JAVA_HOME ser interpretado pelo ambiente do processo.
  */
 class KotlinTaskExecutor(
     private val config: KotlinToolchainConfig,
@@ -60,7 +60,7 @@ class KotlinTaskExecutor(
         val command = KotlinCompileCommandBuilder.build(task, config, sources)
         File(task.outputPath).parentFile?.mkdirs()
 
-        val result = processRunner.runWithEnv(command, workingDir, mapOf("JAVA_HOME" to config.javaHome))
+        val result = processRunner.run(command, workingDir)
         if (result.succeeded && config.projectSources.isNotEmpty()) projectCompiled = true
 
         return TaskResult(

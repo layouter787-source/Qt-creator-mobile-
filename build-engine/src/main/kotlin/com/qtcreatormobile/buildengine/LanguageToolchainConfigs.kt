@@ -1,24 +1,22 @@
 package com.qtcreatormobile.buildengine
 
-/** Configuracao do toolchain Java on-device (javac). */
+/** Configuracao do JDK on-device usado para iniciar o compilador Java. */
 data class JavaToolchainConfig(
-    val javacPath: String,
+    val javaPath: String,
     val androidJarPath: String? = null,
     val classOutputDir: String? = null,
     val projectSources: List<String> = emptyList(),
+    val classpathJars: List<String> = emptyList(),
 )
 
 /**
- * Configuracao do toolchain Kotlin on-device (kotlinc).
- *
- * @param javaHome o script oficial `kotlinc` procura o Java via `JAVA_HOME` no
- *   ambiente do processo, nao aceita isso como argumento.
- * @param classpathJars jars do `-classpath` de toda compilacao (Compose/Material3/stdlib).
- * @param composeCompilerPluginJar quando presente, ativa `@Composable` via `-Xplugin=`.
+ * Configuracao do compilador Kotlin on-device.
+ * O compilador e iniciado por java + kotlin-preloader.jar + kotlin-compiler.jar;
+ * o script shell bin/kotlinc nao e executado.
  */
 data class KotlinToolchainConfig(
-    val kotlincPath: String,
-    val javaHome: String,
+    val javaPath: String,
+    val kotlinHome: String,
     val classpathJars: List<String> = emptyList(),
     val composeCompilerPluginJar: String? = null,
     val classOutputDir: String? = null,

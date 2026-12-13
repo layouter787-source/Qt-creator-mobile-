@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qtcreatormobile.buildengine.Aapt2TermuxInstaller
 import com.qtcreatormobile.buildengine.CachingToolchainProvisioner
+import com.qtcreatormobile.buildengine.ComposeMaterial3Artifacts
 import com.qtcreatormobile.buildengine.DownloadControl
 import com.qtcreatormobile.buildengine.DownloadPausedException
 import com.qtcreatormobile.buildengine.DownloadProgressListener
@@ -48,13 +49,6 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     @Volatile private var manuallyPaused = pausePreferences.getBoolean("manual_pause", false)
     @Volatile private var activeLanguage: Language? = null
     @Volatile private var activeJob: kotlinx.coroutines.Job? = null
-
-    /**
-     * Reserva ATOMICA da instalacao. startCppSetup() pode ser chamado ao mesmo tempo pelo
-     * MainActivity, pelo callback de rede (resumeSetup) e pelo botao "Tentar novamente"; checar
-     * so activeJob nao basta porque ele so e atribuido depois do launch. Duas instalacoes
-     * baixando o mesmo .part faziam uma delas falhar ao finalizar o arquivo.
-     */
     private val setupRunning = AtomicBoolean(false)
 
     private val lastFractions = ConcurrentHashMap<Language, Float>().apply {
@@ -85,25 +79,30 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     fun isInstalled(language: Language): Boolean = isFullyInstalled(language)
 
     private fun isFullyInstalled(language: Language): Boolean {
-        if (!mainBinaryFile(language).exists()) return false
+        if (!mainBinaryFile(language).isFile) return false
         return when (language) {
-            // O sysroot do NDK NAO faz parte do setup automatico: o usuario baixa o NDK e o importa
-            // (ver NdkImportViewModel), porque o pacote tem ~700 MB.
             Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
-            Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/material3-1.4.0.jar").exists()
-            Language.JAVA -> true
+            Language.KOTLIN -> {
+                val root = installRootDir(Language.KOTLIN)
+                File(root, "lib/kotlin-preloader.jar").isFile &&
+                    File(root, ".kotlin-version").takeIf { it.isFile }?.readText()?.trim() == ComposeMaterial3Artifacts.KOTLIN_VERSION &&
+                    File(root, "compose-libs/kotlin-stdlib-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.jar").isFile &&
+                    File(root, "compose-libs/material3-1.4.0.jar").isFile
+            }
+            Language.JAVA -> File(installRootDir(Language.JAVA), "bin/javac").isFile
         }
     }
 
     private fun isPackagingInstalled(): Boolean =
-        File(packagingDir, PackagingLayout.AAPT2_BINARY).exists() &&
-            File(packagingDir, PackagingLayout.D8_JAR).exists() &&
-            File(packagingDir, PackagingLayout.APKSIGNER_JAR).exists() &&
-            File(packagingDir, PackagingLayout.ANDROID_JAR).exists()
+        File(packagingDir, PackagingLayout.AAPT2_BINARY).isFile &&
+            File(packagingDir, PackagingLayout.D8_JAR).isFile &&
+            File(packagingDir, PackagingLayout.APKSIGNER_JAR).isFile &&
+            File(packagingDir, PackagingLayout.ANDROID_JAR).isFile
 
-    private fun isJdkInstalled(): Boolean = mainBinaryFile(Language.JAVA).exists()
+    private fun isJdkInstalled(): Boolean =
+        File(installRootDir(Language.JAVA), "bin/java").isFile &&
+            File(installRootDir(Language.JAVA), "bin/javac").isFile
 
-    /** libunwind.a e libatomic.a (runtime do Clang para Android) no prefixo do Clang. */
     private fun isNdkRuntimeInstalled(): Boolean {
         val libDir = File(installRootDir(Language.CPP), "usr/lib")
         return NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.all { File(libDir, it).let { lib -> lib.isFile && lib.length() > 0L } }
@@ -130,42 +129,33 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages, "clang", "packages.termux.dev (termux-main, aarch64)") {
                 TermuxToolchainInstaller(downloader = downloader, prefixAlias = prefixAlias, progressListener = progress, stageListener = stages)
             }
-            // Runtime do Clang para Android (libunwind.a/libatomic.a) via pacote Termux ndk-sysroot.
-            // Se faltar (instalacao anterior a este passo), o marcador e removido para forcar o passo.
             val runtimeMarker = File(installRootDir(Language.CPP), "usr/lib/${NdkRuntimeLibrariesInstaller.READY_MARKER}")
             if (!isNdkRuntimeInstalled()) runtimeMarker.delete()
             runStep(
-                runtimeMarker,
-                installRootDir(Language.CPP),
-                stateFlow,
-                stages,
-                "ndk-runtime",
+                runtimeMarker, installRootDir(Language.CPP), stateFlow, stages, "ndk-runtime",
                 "packages.termux.dev (pacote ndk-sysroot)",
                 extraRequiredFiles = NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.map { "usr/lib/$it" },
             ) {
                 NdkRuntimeLibrariesInstaller(
                     TermuxToolchainInstaller(
-                        rootPackage = "ndk-sysroot",
-                        downloader = downloader,
-                        prefixAlias = prefixAlias,
-                        progressListener = progress,
-                        stageListener = stages,
+                        rootPackage = "ndk-sysroot", downloader = downloader, prefixAlias = prefixAlias,
+                        progressListener = progress, stageListener = stages,
                     )
                 )
             }
-            runStep(mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages, "jdk", "github.com/itsaky/openjdk-17-android") {
+            runStep(
+                mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages,
+                "jdk-android-runtime", "github.com/itsaky/openjdk-17-android",
+                extraRequiredFiles = listOf("bin/javac"),
+            ) {
                 JdkInstaller(downloader = downloader, progressListener = progress, stageListener = stages)
             }
-            // aapt2 nativo: pacote do Termux (o antigo link direto do ReVanced Manager deu HTTP 404).
             runStep(File(packagingDir, PackagingLayout.AAPT2_BINARY), packagingDir, stateFlow, stages, "aapt2", "packages.termux.dev (pacote aapt2)") {
                 Aapt2TermuxInstaller(
                     termuxRoot = installRootDir(Language.CPP),
                     termuxInstaller = TermuxToolchainInstaller(
-                        rootPackage = "aapt2",
-                        downloader = downloader,
-                        prefixAlias = prefixAlias,
-                        progressListener = progress,
-                        stageListener = stages,
+                        rootPackage = "aapt2", downloader = downloader, prefixAlias = prefixAlias,
+                        progressListener = progress, stageListener = stages,
                     ),
                 )
             }
@@ -184,7 +174,28 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                 progressListener = progress,
                 stageListener = stages,
             )
-            CachingToolchainProvisioner(mainBinaryFile(Language.KOTLIN).absolutePath, installRootDir(Language.KOTLIN), installer, stages).ensureAvailable()
+            val kotlinRoot = installRootDir(Language.KOTLIN)
+            val versionMarker = File(kotlinRoot, ".kotlin-version")
+            if (!versionMarker.isFile || versionMarker.readText().trim() != ComposeMaterial3Artifacts.KOTLIN_VERSION) {
+                kotlinRoot.deleteRecursively()
+            }
+            val required = listOf(".kotlin-version", "lib/kotlin-compiler.jar", "lib/kotlin-preloader.jar") +
+                ComposeMaterial3Artifacts.artifacts.map { (coordinate, _, _) ->
+                    "compose-libs/${coordinate.artifact}-${coordinate.version}.jar"
+                } + "compose-libs/${ComposeMaterial3Artifacts.composeCompilerPlugin.artifact}-${ComposeMaterial3Artifacts.composeCompilerPlugin.version}.jar"
+            val manifest = ManifestSpec(
+                toolId = "kotlin-cli",
+                version = ComposeMaterial3Artifacts.KOTLIN_VERSION,
+                source = "github.com/JetBrains/kotlin",
+                requiredFiles = required,
+            )
+            CachingToolchainProvisioner(
+                mainBinaryFile(Language.KOTLIN).absolutePath,
+                installRootDir(Language.KOTLIN),
+                installer,
+                stages,
+                manifest,
+            ).ensureAvailable()
         }
     }
 
@@ -238,7 +249,6 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun launchSetup(language: Language, work: suspend (MutableStateFlow<ToolchainUiState>, DownloadProgressListener, ToolchainStageListener) -> Unit) {
-        // Reserva atomica: so uma instalacao por vez, mesmo com chamadas simultaneas.
         if (!setupRunning.compareAndSet(false, true)) return
         val stateFlow = states.getValue(language)
         val progress: DownloadProgressListener
@@ -274,10 +284,10 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                         ToolchainDownloadService.finish(getApplication(), success = true)
                         break
                     } catch (_: DownloadPausedException) {
-                        // O .part fica no disco; o loop retoma pela faixa HTTP na próxima tentativa.
+                        // O .part fica no disco; o loop retoma na proxima tentativa.
                     } catch (e: IOException) {
                         if (isPaused()) {
-                            // Desconectar a requisição ao pausar pode gerar IOException em alguns servidores.
+                            // Desconectar a requisicao ao pausar pode gerar IOException.
                         } else if (!hasValidatedInternet()) {
                             autoPauseReasons += "network"
                             syncPauseState()
@@ -311,13 +321,6 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    /**
-     * Instala (se preciso) uma ferramenta e confere sua integridade por manifesto SHA-256.
-     * [toolId] precisa ser unico por ferramenta: varias dividem a mesma pasta (ex.: aapt2 e
-     * android.jar em packaging/), e cada uma tem o proprio manifesto. Alem do arquivo esperado,
-     * [extraRequiredFiles] (relativos a [installRoot]) tambem entram no manifesto. A versao nao e
-     * conhecida por este metodo, entao e registrada como "nao registrada".
-     */
     private fun runStep(
         expectedFile: File,
         installRoot: File,

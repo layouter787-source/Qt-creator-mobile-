@@ -10,7 +10,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 class KotlinInstallerTest {
-
     private lateinit var tempDir: File
 
     @BeforeTest
@@ -23,19 +22,20 @@ class KotlinInstallerTest {
         tempDir.deleteRecursively()
     }
 
-    private fun zipBytes(entryName: String, content: String): ByteArray {
+    private fun zipBytes(entries: Map<String, String>): ByteArray {
         val f = File(tempDir, "z-${System.nanoTime()}.zip")
         ZipOutputStream(f.outputStream()).use { zip ->
-            zip.putNextEntry(ZipEntry(entryName))
-            zip.write(content.toByteArray())
-            zip.closeEntry()
+            entries.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
         }
         val bytes = f.readBytes()
         f.delete()
         return bytes
     }
 
-    /** .aar minimo de verdade: um zip contendo classes.jar. */
     private fun aarBytes(classesJarContent: String): ByteArray {
         val innerJar = File(tempDir, "inner-${System.nanoTime()}.jar")
         ZipOutputStream(innerJar.outputStream()).use { zip ->
@@ -45,7 +45,6 @@ class KotlinInstallerTest {
         }
         val jarBytes = innerJar.readBytes()
         innerJar.delete()
-
         val aar = File(tempDir, "a-${System.nanoTime()}.aar")
         ZipOutputStream(aar.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("classes.jar"))
@@ -58,17 +57,22 @@ class KotlinInstallerTest {
     }
 
     private val fakeKotlinRelease = """
-        { "assets": [ { "name": "kotlin-compiler-2.4.0.zip", "browser_download_url": "https://example.com/kotlin-compiler-2.4.0.zip" } ] }
+        { "assets": [ { "name": "kotlin-compiler-2.5.0.zip", "browser_download_url": "https://example.com/kotlin-compiler-2.5.0.zip" } ] }
     """.trimIndent()
 
     @Test
-    fun `installs kotlinc flattened and all compose-material3 jars (extracting aars) into compose-libs`() {
-        val kotlincZip = zipBytes("kotlinc/bin/kotlinc", "fake kotlinc launcher")
-
+    fun `installs the compiler jars and Compose libraries`() {
+        val compilerZip = zipBytes(
+            mapOf(
+                "kotlinc/bin/kotlinc" to "fake launcher",
+                "kotlinc/lib/kotlin-preloader.jar" to "preloader bytes",
+                "kotlinc/lib/kotlin-compiler.jar" to "compiler bytes",
+            )
+        )
         val downloader = object : Downloader {
             override fun download(url: String, destination: File, listener: DownloadProgressListener) {
                 val bytes = when {
-                    url.endsWith("kotlin-compiler-2.4.0.zip") -> kotlincZip
+                    url.endsWith("kotlin-compiler-2.5.0.zip") -> compilerZip
                     url.endsWith(".aar") -> aarBytes("class bytes for ${url.substringAfterLast('/')}")
                     else -> "jar bytes for ${url.substringAfterLast('/')}".toByteArray()
                 }
@@ -76,23 +80,38 @@ class KotlinInstallerTest {
                 listener.onProgress(DownloadProgress(bytes.size.toLong(), bytes.size.toLong()))
             }
         }
-
         val installer = KotlinInstaller(
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
         )
         val installRoot = File(tempDir, "kotlin")
-
         installer.install(installRoot)
 
-        assertTrue(File(installRoot, "bin/kotlinc").exists())
-        assertTrue(!File(installRoot, "kotlinc").exists()) // pasta-raiz do zip foi achatada
-
+        assertTrue(File(installRoot, "lib/kotlin-compiler.jar").isFile)
+        assertTrue(File(installRoot, "lib/kotlin-preloader.jar").isFile)
+        assertTrue(File(installRoot, ".kotlin-version").readText() == ComposeMaterial3Artifacts.KOTLIN_VERSION)
+        assertTrue(File(installRoot, "bin/kotlinc").isFile)
         val libsDir = File(installRoot, "compose-libs")
         assertTrue(File(libsDir, "runtime-1.12.0.jar").exists())
         assertTrue(File(libsDir, "material3-1.4.0.jar").exists())
-        assertTrue(File(libsDir, "kotlin-stdlib-2.4.0.jar").exists())
-        assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.4.0.jar").exists())
+        assertTrue(File(libsDir, "kotlin-stdlib-2.5.0.jar").exists())
+        assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").exists())
+    }
+
+    @Test
+    fun `rejects a Kotlin distribution without compiler runtime jars`() {
+        val compilerZip = zipBytes(mapOf("kotlinc/bin/kotlinc" to "launcher only"))
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                destination.writeBytes(compilerZip)
+            }
+        }
+        val installer = KotlinInstaller(
+            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            downloader = downloader,
+        )
+
+        kotlin.test.assertFailsWith<BuildEngineException> { installer.install(File(tempDir, "broken")) }
     }
 }

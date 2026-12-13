@@ -19,52 +19,45 @@ private class FakeEnvironmentProcessRunner(private val result: ProcessResult) : 
 
 class JavaTaskExecutorTest {
     @Test
-    fun `compiles a java task successfully`() {
+    fun `compiles Java through java and jdk.compiler`() {
         val runner = FakeProcessRunner(ProcessResult(0, "ok", ""))
-        val executor = JavaTaskExecutor(JavaToolchainConfig("/toolchain/java/bin/javac"), runner, File("."))
+        val executor = JavaTaskExecutor(JavaToolchainConfig("/toolchain/java/bin/java"), runner, File("."))
         val task = CompileTask("compile:app:Main.java", Language.JAVA, "Main.java", "build/Main.class")
-
         val result = executor.execute(task)
 
         assertTrue(result.succeeded)
+        assertEquals("/toolchain/java/bin/java", runner.lastCommand!!.first())
+        assertTrue(runner.lastCommand!!.contains("jdk.compiler/com.sun.tools.javac.Main"))
         assertTrue(runner.lastCommand!!.contains("Main.java"))
     }
 
     @Test
     fun `refuses non-java tasks`() {
         val runner = FakeProcessRunner(ProcessResult(0, "", ""))
-        val executor = JavaTaskExecutor(JavaToolchainConfig("/toolchain/java/bin/javac"), runner, File("."))
+        val executor = JavaTaskExecutor(JavaToolchainConfig("/toolchain/java/bin/java"), runner, File("."))
         val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
-
         kotlin.test.assertFailsWith<BuildEngineException> { executor.execute(task) }
     }
 }
 
 class KotlinTaskExecutorTest {
-
-    private fun config() = KotlinToolchainConfig(kotlincPath = "/toolchain/kotlin/bin/kotlinc", javaHome = "/toolchain/java")
+    private fun config() = KotlinToolchainConfig(
+        javaPath = "/toolchain/java/bin/java",
+        kotlinHome = "/toolchain/kotlin",
+    )
 
     @Test
-    fun `compiles a kotlin task successfully`() {
+    fun `compiles Kotlin using the JVM preloader`() {
         val runner = FakeProcessRunner(ProcessResult(0, "ok", ""))
         val executor = KotlinTaskExecutor(config(), runner, File("."))
         val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
-
         val result = executor.execute(task)
 
         assertTrue(result.succeeded)
+        assertEquals("/toolchain/java/bin/java", runner.lastCommand!!.first())
+        assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.preloading.Preloader"))
+        assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
         assertTrue(runner.lastCommand!!.contains("Main.kt"))
-    }
-
-    @Test
-    fun `passes JAVA_HOME to the process when the runner supports environment`() {
-        val runner = FakeEnvironmentProcessRunner(ProcessResult(0, "ok", ""))
-        val executor = KotlinTaskExecutor(config(), runner, File("."))
-        val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
-
-        executor.execute(task)
-
-        assertEquals("/toolchain/java", runner.lastEnv?.get("JAVA_HOME"))
     }
 
     @Test
@@ -72,7 +65,6 @@ class KotlinTaskExecutorTest {
         val runner = FakeProcessRunner(ProcessResult(0, "", ""))
         val executor = KotlinTaskExecutor(config(), runner, File("."))
         val task = CompileTask("compile:app:Main.java", Language.JAVA, "Main.java", "build/Main.class")
-
         kotlin.test.assertFailsWith<BuildEngineException> { executor.execute(task) }
     }
 }
@@ -83,15 +75,15 @@ class CompositeTaskExecutorTest {
         val cppRunner = FakeProcessRunner(ProcessResult(0, "cpp-ok", ""))
         val javaRunner = FakeProcessRunner(ProcessResult(0, "java-ok", ""))
         val kotlinRunner = FakeProcessRunner(ProcessResult(0, "kotlin-ok", ""))
-
         val composite = CompositeTaskExecutor(
             cppExecutor = CppTaskExecutor(NdkConfig("/t/clang", "/t/sysroot"), cppRunner, File(".")),
-            javaExecutor = JavaTaskExecutor(JavaToolchainConfig("/t/javac"), javaRunner, File(".")),
+            javaExecutor = JavaTaskExecutor(JavaToolchainConfig("/t/java/bin/java"), javaRunner, File(".")),
             kotlinExecutor = KotlinTaskExecutor(
-                KotlinToolchainConfig(kotlincPath = "/t/kotlinc", javaHome = "/t/java"), kotlinRunner, File("."),
+                KotlinToolchainConfig(javaPath = "/t/java/bin/java", kotlinHome = "/t/kotlin"),
+                kotlinRunner,
+                File("."),
             ),
         )
-
         val cppTask = CompileTask("compile:app:a.cpp", Language.CPP, "a.cpp", "a.o")
         val javaTask = CompileTask("compile:app:B.java", Language.JAVA, "B.java", "B.class")
         val kotlinTask = CompileTask("compile:app:C.kt", Language.KOTLIN, "C.kt", "C.class")

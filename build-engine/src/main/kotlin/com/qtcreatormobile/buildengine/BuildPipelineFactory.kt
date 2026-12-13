@@ -2,49 +2,42 @@ package com.qtcreatormobile.buildengine
 
 import java.io.File
 
-/** Executor de uma linguagem cujo toolchain nao esta instalado: falha com uma mensagem clara. */
+/** Executor de uma linguagem cujo toolchain nao esta instalado: falha com mensagem clara. */
 class MissingToolchainExecutor(private val message: String) : TaskExecutor {
     override fun execute(task: CompileTask) = TaskResult(task.id, false, message)
 }
 
-/**
- * Monta um [BuildPipeline] REAL (executores de verdade, sem fakes) a partir das
- * ferramentas instaladas em [ToolchainPaths]. E aqui que todas as pecas
- * construidas separadamente (clang, javac, kotlinc, aapt2, d8, apksigner,
- * keystore de debug) se encontram.
- */
 object BuildPipelineFactory {
-
     fun createTaskExecutor(paths: ToolchainPaths, processRunner: ProcessRunner, workingDir: File): TaskExecutor {
         val cpp = CppTaskExecutor(ndkConfig(paths), processRunner, workingDir)
-        val java = JavaTaskExecutor(JavaToolchainConfig(paths.javac.absolutePath), processRunner, workingDir)
-        val kotlin: TaskExecutor = if (paths.kotlinc.exists()) {
-            KotlinTaskExecutor(
-                KotlinToolchainConfig(
-                    kotlincPath = paths.kotlinc.absolutePath,
-                    javaHome = paths.javaDir.absolutePath,
-                    classpathJars = paths.kotlinClasspathJars(),
-                    composeCompilerPluginJar = paths.composeCompilerPluginJar(),
-                ),
-                processRunner,
-                workingDir,
-            )
-        } else {
-            MissingToolchainExecutor(
-                "O suporte a Kotlin ainda nao foi instalado neste aparelho (download opcional em Configuracoes)."
-            )
-        }
+        val java: TaskExecutor =
+            if (paths.java.isFile) {
+                JavaTaskExecutor(JavaToolchainConfig(javaPath = paths.java.absolutePath), processRunner, workingDir)
+            } else {
+                MissingToolchainExecutor("O JDK Android ainda nao esta instalado neste aparelho.")
+            }
+        val kotlin: TaskExecutor =
+            if (paths.java.isFile && paths.kotlinCompilerJar.isFile && paths.kotlinPreloaderJar.isFile) {
+                KotlinTaskExecutor(
+                    KotlinToolchainConfig(
+                        javaPath = paths.java.absolutePath,
+                        kotlinHome = paths.kotlinDir.absolutePath,
+                        classpathJars = paths.kotlinClasspathJars(),
+                        composeCompilerPluginJar = paths.composeCompilerPluginJar(),
+                    ),
+                    processRunner,
+                    workingDir,
+                )
+            } else {
+                MissingToolchainExecutor(
+                    "O suporte a Kotlin ou o runtime Java ainda nao esta instalado neste aparelho."
+                )
+            }
         return CompositeTaskExecutor(cpp, java, kotlin)
     }
 
-    /**
-     * Cria o pipeline completo. Gera o keystore de debug em processo Java, sem iniciar `keytool`.
-     */
     fun create(paths: ToolchainPaths, processRunner: ProcessRunner, workingDir: File): BuildPipeline {
-        DebugKeystoreProvisioner(
-            keystorePath = paths.debugKeystore.absolutePath,
-        ).ensureAvailable()
-
+        DebugKeystoreProvisioner(keystorePath = paths.debugKeystore.absolutePath).ensureAvailable()
         return BuildPipeline(
             taskExecutor = createTaskExecutor(paths, processRunner, workingDir),
             linkExecutor = CppLinkExecutor(ndkConfig(paths), processRunner, workingDir),
