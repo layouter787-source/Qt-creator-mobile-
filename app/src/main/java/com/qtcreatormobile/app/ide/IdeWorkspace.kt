@@ -855,7 +855,6 @@ private fun FileTreePanel(
                                     menu = false; onDialog(TreeDialog.Delete(entry.file))
                                 })
                             }
-                        }
                     }
                 }
             }
