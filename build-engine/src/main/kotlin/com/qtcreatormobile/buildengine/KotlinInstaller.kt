@@ -63,6 +63,10 @@ class KotlinInstaller(
             stageListener = stageListener,
         ).install(installRootDir)
 
+        // O JAR do Kotlin inclui JAnsi Linux/glibc; o runtime da app usa Android/Bionic.
+        // Remover apenas esse JNI incompativel mantem as classes Java e permite fallback sem terminal nativo.
+        AndroidJansiNativeSanitizer.sanitize(installRootDir)
+
         val requiredCompilerFiles = listOf(
             "lib/kotlin-preloader.jar",
             "lib/kotlin-compiler.jar",
