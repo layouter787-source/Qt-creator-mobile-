@@ -32,6 +32,25 @@ class ProjectTemplatesTest {
             assertEquals("Proj-${template.id}", model.name, template.id)
             assertEquals(AndroidSdkLevels.DEFAULT_TARGET_SDK, model.targets.single().targetSdk, template.id)
             assertEquals(AndroidSdkLevels.COMPILE_SDK, model.targets.single().compileSdk, template.id)
+
+            // Every generated project must also be a recognizable Android Gradle application.
+            assertTrue(File(dir, "settings.gradle.kts").readText().contains("""include(":app")"""), template.id)
+            assertTrue(File(dir, "build.gradle.kts").isFile, template.id)
+            assertTrue(File(dir, "gradle.properties").isFile, template.id)
+            assertTrue(File(dir, "gradle/libs.versions.toml").isFile, template.id)
+            assertTrue(File(dir, "gradle/wrapper/gradle-wrapper.properties").isFile, template.id)
+            val appGradle = File(dir, "app/build.gradle.kts").readText()
+            assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
+            assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
+            val manifest = File(dir, "app/src/main/AndroidManifest.xml")
+            assertTrue(manifest.isFile, template.id)
+            assertTrue(manifest.readText().contains("android.intent.action.MAIN"), template.id)
+            assertTrue(manifest.readText().contains("android.intent.category.LAUNCHER"), template.id)
+            if (template.id == ProjectTemplates.CPP_NATIVE) {
+                assertTrue(manifest.readText().contains("android.app.NativeActivity"), template.id)
+            } else {
+                assertTrue(manifest.readText().contains("com.exemplo.app.MainActivity"), template.id)
+            }
             for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
                 val icon = File(dir, "res/mipmap-$density/ic_launcher.png")
                 assertTrue(icon.isFile, "${template.id} missing launcher icon at $density")
