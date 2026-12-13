@@ -50,7 +50,7 @@ object ProjectTemplates {
     const val KOTLIN = "kotlin"
 
     /** Níveis oferecidos pelo formulário e aceitos pelo compilador atual do QT Creator Mobile. */
-    val supportedMinSdkLevels = listOf(26, 28, 30, 33, 34)
+    val supportedMinSdkLevels = (26..34).toList()
 
     val all: List<ProjectTemplate> = listOf(
         ProjectTemplate(CPP_NATIVE, "C/C++ Native + CMake", "Aplicativo Android nativo em C++ com CMakeLists.txt e NDK.", listOf("C++")),
@@ -145,9 +145,14 @@ object ProjectTemplates {
         appendLine("set(CMAKE_CXX_STANDARD 20)")
         appendLine("set(CMAKE_CXX_STANDARD_REQUIRED ON)")
         appendLine()
-        appendLine("add_library(app SHARED")
-        appendLine("    $source")
+        appendLine("file(GLOB_RECURSE APP_NATIVE_SOURCES CONFIGURE_DEPENDS")
+        appendLine("    src/native/*.c")
+        appendLine("    src/native/*.cpp")
+        appendLine("    src/native/*.cc")
+        appendLine("    src/native/*.cxx")
         appendLine(")")
+        appendLine()
+        appendLine("add_library(app SHARED \${APP_NATIVE_SOURCES})")
         appendLine()
         appendLine("target_include_directories(app PRIVATE \${CMAKE_CURRENT_SOURCE_DIR}/src/native/include)")
         appendLine("find_library(ANDROID_LOG_LIBRARY log)")

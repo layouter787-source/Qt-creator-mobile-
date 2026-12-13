@@ -40,7 +40,7 @@ class ProjectTemplatesTest {
                 val cmake = File(dir, "CMakeLists.txt")
                 assertTrue(cmake.isFile, "${template.id} must include CMakeLists.txt")
                 assertTrue(cmake.readText().contains("cmake_minimum_required"))
-                assertTrue(cmake.readText().contains("add_library(app SHARED"))
+                assertTrue(cmake.readText().contains("file(GLOB_RECURSE APP_NATIVE_SOURCES CONFIGURE_DEPENDS"))
                 assertTrue(File(dir, "src/native/include/qtcm_native.h").isFile)
             }
         }

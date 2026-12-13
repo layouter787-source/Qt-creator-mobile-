@@ -377,8 +377,12 @@ private fun NewProjectTemplatePicker(
 
 private fun androidReleaseLabel(api: Int): String = when (api) {
     26 -> "Android 8.0"
+    27 -> "Android 8.1"
     28 -> "Android 9"
+    29 -> "Android 10"
     30 -> "Android 11"
+    31 -> "Android 12"
+    32 -> "Android 12L"
     33 -> "Android 13"
     34 -> "Android 14"
     else -> "Android API $api"
@@ -458,7 +462,7 @@ private fun NewProjectFlow(
                     )
                 }
                 DropdownMenu(expanded = sdkMenuExpanded, onDismissRequest = { sdkMenuExpanded = false }) {
-                    listOf(26, 28, 30, 33, 34).forEach { api ->
+                    (26..34).forEach { api ->
                         DropdownMenuItem(
                             text = { Text("API $api · ${androidReleaseLabel(api)}") },
                             onClick = { minSdk = api; sdkMenuExpanded = false; error = null },
