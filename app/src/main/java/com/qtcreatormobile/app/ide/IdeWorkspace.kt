@@ -781,9 +781,13 @@ private fun WorkspaceSidebarHeader(
         WorkspaceSidebarTab(IdeIcons.folder, "Ficheiros", selected == Panel.FILES) { onSelect(Panel.FILES) }
         WorkspaceSidebarTab(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH) { onSelect(Panel.SEARCH) }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-            Icon(IdeIcons.close, contentDescription = "Fechar sidebar", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        WorkspaceToolbarButton(
+            IdeIcons.close,
+            "Fechar sidebar",
+            onClick = onClose,
+            boxSize = 32.dp,
+            iconSize = 16.dp,
+        )
     }
 }
 
@@ -891,7 +895,7 @@ private fun WorkspaceBottomItem(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(width = 48.dp, height = 34.dp).background(
+            Modifier.size(width = 40.dp, height = 36.dp).background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                 RoundedCornerShape(12.dp),
             ),
@@ -976,7 +980,7 @@ private fun FileTreePanel(
     Column(modifier = Modifier.fillMaxSize()) {
         // Scope chooser and tree actions share one compact tool-window row.
         Row(
-            modifier = Modifier.fillMaxWidth().height(38.dp).padding(start = 10.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
