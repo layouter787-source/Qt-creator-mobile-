@@ -32,6 +32,8 @@ object D8CommandBuilder {
             add("-cp")
             add(config.d8JarPath)
             add("com.android.tools.r8.D8")
+            config.androidJarPath?.let { add("--lib"); add(it) }
+            config.minApi?.let { add("--min-api"); add(it.toString()) }
             add("--output")
             add(outputDir)
             addAll(classFilePaths)
