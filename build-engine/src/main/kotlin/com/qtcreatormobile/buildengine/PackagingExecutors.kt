@@ -48,7 +48,18 @@ class D8Executor(
         File(outputDir).mkdirs()
         val command = D8CommandBuilder.build(classFilePaths, outputDir, config)
         val result = processRunner.run(command, workingDir)
-        return PackagingStepResult(result.succeeded, if (result.succeeded) result.stdout else result.stderr)
+        val diagnostics = listOf(result.stdout, result.stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
+        if (!result.succeeded) {
+            return PackagingStepResult(false, diagnostics.ifBlank { "D8 terminou com código de erro." })
+        }
+        val primaryDex = File(outputDir, "classes.dex")
+        if (!primaryDex.isFile || primaryDex.length() == 0L) {
+            return PackagingStepResult(
+                false,
+                "D8 terminou sem erro, mas não produziu classes.dex em $outputDir. $diagnostics".trim(),
+            )
+        }
+        return PackagingStepResult(true, diagnostics.ifBlank { "classes.dex gerado." })
     }
 }
 
