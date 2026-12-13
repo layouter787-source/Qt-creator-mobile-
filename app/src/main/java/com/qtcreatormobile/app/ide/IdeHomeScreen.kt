@@ -276,7 +276,7 @@ fun IdeHomeScreen(
                     }
                 }
 
-                if (!wideLayout) {
+                if (!wideLayout && !creating) {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -287,7 +287,7 @@ fun IdeHomeScreen(
                         HomeNavItem("Settings", IdeIcons.settings, false, onSettings, Modifier.weight(1f))
                     }
     
-                }                }
+                }
             }
         }
     }
