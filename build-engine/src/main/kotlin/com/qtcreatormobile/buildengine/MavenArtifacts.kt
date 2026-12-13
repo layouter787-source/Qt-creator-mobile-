@@ -5,9 +5,10 @@ import java.util.zip.ZipFile
 
 data class MavenCoordinate(val group: String, val artifact: String, val version: String) {
     /** Caminho relativo padrao Maven: group com pontos -> barras, depois artifact/versao. */
-    fun path(extension: String): String {
+    fun path(extension: String, classifier: String? = null): String {
         val groupPath = group.replace('.', '/')
-        return "$groupPath/$artifact/$version/$artifact-$version.$extension"
+        val suffix = if (classifier.isNullOrBlank()) "" else "-$classifier"
+        return "$groupPath/$artifact/$version/$artifact-$version$suffix.$extension"
     }
 }
 
@@ -38,11 +39,11 @@ class MavenArtifactDownloader(
  */
 object AarClassesJarExtractor {
     fun extractClassesJar(aarFile: File, destinationJar: File) {
-        ZipFile(aarFile).use { zip ->
-            val entry = zip.getEntry("classes.jar")
-                ?: throw BuildEngineException("'${aarFile.name}' nao contem classes.jar - nao e um .aar valido?")
-            destinationJar.parentFile?.mkdirs()
-            zip.getInputStream(entry).use { input -> destinationJar.outputStream().use { input.copyTo(it) } }
-        }
+        val extractionDir = File(destinationJar.parentFile ?: File("."), destinationJar.nameWithoutExtension + "-aar")
+        val contents = AarArtifactExtractor.extract(aarFile, extractionDir)
+        val classesJar = contents.classJars.firstOrNull()
+            ?: throw BuildEngineException("AAR sem classes.jar ou libs/*.jar: " + aarFile.name)
+        destinationJar.parentFile?.mkdirs()
+        classesJar.copyTo(destinationJar, overwrite = true)
     }
 }
