@@ -3,6 +3,7 @@ package com.qtcreatormobile.app.ide
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,6 +91,11 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current.density
+    val drawerWidth = (configuration.screenWidthDp * 0.84f).coerceAtMost(340f).dp
+    val maxBuildPanelHeight = (configuration.screenHeightDp * 0.72f).coerceAtLeast(180f)
+    var buildPanelHeight by remember { mutableFloatStateOf(320f.coerceAtMost(maxBuildPanelHeight)) }
 
     DisposableEffect(handle) {
         viewModel.attachEditor { path -> handle.currentText(path) }
@@ -197,8 +207,31 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     }
                 }
                 if (panel == Panel.BUILD) {
-                    Box(modifier = Modifier.fillMaxWidth().height(320.dp).background(MaterialTheme.colorScheme.surface)) {
-                        BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .height(buildPanelHeight.dp)
+                            .background(MaterialTheme.colorScheme.surface),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth()
+                                .height(22.dp)
+                                .pointerInput(maxBuildPanelHeight) {
+                                    detectVerticalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        buildPanelHeight = (buildPanelHeight - dragAmount / density)
+                                            .coerceIn(180f, maxBuildPanelHeight)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.width(38.dp).height(4.dp)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                        }
                     }
                 }
 
@@ -221,7 +254,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             if (panel == Panel.FILES) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Surface(
-                        modifier = Modifier.fillMaxHeight().width(300.dp).statusBarsPadding().navigationBarsPadding(),
+                        modifier = Modifier.fillMaxHeight().width(drawerWidth).statusBarsPadding().navigationBarsPadding(),
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 8.dp,
                     ) {
