@@ -9,6 +9,7 @@ import com.qtcreatormobile.aiclient.ChatMessage
 import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.projectmodel.ProjectFiles
 import java.io.File
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +40,11 @@ private const val SYSTEM_PROMPT =
         "(clang/NDK, javac, kotlinc, d8, aapt2). Responda no idioma do usuário, de forma objetiva, " +
         "e coloque todo código em blocos cercados por ``` com a linguagem indicada. " +
         "Quando receber CONTEXTO DO WORKSPACE, use os caminhos relativos e os conteúdos incluídos para analisar o projeto. " +
-        "Não afirme que leu ficheiros omitidos e nunca solicite nem exponha credenciais, tokens ou chaves privadas."
+        "Não afirme que leu ficheiros omitidos e nunca solicite nem exponha credenciais, tokens ou chaves privadas. " +
+        "Se precisares de consultar outros ficheiros do workspace, emite um único pedido neste formato exato: " +
+        "<qt_workspace_tool>{\"name\":\"read_file\",\"path\":\"src/Main.kt\"}</qt_workspace_tool>. " +
+        "Ferramentas disponíveis: list_files (path opcional), read_file (path obrigatório), search_files (query obrigatório). " +
+        "A aplicação executará apenas leituras dentro da pasta do projeto. Aguarda o resultado antes de responder."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -151,11 +156,40 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     append(clean)
                 }
-                AiClient(provider).chat(
-                    messages = listOf(ChatMessage(ChatMessage.SYSTEM, SYSTEM_PROMPT)) + history + ChatMessage(ChatMessage.USER, prompt),
-                    shouldStop = { stopRequested },
-                ) { delta ->
-                    _state.update { s -> s.copy(messages = s.messages.map { if (it.id == replyId) it.copy(text = it.text + delta) else it }) }
+                val conversation = mutableListOf<ChatMessage>()
+                conversation += ChatMessage(ChatMessage.SYSTEM, SYSTEM_PROMPT)
+                conversation += history
+                conversation += ChatMessage(ChatMessage.USER, prompt)
+
+                var toolTurns = 0
+                while (!stopRequested && toolTurns <= 6) {
+                    val response = AiClient(provider).chat(
+                        messages = conversation,
+                        shouldStop = { stopRequested },
+                    ) { delta ->
+                        _state.update { s ->
+                            s.copy(messages = s.messages.map { if (it.id == replyId) it.copy(text = it.text + delta) else it })
+                        }
+                    }
+                    val call = parseWorkspaceToolCall(response) ?: break
+                    if (toolTurns == 6) {
+                        _state.update { s ->
+                            s.copy(messages = s.messages.map {
+                                if (it.id == replyId) it.copy(text = it.text + "\n\nLimite de consultas ao workspace atingido.") else it
+                            })
+                        }
+                        break
+                    }
+                    conversation += ChatMessage(ChatMessage.ASSISTANT, response)
+                    val result = executeWorkspaceTool(workspaceRoot, call)
+                    conversation += ChatMessage(ChatMessage.USER, "Resultado da ferramenta ${call.name}:\n$result\n\nContinua a tarefa com base neste resultado.")
+                    _state.update { s ->
+                        s.copy(messages = s.messages.map {
+                            if (it.id == replyId) it.copy(text = "A consultar ${call.name}: ${call.path.ifBlank { call.query.ifBlank { "workspace" } }}…")
+                            else it
+                        })
+                    }
+                    toolTurns++
                 }
             } catch (e: AiException) {
                 failure = e.message
@@ -168,6 +202,97 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 s.copy(messages = messages, sending = false, error = failure)
             }
         }
+    }
+
+    private data class WorkspaceToolCall(val name: String, val path: String = "", val query: String = "")
+
+    private fun parseWorkspaceToolCall(response: String): WorkspaceToolCall? {
+        val open = "<qt_workspace_tool>"
+        val close = "</qt_workspace_tool>"
+        val start = response.lastIndexOf(open)
+        if (start < 0) return null
+        val end = response.indexOf(close, start + open.length)
+        if (end < 0) return null
+        return runCatching {
+            val json = JSONObject(response.substring(start + open.length, end).trim())
+            WorkspaceToolCall(
+                name = json.optString("name"),
+                path = json.optString("path"),
+                query = json.optString("query"),
+            )
+        }.getOrNull()?.takeIf { it.name in setOf("list_files", "read_file", "search_files") }
+    }
+
+    private fun executeWorkspaceTool(root: File?, call: WorkspaceToolCall): String {
+        if (root == null || !root.isDirectory) return "Erro: nenhum projeto está aberto."
+        return runCatching {
+            when (call.name) {
+                "list_files" -> {
+                    val dir = resolveWorkspacePath(root, call.path.ifBlank { "." })
+                    if (!dir.isDirectory) return@runCatching "Erro: o caminho não é uma pasta."
+                    val entries = ProjectFiles.allTextFiles(dir, limit = 1_000)
+                        .filterNot(::isSensitiveWorkspaceFile)
+                        .map { file -> file.relativeTo(root).path.replace(File.separatorChar, '/') }
+                        .take(400)
+                    if (entries.isEmpty()) "Nenhum ficheiro de texto encontrado nesta pasta."
+                    else entries.joinToString("\n")
+                }
+                "read_file" -> {
+                    val file = resolveWorkspacePath(root, call.path)
+                    if (!file.isFile || isSensitiveWorkspaceFile(file) || !ProjectFiles.isEditableText(file)) {
+                        return@runCatching "Erro: ficheiro inexistente, binário, demasiado grande ou protegido."
+                    }
+                    val content = file.inputStream().reader().use { reader ->
+                        val buffer = CharArray(24_000)
+                        val count = reader.read(buffer)
+                        if (count <= 0) "" else String(buffer, 0, count)
+                    }
+                    "Ficheiro: ${file.relativeTo(root).path.replace(File.separatorChar, '/')}\n```\n$content\n```"
+                }
+                "search_files" -> {
+                    val query = call.query.trim()
+                    if (query.isBlank()) return@runCatching "Erro: query vazia."
+                    val hits = mutableListOf<String>()
+                    for (file in ProjectFiles.allTextFiles(root, limit = 1_000)) {
+                        if (isSensitiveWorkspaceFile(file)) continue
+                        runCatching {
+                            file.useLines { lines ->
+                                lines.forEachIndexed { index, line ->
+                                    if (line.contains(query, ignoreCase = true) && hits.size < 100) {
+                                        val relative = file.relativeTo(root).path.replace(File.separatorChar, '/')
+                                        hits += "$relative:${index + 1}: ${line.trim().take(220)}"
+                                    }
+                                }
+                            }
+                        }
+                        if (hits.size >= 100) break
+                    }
+                    if (hits.isEmpty()) "Nenhuma ocorrência encontrada para '$query'." else hits.joinToString("\n")
+                }
+                else -> "Erro: ferramenta não reconhecida."
+            }
+        }.getOrElse { error -> "Erro ao consultar workspace: ${error.message ?: error.javaClass.simpleName}" }
+    }
+
+    private fun resolveWorkspacePath(root: File, relativePath: String): File {
+        val requested = relativePath.trim().ifBlank { "." }
+        if (File(requested).isAbsolute) throw SecurityException("Só são permitidos caminhos relativos ao projeto.")
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, requested).canonicalFile
+        if (target != canonicalRoot && !target.path.startsWith(canonicalRoot.path + File.separator)) {
+            throw SecurityException("O caminho solicitado sai da pasta do projeto.")
+        }
+        val relative = target.relativeTo(canonicalRoot).path
+        val blocked = relative.split(File.separatorChar).any { it in setOf(".git", ".gradle", ".idea", "build", "node_modules") }
+        if (blocked || isSensitiveWorkspaceFile(target)) throw SecurityException("Este caminho está protegido.")
+        return target
+    }
+
+    private fun isSensitiveWorkspaceFile(file: File): Boolean {
+        val name = file.name.lowercase()
+        return listOf(".env", "secret", "credential", "token", "password", "keystore", "private").any { name.contains(it) } ||
+            name == "local.properties" || name.endsWith(".jks") || name.endsWith(".keystore") ||
+            name.endsWith(".pem") || name.endsWith(".p12") || name.endsWith(".pfx")
     }
 
     /**
