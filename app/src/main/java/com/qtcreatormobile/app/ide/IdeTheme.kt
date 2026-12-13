@@ -10,15 +10,15 @@ import androidx.compose.ui.graphics.luminance
 
 /** Cores fixas (estado) que nao dependem da cor de destaque. */
 object IdeColors {
-    val Accent = Color(0xFFCDF04E)
-    val TextDim = Color(0xFF9AA08C)
-    val Text = Color(0xFFE6E9DC)
-    val Success = Color(0xFF3DDC5F)
+    val Accent = Color(0xFF6BE0C5)
+    val TextDim = Color(0xFFADB8CD)
+    val Text = Color(0xFFE2E8F4)
+    val Success = Color(0xFF52E39A)
     val Error = Color(0xFFFF8A75)
-    val Warning = Color(0xFFFFC857)
+    val Warning = Color(0xFFFFC36B)
 }
 
-val DefaultAccentArgb: Int = 0xFFCDF04E.toInt()
+val DefaultAccentArgb: Int = 0xFF6BE0C5.toInt()
 
 data class AppearanceSettings(
     val accent: Int = DefaultAccentArgb,
@@ -42,11 +42,11 @@ val AccentPresets: List<AccentPreset> = listOf(
 fun ideColorScheme(accentArgb: Int, amoled: Boolean): ColorScheme {
     val accent = Color(accentArgb)
     val onAccent = if (accent.luminance() > 0.45f) Color(0xFF151A05) else Color.White
-    val background = if (amoled) Color.Black else lerp(Color(0xFF12140F), accent, 0.015f)
-    val surface = lerp(if (amoled) Color(0xFF0B0B0B) else Color(0xFF1A1D16), accent, 0.04f)
-    val surfaceHigh = lerp(if (amoled) Color(0xFF171717) else Color(0xFF262A20), accent, 0.05f)
+    val background = if (amoled) Color.Black else lerp(Color(0xFF0E1425), accent, 0.015f)
+    val surface = lerp(if (amoled) Color(0xFF0B0B0B) else Color(0xFF182238), accent, 0.04f)
+    val surfaceHigh = lerp(if (amoled) Color(0xFF171717) else Color(0xFF222D45), accent, 0.05f)
     val container = lerp(background, accent, 0.24f)
-    val outline = lerp(Color(0xFF3A3F30), accent, 0.10f)
+    val outline = lerp(Color(0xFF33425E), accent, 0.10f)
     return darkColorScheme(
         primary = accent,
         onPrimary = onAccent,
