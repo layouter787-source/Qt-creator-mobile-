@@ -9,6 +9,8 @@ import com.qtcreatormobile.aiclient.ChatMessage
 import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.projectmodel.ProjectFiles
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,8 +18,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class UiMessage(val id: Long, val role: String, val text: String)
+
+data class PendingWorkspaceWrite(val path: String, val content: String, val replacing: Boolean)
 
 data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
@@ -27,6 +32,7 @@ data class AiUiState(
     val error: String? = null,
     val includeFile: Boolean = true,
     val includeWorkspace: Boolean = true,
+    val pendingWrite: PendingWorkspaceWrite? = null,
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
@@ -43,8 +49,10 @@ private const val SYSTEM_PROMPT =
         "Não afirme que leu ficheiros omitidos e nunca solicite nem exponha credenciais, tokens ou chaves privadas. " +
         "Se precisares de consultar outros ficheiros do workspace, emite um único pedido neste formato exato: " +
         "<qt_workspace_tool>{\"name\":\"read_file\",\"path\":\"src/Main.kt\"}</qt_workspace_tool>. " +
-        "Ferramentas disponíveis: list_files (path opcional), read_file (path obrigatório), search_files (query obrigatório). " +
-        "A aplicação executará apenas leituras dentro da pasta do projeto. Aguarda o resultado antes de responder."
+        "Ferramentas disponíveis: list_files (path opcional), read_file (path obrigatório), search_files (query obrigatório), " +
+        "write_file (path e content obrigatórios). write_file apenas prepara uma proposta: a aplicação pede aprovação humana " +
+        "antes de criar ou substituir qualquer ficheiro. Nunca uses caminhos absolutos nem tentes sair da pasta do projeto. " +
+        "Aguarda sempre o resultado da ferramenta antes de responder."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -55,6 +63,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     @Volatile private var stopRequested = false
     private var nextId = 1L
+    private var pendingWriteRoot: File? = null
 
     // ---------- provedores ----------
 
@@ -182,6 +191,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
                     val result = executeWorkspaceTool(workspaceRoot, call)
+                    if (call.name == "write_file") {
+                        _state.update { s ->
+                            s.copy(messages = s.messages.map {
+                                if (it.id == replyId) it.copy(text = "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
+                                else it
+                            })
+                        }
+                        break
+                    }
                     conversation += ChatMessage(ChatMessage.USER, "Resultado da ferramenta ${call.name}:\n$result\n\nContinua a tarefa com base neste resultado.")
                     _state.update { s ->
                         s.copy(messages = s.messages.map {
@@ -204,7 +222,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private data class WorkspaceToolCall(val name: String, val path: String = "", val query: String = "")
+    private data class WorkspaceToolCall(val name: String, val path: String = "", val query: String = "", val content: String = "")
 
     private fun parseWorkspaceToolCall(response: String): WorkspaceToolCall? {
         val open = "<qt_workspace_tool>"
@@ -219,8 +237,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 name = json.optString("name"),
                 path = json.optString("path"),
                 query = json.optString("query"),
+                content = json.optString("content"),
             )
-        }.getOrNull()?.takeIf { it.name in setOf("list_files", "read_file", "search_files") }
+        }.getOrNull()?.takeIf { it.name in setOf("list_files", "read_file", "search_files", "write_file") }
     }
 
     private fun executeWorkspaceTool(root: File?, call: WorkspaceToolCall): String {
@@ -269,9 +288,56 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (hits.isEmpty()) "Nenhuma ocorrência encontrada para '$query'." else hits.joinToString("\n")
                 }
+                "write_file" -> {
+                    val path = call.path.trim()
+                    if (path.isBlank()) return@runCatching "Erro: path vazio."
+                    if (call.content.length > 200_000) return@runCatching "Erro: proposta excede 200 KB."
+                    val target = resolveWorkspacePath(root, path)
+                    if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
+                    pendingWriteRoot = root
+                    _state.update { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
+                    "Proposta preparada. É necessária aprovação do utilizador antes da escrita."
+                }
                 else -> "Erro: ferramenta não reconhecida."
             }
         }.getOrElse { error -> "Erro ao consultar workspace: ${error.message ?: error.javaClass.simpleName}" }
+    }
+
+    fun rejectWorkspaceWrite() {
+        pendingWriteRoot = null
+        _state.update { it.copy(pendingWrite = null) }
+    }
+
+    fun approveWorkspaceWrite(onComplete: () -> Unit = {}) {
+        val pending = _state.value.pendingWrite ?: return
+        val root = pendingWriteRoot ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            var failure: String? = null
+            try {
+                val target = resolveWorkspacePath(root, pending.path)
+                if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
+                target.parentFile?.mkdirs()
+                val temp = File(target.parentFile, ".${target.name}.qtcm-tmp")
+                temp.writeText(pending.content)
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: Exception) {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } catch (error: Exception) {
+                failure = error.message ?: error.javaClass.simpleName
+            }
+            pendingWriteRoot = null
+            _state.update { current ->
+                val updatedMessages = current.messages.mapIndexed { index, message ->
+                    if (index == current.messages.lastIndex && message.role == ChatMessage.ASSISTANT) {
+                        message.copy(text = message.text + if (failure == null) "\n\nFicheiro ${pending.path} gravado após aprovação." else "\n\nFalha ao gravar ${pending.path}: $failure")
+                    } else message
+                }
+                current.copy(messages = updatedMessages, pendingWrite = null, error = failure)
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
+        }
     }
 
     private fun resolveWorkspacePath(root: File, relativePath: String): File {
