@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +106,13 @@ fun IdeHomeScreen(
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wideLayout = maxWidth >= 840.dp && !creating
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (wideLayout) {
+                    HomeWideSidebar(onProjects = onRefresh, onLogs = onLogs, onSettings = onSettings)
+                }
+                Column(modifier = Modifier.weight(1f).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             if (creating) {
                 if (selectedTemplate == null) {
                     NewProjectTemplatePicker(
@@ -268,15 +276,18 @@ fun IdeHomeScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HomeNavItem("Projects", IdeIcons.folder, true, onRefresh, Modifier.weight(1f))
-                    HomeNavItem("Build logs", IdeIcons.terminal, false, onLogs, Modifier.weight(1f))
-                    HomeNavItem("Settings", IdeIcons.settings, false, onSettings, Modifier.weight(1f))
-                }
+                if (!wideLayout) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HomeNavItem("Projects", IdeIcons.folder, true, onRefresh, Modifier.weight(1f))
+                        HomeNavItem("Build logs", IdeIcons.terminal, false, onLogs, Modifier.weight(1f))
+                        HomeNavItem("Settings", IdeIcons.settings, false, onSettings, Modifier.weight(1f))
+                    }
+    
+                }                }
             }
         }
     }
@@ -315,6 +326,74 @@ private fun ProjectLauncherIcon(iconFile: java.io.File?) {
     }
 }
 
+@Composable
+private fun HomeWideSidebar(
+    onProjects: () -> Unit,
+    onLogs: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxHeight()) {
+        Column(
+            modifier = Modifier
+                .width(220.dp)
+                .fillMaxHeight()
+                .background(HomePalette.SurfaceRaised)
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "QT Creator Mobile",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HomePalette.Text,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 16.dp),
+            )
+            HomeSidebarItem("Projects", IdeIcons.folder, selected = true, onClick = onProjects)
+            HomeSidebarItem("Build logs", IdeIcons.terminal, selected = false, onClick = onLogs)
+            HomeSidebarItem("Settings", IdeIcons.settings, selected = false, onClick = onSettings)
+        }
+        Box(
+            modifier = Modifier.width(1.dp).fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+    }
+}
+
+@Composable
+private fun HomeSidebarItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(
+                if (selected) HomePalette.MintDark else Color.Transparent,
+                RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = if (selected) HomePalette.Mint else HomePalette.Muted,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) HomePalette.Mint else HomePalette.Muted,
+            maxLines = 1,
+        )
+    }
+}
 @Composable
 private fun HomeNavItem(
     label: String,
