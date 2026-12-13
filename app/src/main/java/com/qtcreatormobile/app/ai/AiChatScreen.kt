@@ -75,6 +75,7 @@ fun AiChatScreen(
     fileName: String?,
     fileText: () -> String?,
     projectRoot: File? = null,
+    onWorkspaceChanged: () -> Unit = {},
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
@@ -193,6 +194,41 @@ fun AiChatScreen(
                 }
             }
         }
+    }
+
+    state.pendingWrite?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::rejectWorkspaceWrite,
+            title = { Text(if (pending.replacing) "Confirmar substituição" else "Criar ficheiro") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pending.path, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        if (pending.replacing) "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar."
+                        else "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            pending.content.take(1800),
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            maxLines = 14,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
+                    Text("Aprovar e gravar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
+            },
+        )
     }
 }
 
