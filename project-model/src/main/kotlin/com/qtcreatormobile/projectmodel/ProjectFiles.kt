@@ -6,7 +6,11 @@ import java.io.File
 object ProjectFiles {
     const val MAX_EDITABLE_BYTES: Long = 2L * 1024 * 1024
 
-    private val ALWAYS_HIDDEN = setOf(".git", ".gradle", ".idea", ".DS_Store")
+    private val PROJECT_HIDDEN = setOf(".git", ".gradle", ".idea", ".DS_Store")
+    private val ALL_FILES_HIDDEN = setOf(".git", ".DS_Store")
+
+    /** Two complementary tree shapes: a focused project tree and the raw workspace file system. */
+    enum class TreeMode { PROJECT, ALL_FILES }
 
     /** Uma linha da arvore de arquivos. [depth] 0 = filho direto da raiz. */
     data class Entry(val file: File, val depth: Int, val isDirectory: Boolean)
@@ -30,28 +34,67 @@ object ProjectFiles {
         }.getOrDefault(false)
     }
 
-    private fun visibleChildren(dir: File, showBuild: Boolean): List<File> =
+    private fun visibleChildren(dir: File, mode: TreeMode): List<File> =
         (dir.listFiles() ?: emptyArray())
-            .filter { it.name !in ALWAYS_HIDDEN && (showBuild || !(it.isDirectory && it.name == "build")) }
+            .filter { child ->
+                val hidden = if (mode == TreeMode.PROJECT) child.name in PROJECT_HIDDEN else child.name in ALL_FILES_HIDDEN
+                !hidden && (mode == TreeMode.ALL_FILES || !(child.isDirectory && child.name == "build"))
+            }
             .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
 
-    /** Lista a arvore como linhas planas; so desce nas pastas de [expanded] (caminhos absolutos). */
-    fun visibleTree(root: File, expanded: Set<String>, showBuild: Boolean = false): List<Entry> {
+    /** Lista a árvore como linhas planas; só desce nas pastas de [expanded] (caminhos absolutos). */
+    fun visibleTree(root: File, expanded: Set<String>, mode: TreeMode = TreeMode.PROJECT): List<Entry> {
         val rows = mutableListOf<Entry>()
+        val rootPath = runCatching { root.canonicalFile.toPath() }.getOrNull() ?: return rows
+        val visited = HashSet<String>()
+
         fun walk(dir: File, depth: Int) {
-            for (child in visibleChildren(dir, showBuild)) {
-                rows += Entry(child, depth, child.isDirectory)
-                if (child.isDirectory && child.absolutePath in expanded) walk(child, depth + 1)
+            val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return
+            if (!canonical.toPath().startsWith(rootPath) || !visited.add(canonical.path)) return
+            for (child in visibleChildren(canonical, mode)) {
+                val isDirectory = child.isDirectory
+                rows += Entry(child, depth, isDirectory)
+                if (isDirectory && child.absolutePath in expanded) walk(child, depth + 1)
             }
         }
         walk(root, 0)
         return rows
     }
 
+    /**
+     * Returns the canonical paths of visible directories. The traversal is bounded and guards against
+     * symlink loops, so "Expand all" cannot recurse forever or enumerate an unbounded external tree.
+     */
+    fun allDirectories(root: File, mode: TreeMode = TreeMode.PROJECT, maxDirectories: Int = 2_000): Set<String> {
+        val result = LinkedHashSet<String>()
+        val rootCanonical = runCatching { root.canonicalFile }.getOrNull() ?: return result
+        val rootPath = rootCanonical.toPath()
+        val visited = HashSet<String>()
+
+        fun walk(dir: File, depth: Int) {
+            if (depth >= 64 || result.size >= maxDirectories) return
+            val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return
+            if (!canonical.toPath().startsWith(rootPath) || !visited.add(canonical.path)) return
+            for (child in visibleChildren(canonical, mode)) {
+                if (!child.isDirectory) continue
+                result += child.absolutePath
+                if (result.size >= maxDirectories) break
+                walk(child, depth + 1)
+                if (result.size >= maxDirectories) break
+            }
+        }
+        walk(rootCanonical, 0)
+        return result
+    }
+
+    /** Compatibilidade com chamadores antigos que expõem a pasta build por um booleano. */
+    fun visibleTree(root: File, expanded: Set<String>, showBuild: Boolean): List<Entry> =
+        visibleTree(root, expanded, if (showBuild) TreeMode.ALL_FILES else TreeMode.PROJECT)
+
     /** Todos os arquivos editaveis do projeto (para "ir para arquivo" e busca), sem a pasta build. */
     fun allTextFiles(root: File, limit: Int = 5000): List<File> =
         root.walkTopDown()
-            .onEnter { it.name !in ALWAYS_HIDDEN && !(it != root && it.name == "build") }
+            .onEnter { it.name !in PROJECT_HIDDEN && !(it != root && it.name == "build") }
             .filter { it.isFile && isEditableText(it) }
             .take(limit)
             .toList()
