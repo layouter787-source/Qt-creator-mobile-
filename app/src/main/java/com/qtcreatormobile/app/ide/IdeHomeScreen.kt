@@ -1,6 +1,9 @@
 package com.qtcreatormobile.app.ide
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -83,11 +86,18 @@ fun IdeHomeScreen(
     onSettings: () -> Unit,
     onLogs: () -> Unit,
     onRefresh: () -> Unit,
+    onSetIcon: (ProjectEntry, Uri) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(null) }
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
     var moreMenu by remember { mutableStateOf(false) }
+    var iconTarget by remember { mutableStateOf<ProjectEntry?>(null) }
+    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val target = iconTarget
+        if (uri != null && target != null) onSetIcon(target, uri)
+        iconTarget = null
+    }
 
     BackHandler(enabled = creating) {
         if (selectedTemplate != null) selectedTemplate = null else creating = false
@@ -237,6 +247,14 @@ fun IdeHomeScreen(
                                         }
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                             DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
+                                            DropdownMenuItem(
+                                                text = { Text("Change app icon") },
+                                                onClick = {
+                                                    menu = false
+                                                    iconTarget = entry
+                                                    iconPicker.launch("image/*")
+                                                },
+                                            )
                                             DropdownMenuItem(
                                                 text = { Text("Delete") },
                                                 leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
