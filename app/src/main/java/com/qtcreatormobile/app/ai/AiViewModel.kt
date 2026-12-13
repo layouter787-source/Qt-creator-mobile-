@@ -183,6 +183,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             s.copy(messages = s.messages.map { if (it.id == replyId) it.copy(text = it.text + delta) else it })
                         }
                     }
+                    if (stopRequested) break
                     val call = parseWorkspaceToolCall(response) ?: break
                     if (toolTurns == 6) {
                         _state.update { s ->
