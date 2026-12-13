@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qtcreatormobile.app.ide.IdeIcons
+import com.qtcreatormobile.app.ide.IdeUiMetrics
 import com.qtcreatormobile.projectmodel.AndroidSdkLevels
 import com.qtcreatormobile.projectmodel.Language
 
