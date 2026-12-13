@@ -7,6 +7,8 @@ import com.qtcreatormobile.aiclient.AiClient
 import com.qtcreatormobile.aiclient.AiException
 import com.qtcreatormobile.aiclient.ChatMessage
 import com.qtcreatormobile.aiclient.ProviderConfig
+import com.qtcreatormobile.projectmodel.ProjectFiles
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ data class AiUiState(
     val sending: Boolean = false,
     val error: String? = null,
     val includeFile: Boolean = true,
+    val includeWorkspace: Boolean = true,
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
@@ -96,6 +99,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(includeFile = value) }
     }
 
+    fun setIncludeWorkspace(value: Boolean) {
+        _state.update { it.copy(includeWorkspace = value) }
+    }
+
     fun clearChat() {
         stopRequested = true
         _state.update { it.copy(messages = emptyList(), error = null, sending = false) }
@@ -109,7 +116,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(error = null) }
     }
 
-    fun send(text: String, fileName: String?, fileText: String?) {
+    fun send(text: String, fileName: String?, fileText: String?, workspaceRoot: File? = null) {
         val snapshot = _state.value
         val provider = snapshot.active
         if (provider == null) {
@@ -120,11 +127,6 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty() || snapshot.sending) return
 
         val history = snapshot.messages.filter { it.text.isNotBlank() }.takeLast(20).map { ChatMessage(it.role, it.text) }
-        val prompt = if (snapshot.includeFile && fileName != null && fileText != null) {
-            "Arquivo aberto no editor ($fileName):\n```\n${fileText.take(24_000)}\n```\n\n$clean"
-        } else {
-            clean
-        }
         val userMessage = UiMessage(nextId++, ChatMessage.USER, clean)
         val replyId = nextId++
         stopRequested = false
@@ -135,6 +137,18 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
             try {
+                val prompt = buildString {
+                    if (snapshot.includeWorkspace && workspaceRoot != null) {
+                        val workspace = buildWorkspaceSnapshot(workspaceRoot)
+                        if (workspace.isNotBlank()) append(workspace).append("\n\n")
+                    }
+                    if (snapshot.includeFile && fileName != null && fileText != null) {
+                        append("Ficheiro atualmente aberto (versão mais recente do editor): ")
+                            .append(fileName).append("\n```\n")
+                            .append(fileText.take(24_000)).append("\n```\n\n")
+                    }
+                    append(clean)
+                }
                 AiClient(provider).chat(
                     messages = listOf(ChatMessage(ChatMessage.SYSTEM, SYSTEM_PROMPT)) + history + ChatMessage(ChatMessage.USER, prompt),
                     shouldStop = { stopRequested },
@@ -152,5 +166,47 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 s.copy(messages = messages, sending = false, error = failure)
             }
         }
+    }
+
+    /**
+     * Dá ao modelo contexto de leitura do workspace ativo sem expor credenciais.
+     * A captura é limitada para proteger RAM, latência e a janela de contexto do provedor.
+     */
+    private fun buildWorkspaceSnapshot(root: File): String {
+        if (!root.isDirectory) return ""
+        val excludedDirs = setOf(".git", ".gradle", ".idea", "build", "node_modules", ".kotlin", ".cxx")
+        val secretNameParts = listOf(".env", "secret", "credential", "token", "password", "keystore", "private")
+        val files = ProjectFiles.allTextFiles(root, limit = 240).filter { file ->
+            val name = file.name.lowercase()
+            val relative = runCatching { file.relativeTo(root).path.lowercase() }.getOrDefault(name)
+            val excludedPath = relative.split(File.separatorChar).any { it in excludedDirs }
+            val sensitive = secretNameParts.any { name.contains(it) } ||
+                name.endsWith(".jks") || name.endsWith(".keystore") || name.endsWith(".pem") ||
+                name.endsWith(".p12") || name.endsWith(".pfx") || name == "local.properties"
+            !excludedPath && !sensitive
+        }
+        val output = StringBuilder()
+        output.append("CONTEXTO DO WORKSPACE (snapshot de leitura; caminhos relativos à raiz):\n")
+        var included = 0
+        var omitted = 0
+        for (file in files) {
+            if (output.length >= 46_000) { omitted++; continue }
+            val source = runCatching { file.readText() }.getOrNull() ?: continue
+            val safe = source.lineSequence().map { line ->
+                if (Regex("(?i)(password|token|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
+                    "[linha omitida: possível credencial]"
+                else line
+            }.joinToString("\n").take(3_000)
+            if (safe.isBlank()) continue
+            val relative = runCatching { file.relativeTo(root).invariantSeparatorsPath }.getOrDefault(file.name)
+            val block = "\n--- $relative ---\n```\n$safe\n```\n"
+            if (output.length + block.length > 48_000) { omitted++; continue }
+            output.append(block)
+            included++
+        }
+        output.append("\nFicheiros incluídos: ").append(included)
+        if (omitted > 0) output.append("; ficheiros omitidos por limite de contexto: ").append(omitted)
+        output.append(". Ficheiros de credenciais e pastas de build/cache não são enviados.")
+        return output.toString()
     }
 }
