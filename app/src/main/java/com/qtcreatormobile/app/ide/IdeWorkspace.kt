@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -446,6 +447,8 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
     var logQuery by remember { mutableStateOf("") }
     var logFilter by remember { mutableIntStateOf(0) }
     var logcatQuery by remember { mutableStateOf("") }
+    val buildLogListState = rememberLazyListState()
+    val logcatListState = rememberLazyListState()
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == 3) viewModel.startLogcat() else viewModel.stopLogcat()
@@ -599,12 +602,18 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                         entry.message.contains(logQuery, ignoreCase = true) ||
                         entry.channel.contains(logQuery, ignoreCase = true))
                 }
+                LaunchedEffect(visibleLogs.size, selectedTab) {
+                    if (selectedTab == 1 && visibleLogs.isNotEmpty()) {
+                        buildLogListState.animateScrollToItem(visibleLogs.lastIndex)
+                    }
+                }
                 if (visibleLogs.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text("No build output yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
+                        state = buildLogListState,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -730,12 +739,18 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 val visibleLogs = state.logcatEntries.filter {
                     logcatQuery.isBlank() || it.message.contains(logcatQuery, ignoreCase = true)
                 }
+                LaunchedEffect(visibleLogs.size, selectedTab) {
+                    if (selectedTab == 3 && visibleLogs.isNotEmpty()) {
+                        logcatListState.animateScrollToItem(visibleLogs.lastIndex)
+                    }
+                }
                 if (visibleLogs.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text("No Logcat entries.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
+                        state = logcatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
