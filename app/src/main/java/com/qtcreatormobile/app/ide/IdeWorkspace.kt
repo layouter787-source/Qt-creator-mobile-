@@ -311,7 +311,13 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 onConfirm = { name -> viewModel.createFolder(current.parent, name) },
                 onDismiss = { dialog = null },
             )
-            is TreeDialog.Rename -> NameDialog("Renomear", current.file.name, "Renomear", { name -> viewModel.rename(current.file, name) }) { dialog = null }
+            is TreeDialog.Rename -> NameDialog(
+                title = "Renomear",
+                initial = current.file.name,
+                confirmLabel = "Renomear",
+                onConfirm = { name -> viewModel.rename(current.file, name) },
+                onDismiss = { dialog = null },
+            )
             is TreeDialog.Delete -> AlertDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text("Excluir ${current.file.name}?") },
