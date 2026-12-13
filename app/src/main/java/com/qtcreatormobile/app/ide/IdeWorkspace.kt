@@ -564,7 +564,7 @@ private fun FileTreePanel(
     var viewMenu by remember { mutableStateOf(false) }
     var selectedPath by remember(project) { mutableStateOf<String?>(null) }
 
-    val declaredModules = remember(project) {
+    val declaredModules = remember(project, state.tree) {
         runCatching {
             BuildWorkspaceLoader.loadFromFile(File(project, BuildWorkspaceLoader.FILE_NAME)).modules
         }.getOrDefault(emptyList())
