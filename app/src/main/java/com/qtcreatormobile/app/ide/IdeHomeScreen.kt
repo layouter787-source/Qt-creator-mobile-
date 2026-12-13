@@ -336,6 +336,12 @@ private fun NewProjectTemplatePicker(
                     selected = category == item,
                     onClick = { category = item },
                     label = { Text("$item  $count") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = HomePalette.SurfaceRaised,
+                        labelColor = HomePalette.Muted,
+                        selectedContainerColor = HomePalette.MintDark,
+                        selectedLabelColor = HomePalette.Mint,
+                    ),
                 )
             }
         }
