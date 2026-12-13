@@ -107,7 +107,7 @@ fun IdeHomeScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val wideLayout = maxWidth >= 840.dp && !creating
+            val wideLayout = maxWidth >= IdeUiMetrics.Layout.wideHomeBreakpoint && !creating
             Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (wideLayout) {
                     HomeWideSidebar(onProjects = onRefresh, onLogs = onLogs, onSettings = onSettings)
@@ -337,7 +337,7 @@ private fun HomeWideSidebar(
     Row(modifier = Modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier
-                .width(220.dp)
+                .width(IdeUiMetrics.Layout.homeSidebarWidth)
                 .fillMaxHeight()
                 .background(HomePalette.SurfaceRaised)
                 .padding(horizontal = 12.dp, vertical = 16.dp),
@@ -371,7 +371,7 @@ private fun HomeSidebarItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(IdeUiMetrics.Layout.homeSidebarItemHeight)
             .background(
                 if (selected) HomePalette.MintDark else Color.Transparent,
                 RoundedCornerShape(12.dp),
