@@ -67,6 +67,14 @@ class TermuxToolchainInstaller(
 
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
         val closure = indexResolver.resolveDependencyClosure(repoBaseUrl, rootPackage)
+        if (closure.unresolved.isNotEmpty()) {
+            throw BuildEngineException(
+                "Não foi possível resolver todas as dependências de '$rootPackage' para a ABI Android: " +
+                    closure.unresolved.sorted().joinToString(", ") +
+                    ". A instalação foi interrompida antes de descarregar ou ativar pacotes."
+            )
+        }
+        if (closure.packages.isEmpty()) throw BuildEngineException("O índice APT não devolveu pacotes para '$rootPackage'.")
 
         // Alvos absolutos de links simbolicos apontam para o diretorio REAL (qualquer tamanho serve).
         val symlinkRewrite = TermuxConstants.PREFIX to usrDir.absolutePath
@@ -74,8 +82,19 @@ class TermuxToolchainInstaller(
         val totalPackages = closure.packages.size
         val completedPackages = File(installRootDir, ".completed-packages").apply { mkdirs() }
         closure.packages.forEachIndexed { index, pkg ->
-            val marker = File(completedPackages, pkg.name)
-            if (marker.exists()) {
+            val markerIdentity = listOf(
+                pkg.name,
+                pkg.version.orEmpty(),
+                pkg.architecture.orEmpty(),
+                pkg.sha256.orEmpty(),
+                pkg.size?.toString().orEmpty(),
+                pkg.downloadUrl,
+            ).joinToString("\n")
+            val markerHash = MessageDigest.getInstance("SHA-256")
+                .digest(markerIdentity.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val marker = File(completedPackages, "${pkg.name}-${markerHash.take(20)}.complete")
+            if (marker.isFile && runCatching { marker.readText() == markerIdentity }.getOrDefault(false)) {
                 progressListener.onProgress(DownloadProgress((index + 1).toLong(), totalPackages.toLong()))
                 return@forEachIndexed
             }
@@ -89,7 +108,7 @@ class TermuxToolchainInstaller(
                 }
                 verifyPackage(debFile, pkg.size, pkg.sha256)
                 DebPackageExtractor.extract(debFile, installRootDir, symlinkPrefixRewrite = symlinkRewrite)
-                marker.createNewFile()
+                marker.writeText(markerIdentity)
                 extracted = true
             } finally {
                 if (extracted) {

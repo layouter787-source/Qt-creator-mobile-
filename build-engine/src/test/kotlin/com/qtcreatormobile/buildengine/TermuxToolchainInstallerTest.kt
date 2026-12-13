@@ -182,4 +182,28 @@ class TermuxToolchainInstallerTest {
         assertTrue(Files.isSymbolicLink(aliasLink.toPath()))
         assertEquals("conteudo real", File(realUsr, "marker.txt").readText())
     }
+    @Test
+    fun `does not download when any required dependency is unresolved`() {
+        val index = """
+            Package: clang
+            Version: 1.0
+            Architecture: aarch64
+            Depends: missing-library (>= 2.0)
+            Filename: pool/clang.deb
+        """.trimIndent()
+        val downloader = CountingDownloader(emptyMap())
+        val installer = TermuxToolchainInstaller(
+            indexResolver = TermuxPackageIndexResolver(TextFetcher { index }),
+            downloader = downloader,
+            prefixAlias = alias,
+            linkAlias = false,
+        )
+
+        val error = assertFailsWith<BuildEngineException> { installer.install(File(tempDir, "cpp")) }
+
+        assertTrue(error.message!!.contains("missing-library"))
+        assertEquals(0, downloader.calls)
+        assertTrue(!File(tempDir, "cpp/.completed-packages").exists())
+    }
+
 }

@@ -1,62 +1,110 @@
 package com.qtcreatormobile.buildengine
 
-/**
- * Resolve a URL de download de pacotes .deb dentro do repositorio real do
- * Termux (formato apt padrao), incluindo suas DEPENDENCIAS - sem isso, baixar
- * so o `.deb` do `clang` nao e suficiente: ele depende de `libllvm`, `libc++`
- * etc., e sem essas bibliotecas o binario nao roda.
- */
+/** Conservative Termux APT resolver. Missing requirements stop installation. */
 class TermuxPackageIndexResolver(
     private val textFetcher: TextFetcher = HttpTextFetcher(),
 ) {
-    /** Resolve so a URL de um pacote, sem as dependencias. */
     fun resolveDownloadUrl(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): String {
         val index = fetchIndex(repoBaseUrl, arch)
-        val pkg = index[packageName]
-            ?: throw BuildEngineException("Pacote '$packageName' nao encontrado no indice de $repoBaseUrl.")
+        val pkg = index[packageName]?.takeIf { supportsArchitecture(it, arch) }
+            ?: throw BuildEngineException("Pacote '$packageName' para ABI '$arch' não encontrado no índice de $repoBaseUrl.")
         return "$repoBaseUrl/${pkg.filename}"
     }
 
-    /**
-     * Resolve [packageName] e toda a arvore de dependencias dele, na ordem
-     * certa de instalacao (dependencias primeiro). Pacotes citados em `Depends`
-     * que nao existem no indice entram em [DependencyClosure.unresolved].
-     */
     fun resolveDependencyClosure(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): DependencyClosure {
         val index = fetchIndex(repoBaseUrl, arch)
-        val visited = LinkedHashSet<String>()
-        val unresolved = mutableSetOf<String>()
+        val ordered = mutableListOf<AptPackage>()
+        val visited = mutableSetOf<String>()
+        val visiting = linkedSetOf<String>()
+        val unresolved = linkedSetOf<String>()
 
         fun visit(name: String) {
             if (name in visited) return
-            val pkg = index[name] ?: run { unresolved += name; return }
+            if (name in visiting) throw BuildEngineException("Ciclo de dependências APT: ${(visiting + name).joinToString(" -> ")}")
+            val pkg = index[name]
+            if (pkg == null || !supportsArchitecture(pkg, arch)) {
+                unresolved += name
+                return
+            }
+
+            visiting += name
+            for (group in pkg.preDepends + pkg.dependencyGroups) {
+                val candidate = group.firstOrNull { dependency ->
+                    dependency.appliesTo(arch) && index[dependency.name]?.let { possible ->
+                        supportsArchitecture(possible, arch) && satisfiesVersion(possible, dependency)
+                    } == true
+                }
+                if (candidate == null) {
+                    val applicable = group.filter { it.appliesTo(arch) }
+                    unresolved += applicable.joinToString(" | ") { it.describe() }
+                        .ifBlank { group.joinToString(" | ") { it.describe() } }
+                } else {
+                    visit(candidate.name)
+                }
+            }
+            visiting -= name
             visited += name
-            for (group in pkg.depends) {
-                val chosen = group.firstOrNull { it in index }
-                if (chosen != null) visit(chosen) else unresolved += group.first()
+            ordered += pkg
+        }
+
+        visit(packageName)
+        if (unresolved.isEmpty()) {
+            val selected = ordered.associateBy { it.name }
+            for (pkg in ordered) for (group in pkg.conflicts) {
+                val conflict = group.firstOrNull { dep ->
+                    dep.appliesTo(arch) && selected[dep.name]?.let { other ->
+                        other.name != pkg.name && satisfiesVersion(other, dep)
+                    } == true
+                }
+                if (conflict != null) throw BuildEngineException("Conflito APT: '${pkg.name}' conflita com '${conflict.describe()}'.")
             }
         }
-        visit(packageName)
 
-        val ordered = visited.sortedBy { name -> dependencyDepth(name, index) }
-        val packages = ordered.map { name ->
-            val pkg = index.getValue(name)
-            ResolvedPackage(name, "$repoBaseUrl/${pkg.filename}", pkg.sha256, pkg.size)
-        }
-        return DependencyClosure(packages, unresolved)
+        return DependencyClosure(
+            packages = ordered.map { pkg ->
+                ResolvedPackage(
+                    name = pkg.name,
+                    downloadUrl = "$repoBaseUrl/${pkg.filename}",
+                    sha256 = pkg.sha256,
+                    size = pkg.size,
+                    version = pkg.version,
+                    architecture = pkg.architecture ?: arch,
+                )
+            },
+            unresolved = unresolved,
+        )
     }
 
-    /** Profundidade = 0 para folhas, maior para quem depende de mais coisas. */
-    private fun dependencyDepth(name: String, index: Map<String, AptPackage>, seen: Set<String> = emptySet()): Int {
-        if (name in seen) return 0
-        val pkg = index[name] ?: return 0
-        val childDepths = pkg.depends.mapNotNull { group -> group.firstOrNull { it in index } }
-            .map { dependencyDepth(it, index, seen + name) }
-        return 1 + (childDepths.maxOrNull() ?: -1)
+    private fun satisfiesVersion(pkg: AptPackage, dependency: AptDependency): Boolean {
+        val op = dependency.versionOperator ?: return true
+        val required = dependency.version ?: return false
+        val actual = pkg.version ?: return false
+        val order = DebianVersionComparator.compare(actual, required)
+        return when (op) {
+            "<<" -> order < 0
+            "<=" -> order <= 0
+            "=" -> order == 0
+            ">=" -> order >= 0
+            ">>" -> order > 0
+            else -> false
+        }
+    }
+
+    private fun supportsArchitecture(pkg: AptPackage, requested: String): Boolean {
+        val actual = pkg.architecture ?: return true
+        return actual.equals("all", true) || normalizeArchitecture(actual) == normalizeArchitecture(requested)
+    }
+
+    private fun normalizeArchitecture(value: String) = when (value.lowercase()) {
+        "arm64" -> "aarch64"
+        else -> value.lowercase()
     }
 
     private fun fetchIndex(repoBaseUrl: String, arch: String): Map<String, AptPackage> {
-        val indexUrl = "$repoBaseUrl/dists/stable/main/binary-$arch/Packages"
-        return AptIndexParser.parse(textFetcher.fetch(indexUrl))
+        val normalizedArch = normalizeArchitecture(arch)
+        require(normalizedArch in setOf("aarch64", "arm")) { "ABI APT não suportada: '$arch'." }
+        val index = AptIndexParser.parse(textFetcher.fetch("$repoBaseUrl/dists/stable/main/binary-$normalizedArch/Packages"))
+        if (index.isEmpty()) throw BuildEngineException("O índice APT de '$normalizedArch' veio vazio ou inválido.")
+        return index
     }
 }
