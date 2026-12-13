@@ -140,7 +140,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 buildLogFile.parentFile?.mkdirs()
                 entries.forEach { entry ->
                     val safeMessage = entry.message.replace("\t", " ").replace("\n", "\\n")
-                    buildLogFile.appendText("\${entry.timestampMillis}\t\${entry.channel}\t$safeMessage\n")
+                    buildLogFile.appendText("${entry.timestampMillis}\t${entry.channel}\t$safeMessage\n")
                 }
             }
             _state.update { current ->
@@ -196,7 +196,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun fullBuildLog(): String = runCatching {
         if (buildLogFile.isFile) buildLogFile.readText() else
-            _state.value.buildLogEntries.joinToString("\n") { "\${it.displayTime()} [\${it.channel}] \${it.message}" }
+            _state.value.buildLogEntries.joinToString("\n") { "${it.displayTime()} [${it.channel}] ${it.message}" }
     }.getOrDefault("Não foi possível ler o ficheiro de log.")
 
     fun startLogcat() {
@@ -210,6 +210,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                     .redirectErrorStream(true)
                     .start()
                 logcatProcess = process
+                if (!isActive) {
+                    process.destroyForcibly()
+                    return@launch
+                }
                 _state.update {
                     it.copy(logcatRunning = true, logcatStatus = "Own app process only · PID $pid")
                 }
