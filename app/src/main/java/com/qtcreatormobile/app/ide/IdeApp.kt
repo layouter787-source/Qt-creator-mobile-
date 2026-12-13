@@ -105,6 +105,8 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
             onCreate = viewModel::createProject,
             suggestPackage = viewModel::suggestPackage,
             onSettings = { route = "hub" },
+            onLogs = { route = "logs" },
+            onRefresh = viewModel::refreshProjects,
         )
         else -> {
             BackHandler { viewModel.closeProject() }
