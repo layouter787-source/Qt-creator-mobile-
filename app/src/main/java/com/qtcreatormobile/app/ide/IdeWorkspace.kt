@@ -68,6 +68,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qtcreatormobile.app.ai.AiChatScreen
 import com.qtcreatormobile.app.ai.AiViewModel
 import com.qtcreatormobile.projectmodel.ProjectFiles
+import com.qtcreatormobile.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -454,6 +455,11 @@ private fun FileTreePanel(
     var viewMenu by remember { mutableStateOf(false) }
     var selectedPath by remember(project) { mutableStateOf<String?>(null) }
 
+    val declaredModules = remember(project) {
+        runCatching {
+            BuildWorkspaceLoader.loadFromFile(File(project, BuildWorkspaceLoader.FILE_NAME)).modules
+        }.getOrDefault(emptyList())
+    }
     val visibleEntries = remember(state.tree, treeQuery, project) {
         if (treeQuery.isBlank()) state.tree else {
             val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
@@ -545,6 +551,56 @@ private fun FileTreePanel(
                 DropdownMenuItem(text = { Text("All files") }, onClick = {
                     viewMenu = false; onModeChange(ProjectFiles.TreeMode.ALL_FILES)
                 })
+            }
+        }
+
+        if (declaredModules.isNotEmpty()) {
+            Text(
+                "MODULES",
+                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 3.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            declaredModules.forEach { module ->
+                val moduleDir = File(project, module.path)
+                val moduleExpanded = moduleDir.absolutePath in state.expanded
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .clickable { if (moduleDir.isDirectory) onToggle(moduleDir) }
+                        .padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProjectTreeIcon(
+                        file = moduleDir,
+                        isDirectory = true,
+                        expanded = moduleExpanded,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            module.id,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${module.type.yamlValue} · ${module.path}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        "${module.dependencies.size} deps",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
