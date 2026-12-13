@@ -82,7 +82,7 @@ data class BuildWorkspace(
             if (!MODULE_ID.matches(module.id)) {
                 throw ProjectModelException("ID de modulo invalido: '${module.id}'.")
             }
-            if (!isSafeRelativePath(module.path)) {
+            if (!isSafeRelativePath(module.path, allowWorkspaceRoot = true)) {
                 throw ProjectModelException("Caminho de modulo invalido ou fora do workspace: '${module.path}'.")
             }
             if (module.namespace != null && !JAVA_PACKAGE.matches(module.namespace)) {
@@ -134,7 +134,8 @@ data class BuildWorkspace(
         private val MAVEN_ARTIFACT = Regex("^[A-Za-z0-9_.-]+$")
         private val MAVEN_VERSION = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
-        private fun isSafeRelativePath(value: String): Boolean {
+        private fun isSafeRelativePath(value: String, allowWorkspaceRoot: Boolean = false): Boolean {
+            if (allowWorkspaceRoot && value == ".") return true
             if (value.isBlank() || value.contains(92.toChar()) || value.startsWith('/') ||
                 Regex("^[A-Za-z]:").containsMatchIn(value)
             ) return false
