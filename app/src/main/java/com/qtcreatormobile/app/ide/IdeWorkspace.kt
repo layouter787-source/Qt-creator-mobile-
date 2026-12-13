@@ -326,16 +326,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 onConfirm = { name -> viewModel.rename(current.file, name) },
                 onDismiss = { dialog = null },
             )
-            is TreeDialog.Transfer -> NameDialog(
-                title = if (current.copy) "Copiar para" else "Mover para",
-                initial = ".",
-                confirmLabel = if (current.copy) "Copiar" else "Mover",
-                location = "Origem: ${ProjectFiles.relativePath(project, current.file)}",
-                fieldLabel = "Pasta de destino",
-                helper = "Indica um caminho relativo ao projeto. Usa . para a raiz ou, por exemplo, app/src/main.",
+            is TreeDialog.Transfer -> DirectoryPickerDialog(
+                projectRoot = project,
+                source = current.file,
+                copy = current.copy,
                 onConfirm = { destination ->
-                    if (current.copy) viewModel.copyEntry(current.file, destination)
-                    else viewModel.moveEntry(current.file, destination)
+                    val relative = ProjectFiles.relativePath(project, destination).ifBlank { "." }
+                    if (current.copy) viewModel.copyEntry(current.file, relative)
+                    else viewModel.moveEntry(current.file, relative)
                 },
                 onDismiss = { dialog = null },
             )
@@ -447,6 +445,93 @@ private fun NameDialog(
                 val result = onConfirm(value)
                 if (result == null) onDismiss() else error = result
             }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+
+@Composable
+private fun DirectoryPickerDialog(
+    projectRoot: File,
+    source: File,
+    copy: Boolean,
+    onConfirm: (File) -> String?,
+    onDismiss: () -> Unit,
+) {
+    val root = remember(projectRoot) { projectRoot.canonicalFile }
+    var current by remember(source) {
+        mutableStateOf((source.parentFile ?: root).canonicalFile)
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    val safeCurrent = remember(current, root) {
+        runCatching { current.canonicalFile }.getOrNull()
+            ?.takeIf { it.toPath().startsWith(root.toPath()) && it.isDirectory } ?: root
+    }
+    val folders = remember(safeCurrent) {
+        safeCurrent.listFiles().orEmpty()
+            .filter { it.isDirectory && runCatching { it.canonicalFile.toPath().startsWith(root.toPath()) }.getOrDefault(false) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (copy) "Copiar para…" else "Mover para…") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        ProjectFiles.relativePath(root, safeCurrent).ifBlank { projectRoot.name },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(
+                        enabled = safeCurrent != root,
+                        onClick = { safeCurrent.parentFile?.let { current = it } },
+                    ) { Text("Subir") }
+                }
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                ) {
+                    items(folders, key = { it.absolutePath }) { folder ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { current = folder; error = null }
+                                .padding(vertical = 7.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ProjectTreeIcon(file = folder, isDirectory = true, expanded = false)
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                folder.name,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (folders.isEmpty()) {
+                    Text(
+                        "Esta pasta não contém subpastas.",
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val message = onConfirm(safeCurrent)
+                if (message == null) onDismiss() else error = message
+            }) { Text(if (copy) "Copiar aqui" else "Mover aqui") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
