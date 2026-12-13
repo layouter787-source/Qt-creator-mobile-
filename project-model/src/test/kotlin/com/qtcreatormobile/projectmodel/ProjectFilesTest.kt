@@ -58,11 +58,11 @@ class ProjectFilesTest {
 
         val byType = ProjectFiles.visibleTree(
             root,
-            emptySet(),
+            setOf(File(root, "src").absolutePath, File(root, "src/native").absolutePath),
             ProjectFiles.TreeMode.ALL_FILES,
             ProjectFiles.TreeSort.TYPE,
         )
-        assertEquals(listOf("build", "src", "logo.bin", "main.cpp", "README.md"), byType.map { it.file.name })
+        assertEquals(listOf("build", "src", "native", "main.cpp", "logo.bin", "README.md"), byType.map { it.file.name })
         assertEquals(listOf(0, 1, 2, 0, 0), expanded.map { it.depth })
 
         assertTrue(ProjectFiles.visibleTree(root, emptySet(), showBuild = true).any { it.file.name == "build" })
