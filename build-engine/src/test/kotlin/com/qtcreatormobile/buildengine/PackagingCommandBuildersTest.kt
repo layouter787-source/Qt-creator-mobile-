@@ -17,6 +17,18 @@ class Aapt2LinkCommandBuilderTest {
         assertEquals("app/AndroidManifest.xml", command[command.indexOf("--manifest") + 1])
         assertEquals("build/app/output/app.apk", command[command.indexOf("-o") + 1])
     }
+
+    @Test
+    fun `includes compiled Android resources when provided`() {
+        val config = Aapt2Config("/tools/aapt2", "/tools/android.jar")
+        val command = Aapt2LinkCommandBuilder.build(
+            "build/AndroidManifest.xml",
+            "build/app.apk",
+            config,
+            "build/compiled-resources.zip",
+        )
+        assertEquals("build/compiled-resources.zip", command[command.indexOf("-R") + 1])
+    }
 }
 
 class D8CommandBuilderTest {
