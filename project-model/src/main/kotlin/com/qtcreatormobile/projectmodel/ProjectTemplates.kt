@@ -131,18 +131,22 @@ object ProjectTemplates {
                 }
             }
             ensureDefaultLauncherIcons(dir)
-            GradleAndroidProject.write(
-                root = dir,
-                name = name,
-                packageName = packageName,
-                minSdk = minSdk,
-                targetSdk = targetSdk,
-                compileSdk = compileSdk,
-                hasKotlin = templateId == KOTLIN || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
-                hasJava = templateId == JAVA || templateId == JAVA_CPP || templateId == KOTLIN_JAVA_CPP,
-                hasNative = templateId == CPP_NATIVE || templateId == JAVA_CPP || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
-                nativeActivity = templateId == CPP_NATIVE,
-            )
+            // Pure NativeActivity projects use the Clang/NDK + AAPT2 pipeline directly.
+            // Do not generate Gradle/JVM scaffolding for a project with no Java/Kotlin sources.
+            if (templateId != CPP_NATIVE) {
+                GradleAndroidProject.write(
+                    root = dir,
+                    name = name,
+                    packageName = packageName,
+                    minSdk = minSdk,
+                    targetSdk = targetSdk,
+                    compileSdk = compileSdk,
+                    hasKotlin = templateId == KOTLIN || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
+                    hasJava = templateId == JAVA || templateId == JAVA_CPP || templateId == KOTLIN_JAVA_CPP,
+                    hasNative = templateId == JAVA_CPP || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
+                    nativeActivity = false,
+                )
+            }
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
