@@ -647,6 +647,27 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         refreshTree()
     }
 
+    /** Abre no explorador o módulo selecionado e todos os seus diretórios ancestrais. */
+    fun revealDirectory(directory: File) {
+        val current = _state.value
+        val root = current.project?.canonicalFile ?: return
+        val target = runCatching { directory.canonicalFile }.getOrNull() ?: return
+        if (!target.isDirectory || !target.toPath().startsWith(root.toPath())) return
+
+        val expanded = current.expanded.toMutableSet()
+        var cursor: File? = target
+        while (cursor != null && cursor.toPath().startsWith(root.toPath())) {
+            expanded += cursor.absolutePath
+            if (cursor == root) break
+            cursor = cursor.parentFile
+        }
+        _state.update { state ->
+            if (state.project?.canonicalFile == root) state.copy(expanded = expanded) else state
+        }
+        saveTreeExpansion(root, current.treeMode, expanded)
+        refreshTree()
+    }
+
     /** Expand/collapse every directory in the selected tree view, with a bounded background traversal. */
     fun setAllFoldersExpanded(expand: Boolean) {
         val current = _state.value
