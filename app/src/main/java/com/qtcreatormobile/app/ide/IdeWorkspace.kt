@@ -77,6 +77,7 @@ private enum class Panel { NONE, FILES, SEARCH, BUILD }
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
     data class NewFolder(val parent: File) : TreeDialog
+    data class NewTypedFile(val parent: File, val extension: String, val title: String) : TreeDialog
     data class Rename(val file: File) : TreeDialog
     data class Delete(val file: File) : TreeDialog
     data class Transfer(val file: File, val copy: Boolean) : TreeDialog
@@ -327,6 +328,20 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 fieldLabel = "Nome ou caminho relativo",
                 helper = "Também podes criar vários níveis, por exemplo: src/native/include",
                 onConfirm = { name -> viewModel.createFolder(current.parent, name) },
+                onDismiss = { dialog = null },
+            )
+            is TreeDialog.NewTypedFile -> NameDialog(
+                title = current.title,
+                initial = "",
+                confirmLabel = "Criar",
+                location = "Local: ${ProjectFiles.relativePath(project, current.parent)}",
+                fieldLabel = "Nome",
+                helper = "A extensão ${current.extension} será adicionada automaticamente.",
+                onConfirm = { rawName ->
+                    val clean = rawName.trim()
+                    val fileName = if (clean.endsWith(current.extension, ignoreCase = true)) clean else clean + current.extension
+                    viewModel.createFile(current.parent, fileName)
+                },
                 onDismiss = { dialog = null },
             )
             is TreeDialog.Rename -> NameDialog(
@@ -786,12 +801,29 @@ private fun FileTreePanel(
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (entry.isDirectory) {
+                                    val relativeDirectory = entry.file.absolutePath
+                                        .replace(File.separatorChar, '/')
                                     DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFile(entry.file))
                                     })
                                     DropdownMenuItem(text = { Text("Nova pasta") }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFolder(entry.file))
                                     })
+                                    if (relativeDirectory.contains("/src/java")) {
+                                        DropdownMenuItem(text = { Text("Nova classe Java") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Nova classe Java"))
+                                        })
+                                    }
+                                    if (relativeDirectory.contains("/src/kotlin")) {
+                                        DropdownMenuItem(text = { Text("Novo ficheiro Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Novo ficheiro Kotlin"))
+                                        })
+                                    }
+                                    if (entry.file.name.equals("res", ignoreCase = true)) {
+                                        DropdownMenuItem(text = { Text("Novo recurso XML") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".xml", "Novo recurso XML"))
+                                        })
+                                    }
                                 } else {
                                     DropdownMenuItem(text = { Text("Abrir") }, onClick = {
                                         menu = false; onOpen(entry.file)
