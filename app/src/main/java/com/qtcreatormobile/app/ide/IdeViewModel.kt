@@ -849,7 +849,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val target = File(destination, from.name)
         if (target.exists()) return "Já existe um item chamado '${target.name}' no destino."
         return try {
-            copyWorkspaceEntry(from, target, root)
+            copyWorkspaceEntry(from, target, root, HashSet())
             refreshTree()
             null
         } catch (error: Exception) {
@@ -865,13 +865,14 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         return canonical.takeIf { it.isDirectory && it.toPath().startsWith(root.toPath()) }
     }
 
-    private fun copyWorkspaceEntry(source: File, target: File, root: File) {
+    private fun copyWorkspaceEntry(source: File, target: File, root: File, visitedDirectories: MutableSet<String>) {
         val canonical = source.canonicalFile
         check(canonical.toPath().startsWith(root.toPath())) { "A cópia encontrou um caminho fora do projeto." }
         if (canonical.isDirectory) {
+            check(visitedDirectories.add(canonical.path)) { "A cópia encontrou um ciclo de diretórios." }
             check(target.mkdirs() || target.isDirectory) { "Não foi possível criar a pasta '${target.name}'." }
             canonical.listFiles()?.forEach { child ->
-                copyWorkspaceEntry(child, File(target, child.name), root)
+                copyWorkspaceEntry(child, File(target, child.name), root, visitedDirectories)
             }
         } else {
             canonical.copyTo(target, overwrite = false)
