@@ -293,7 +293,6 @@ fun IdeHomeScreen(
 }
 
 @Composable
-@Composable
 private fun ProjectLauncherIcon(iconFile: java.io.File?) {
     val bitmap = remember(iconFile?.absolutePath, iconFile?.lastModified()) {
         iconFile?.takeIf { it.isFile }?.let { file ->
@@ -316,6 +315,7 @@ private fun ProjectLauncherIcon(iconFile: java.io.File?) {
     }
 }
 
+@Composable
 private fun HomeNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 2.dp),
