@@ -813,6 +813,86 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
+    /**
+     * Move an entry to an existing project-relative directory. The canonical-path checks prevent
+     * escaping the workspace and prevent moving a directory into itself.
+     */
+    fun moveEntry(source: File, destinationRelativePath: String): String? {
+        val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
+        val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
+            ?: return "A pasta de destino não existe ou está fora do projeto."
+        if (from == root || !from.toPath().startsWith(root.toPath())) return "Não é permitido mover a raiz do projeto."
+        if (from.isDirectory && destination.toPath().startsWith(from.toPath())) {
+            return "Não podes mover uma pasta para dentro dela própria."
+        }
+        val target = File(destination, from.name)
+        if (target.exists()) return "Já existe um item com o nome '${from.name}' no destino."
+        syncActive()
+        saveAll()
+        if (!from.renameTo(target)) return "Não foi possível mover o item para o destino."
+        remapWorkspaceReferences(from, target)
+        refreshTree()
+        return null
+    }
+
+    /** Copy a file or directory recursively, without following links outside the project. */
+    fun copyEntry(source: File, destinationRelativePath: String): String? {
+        val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
+        val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
+            ?: return "A pasta de destino não existe ou está fora do projeto."
+        if (from == root || !from.toPath().startsWith(root.toPath())) return "Origem fora do projeto."
+        if (from.isDirectory && destination.toPath().startsWith(from.toPath())) {
+            return "Não podes copiar uma pasta para dentro dela própria."
+        }
+        val target = File(destination, "${from.name}-copy")
+        if (target.exists()) return "Já existe um item chamado '${target.name}' no destino."
+        return try {
+            copyWorkspaceEntry(from, target, root)
+            refreshTree()
+            null
+        } catch (error: Exception) {
+            target.deleteRecursively()
+            error.message ?: "Não foi possível copiar o item."
+        }
+    }
+
+    private fun resolveWorkspaceDirectory(root: File, relativePath: String): File? {
+        val clean = relativePath.trim().replace('\\\\', '/').trim('/')
+        val candidate = if (clean.isEmpty() || clean == ".") root else File(root, clean)
+        val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        return canonical.takeIf { it.isDirectory && it.toPath().startsWith(root.toPath()) }
+    }
+
+    private fun copyWorkspaceEntry(source: File, target: File, root: File) {
+        val canonical = source.canonicalFile
+        check(canonical.toPath().startsWith(root.toPath())) { "A cópia encontrou um caminho fora do projeto." }
+        if (canonical.isDirectory) {
+            check(target.mkdirs() || target.isDirectory) { "Não foi possível criar a pasta '${target.name}'." }
+            canonical.listFiles()?.forEach { child ->
+                copyWorkspaceEntry(child, File(target, child.name), root)
+            }
+        } else {
+            canonical.copyTo(target, overwrite = false)
+        }
+    }
+
+    private fun remapWorkspaceReferences(from: File, to: File) {
+        val oldPath = from.absolutePath
+        val newPath = to.absolutePath
+        val current = _state.value
+        val activeBefore = activePath()
+        val tabs = current.tabs.map { File(remap(it.absolutePath, oldPath, newPath)) }
+        val remappedBuffers = buffers.entries.associate { remap(it.key, oldPath, newPath) to it.value }
+        buffers.clear()
+        buffers.putAll(remappedBuffers)
+        val expanded = current.expanded.map { remap(it, oldPath, newPath) }.toSet()
+        _state.update { it.copy(tabs = tabs, expanded = expanded, dirty = emptySet()) }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
+        if (activeBefore != null && current.activeIndex in tabs.indices) select(tabs, current.activeIndex)
+    }
+
     fun delete(file: File) {
         syncActive()
         val path = file.absolutePath
