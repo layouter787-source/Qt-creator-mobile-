@@ -231,7 +231,7 @@ class MavenDependencyResolver(
                 val depArtifact = dep.childText("artifactId")?.let { resolve(it, properties) } ?: return@forEach
                 val key = depGroup + ":" + depArtifact
                 val rawVersion = dep.childText("version")?.let { resolve(it, properties, true) }
-                val depVersion = rawVersion?.takeIf { !it.contains("${") } ?: managed[key]
+                val depVersion = rawVersion?.takeIf { !it.contains("$" + "{") } ?: managed[key]
                     ?: throw BuildEngineException("Dependência sem versão nem dependencyManagement: " + key)
                 val scope = dep.childText("scope")?.let { resolve(it, properties) } ?: "compile"
                 val optional = dep.childText("optional")?.equals("true", true) == true
@@ -337,7 +337,7 @@ class MavenDependencyResolver(
 
     private fun resolve(value: String, properties: Map<String, String>, allowUnresolved: Boolean = false): String {
         var result = value.trim()
-        val propertyPattern = Regex("""${([^}]+)}""")
+        val propertyPattern = Regex("""\$\{([^}]+)}""")
         repeat(8) {
             val next = propertyPattern.replace(result) { match ->
                 properties[match.groupValues[1]] ?: match.value
