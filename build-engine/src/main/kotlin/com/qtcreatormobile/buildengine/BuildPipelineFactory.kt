@@ -38,15 +38,11 @@ object BuildPipelineFactory {
     }
 
     /**
-     * Cria o pipeline completo. Gera o keystore de debug (via `keytool` do JDK) se ainda
-     * nao existir - sem ele o apksigner nao tem com o que assinar.
+     * Cria o pipeline completo. Gera o keystore de debug em processo Java, sem iniciar `keytool`.
      */
     fun create(paths: ToolchainPaths, processRunner: ProcessRunner, workingDir: File): BuildPipeline {
         DebugKeystoreProvisioner(
             keystorePath = paths.debugKeystore.absolutePath,
-            keytoolConfig = KeytoolConfig(paths.keytool.absolutePath),
-            processRunner = processRunner,
-            workingDir = workingDir,
         ).ensureAvailable()
 
         return BuildPipeline(
