@@ -30,6 +30,13 @@ class ProjectTemplatesTest {
             val dir = ProjectTemplates.create(template.id, "Proj-${template.id}", "com.exemplo.app", root)
             val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
             assertEquals("Proj-${template.id}", model.name, template.id)
+            for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+                val icon = File(dir, "res/mipmap-$density/ic_launcher.png")
+                assertTrue(icon.isFile, "${template.id} missing launcher icon at $density")
+                assertTrue(icon.readBytes().take(8).toByteArray().contentEquals(byteArrayOf(
+                    0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                )), "${template.id} invalid PNG at $density")
+            }
             val sources = model.targets.single().sources
             val declared = sources.cpp + sources.java + sources.kotlin
             assertTrue(declared.isNotEmpty(), template.id)
