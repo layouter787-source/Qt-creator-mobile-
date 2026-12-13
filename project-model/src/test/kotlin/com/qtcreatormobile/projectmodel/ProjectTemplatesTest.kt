@@ -30,6 +30,8 @@ class ProjectTemplatesTest {
             val dir = ProjectTemplates.create(template.id, "Proj-${template.id}", "com.exemplo.app", root)
             val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
             assertEquals("Proj-${template.id}", model.name, template.id)
+            assertEquals(AndroidSdkLevels.DEFAULT_TARGET_SDK, model.targets.single().targetSdk, template.id)
+            assertEquals(AndroidSdkLevels.COMPILE_SDK, model.targets.single().compileSdk, template.id)
             for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
                 val icon = File(dir, "res/mipmap-$density/ic_launcher.png")
                 assertTrue(icon.isFile, "${template.id} missing launcher icon at $density")
@@ -96,6 +98,36 @@ class ProjectTemplatesTest {
         val dir = ProjectTemplates.create(ProjectTemplates.CPP_NATIVE, "SdkChoice", "com.exemplo.sdk", root, minSdk = 33)
         val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
         assertEquals(33, model.targets.single().minSdk)
+    }
+
+    @Test
+    fun `persists minimum target and compile SDK independently`() {
+        val dir = ProjectTemplates.create(
+            ProjectTemplates.KOTLIN,
+            "SdkMatrix",
+            "com.exemplo.sdkmatrix",
+            root,
+            minSdk = 28,
+            targetSdk = 32,
+            compileSdk = AndroidSdkLevels.COMPILE_SDK,
+        )
+        val target = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml")).targets.single()
+        assertEquals(28, target.minSdk)
+        assertEquals(32, target.targetSdk)
+        assertEquals(34, target.compileSdk)
+    }
+
+    @Test
+    fun `rejects target SDK outside min and compile SDK range`() {
+        assertFailsWith<IllegalArgumentException> {
+            ProjectTemplates.create(ProjectTemplates.JAVA, "TooLow", "com.exemplo.toolow", root, minSdk = 32, targetSdk = 31)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ProjectTemplates.create(ProjectTemplates.JAVA, "TooHigh", "com.exemplo.toohigh", root, minSdk = 26, targetSdk = 35)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ProjectTemplates.create(ProjectTemplates.JAVA, "UnsupportedCompile", "com.exemplo.unsupported", root, compileSdk = 35)
+        }
     }
 
     @Test
