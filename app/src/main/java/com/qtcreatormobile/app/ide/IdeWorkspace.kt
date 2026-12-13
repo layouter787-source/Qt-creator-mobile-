@@ -435,7 +435,6 @@ private fun NameDialog(
 }
 
 @Composable
-@Composable
 private fun FileTreePanel(
     state: IdeUiState,
     project: File,
