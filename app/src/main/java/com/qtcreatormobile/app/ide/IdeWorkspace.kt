@@ -79,6 +79,7 @@ private sealed interface TreeDialog {
     data class NewFolder(val parent: File) : TreeDialog
     data class Rename(val file: File) : TreeDialog
     data class Delete(val file: File) : TreeDialog
+    data class Transfer(val file: File, val copy: Boolean) : TreeDialog
 }
 
 @Composable
@@ -323,6 +324,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 initial = current.file.name,
                 confirmLabel = "Renomear",
                 onConfirm = { name -> viewModel.rename(current.file, name) },
+                onDismiss = { dialog = null },
+            )
+            is TreeDialog.Transfer -> NameDialog(
+                title = if (current.copy) "Copiar para" else "Mover para",
+                initial = ".",
+                confirmLabel = if (current.copy) "Copiar" else "Mover",
+                location = "Origem: ${ProjectFiles.relativePath(project, current.file)}",
+                fieldLabel = "Pasta de destino",
+                helper = "Indica um caminho relativo ao projeto. Usa . para a raiz ou, por exemplo, app/src/main.",
+                onConfirm = { destination ->
+                    if (current.copy) viewModel.copyEntry(current.file, destination)
+                    else viewModel.moveEntry(current.file, destination)
+                },
                 onDismiss = { dialog = null },
             )
             is TreeDialog.Delete -> AlertDialog(
@@ -690,6 +704,12 @@ private fun FileTreePanel(
                                 }
                                 DropdownMenuItem(text = { Text("Renomear") }, onClick = {
                                     menu = false; onDialog(TreeDialog.Rename(entry.file))
+                                })
+                                DropdownMenuItem(text = { Text("Mover para…") }, onClick = {
+                                    menu = false; onDialog(TreeDialog.Transfer(entry.file, copy = false))
+                                })
+                                DropdownMenuItem(text = { Text("Copiar para…") }, onClick = {
+                                    menu = false; onDialog(TreeDialog.Transfer(entry.file, copy = true))
                                 })
                                 DropdownMenuItem(text = { Text("Excluir") }, onClick = {
                                     menu = false; onDialog(TreeDialog.Delete(entry.file))
