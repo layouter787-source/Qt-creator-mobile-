@@ -5,8 +5,9 @@ import androidx.compose.ui.unit.dp
 /**
  * Shared UI scale for QT Creator Mobile.
  *
- * The scale is informed by public CodeAssist UI measurements, but is tuned to this app's
- * compact Android workspace and is maintained independently.
+ * Values were checked against CodeAssist's actual Compose source. QT Creator Mobile
+ * keeps its own tokens and visual identity; shared values are adopted only where they
+ * improve touch ergonomics and visual rhythm on Android.
  */
 object IdeUiMetrics {
     object Spacing {
@@ -23,13 +24,13 @@ object IdeUiMetrics {
     }
 
     object Radius {
-        val extraSmall = 6.dp
-        val small = 9.dp
+        val extraSmall = 8.dp
+        val small = 10.dp
         val control = 12.dp
-        val medium = 14.dp
-        val large = 18.dp
-        val extraLarge = 24.dp
-        val sheet = 26.dp
+        val medium = 20.dp
+        val large = 26.dp
+        val extraLarge = 32.dp
+        val sheet = 32.dp
         val pill = 999.dp
     }
 
@@ -45,12 +46,12 @@ object IdeUiMetrics {
     object Layout {
         val touchTarget = 44.dp
         val topBar = 52.dp
-        val toolWindowHeader = 38.dp
+        val toolWindowHeader = 40.dp
         val bottomDock = 54.dp
-        val projectTile = 38.dp
-        val fileRowMinimum = 34.dp
-        val homeNavigation = 58.dp
+        val projectTile = 46.dp
+        val fileRowMinimum = 40.dp
+        val homeNavigation = 82.dp
         val buttonHeight = 40.dp
-        val cardRadius = 18.dp
+        val cardRadius = 20.dp
     }
 }
