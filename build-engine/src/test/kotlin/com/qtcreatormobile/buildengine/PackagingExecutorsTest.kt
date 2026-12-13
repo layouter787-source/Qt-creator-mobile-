@@ -138,6 +138,40 @@ class InProcessSigningTest {
     }
 
     @Test
+    fun `assina com keystore de release criado em processo Java`() {
+        val keystore = File(tempDir, "release.keystore")
+        val created = KeystoreCrypto.create(
+            keystore.toPath(),
+            storePassword = "releasepass123",
+            alias = "releaseKey",
+            commonName = "Qt Creator Mobile Release",
+            organization = "QtCM",
+            country = "AO",
+        )
+        assertTrue(created.succeeded, created.message)
+
+        val apk = unsignedApk()
+        val releaseConfig = ApkSignerConfig(
+            javaPath = "/nao/usado/java",
+            apksignerJarPath = "/nao/usado/apksigner.jar",
+            keystorePath = keystore.absolutePath,
+            keystorePassword = "releasepass123",
+            keyAlias = "releaseKey",
+            keyPassword = "releasepass123",
+            minSdkVersion = 26,
+        )
+        val result = ApkSignerExecutor(
+            releaseConfig,
+            FakeProcessRunner(ProcessResult(1, "", "nao deve iniciar subprocesso")),
+            tempDir,
+        ).sign(apk.absolutePath)
+
+        assertTrue(result.succeeded, result.log)
+        val verification = ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(26).build().verify()
+        assertTrue(verification.isVerified, verification.errors.joinToString())
+    }
+
+    @Test
     fun `falha sem excecao quando o keystore nao existe`() {
         val apk = unsignedApk()
         val result = ApkSignerExecutor(config(File(tempDir, "nao-existe.keystore")), FakeProcessRunner(ProcessResult(0, "", "")), tempDir)
