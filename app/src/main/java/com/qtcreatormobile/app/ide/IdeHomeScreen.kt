@@ -108,11 +108,11 @@ fun IdeHomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val wideLayout = maxWidth >= 840.dp && !creating
-            Row(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (wideLayout) {
                     HomeWideSidebar(onProjects = onRefresh, onLogs = onLogs, onSettings = onSettings)
                 }
-                Column(modifier = Modifier.weight(1f).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Column(modifier = Modifier.weight(1f).fillMaxSize()) {
             if (creating) {
                 if (selectedTemplate == null) {
                     NewProjectTemplatePicker(
