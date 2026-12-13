@@ -81,7 +81,7 @@ fun IdeHomeScreen(
     state: IdeUiState,
     onOpen: (ProjectEntry) -> Unit,
     onDelete: (ProjectEntry) -> Unit,
-    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int) -> String?,
+    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int, targetSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
     onLogs: () -> Unit,
@@ -437,13 +437,15 @@ private fun NewProjectFlow(
     template: ProjectTemplate,
     suggestPackage: (String) -> String,
     onBack: () -> Unit,
-    onCreate: (String, String, String, Int) -> String?,
+    onCreate: (String, String, String, Int, Int) -> String?,
 ) {
     var name by remember(template.id) { mutableStateOf("MyApp") }
     var packageName by remember(template.id) { mutableStateOf("com.qtcm.myapp") }
     var packageEdited by remember(template.id) { mutableStateOf(false) }
-    var minSdk by remember(template.id) { mutableStateOf(26) }
+    var minSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedMinSdkLevels.first()) }
+    var targetSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedTargetSdkLevels.last()) }
     var sdkMenuExpanded by remember(template.id) { mutableStateOf(false) }
+    var targetSdkMenuExpanded by remember(template.id) { mutableStateOf(false) }
     var error by remember(template.id) { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -506,19 +508,71 @@ private fun NewProjectFlow(
                     )
                 }
                 DropdownMenu(expanded = sdkMenuExpanded, onDismissRequest = { sdkMenuExpanded = false }) {
-                    (26..34).forEach { api ->
+                    ProjectTemplates.supportedMinSdkLevels.forEach { api ->
                         DropdownMenuItem(
                             text = { Text("API $api · ${androidReleaseLabel(api)}") },
-                            onClick = { minSdk = api; sdkMenuExpanded = false; error = null },
+                            onClick = {
+                                minSdk = api
+                                if (targetSdk < api) targetSdk = api
+                                sdkMenuExpanded = false
+                                error = null
+                            },
                         )
                     }
                 }
             }
             Text(
-                "Choose the oldest Android version your app supports. These choices match the current on-device build pipeline.",
+                "Oldest Android API allowed to install this app.",
                 color = HomePalette.Muted,
                 fontSize = 12.sp,
             )
+
+            Text("Target SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Box {
+                Surface(
+                    modifier = Modifier.clickable { targetSdkMenuExpanded = true },
+                    shape = RoundedCornerShape(50),
+                    color = HomePalette.MintDark,
+                ) {
+                    Text(
+                        "API $targetSdk · ${androidReleaseLabel(targetSdk)}  ▾",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = HomePalette.Mint,
+                    )
+                }
+                DropdownMenu(
+                    expanded = targetSdkMenuExpanded,
+                    onDismissRequest = { targetSdkMenuExpanded = false },
+                ) {
+                    ProjectTemplates.supportedTargetSdkLevels.filter { it >= minSdk }.forEach { api ->
+                        DropdownMenuItem(
+                            text = { Text("API $api · ${androidReleaseLabel(api)}") },
+                            onClick = {
+                                targetSdk = api
+                                targetSdkMenuExpanded = false
+                                error = null
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                "Android behavior compatibility level. The current build engine only contains Android platform API ${com.qtcreatormobile.projectmodel.AndroidSdkLevels.COMPILE_SDK}.",
+                color = HomePalette.Muted,
+                fontSize = 12.sp,
+            )
+
+            Text("Compile SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = HomePalette.SurfaceRaised,
+            ) {
+                Text(
+                    "API ${com.qtcreatormobile.projectmodel.AndroidSdkLevels.COMPILE_SDK} · fixed by installed android.jar",
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = HomePalette.Text,
+                )
+            }
             if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) {
                 Text("Native project files include CMakeLists.txt, src/native/ and src/native/include/.", color = HomePalette.Muted, fontSize = 12.sp)
             }
@@ -526,7 +580,7 @@ private fun NewProjectFlow(
         }
         Button(
             onClick = {
-                val result = onCreate(template.id, name.trim(), packageName.trim(), minSdk)
+                val result = onCreate(template.id, name.trim(), packageName.trim(), minSdk, targetSdk)
                 if (result != null) error = result
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(58.dp),
