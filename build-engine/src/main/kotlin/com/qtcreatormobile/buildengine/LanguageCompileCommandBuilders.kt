@@ -40,8 +40,13 @@ object KotlinCompileCommandBuilder {
         add("-Xmx512M")
         add("-Xms128M")
         add("-Dkotlin.home=${config.kotlinHome}")
-        // Android consola interna: evitar inicializar o Jansi Linux (glbic) empacotado no Kotlin.
-        add("-Dkotlin.colors.enabled=false")
+        // Kotlin 2.5.0's official launcher adds these flags when running on JDK 24+.
+        // They permit the compiler's JNI use and avoid unsafe-memory-access denial on JDK 25.
+        add("--enable-native-access=ALL-UNNAMED")
+        add("--sun-misc-unsafe-memory-access=allow")
+        // The IDE captures output instead of using a native terminal.
+        add("-Djansi.mode=strip")
+        add("-Djansi.graceful=true")
         add("-Djansi.mode=strip")
         add("-Djansi.graceful=true")
         add("-cp")
