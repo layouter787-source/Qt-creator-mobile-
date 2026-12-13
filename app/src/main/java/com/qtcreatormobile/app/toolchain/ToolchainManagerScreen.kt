@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qtcreatormobile.app.ide.IdeIcons
+import com.qtcreatormobile.app.ide.ScreenScaffold
 import com.qtcreatormobile.app.ide.IdeUiMetrics
 import com.qtcreatormobile.projectmodel.AndroidSdkLevels
 import com.qtcreatormobile.projectmodel.Language
@@ -44,97 +44,81 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
     val nativeState by viewModel.state(Language.CPP).collectAsState()
     val kotlinState by viewModel.state(Language.KOTLIN).collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(36.dp).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(IdeIcons.arrowBack, contentDescription = "Voltar", modifier = Modifier.size(18.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text("SDK e Toolchains", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Compiladores, runtime e plataforma Android", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ToolchainCard(
-                title = "Ambiente nativo e Java",
-                subtitle = "Obrigatório para compilar e empacotar aplicações",
-                state = nativeState,
-                details = listOf(
-                    "Clang para C e C++",
-                    "NDK sysroot e bibliotecas nativas",
-                    "OpenJDK 25, javac e keytool",
-                    "AAPT2, D8 e APK Signer",
-                ),
-                actionLabel = when (nativeState) {
-                    ToolchainUiState.Installed -> "Instalado"
-                    is ToolchainUiState.Downloading, ToolchainUiState.Extracting, ToolchainUiState.Integrating -> "Pausar downloads"
-                    is ToolchainUiState.Paused -> "Retomar downloads"
-                    else -> "Instalar / tentar novamente"
-                },
-                actionEnabled = nativeState !is ToolchainUiState.Installed && nativeState !is ToolchainUiState.Extracting && nativeState !is ToolchainUiState.Integrating,
-                onAction = {
-                    when (nativeState) {
-                        is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
-                        ToolchainUiState.Extracting, ToolchainUiState.Integrating -> Unit
-                        else -> viewModel.startCppSetup()
-                    }
-                },
-            )
-
-            ToolchainCard(
-                title = "Kotlin e Jetpack Compose",
-                subtitle = "Suporte opcional para projetos Kotlin",
-                state = kotlinState,
-                details = listOf(
-                    "Compilador Kotlin CLI",
-                    "Kotlin Standard Library",
-                    "Compose Compiler Plugin",
-                    "Bibliotecas Compose e Material 3",
-                ),
-                actionLabel = when (kotlinState) {
-                    ToolchainUiState.Installed -> "Instalado"
-                    is ToolchainUiState.Downloading, ToolchainUiState.Extracting, ToolchainUiState.Integrating -> "Pausar downloads"
-                    is ToolchainUiState.Paused -> "Retomar downloads"
-                    else -> "Instalar Kotlin"
-                },
-                actionEnabled = kotlinState !is ToolchainUiState.Installed && kotlinState !is ToolchainUiState.Extracting && kotlinState !is ToolchainUiState.Integrating,
-                onAction = {
-                    when (kotlinState) {
-                        is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
-                        ToolchainUiState.Extracting, ToolchainUiState.Integrating -> Unit
-                        else -> viewModel.startKotlinSetup()
-                    }
-                },
-            )
-
-            Card(
-                shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Plataforma Android do projeto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Compile SDK: API ${AndroidSdkLevels.COMPILE_SDK}", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "O android.jar incluído no pipeline atual corresponde a uma única plataforma. O gestor ainda não instala várias versões de Android SDK lado a lado nem Android Sources / platform-tools como o CodeAssist.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Na criação do projeto podes escolher minSdk e targetSdk, ambos limitados à plataforma disponível.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    ScreenScaffold("SDK e Toolchains", onBack) {
+        ToolchainCard(
+            title = "Ambiente nativo e Java",
+            subtitle = "Obrigatório para compilar e empacotar aplicações",
+            state = nativeState,
+            details = listOf(
+                "Clang para C e C++",
+                "NDK sysroot e bibliotecas nativas",
+                "OpenJDK 25, javac e keytool",
+                "AAPT2, D8 e APK Signer",
+            ),
+            actionLabel = when (nativeState) {
+                ToolchainUiState.Installed -> "Instalado"
+                is ToolchainUiState.Downloading, ToolchainUiState.Extracting, ToolchainUiState.Integrating -> "Pausar downloads"
+                is ToolchainUiState.Paused -> "Retomar downloads"
+                else -> "Instalar / tentar novamente"
+            },
+            actionEnabled = nativeState !is ToolchainUiState.Installed &&
+                nativeState !is ToolchainUiState.Extracting && nativeState !is ToolchainUiState.Integrating,
+            onAction = {
+                when (nativeState) {
+                    is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
+                    ToolchainUiState.Extracting, ToolchainUiState.Integrating -> Unit
+                    else -> viewModel.startCppSetup()
                 }
+            },
+        )
+
+        ToolchainCard(
+            title = "Kotlin e Jetpack Compose",
+            subtitle = "Suporte opcional para projetos Kotlin",
+            state = kotlinState,
+            details = listOf(
+                "Compilador Kotlin CLI",
+                "Kotlin Standard Library",
+                "Compose Compiler Plugin",
+                "Bibliotecas Compose e Material 3",
+            ),
+            actionLabel = when (kotlinState) {
+                ToolchainUiState.Installed -> "Instalado"
+                is ToolchainUiState.Downloading, is ToolchainUiState.Extracting, is ToolchainUiState.Integrating -> "Pausar downloads"
+                is ToolchainUiState.Paused -> "Retomar downloads"
+                else -> "Instalar Kotlin"
+            },
+            actionEnabled = kotlinState !is ToolchainUiState.Installed &&
+                kotlinState !is ToolchainUiState.Extracting && kotlinState !is ToolchainUiState.Integrating,
+            onAction = {
+                when (kotlinState) {
+                    is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
+                    ToolchainUiState.Extracting, ToolchainUiState.Integrating -> Unit
+                    else -> viewModel.startKotlinSetup()
+                }
+            },
+        )
+
+        Card(
+            shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Plataforma Android do projeto", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text("Compile SDK: API ${AndroidSdkLevels.COMPILE_SDK}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "O android.jar incluído no pipeline atual corresponde a uma única plataforma. O gestor ainda não instala várias versões de Android SDK lado a lado nem Android Sources / platform-tools como o CodeAssist.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Na criação do projeto podes escolher minSdk e targetSdk, ambos limitados à plataforma disponível.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
