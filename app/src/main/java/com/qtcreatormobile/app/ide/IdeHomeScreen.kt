@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -40,12 +42,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -210,12 +214,7 @@ fun IdeHomeScreen(
                                 ) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
                                         Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                IdeIcons.app,
-                                                contentDescription = "Ícone padrão do aplicativo",
-                                                tint = HomePalette.Mint,
-                                                modifier = Modifier.size(31.dp),
-                                            )
+                                            ProjectLauncherIcon(entry.launcherIcon)
                                         }
                                     }
                                     Spacer(Modifier.width(14.dp))
@@ -277,6 +276,29 @@ fun IdeHomeScreen(
 }
 
 @Composable
+@Composable
+private fun ProjectLauncherIcon(iconFile: java.io.File?) {
+    val bitmap = remember(iconFile?.absolutePath, iconFile?.lastModified()) {
+        iconFile?.takeIf { it.isFile }?.let { file ->
+            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Ícone do aplicativo",
+            modifier = Modifier.size(54.dp),
+        )
+    } else {
+        Icon(
+            IdeIcons.app,
+            contentDescription = "Ícone padrão do projeto",
+            tint = HomePalette.Mint,
+            modifier = Modifier.size(31.dp),
+        )
+    }
+}
+
 private fun HomeNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 2.dp),
