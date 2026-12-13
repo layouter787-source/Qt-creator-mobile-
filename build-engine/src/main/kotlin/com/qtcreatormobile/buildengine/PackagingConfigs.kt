@@ -10,6 +10,10 @@ data class Aapt2Config(
 data class D8Config(
     val javaPath: String,
     val d8JarPath: String,
+    /** Android framework classes used for resolution; required for Activity and platform types. */
+    val androidJarPath: String? = null,
+    /** Target API used by D8 when selecting bytecode and library desugaring behaviour. */
+    val minApi: Int? = null,
 )
 
 /**
