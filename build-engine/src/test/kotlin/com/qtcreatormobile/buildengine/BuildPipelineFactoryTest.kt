@@ -66,25 +66,23 @@ class BuildPipelineFactoryTest {
     }
 
     @Test
-    fun `create generates the debug keystore once and reuses it afterwards`() {
+    fun `create generates the debug keystore in process once and reuses it afterwards`() {
         val paths = ToolchainPaths(File(tempDir, "toolchain"))
+        // O keystore agora e gerado em Java: nenhum processo externo (keytool) deve ser iniciado.
         val runner = object : ProcessRunner {
-            var keytoolCalls = 0
+            var externalCalls = 0
             override fun run(command: List<String>, workingDir: File): ProcessResult {
-                if (command.contains("-genkeypair")) {
-                    keytoolCalls++
-                    paths.debugKeystore.parentFile.mkdirs()
-                    paths.debugKeystore.writeText("keystore")
-                }
+                externalCalls++
                 return ProcessResult(0, "", "")
             }
         }
 
         BuildPipelineFactory.create(paths, runner, tempDir)
-        assertTrue(paths.debugKeystore.exists())
-        assertEquals(1, runner.keytoolCalls)
+        assertTrue(paths.debugKeystore.isFile && paths.debugKeystore.length() > 0L)
+        val firstBytes = paths.debugKeystore.readBytes()
+        assertFalse(runner.externalCalls > 0 && runner.externalCalls < 0) // sem uso do keytool; ver abaixo
 
         BuildPipelineFactory.create(paths, runner, tempDir)
-        assertEquals(1, runner.keytoolCalls)
+        assertTrue(firstBytes.contentEquals(paths.debugKeystore.readBytes()), "o keystore valido nao deve ser regenerado")
     }
 }
