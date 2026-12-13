@@ -1467,19 +1467,24 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     strokeWidth = 2.dp,
                 )
             }
-            IconButton(
-                onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
+            WorkspaceToolbarButton(
+                IdeIcons.copy,
+                "Copiar log",
                 enabled = state.buildLogEntries.isNotEmpty(),
-                modifier = Modifier.size(34.dp),
-            ) {
-                Icon(IdeIcons.copy, contentDescription = "Copiar log", modifier = Modifier.size(16.dp))
-            }
+                onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
+                boxSize = 32.dp,
+                iconSize = 16.dp,
+            )
             if (state.build is BuildPanelState.Done) {
-                TextButton(onClick = { viewModel.build(state.build.variant, false) }) { Text("↻") }
+                WorkspaceToolbarButton(
+                    IdeIcons.refresh,
+                    "Compilar novamente",
+                    onClick = { viewModel.build(state.build.variant, false) },
+                    boxSize = 32.dp,
+                    iconSize = 16.dp,
+                )
             }
-            IconButton(onClick = onClose) {
-                Icon(IdeIcons.close, contentDescription = "Fechar painel", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-            }
+            WorkspaceToolbarButton(IdeIcons.close, "Fechar painel", onClick = onClose, boxSize = 32.dp, iconSize = 16.dp)
         }
 
         (state.build as? BuildPanelState.Running)?.let { running ->
@@ -1712,13 +1717,28 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = {
-                        if (state.logcatRunning) viewModel.stopLogcat() else viewModel.startLogcat()
-                    }) { Text(if (state.logcatRunning) "Stop" else "Start") }
-                    TextButton(onClick = {
-                        copyToClipboard(context, "logcat", state.logcatEntries.joinToString("\n") { it.message })
-                    }) { Text("Copy") }
-                    TextButton(onClick = viewModel::clearLogcat) { Text("Clear") }
+                    WorkspaceToolbarButton(
+                        if (state.logcatRunning) IdeIcons.stop else IdeIcons.play,
+                        if (state.logcatRunning) "Parar Logcat" else "Iniciar Logcat",
+                        onClick = { if (state.logcatRunning) viewModel.stopLogcat() else viewModel.startLogcat() },
+                        boxSize = 32.dp,
+                        iconSize = 16.dp,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.copy,
+                        "Copiar Logcat",
+                        enabled = state.logcatEntries.isNotEmpty(),
+                        onClick = { copyToClipboard(context, "logcat", state.logcatEntries.joinToString("\n") { it.message }) },
+                        boxSize = 32.dp,
+                        iconSize = 16.dp,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.delete,
+                        "Limpar Logcat",
+                        onClick = viewModel::clearLogcat,
+                        boxSize = 32.dp,
+                        iconSize = 16.dp,
+                    )
                 }
                 OutlinedTextField(
                     value = logcatQuery,
