@@ -92,13 +92,17 @@ object ProjectTemplates {
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = true))
                 }
                 KOTLIN_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "cpp"), cpp = true, java = false, kotlin = true, entry = "kotlin-wrapper"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "cpp"), cpp = true, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
+                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("src/native/include/qtcm_native.h", nativeHeader())
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = false))
                 }
                 KOTLIN_JAVA_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "java", "cpp"), cpp = true, java = true, kotlin = true, entry = "kotlin-wrapper"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin", "java", "cpp"), cpp = true, java = true, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
+                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("src/native/include/qtcm_native.h", nativeHeader())
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = true))
                     dir.put("src/java/${packageName.replace('.', '/')}/Greeter.java", greeterJava(packageName))
                 }

@@ -471,7 +471,14 @@ internal class NativeCodeEditorController(
                 }
                 color(editable, i, end, colors.string)
                 i = end
-            } else if (syntaxExtension == "cmake" && ch == '
+            } else if (syntaxExtension == "cmake" && ch == '$' &&
+                (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))
+            ) {
+                val close = source.indexOf('}', i + 2)
+                val end = if (close < 0) source.length else close + 1
+                color(editable, i, end, colors.type)
+                i = end
+            } else if (ch == '@' && syntaxExtension in setOf("kt", "kts", "java")) {
                 var end = i + 1
                 while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_' || source[end] == '.')) end++
                 color(editable, i, end, colors.annotation)
