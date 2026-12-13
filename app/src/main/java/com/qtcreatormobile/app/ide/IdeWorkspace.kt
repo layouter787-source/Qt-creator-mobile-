@@ -442,58 +442,295 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
 @Composable
 private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -> Unit) {
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+    var selectedTab by remember { mutableIntStateOf(1) }
+    var logQuery by remember { mutableStateOf("") }
+    var logFilter by remember { mutableIntStateOf(0) }
+    var logcatQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 3) viewModel.startLogcat() else viewModel.stopLogcat()
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.stopLogcat() }
+    }
+
+    val buildRunning = state.build is BuildPanelState.Running
+    val buildSucceeded = (state.build as? BuildPanelState.Done)?.outcome?.succeeded == true
+    val buildFailed = state.build is BuildPanelState.Done && !buildSucceeded
+    val statusText = when {
+        buildRunning -> "Running"
+        buildSucceeded -> "Succeeded"
+        buildFailed -> "Failed"
+        else -> "Ready"
+    }
+    val statusColor = when {
+        buildRunning -> IdeColors.Accent
+        buildSucceeded -> IdeColors.Success
+        buildFailed -> IdeColors.Error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val tabs = listOf("Problems", "Log", "Steps", "Logcat")
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Build", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Fechar") }
-        }
-        when (val build = state.build) {
-            is BuildPanelState.Idle -> {
-                Text("Compile o projeto para gerar um APK.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { viewModel.build(BuildVariant.DEBUG, false) }) { Text("APK Debug") }
-                    OutlinedButton(onClick = { viewModel.build(BuildVariant.RELEASE, false) }) { Text("APK Release") }
-                }
-                state.lastApk?.takeIf { it.isFile }?.let { apk ->
-                    Spacer(Modifier.height(8.dp))
-                    Text("Último APK: ${apk.name}", style = MaterialTheme.typography.bodySmall)
-                    Row {
-                        TextButton(onClick = { installApk(context, apk) }) { Text("Instalar") }
-                        TextButton(onClick = { shareApk(context, apk) }) { Text("Compartilhar") }
-                    }
-                }
-            }
-            is BuildPanelState.Running -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.width(24.dp).height(24.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text("${build.variant.title}: ${build.stage}…")
-                }
-                Text("A primeira compilação pode levar alguns minutos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            is BuildPanelState.Done -> {
-                val outcome = build.outcome
-                Text(
-                    (if (outcome.succeeded) "✔ " else "✖ ") + outcome.summary + "  (${outcome.durationMs / 1000}s)",
-                    color = if (outcome.succeeded) IdeColors.Success else IdeColors.Error,
-                    style = MaterialTheme.typography.titleSmall,
+            Text("▣  Build", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                state.project?.name.orEmpty(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(statusText, color = statusColor, style = MaterialTheme.typography.labelLarge)
+            if (buildRunning) {
+                Spacer(Modifier.width(6.dp))
+                CircularProgressIndicator(
+                    modifier = Modifier.width(17.dp).height(17.dp),
+                    strokeWidth = 2.dp,
                 )
-                Row {
-                    outcome.apk?.let { apk ->
-                        TextButton(onClick = { installApk(context, apk) }) { Text("Instalar") }
-                        TextButton(onClick = { shareApk(context, apk) }) { Text("Compartilhar") }
+            }
+            TextButton(
+                onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
+                enabled = state.buildLogEntries.isNotEmpty(),
+            ) { Text("Copy") }
+            if (state.build is BuildPanelState.Done) {
+                TextButton(onClick = { viewModel.build(state.build.variant, false) }) { Text("↻") }
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Fechar painel")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TextButton(onClick = { selectedTab = index }) {
+                        Text(
+                            when (index) {
+                                0 -> "$title \${state.buildSteps.count { it.status == "FAILED" }}"
+                                2 -> "$title \${state.buildSteps.count { it.status == "SUCCESS" }}/\${state.buildSteps.size}"
+                                else -> title
+                            },
+                            color = if (selectedTab == index) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    TextButton(onClick = { copyToClipboard(context, "log", outcome.fullLog) }) { Text("Copiar log") }
-                    TextButton(onClick = { viewModel.build(build.variant, false) }) { Text("Repetir") }
-                }
-                SelectionContainer(modifier = Modifier.weight(1f)) {
-                    Text(
-                        outcome.fullLog.ifBlank { "(sem log)" },
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (selectedTab == index) IdeColors.Accent else Color.Transparent)
                     )
+                }
+            }
+        }
+
+        when (selectedTab) {
+            0 -> {
+                val problems = state.buildSteps.filter { it.status == "FAILED" } +
+                    state.buildLogEntries.filter { it.severity == "ERROR" }
+                        .map { BuildStepEntry(it.id, it.message, "FAILED", it.channel) }
+                if (problems.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No problems.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(problems, key = { it.id }) { problem ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                Text("✕  \${problem.name}", color = IdeColors.Error)
+                                if (problem.detail.isNotBlank()) {
+                                    Text(problem.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                OutlinedTextField(
+                    value = logQuery,
+                    onValueChange = { logQuery = it },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text("Filter log…") },
+                    leadingIcon = { Text("⌕", color = IdeColors.Accent) },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("All", "Warnings", "Errors").forEachIndexed { index, label ->
+                        FilterChip(
+                            selected = logFilter == index,
+                            onClick = { logFilter = index },
+                            label = { Text(label) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) }) {
+                        Text("Copy")
+                    }
+                }
+                val visibleLogs = state.buildLogEntries.filter { entry ->
+                    val bySeverity = when (logFilter) {
+                        1 -> entry.severity == "WARNING"
+                        2 -> entry.severity == "ERROR"
+                        else -> true
+                    }
+                    bySeverity && (logQuery.isBlank() ||
+                        entry.message.contains(logQuery, ignoreCase = true) ||
+                        entry.channel.contains(logQuery, ignoreCase = true))
+                }
+                if (visibleLogs.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("No build output yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        items(visibleLogs, key = { it.id }) { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    entry.displayTime(),
+                                    color = Color(0xFF858B99),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    entry.message,
+                                    color = when (entry.severity) {
+                                        "ERROR" -> Color(0xFFFF7777)
+                                        "WARNING" -> Color(0xFFFFC36B)
+                                        else -> Color(0xFFB8C6CB)
+                                    },
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                if (state.buildSteps.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No steps recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(state.buildSteps, key = { it.id }) { step ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    when (step.status) {
+                                        "SUCCESS" -> "✓"
+                                        "FAILED" -> "✕"
+                                        else -> "◷"
+                                    },
+                                    color = when (step.status) {
+                                        "SUCCESS" -> IdeColors.Success
+                                        "FAILED" -> IdeColors.Error
+                                        else -> IdeColors.Accent
+                                    },
+                                    modifier = Modifier.width(24.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        step.name,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                    )
+                                    if (step.detail.isNotBlank()) {
+                                        Text(
+                                            step.detail,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 10.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    step.status,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        state.logcatStatus,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = {
+                        if (state.logcatRunning) viewModel.stopLogcat() else viewModel.startLogcat()
+                    }) { Text(if (state.logcatRunning) "Stop" else "Start") }
+                    TextButton(onClick = viewModel::clearLogcat) { Text("Clear") }
+                }
+                OutlinedTextField(
+                    value = logcatQuery,
+                    onValueChange = { logcatQuery = it },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    singleLine = true,
+                    placeholder = { Text("Filter Logcat…") },
+                )
+                Text(
+                    "Showing this IDE process only. Android restricts access to other apps' and system logs.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 9.sp,
+                )
+                val visibleLogs = state.logcatEntries.filter {
+                    logcatQuery.isBlank() || it.message.contains(logcatQuery, ignoreCase = true)
+                }
+                if (visibleLogs.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("No Logcat entries.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        items(visibleLogs, key = { it.id }) { entry ->
+                            Text(
+                                entry.message,
+                                color = Color(0xFFB8C6CB),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
