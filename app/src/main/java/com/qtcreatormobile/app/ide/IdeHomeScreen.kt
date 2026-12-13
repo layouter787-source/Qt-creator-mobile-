@@ -1,9 +1,13 @@
 package com.qtcreatormobile.app.ide
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,40 +15,64 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qtcreatormobile.projectmodel.ProjectTemplate
 import com.qtcreatormobile.projectmodel.ProjectTemplates
 import java.text.DateFormat
 import java.util.Date
+
+private object HomePalette {
+    val Background = Color(0xFF0E1425)
+    val Surface = Color(0xFF182238)
+    val SurfaceRaised = Color(0xFF222D45)
+    val Text = Color(0xFFE2E8F4)
+    val Muted = Color(0xFFADB8CD)
+    val Mint = Color(0xFF6BE0C5)
+    val MintDark = Color(0xFF005B50)
+    val Green = Color(0xFF52E39A)
+    val Purple = Color(0xFF4B368E)
+}
 
 @Composable
 fun IdeHomeScreen(
@@ -54,146 +82,375 @@ fun IdeHomeScreen(
     onCreate: (templateId: String, name: String, packageName: String) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
+    onLogs: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
+    var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(null) }
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
+    var moreMenu by remember { mutableStateOf(false) }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("QT Creator Mobile", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                        Text("IDE para Android, direto no celular", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+    BackHandler(enabled = creating) {
+        if (selectedTemplate != null) selectedTemplate = null else creating = false
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (creating) {
+                if (selectedTemplate == null) {
+                    NewProjectTemplatePicker(
+                        templates = ProjectTemplates.all,
+                        onBack = { creating = false },
+                        onSelect = { selectedTemplate = it },
+                    )
+                } else {
+                    NewProjectFlow(
+                        template = selectedTemplate!!,
+                        suggestPackage = suggestPackage,
+                        onBack = { selectedTemplate = null },
+                        onCreate = onCreate,
+                    )
                 }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 18.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Your projects",
+                        modifier = Modifier.weight(1f),
+                        color = HomePalette.Text,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    IconButton(onClick = onLogs) { Text("≡", color = HomePalette.Muted, fontSize = 24.sp) }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configurações", tint = HomePalette.Muted)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = { creating = true; selectedTemplate = null },
+                        modifier = Modifier.weight(1f).height(62.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = HomePalette.Mint,
+                            contentColor = Color(0xFF052B2B),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("New project", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box {
+                        Surface(
+                            modifier = Modifier.size(62.dp).clickable { moreMenu = true },
+                            shape = RoundedCornerShape(18.dp),
+                            color = HomePalette.Purple,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = HomePalette.Text)
+                            }
+                        }
+                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(text = { Text("Refresh projects") }, onClick = { moreMenu = false; onRefresh() })
+                            DropdownMenuItem(text = { Text("Build and system logs") }, onClick = { moreMenu = false; onLogs() })
+                            DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; onSettings() })
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
+                        Text(
+                            "Projects  ${state.projects.size}",
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                            color = HomePalette.Mint,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onRefresh) { Text("Refresh", color = HomePalette.Muted) }
+                }
+
                 if (state.projects.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Nenhum projeto ainda", style = MaterialTheme.typography.titleMedium)
+                            Text("No projects yet", color = HomePalette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Toque em \"Novo projeto\" e escolha um modelo: C++, Java + C++, Kotlin + C++ e mais.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Create a project from one of the available C, C++, Java and Kotlin templates.",
+                                color = HomePalette.Muted,
+                                fontSize = 14.sp,
                             )
                         }
                     }
                 } else {
-                    Text("Projetos", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
                     ) {
                         items(state.projects, key = { it.dir.absolutePath }) { entry ->
+                            var menu by remember { mutableStateOf(false) }
                             Card(
                                 modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(19.dp),
+                                colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                             ) {
-                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.titleMedium)
-                                        if (entry.languages.isNotEmpty()) {
-                                            Text(entry.languages, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
+                                        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                                            Text("A", color = HomePalette.Mint, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                                         }
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.name, color = HomePalette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(
+                                            "Android  ·  ${entry.languages.ifBlank { "Project" }}",
+                                            color = HomePalette.Muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                        )
                                         Text(
                                             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = HomePalette.Muted.copy(alpha = 0.75f),
+                                            fontSize = 11.sp,
                                         )
                                     }
-                                    IconButton(onClick = { pendingDelete = entry }) { Icon(Icons.Default.Delete, contentDescription = "Excluir projeto") }
+                                    Box {
+                                        IconButton(onClick = { menu = true }) {
+                                            Icon(Icons.Default.MoreVert, contentDescription = "Opções do projeto", tint = HomePalette.Muted)
+                                        }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
+                                            DropdownMenuItem(
+                                                text = { Text("Delete") },
+                                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                                onClick = { menu = false; pendingDelete = entry },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(HomePalette.Surface).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HomeNavItem("Projects", "▦", true, onRefresh)
+                    HomeNavItem("Build logs", "≡", false, onLogs)
+                    HomeNavItem("Settings", "⚙", false, onSettings)
+                }
             }
-            ExtendedFloatingActionButton(
-                onClick = { creating = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Novo projeto") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-            )
         }
     }
 
-    if (creating) {
-        NewProjectDialog(suggestPackage = suggestPackage, onCreate = onCreate, onDismiss = { creating = false })
-    }
     pendingDelete?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Excluir projeto?") },
-            text = { Text("\"${entry.name}\" e todos os seus arquivos serão apagados. Não dá para desfazer.") },
-            confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Excluir") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+            title = { Text("Delete project?") },
+            text = { Text("\"${entry.name}\" and all its files will be deleted. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
         )
     }
 }
 
 @Composable
-private fun NewProjectDialog(
-    suggestPackage: (String) -> String,
-    onCreate: (String, String, String) -> String?,
-    onDismiss: () -> Unit,
-) {
-    var template by remember { mutableStateOf(ProjectTemplates.all.first().id) }
-    var name by remember { mutableStateOf("") }
-    var pkg by remember { mutableStateOf("") }
-    var pkgEdited by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+private fun HomeNavItem(label: String, glyph: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(glyph, color = if (selected) HomePalette.Mint else HomePalette.Muted, fontSize = 22.sp)
+        Text(label, color = if (selected) HomePalette.Mint else HomePalette.Muted, fontSize = 11.sp)
+    }
+}
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Novo projeto") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Modelo", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                ProjectTemplates.all.forEach { t ->
+@Composable
+private fun NewProjectTemplatePicker(
+    templates: List<ProjectTemplate>,
+    onBack: () -> Unit,
+    onSelect: (ProjectTemplate) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Android", "Java", "Kotlin", "C++")
+    val filtered = templates.filter { template ->
+        val matchesQuery = query.isBlank() ||
+            template.title.contains(query, ignoreCase = true) ||
+            template.description.contains(query, ignoreCase = true)
+        val matchesCategory = category == "All" ||
+            category == "Android" ||
+            template.languages.any { it.equals(category, ignoreCase = true) }
+        matchesQuery && matchesCategory
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = HomePalette.Text)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("New Project", color = HomePalette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                Text("Choose a starting point.", color = HomePalette.Muted, fontSize = 14.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search templates") },
+            leadingIcon = { Text("⌕", fontSize = 22.sp) },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            categories.forEach { item ->
+                val count = when (item) {
+                    "All", "Android" -> templates.size
+                    else -> templates.count { template -> template.languages.any { it.equals(item, true) } }
+                }
+                FilterChip(
+                    selected = category == item,
+                    onClick = { category = item },
+                    label = { Text("$item  $count") },
+                )
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(filtered, key = { it.id }) { template ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelect(template) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { template = t.id },
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = template == t.id, onClick = { template = t.id })
-                        Column {
-                            Text(t.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(t.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
+                            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                                Text("⌘", color = HomePalette.Green, fontSize = 27.sp)
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(template.title, color = HomePalette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
+                            Text(template.languages.joinToString(" · "), color = HomePalette.Green, fontSize = 11.sp)
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        if (!pkgEdited) pkg = if (it.isBlank()) "" else suggestPackage(it)
-                        error = null
-                    },
-                    label = { Text("Nome do projeto") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pkg,
-                    onValueChange = { pkg = it; pkgEdited = true; error = null },
-                    label = { Text("Pacote") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val result = onCreate(template, name, pkg)
-                if (result == null) onDismiss() else error = result
-            }) { Text("Criar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
+        }
+    }
+}
+
+@Composable
+private fun NewProjectFlow(
+    template: ProjectTemplate,
+    suggestPackage: (String) -> String,
+    onBack: () -> Unit,
+    onCreate: (String, String, String) -> String?,
+) {
+    var name by remember(template.id) { mutableStateOf("MyApp") }
+    var packageName by remember(template.id) { mutableStateOf("com.qtcm.myapp") }
+    var packageEdited by remember(template.id) { mutableStateOf(false) }
+    var error by remember(template.id) { mutableStateOf<String?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = HomePalette.Text)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(template.title, color = HomePalette.Text, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    if (!packageEdited) packageName = suggestPackage(it)
+                    error = null
+                },
+                label = { Text("Project name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+            )
+            OutlinedTextField(
+                value = packageName,
+                onValueChange = { packageName = it; packageEdited = true; error = null },
+                label = { Text("Package name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text("Languages", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                template.languages.forEach { language ->
+                    Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
+                        Text(language, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = HomePalette.Mint)
+                    }
+                }
+            }
+
+            Text("Minimum SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
+                Text("API 26 · Android 8.0", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), color = HomePalette.Mint)
+            }
+            Text(
+                "This template currently generates a project with minSdk 26. SDK configuration can be edited in the project manifest after creation.",
+                color = HomePalette.Muted,
+                fontSize = 12.sp,
+            )
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        }
+        Button(
+            onClick = {
+                val result = onCreate(template.id, name.trim(), packageName.trim())
+                if (result != null) error = result
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(58.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = HomePalette.Mint,
+                contentColor = Color(0xFF052B2B),
+            ),
+        ) {
+            Text("Create project", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
