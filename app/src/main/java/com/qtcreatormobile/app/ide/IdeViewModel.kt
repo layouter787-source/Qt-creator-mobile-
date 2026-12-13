@@ -3,6 +3,9 @@ package com.qtcreatormobile.app.ide
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Process as AndroidProcess
 import androidx.lifecycle.AndroidViewModel
@@ -326,14 +329,26 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                         folder.mkdirs()
                         val target = File(folder, "ic_launcher.png")
                         val temporary = File(folder, "ic_launcher.png.tmp")
-                        val scaled = Bitmap.createScaledBitmap(decoded, pixels, pixels, true)
+                        // Preserve the source aspect ratio and leave launcher-mask safe padding.
+                        val rendered = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
                         try {
+                            val canvas = Canvas(rendered)
+                            val scale = minOf(pixels * 0.84f / decoded.width, pixels * 0.84f / decoded.height)
+                            val width = decoded.width * scale
+                            val height = decoded.height * scale
+                            val destination = RectF(
+                                (pixels - width) / 2f,
+                                (pixels - height) / 2f,
+                                (pixels + width) / 2f,
+                                (pixels + height) / 2f,
+                            )
+                            canvas.drawBitmap(decoded, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                             FileOutputStream(temporary).use { output ->
-                                check(scaled.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Falha ao codificar o ícone." }
+                                check(rendered.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Falha ao codificar o ícone." }
                                 output.fd.sync()
                             }
                         } finally {
-                            if (scaled !== decoded) scaled.recycle()
+                            rendered.recycle()
                         }
                         temporary to target
                     }
