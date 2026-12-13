@@ -47,7 +47,7 @@ object IdeUiMetrics {
         val touchTarget = 44.dp
         val topBar = 52.dp
         val wideHomeBreakpoint = 600.dp
-        val homeSidebarWidth = 232.dp
+        val homeSidebarWidth = 64.dp
         val homeSidebarItemHeight = 40.dp
         val toolWindowHeader = 40.dp
         val bottomDock = 60.dp
