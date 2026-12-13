@@ -33,21 +33,35 @@ class ProjectTemplatesTest {
             assertEquals(AndroidSdkLevels.DEFAULT_TARGET_SDK, model.targets.single().targetSdk, template.id)
             assertEquals(AndroidSdkLevels.COMPILE_SDK, model.targets.single().compileSdk, template.id)
 
-            // Every generated project must also be a recognizable Android Gradle application.
-            assertTrue(File(dir, "settings.gradle.kts").readText().contains("""include(":app")"""), template.id)
-            assertTrue(File(dir, "build.gradle.kts").isFile, template.id)
-            assertTrue(File(dir, "gradle.properties").isFile, template.id)
-            assertTrue(File(dir, "gradle/libs.versions.toml").isFile, template.id)
-            val wrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
-            assertTrue(wrapper.isFile, template.id)
-            assertTrue(wrapper.readText().contains("gradle-9.9.4-bin.zip"), template.id)
-            val versionCatalog = File(dir, "gradle/libs.versions.toml").readText()
-            assertTrue("agp = \"9.5.3\"" in versionCatalog, template.id)
-            assertFalse("kotlin-android" in versionCatalog, template.id)
-            val rootGradle = File(dir, "build.gradle.kts").readText()
-            assertFalse("org.jetbrains.kotlin.android" in rootGradle, template.id)
-            val appGradle = File(dir, "app/build.gradle.kts").readText()
-            assertFalse("org.jetbrains.kotlin.android" in appGradle, template.id)
+            if (template.id == ProjectTemplates.CPP_NATIVE) {
+                // A pure C/C++ NativeActivity is built by Clang/NDK + AAPT2; it has no JVM/Gradle project.
+                listOf(
+                    "settings.gradle.kts",
+                    "build.gradle.kts",
+                    "gradle.properties",
+                    "gradle/libs.versions.toml",
+                    "gradle/wrapper/gradle-wrapper.properties",
+                    "app/build.gradle.kts",
+                ).forEach { relative ->
+                    assertFalse(File(dir, relative).exists(), "${template.id} must not generate $relative")
+                }
+            } else {
+                assertTrue(File(dir, "settings.gradle.kts").readText().contains("""include(":app")"""), template.id)
+                assertTrue(File(dir, "build.gradle.kts").isFile, template.id)
+                assertTrue(File(dir, "gradle.properties").isFile, template.id)
+                assertTrue(File(dir, "gradle/libs.versions.toml").isFile, template.id)
+                val wrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
+                assertTrue(wrapper.isFile, template.id)
+                assertTrue(wrapper.readText().contains("gradle-9.9.4-bin.zip"), template.id)
+                val versionCatalog = File(dir, "gradle/libs.versions.toml").readText()
+                assertTrue("agp = \"9.5.3\"" in versionCatalog, template.id)
+                assertFalse("kotlin-android" in versionCatalog, template.id)
+                val rootGradle = File(dir, "build.gradle.kts").readText()
+                assertFalse("org.jetbrains.kotlin.android" in rootGradle, template.id)
+                val appGradle = File(dir, "app/build.gradle.kts").readText()
+                assertFalse("org.jetbrains.kotlin.android" in appGradle, template.id)
+    
+            }
             assertTrue("java.srcDirs(\"../src/java\")" in appGradle, template.id)
             assertFalse("java.srcDirs(\"../src/java\", \"../src/kotlin\")" in appGradle, template.id)
             if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
@@ -60,13 +74,11 @@ class ProjectTemplatesTest {
             }
             assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
             assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
-            val manifest = File(dir, "app/src/main/AndroidManifest.xml")
-            assertTrue(manifest.isFile, template.id)
-            assertTrue(manifest.readText().contains("android.intent.action.MAIN"), template.id)
-            assertTrue(manifest.readText().contains("android.intent.category.LAUNCHER"), template.id)
-            if (template.id == ProjectTemplates.CPP_NATIVE) {
-                assertTrue(manifest.readText().contains("android.app.NativeActivity"), template.id)
-            } else {
+            if (template.id != ProjectTemplates.CPP_NATIVE) {
+                val manifest = File(dir, "app/src/main/AndroidManifest.xml")
+                assertTrue(manifest.isFile, template.id)
+                assertTrue(manifest.readText().contains("android.intent.action.MAIN"), template.id)
+                assertTrue(manifest.readText().contains("android.intent.category.LAUNCHER"), template.id)
                 assertTrue(manifest.readText().contains("com.exemplo.app.MainActivity"), template.id)
             }
             for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
