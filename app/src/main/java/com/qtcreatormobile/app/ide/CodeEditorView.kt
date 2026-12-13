@@ -1,20 +1,19 @@
 package com.qtcreatormobile.app.ide
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 
-/** Controlador público do editor nativo, partilhado pela barra de ferramentas, pesquisa e IA. */
-class EditorHandle {
+/** Controlador partilhado pela barra de ferramentas, pesquisa e assistente de IA. */
+internal class EditorHandle {
     var editor: NativeCodeEditorController? = null
     @Volatile var loadedPath: String? = null
     var loading: Boolean = false
 
-    fun currentText(path: String): String? =
-        if (loadedPath == path) editor?.text else null
-
+    fun currentText(path: String): String? = if (loadedPath == path) editor?.text else null
     fun undo() { editor?.undo() }
     fun redo() { editor?.redo() }
     fun canUndo(): Boolean = editor?.canUndo() ?: false
@@ -32,7 +31,7 @@ class EditorHandle {
 
 /** Editor próprio do QT Creator Mobile, com motor de edição nativo e ferramentas do aplicativo. */
 @Composable
-fun CodeEditorView(
+internal fun CodeEditorView(
     handle: EditorHandle,
     file: File,
     text: String,
@@ -45,7 +44,7 @@ fun CodeEditorView(
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         factory = { context ->
             NativeCodeEditorView(context, onChanged).also { view ->
                 handle.editor = view.controller
@@ -60,7 +59,7 @@ fun CodeEditorView(
         },
     )
 
-    LaunchedEffect(revision, file.absolutePath) {
+    LaunchedEffect(revision, file.absolutePath, jumpLine) {
         val editor = handle.editor ?: return@LaunchedEffect
         handle.loading = true
         handle.loadedPath = null
@@ -75,15 +74,6 @@ fun CodeEditorView(
             onError("Não foi possível abrir " + file.name + ": " + (error.message ?: error.javaClass.simpleName))
         } finally {
             handle.loading = false
-        }
-    }
-
-    LaunchedEffect(jumpLine, revision) {
-        val line = jumpLine ?: return@LaunchedEffect
-        val editor = handle.editor ?: return@LaunchedEffect
-        if (handle.loadedPath == file.absolutePath) {
-            editor.jumpToLine(line)
-            onJumped()
         }
     }
 }
