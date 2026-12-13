@@ -151,6 +151,7 @@ private fun ImportKeystoreDialog(viewModel: KeystoreViewModel, uri: Uri, onDismi
     var name by remember { mutableStateOf("Keystore importado") }
     var alias by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var keyPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     AlertDialog(
@@ -159,9 +160,10 @@ private fun ImportKeystoreDialog(viewModel: KeystoreViewModel, uri: Uri, onDismi
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(alias, { alias = it }, label = { Text("Alias da chave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(alias, { alias = it }, label = { Text("Alias (opcional: primeira chave)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(password, { password = it }, label = { Text("Senha do keystore") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Text("A senha da chave precisa ser igual à do keystore (padrão do PKCS12).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(keyPassword, { keyPassword = it }, label = { Text("Senha da chave (opcional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                Text("Deixe a senha da chave vazia quando for igual à senha do keystore. A importação converte o ficheiro para PKCS12 compatível com o assinador do Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (working) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -170,7 +172,7 @@ private fun ImportKeystoreDialog(viewModel: KeystoreViewModel, uri: Uri, onDismi
             TextButton(enabled = !working, onClick = {
                 working = true
                 error = null
-                viewModel.import(uri, name, alias.trim(), password) { result ->
+                viewModel.import(uri, name, alias.trim(), password, keyPassword.ifBlank { password }) { result ->
                     working = false
                     if (result == null) onDismiss() else error = result
                 }
