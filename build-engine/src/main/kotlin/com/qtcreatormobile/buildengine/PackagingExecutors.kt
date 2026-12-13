@@ -86,9 +86,9 @@ class ApkSignerExecutor(
             phase = "abrir a chave de assinatura"
             val material = KeystoreCrypto.signingMaterial(
                 keyStoreFile.toPath(), config.keystorePassword, config.keyAlias, config.keyPassword,
-            ) ?: error("Alias '${'$'}{config.keyAlias}' não encontrado ou senha da chave incorreta.")
+            ) ?: error("Alias '${config.keyAlias}' não encontrado ou senha da chave incorreta.")
             check(material.certificateChain.isNotEmpty()) {
-                "A chave '${'$'}{config.keyAlias}' não possui certificado X.509."
+                "A chave '${config.keyAlias}' não possui certificado X.509."
             }
 
             phase = "assinar com apksig em processo"
@@ -112,7 +112,7 @@ class ApkSignerExecutor(
                 .build()
                 .verify()
             check(verification.isVerified) {
-                "A assinatura foi criada, mas a verificação falhou: ${'$'}{verification.errors.joinToString("; ")}"
+                "A assinatura foi criada, mas a verificação falhou: ${verification.errors.joinToString("; ")}"
             }
 
             phase = "publicar o APK assinado"
@@ -120,7 +120,7 @@ class ApkSignerExecutor(
             PackagingStepResult(true, "APK assinado, alinhado e verificado com apksig em processo.")
         } catch (error: Throwable) {
             temporary.delete()
-            PackagingStepResult(false, "Falha ao ${'$'}{phase}: ${'$'}{error.message ?: error.javaClass.simpleName}")
+            PackagingStepResult(false, "Falha ao ${phase}: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 }
