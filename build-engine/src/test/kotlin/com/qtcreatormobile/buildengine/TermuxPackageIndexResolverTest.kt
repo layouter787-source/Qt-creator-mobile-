@@ -95,6 +95,37 @@ class TermuxPackageIndexResolverTest {
     }
 
     @Test
+    fun `parses Termux package names containing underscores in relation fields`() {
+        val index = """
+            Package: clang
+            Version: 1.0
+            Architecture: aarch64
+            Depends: libc++
+            Filename: pool/clang.deb
+
+            Package: libc++
+            Version: 1.0
+            Architecture: aarch64
+            Filename: pool/libcxx.deb
+
+            Package: qemu-system-x86-64-headless
+            Version: 1.0
+            Architecture: aarch64
+            Conflicts: qemu-system-x86_64-headless
+            Filename: pool/qemu.deb
+        """.trimIndent()
+
+        val parsed = AptIndexParser.parse(index)
+        val conflict = parsed.getValue("qemu-system-x86-64-headless").conflicts.single().single()
+        assertEquals("qemu-system-x86_64-headless", conflict.name)
+
+        val closure = TermuxPackageIndexResolver(TextFetcher { index })
+            .resolveDependencyClosure("https://repo.test", "clang")
+        assertEquals(listOf("libc++", "clang"), closure.packages.map { it.name })
+        assertTrue(closure.unresolved.isEmpty())
+    }
+
+    @Test
     fun `compares Debian epochs revisions and tilde prereleases`() {
         assertTrue(DebianVersionComparator.compare("1.0~rc1", "1.0") < 0)
         assertTrue(DebianVersionComparator.compare("2:1.0-1", "1:99.0-1") > 0)

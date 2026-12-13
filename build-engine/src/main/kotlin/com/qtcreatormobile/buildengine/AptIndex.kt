@@ -83,7 +83,7 @@ object AptIndexParser {
             ?.groupValues?.get(1)?.trim()?.split(Regex("\\s+")).orEmpty()
         value = Regex("\\[[^]]+]").replace(value, " ").trim()
         val match = Regex(
-            "^([A-Za-z0-9][A-Za-z0-9+.-]*)(?::([A-Za-z0-9-]+))?(?:\\s*\\((<<|<=|=|>=|>>)\\s*([^)]+)\\))?$"
+            "^([A-Za-z0-9][A-Za-z0-9+._-]*)(?::([A-Za-z0-9-]+))?(?:\\s*\\((<<|<=|=|>=|>>)\\s*([^)]+)\\))?$"
         ).matchEntire(value) ?: throw BuildEngineException("Dependência APT não suportada ou inválida: '$raw'.")
         return AptDependency(
             name = match.groupValues[1],
