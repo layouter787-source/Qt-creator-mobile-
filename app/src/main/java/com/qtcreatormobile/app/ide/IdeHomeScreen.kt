@@ -290,6 +290,8 @@ fun IdeHomeScreen(
                 }
             }
         }
+            }
+        }
     }
 
     pendingDelete?.let { entry ->
