@@ -33,6 +33,7 @@ internal class NativeCodeEditorView(
     private val gutter = TextView(context)
     private val status = TextView(context)
     val controller = NativeCodeEditorController(code, gutter, status, onChanged)
+    private var appliedSettings: EditorSettings? = null
 
     init {
         orientation = VERTICAL
@@ -89,6 +90,8 @@ internal class NativeCodeEditorView(
     }
 
     fun applySettings(settings: EditorSettings) {
+        if (appliedSettings == settings) return
+        appliedSettings = settings
         controller.applySettings(settings)
     }
 
@@ -129,11 +132,14 @@ internal class NativeCodeEditorController(
     private val redo = ArrayDeque<String>()
     private val handler = Handler(Looper.getMainLooper())
     private var pendingHighlight: Runnable? = null
+    private var pendingBracketHighlight: Runnable? = null
     private var before = ""
     private var suppress = false
     private var fileName = ""
     private var searchQuery = ""
     private var searchIndex = -1
+    private var searchIgnoreCase = true
+    private var searchRegex = false
     private var settings = EditorSettings()
 
     val text: String get() = editText.text?.toString().orEmpty()
@@ -238,6 +244,8 @@ internal class NativeCodeEditorController(
 
     fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false) {
         searchQuery = query
+        searchIgnoreCase = ignoreCase
+        searchRegex = regex
         searchIndex = -1
         if (query.isBlank()) return
         val match = findMatch(text, query, selectionStart, ignoreCase, regex, forward = true)
@@ -251,8 +259,8 @@ internal class NativeCodeEditorController(
     fun findNext() {
         if (searchQuery.isBlank()) return
         val start = if (selectionEnd > selectionStart) selectionEnd else selectionStart
-        val match = findMatch(text, searchQuery, start, true, false, true)
-            ?: findMatch(text, searchQuery, 0, true, false, true)
+        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, true)
+            ?: findMatch(text, searchQuery, 0, searchIgnoreCase, searchRegex, true)
         if (match != null) {
             searchIndex = match.first
             editText.setSelection(match.first, match.last + 1)
@@ -262,8 +270,8 @@ internal class NativeCodeEditorController(
     fun findPrevious() {
         if (searchQuery.isBlank()) return
         val start = (selectionStart - 1).coerceAtLeast(0)
-        val match = findMatch(text, searchQuery, start, true, false, false)
-            ?: findMatch(text, searchQuery, text.length, true, false, false)
+        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, false)
+            ?: findMatch(text, searchQuery, text.length, searchIgnoreCase, searchRegex, false)
         if (match != null) {
             searchIndex = match.first
             editText.setSelection(match.first, match.last + 1)
@@ -275,7 +283,7 @@ internal class NativeCodeEditorController(
         val start = selectionStart
         val end = selectionEnd
         val selected = text.substring(start.coerceAtMost(end), end.coerceAtLeast(start))
-        if (!selected.equals(searchQuery, ignoreCase = true)) {
+        if (!selected.equals(searchQuery, ignoreCase = searchIgnoreCase)) {
             findNext()
             return
         }
@@ -287,13 +295,17 @@ internal class NativeCodeEditorController(
     fun replaceAll(value: String) {
         if (searchQuery.isBlank()) return
         val source = text
-        val replaced = source.replace(searchQuery, value, ignoreCase = true)
+        val replaced = if (searchRegex) runCatching {
+            Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()).replace(source, value)
+        }.getOrElse { source } else source.replace(searchQuery, value, ignoreCase = searchIgnoreCase)
         if (source != replaced) setText(replaced)
     }
 
     fun stopFind() {
         searchQuery = ""
         searchIndex = -1
+        searchRegex = false
+        searchIgnoreCase = true
     }
 
     fun jumpToLine(lineOneBased: Int) {
@@ -346,7 +358,7 @@ internal class NativeCodeEditorController(
         val col = safe - lineStart + 1
         val lang = languageLabel(fileName)
         status.text = "Ln $line, Col $col  ·  UTF-8  ·  $lang"
-        scheduleHighlight()
+        scheduleBracketHighlight()
     }
 
     private fun scheduleHighlight() {
@@ -354,6 +366,17 @@ internal class NativeCodeEditorController(
         val task = Runnable { applyHighlight() }
         pendingHighlight = task
         handler.postDelayed(task, 90L)
+    }
+
+    private fun scheduleBracketHighlight() {
+        pendingBracketHighlight?.let(handler::removeCallbacks)
+        val task = Runnable {
+            val editable = editText.text ?: return@Runnable
+            editable.getSpans(0, editable.length, NativeBracketSpan::class.java).forEach { editable.removeSpan(it) }
+            highlightMatchingBracket(editable, editable.toString(), selectionStart)
+        }
+        pendingBracketHighlight = task
+        handler.postDelayed(task, 35L)
     }
 
     private fun applyHighlight() {
@@ -465,7 +488,9 @@ internal class NativeCodeEditorController(
 
     fun dispose() {
         pendingHighlight?.let(handler::removeCallbacks)
+        pendingBracketHighlight?.let(handler::removeCallbacks)
         pendingHighlight = null
+        pendingBracketHighlight = null
     }
 
     private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
