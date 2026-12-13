@@ -18,7 +18,7 @@ object ApkAssembler {
     fun addEntries(apkPath: String, entries: Map<String, String>) {
         require(entries.isNotEmpty()) { "Nenhuma entrada para adicionar ao APK." }
         val original = File(apkPath)
-        require(original.isFile) { "APK base não encontrado: \${original.path}" }
+        require(original.isFile) { "APK base não encontrado: ${original.path}" }
         val temporary = File(original.parentFile ?: File("."), original.name + ".assemble.tmp")
 
         try {
@@ -31,7 +31,7 @@ object ApkAssembler {
                     while (oldEntries.hasMoreElements()) {
                         val sourceEntry = oldEntries.nextElement()
                         check(seen.add(sourceEntry.name)) {
-                            "O APK base já contém uma entrada duplicada: \${sourceEntry.name}"
+                            "O APK base já contém uma entrada duplicada: ${sourceEntry.name}"
                         }
                         val copiedEntry = ZipEntry(sourceEntry.name).apply {
                             time = sourceEntry.time
@@ -57,7 +57,7 @@ object ApkAssembler {
                             "A entrada '\$apkPath' já existe no APK; não será sobrescrita silenciosamente."
                         }
                         val source = File(sourcePath)
-                        check(source.isFile) { "Arquivo para empacotar não encontrado: \${source.path}" }
+                        check(source.isFile) { "Arquivo para empacotar não encontrado: ${source.path}" }
 
                         val crc = CRC32()
                         source.inputStream().buffered().use { stream ->
@@ -96,12 +96,12 @@ object ApkAssembler {
         } catch (error: Throwable) {
             runCatching { Files.deleteIfExists(temporary.toPath()) }
             if (error is BuildEngineException) throw error
-            throw BuildEngineException("Falha ao montar o APK sem corromper o original: \${error.message ?: error.javaClass.simpleName}")
+            throw BuildEngineException("Falha ao montar o APK sem corromper o original: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
     private fun validateEntryPath(path: String) {
-        require(path.isNotBlank() && !path.startsWith('/') && '\\\\' !in path) {
+        require(path.isNotBlank() && !path.startsWith('/') && '\\' !in path) {
             "Caminho inválido dentro do APK: '\$path'."
         }
         require(path.split('/').none { it.isBlank() || it == "." || it == ".." }) {
