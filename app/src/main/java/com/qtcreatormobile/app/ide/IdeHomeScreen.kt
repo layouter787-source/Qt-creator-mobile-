@@ -75,7 +75,7 @@ fun IdeHomeScreen(
     state: IdeUiState,
     onOpen: (ProjectEntry) -> Unit,
     onDelete: (ProjectEntry) -> Unit,
-    onCreate: (templateId: String, name: String, packageName: String) -> String?,
+    onCreate: (templateId: String, name: String, packageName: String, minSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
     onLogs: () -> Unit,
@@ -290,15 +290,18 @@ private fun NewProjectTemplatePicker(
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Android", "Java", "Kotlin", "C++")
+    val categories = listOf("All", "C/C++", "Android mixed", "Java", "Kotlin")
+    fun matchesCategory(template: ProjectTemplate, selected: String): Boolean = when (selected) {
+        "All" -> true
+        "C/C++" -> template.languages.any { it.equals("C", true) || it.equals("C++", true) }
+        "Android mixed" -> template.languages.size > 1
+        else -> template.languages.any { it.equals(selected, ignoreCase = true) }
+    }
     val filtered = templates.filter { template ->
         val matchesQuery = query.isBlank() ||
             template.title.contains(query, ignoreCase = true) ||
             template.description.contains(query, ignoreCase = true)
-        val matchesCategory = category == "All" ||
-            category == "Android" ||
-            template.languages.any { it.equals(category, ignoreCase = true) }
-        matchesQuery && matchesCategory
+        matchesQuery && matchesCategory(template, category)
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -325,10 +328,7 @@ private fun NewProjectTemplatePicker(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             categories.forEach { item ->
-                val count = when (item) {
-                    "All", "Android" -> templates.size
-                    else -> templates.count { template -> template.languages.any { it.equals(item, true) } }
-                }
+                val count = templates.count { matchesCategory(it, item) }
                 FilterChip(
                     selected = category == item,
                     onClick = { category = item },
@@ -362,7 +362,11 @@ private fun NewProjectTemplatePicker(
                         Column(Modifier.weight(1f)) {
                             Text(template.title, color = HomePalette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                             Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
-                            Text(template.languages.joinToString(" · "), color = HomePalette.Green, fontSize = 11.sp)
+                            Text(
+                                (template.languages + if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) listOf("CMake") else emptyList()).joinToString(" · "),
+                                color = HomePalette.Green,
+                                fontSize = 11.sp,
+                            )
                         }
                     }
                 }
@@ -371,16 +375,27 @@ private fun NewProjectTemplatePicker(
     }
 }
 
+private fun androidReleaseLabel(api: Int): String = when (api) {
+    26 -> "Android 8.0"
+    28 -> "Android 9"
+    30 -> "Android 11"
+    33 -> "Android 13"
+    34 -> "Android 14"
+    else -> "Android API $api"
+}
+
 @Composable
 private fun NewProjectFlow(
     template: ProjectTemplate,
     suggestPackage: (String) -> String,
     onBack: () -> Unit,
-    onCreate: (String, String, String) -> String?,
+    onCreate: (String, String, String, Int) -> String?,
 ) {
     var name by remember(template.id) { mutableStateOf("MyApp") }
     var packageName by remember(template.id) { mutableStateOf("com.qtcm.myapp") }
     var packageEdited by remember(template.id) { mutableStateOf(false) }
+    var minSdk by remember(template.id) { mutableStateOf(26) }
+    var sdkMenuExpanded by remember(template.id) { mutableStateOf(false) }
     var error by remember(template.id) { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -430,19 +445,40 @@ private fun NewProjectFlow(
             }
 
             Text("Minimum SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
-            Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
-                Text("API 26 · Android 8.0", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), color = HomePalette.Mint)
+            Box {
+                Surface(
+                    modifier = Modifier.clickable { sdkMenuExpanded = true },
+                    shape = RoundedCornerShape(50),
+                    color = HomePalette.MintDark,
+                ) {
+                    Text(
+                        "API $minSdk · ${androidReleaseLabel(minSdk)}  ▾",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = HomePalette.Mint,
+                    )
+                }
+                DropdownMenu(expanded = sdkMenuExpanded, onDismissRequest = { sdkMenuExpanded = false }) {
+                    listOf(26, 28, 30, 33, 34).forEach { api ->
+                        DropdownMenuItem(
+                            text = { Text("API $api · ${androidReleaseLabel(api)}") },
+                            onClick = { minSdk = api; sdkMenuExpanded = false; error = null },
+                        )
+                    }
+                }
             }
             Text(
-                "This template currently generates a project with minSdk 26. SDK configuration can be edited in the project manifest after creation.",
+                "Choose the oldest Android version your app supports. These choices match the current on-device build pipeline.",
                 color = HomePalette.Muted,
                 fontSize = 12.sp,
             )
+            if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) {
+                Text("Native project files include CMakeLists.txt, src/native/ and src/native/include/.", color = HomePalette.Muted, fontSize = 12.sp)
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
         Button(
             onClick = {
-                val result = onCreate(template.id, name.trim(), packageName.trim())
+                val result = onCreate(template.id, name.trim(), packageName.trim(), minSdk)
                 if (result != null) error = result
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(58.dp),

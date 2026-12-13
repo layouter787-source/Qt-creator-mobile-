@@ -291,8 +291,26 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
     dialog?.let { current ->
         when (current) {
-            is TreeDialog.NewFile -> NameDialog("Novo arquivo", "", "Criar", { name -> viewModel.createFile(current.parent, name) }) { dialog = null; panel = Panel.NONE }
-            is TreeDialog.NewFolder -> NameDialog("Nova pasta", "", "Criar", { name -> viewModel.createFolder(current.parent, name) }) { dialog = null }
+            is TreeDialog.NewFile -> NameDialog(
+                title = "Novo arquivo",
+                initial = "",
+                confirmLabel = "Criar",
+                location = "Local: ${ProjectFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                fieldLabel = "Nome ou caminho relativo",
+                helper = "Também podes escrever subpastas, por exemplo: src/native/engine.cpp",
+                onConfirm = { name -> viewModel.createFile(current.parent, name) },
+                onDismiss = { dialog = null; panel = Panel.NONE },
+            )
+            is TreeDialog.NewFolder -> NameDialog(
+                title = "Nova pasta",
+                initial = "",
+                confirmLabel = "Criar",
+                location = "Local: ${ProjectFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                fieldLabel = "Nome ou caminho relativo",
+                helper = "Também podes criar vários níveis, por exemplo: src/native/include",
+                onConfirm = { name -> viewModel.createFolder(current.parent, name) },
+                onDismiss = { dialog = null },
+            )
             is TreeDialog.Rename -> NameDialog("Renomear", current.file.name, "Renomear", { name -> viewModel.rename(current.file, name) }) { dialog = null }
             is TreeDialog.Delete -> AlertDialog(
                 onDismissRequest = { dialog = null },
@@ -368,15 +386,32 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, confirmLabel: String, onConfirm: (String) -> String?, onDismiss: () -> Unit) {
-    var value by remember { mutableStateOf(initial) }
+private fun NameDialog(
+    title: String,
+    initial: String,
+    confirmLabel: String,
+    onConfirm: (String) -> String?,
+    onDismiss: () -> Unit,
+    location: String? = null,
+    fieldLabel: String = "Nome",
+    helper: String? = null,
+) {
+    var value by remember(title, initial) { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(value = value, onValueChange = { value = it; error = null }, singleLine = true, label = { Text("Nome") })
+                location?.let {
+                    Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlinedTextField(value = value, onValueChange = { value = it; error = null }, singleLine = true, label = { Text(fieldLabel) })
+                helper?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -483,6 +518,7 @@ private fun projectTreeBadge(fileName: String): ProjectTreeBadge? {
     val name = fileName.lowercase()
     return when {
         name == "androidmanifest.xml" -> ProjectTreeBadge("A", IdeColors.Android)
+        name == "cmakelists.txt" || name.endsWith(".cmake") || name == "cmakepresets.json" -> ProjectTreeBadge("CM", IdeColors.Cpp)
         name.endsWith(".java") -> ProjectTreeBadge("J", IdeColors.Java)
         name.endsWith(".kt") || name.endsWith(".kts") -> ProjectTreeBadge("K", IdeColors.Kotlin)
         name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
@@ -514,7 +550,8 @@ private fun projectDirectoryTint(name: String, fallback: Color): Color = when (n
     "java" -> IdeColors.Xml
     "test", "androidtest", "jvmtest", "commontest" -> IdeColors.Success
     "assets" -> IdeColors.Gold
-    "jni", "jnilibs", "cpp", "native", "c", "c++" -> IdeColors.C
+    "jni", "jnilibs", "cpp", "native", "c", "c++", "include" -> IdeColors.C
+    "cmake", "cmakefiles", "cmake-build-debug", "cmake-build-release" -> IdeColors.Cpp
     "gradle", ".gradle" -> IdeColors.Gradle
     "build", "outputs", "build outputs" -> IdeColors.Gold
     ".git" -> IdeColors.Git

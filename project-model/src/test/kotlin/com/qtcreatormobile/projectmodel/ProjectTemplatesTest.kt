@@ -36,7 +36,21 @@ class ProjectTemplatesTest {
             // Padroes glob precisam encontrar pelo menos um arquivo real.
             val onDisk = ProjectFiles.allTextFiles(dir).map { ProjectFiles.relativePath(dir, it) }
             assertTrue(onDisk.any { it.startsWith("src/") }, "${template.id}: $onDisk")
+            if (template.languages.any { it.equals("C++", ignoreCase = true) || it.equals("C", ignoreCase = true) }) {
+                val cmake = File(dir, "CMakeLists.txt")
+                assertTrue(cmake.isFile, "${template.id} must include CMakeLists.txt")
+                assertTrue(cmake.readText().contains("cmake_minimum_required"))
+                assertTrue(cmake.readText().contains("add_library(app SHARED"))
+                assertTrue(File(dir, "src/native/include/qtcm_native.h").isFile)
+            }
         }
+    }
+
+    @Test
+    fun `selected min sdk is written to project configuration`() {
+        val dir = ProjectTemplates.create(ProjectTemplates.CPP_NATIVE, "SdkChoice", "com.exemplo.sdk", root, minSdk = 33)
+        val model = ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml"))
+        assertEquals(33, model.targets.single().minSdk)
     }
 
     @Test

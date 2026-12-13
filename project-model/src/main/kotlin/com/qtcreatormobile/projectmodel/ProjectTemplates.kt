@@ -49,17 +49,20 @@ object ProjectTemplates {
     const val JAVA = "java"
     const val KOTLIN = "kotlin"
 
+    /** Níveis oferecidos pelo formulário e aceitos pelo compilador atual do QT Creator Mobile. */
+    val supportedMinSdkLevels = listOf(26, 28, 30, 33, 34)
+
     val all: List<ProjectTemplate> = listOf(
-        ProjectTemplate(CPP_NATIVE, "C++ (NativeActivity)", "App 100% nativo, sem Java nem Kotlin.", listOf("C++")),
-        ProjectTemplate(JAVA_CPP, "Java + C++", "Activity em Java chamando C++ por JNI.", listOf("Java", "C++")),
-        ProjectTemplate(KOTLIN_CPP, "Kotlin + C++", "Activity em Kotlin chamando C++ por JNI.", listOf("Kotlin", "C++")),
-        ProjectTemplate(KOTLIN_JAVA_CPP, "Kotlin + Java + C++", "Kotlin, uma classe Java e C++ por JNI.", listOf("Kotlin", "Java", "C++")),
+        ProjectTemplate(CPP_NATIVE, "C/C++ Native + CMake", "Aplicativo Android nativo em C++ com CMakeLists.txt e NDK.", listOf("C++")),
+        ProjectTemplate(JAVA_CPP, "Java + C/C++ + CMake", "Activity Java chamando uma biblioteca C++ via JNI e CMake.", listOf("Java", "C++")),
+        ProjectTemplate(KOTLIN_CPP, "Kotlin + C/C++ + CMake", "Activity Kotlin chamando uma biblioteca C++ via JNI e CMake.", listOf("Kotlin", "C++")),
+        ProjectTemplate(KOTLIN_JAVA_CPP, "Kotlin + Java + C/C++ + CMake", "Projeto misto com Kotlin, Java, JNI e CMake.", listOf("Kotlin", "Java", "C++")),
         ProjectTemplate(JAVA, "Java", "App simples em Java.", listOf("Java")),
         ProjectTemplate(KOTLIN, "Kotlin", "App simples em Kotlin.", listOf("Kotlin")),
     )
 
     /** Cria a pasta do projeto dentro de [projectsRoot] e devolve a pasta criada. */
-    fun create(templateId: String, name: String, packageName: String, projectsRoot: File): File {
+    fun create(templateId: String, name: String, packageName: String, projectsRoot: File, minSdk: Int = 26): File {
         require(ProjectNames.isValidProjectName(name)) {
             "Nome de projeto invalido. Use letras, numeros, '-' ou '_' e comece com uma letra."
         }
@@ -67,18 +70,25 @@ object ProjectTemplates {
             "Pacote invalido. Exemplo: com.exemplo.meuapp (minusculas, sem palavras reservadas do Java)."
         }
         require(all.any { it.id == templateId }) { "Modelo desconhecido: $templateId" }
+        require(minSdk in supportedMinSdkLevels) {
+            "minSdk não suportado pelo compilador atual. Escolha: ${supportedMinSdkLevels.joinToString()}."
+        }
         val dir = File(projectsRoot, name)
         require(!dir.exists()) { "Ja existe um projeto chamado $name." }
         try {
             dir.mkdirs()
             when (templateId) {
                 CPP_NATIVE -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk))
                     dir.put("src/native/main.cpp", NATIVE_ACTIVITY_CPP)
+                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/main.cpp", nativeActivity = true))
+                    dir.put("src/native/include/qtcm_native.h", nativeHeader())
                 }
                 JAVA_CPP -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java", "cpp"), cpp = true, java = true, kotlin = false, entry = "kotlin-wrapper"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java", "cpp"), cpp = true, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
+                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("src/native/include/qtcm_native.h", nativeHeader())
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = true))
                 }
                 KOTLIN_CPP -> {
@@ -114,7 +124,37 @@ object ProjectTemplates {
         target.writeText(text)
     }
 
-    private fun yaml(name: String, packageName: String, languages: List<String>, cpp: Boolean, java: Boolean, kotlin: Boolean, entry: String): String =
+    private fun nativeHeader(): String = """
+        #pragma once
+
+        // Header base do codigo nativo do QT Creator Mobile.
+        // Coloca aqui as declaracoes partilhadas entre os ficheiros C/C++ do projeto.
+    """.trimIndent() + "\n"
+
+    private fun cmakeProject(name: String, source: String, nativeActivity: Boolean): String = buildString {
+        appendLine("# Configuração CMake do módulo nativo Android.")
+        appendLine("cmake_minimum_required(VERSION 3.22.1)")
+        appendLine("project($name LANGUAGES C CXX)")
+        appendLine()
+        appendLine("set(CMAKE_C_STANDARD 17)")
+        appendLine("set(CMAKE_C_STANDARD_REQUIRED ON)")
+        appendLine("set(CMAKE_CXX_STANDARD 20)")
+        appendLine("set(CMAKE_CXX_STANDARD_REQUIRED ON)")
+        appendLine()
+        appendLine("add_library(app SHARED")
+        appendLine("    $source")
+        appendLine(")")
+        appendLine()
+        appendLine("target_include_directories(app PRIVATE \${CMAKE_CURRENT_SOURCE_DIR}/src/native/include)")
+        appendLine("find_library(ANDROID_LOG_LIBRARY log)")
+        appendLine("target_link_libraries(app PRIVATE \${ANDROID_LOG_LIBRARY})")
+        if (nativeActivity) {
+            appendLine("find_library(ANDROID_LIBRARY android)")
+            appendLine("target_link_libraries(app PRIVATE \${ANDROID_LIBRARY})")
+        }
+    }
+
+    private fun yaml(name: String, packageName: String, languages: List<String>, cpp: Boolean, java: Boolean, kotlin: Boolean, entry: String, minSdk: Int): String =
         buildString {
             appendLine("name: $name")
             appendLine("package: $packageName")
@@ -124,7 +164,7 @@ object ProjectTemplates {
             appendLine("targets:")
             appendLine("  - id: app")
             appendLine("    type: android-app")
-            appendLine("    minSdk: 26")
+            appendLine("    minSdk: $minSdk")
             appendLine("    sources:")
             if (cpp) {
                 appendLine("      cpp:")

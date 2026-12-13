@@ -443,16 +443,17 @@ internal class NativeCodeEditorController(
         clearSyntax(editable)
         val source = editable.toString()
         val extension = fileName.substringAfterLast('.', "").lowercase()
+        val syntaxExtension = if (fileName.equals("CMakeLists.txt", ignoreCase = true)) "cmake" else extension
         val colors = SyntaxPalette
         var i = 0
         while (i < source.length) {
             val ch = source[i]
-            if (isLineCommentStart(source, i, extension)) {
+            if (isLineCommentStart(source, i, syntaxExtension)) {
                 val end = source.indexOf('\n', i).let { if (it < 0) source.length else it }
                 color(editable, i, end, colors.comment)
                 i = end
-            } else if (source.startsWith("/*", i) || (extension == "xml" && source.startsWith("<!--", i))) {
-                val marker = if (extension == "xml") "-->" else "*/"
+            } else if (source.startsWith("/*", i) || (syntaxExtension == "xml" && source.startsWith("<!--", i))) {
+                val marker = if (syntaxExtension == "xml") "-->" else "*/"
                 val found = source.indexOf(marker, i + 2)
                 val end = if (found < 0) source.length else found + marker.length
                 color(editable, i, end, colors.comment)
@@ -470,7 +471,209 @@ internal class NativeCodeEditorController(
                 }
                 color(editable, i, end, colors.string)
                 i = end
-            } else if (ch == '@' && extension in setOf("kt", "kts", "java")) {
+            } else if (syntaxExtension == "cmake" && ch == '
+                var end = i + 1
+                while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_' || source[end] == '.')) end++
+                color(editable, i, end, colors.annotation)
+                i = end
+            } else if (ch.isDigit()) {
+                var end = i + 1
+                while (end < source.length && (source[end].isLetterOrDigit() || source[end] in "._")) end++
+                color(editable, i, end, colors.number)
+                i = end
+            } else if (ch.isLetter() || ch == '_') {
+                var end = i + 1
+                while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_')) end++
+                val word = source.substring(i, end)
+                val keywordSet = keywordsFor(syntaxExtension)
+                val tokenColor = when {
+                    syntaxExtension == "cmake" && word.lowercase() in CMAKE_COMMANDS -> colors.annotation
+                    syntaxExtension == "cmake" && word.uppercase() in CMAKE_ARGUMENTS -> colors.literal
+                    syntaxExtension == "cmake" && word.startsWith("CMAKE_") -> colors.type
+                    word in keywordSet -> colors.keyword
+                    word in setOf("true", "false", "null", "nullptr", "this", "super") -> colors.literal
+                    word.firstOrNull()?.isUpperCase() == true -> colors.type
+                    else -> null
+                }
+                if (tokenColor != null) color(editable, i, end, tokenColor)
+                i = end
+            } else {
+                if (syntaxExtension == "xml" && ch == '<') color(editable, i, (i + 1).coerceAtMost(source.length), colors.keyword)
+                i++
+            }
+        }
+        highlightMatchingBracket(editable, source, selectionStart)
+    }
+
+    private fun clearSyntax(editable: Editable) {
+        editable.getSpans(0, editable.length, NativeSyntaxSpan::class.java).forEach(editable::removeSpan)
+        editable.getSpans(0, editable.length, NativeBracketSpan::class.java).forEach(editable::removeSpan)
+    }
+
+    private fun color(editable: Editable, start: Int, end: Int, color: Int) {
+        if (start < end) editable.setSpan(NativeSyntaxSpan(color), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    private fun highlightMatchingBracket(editable: Editable, source: String, cursor: Int) {
+        if (source.isEmpty()) return
+        val index = when {
+            cursor < source.length && source[cursor] in "(){}[]" -> cursor
+            cursor > 0 && source[cursor - 1] in "(){}[]" -> cursor - 1
+            else -> -1
+        }
+        if (index < 0) return
+        val open = "({["
+        val close = ")}]"
+        val ch = source[index]
+        val target = when {
+            ch in open -> close[open.indexOf(ch)]
+            ch in close -> open[close.indexOf(ch)]
+            else -> return
+        }
+        val direction = if (ch in open) 1 else -1
+        var depth = 0
+        var p = index
+        while (p in source.indices) {
+            if (source[p] == ch) depth++
+            if (source[p] == target) depth--
+            if (depth == 0) {
+                editable.setSpan(NativeBracketSpan(0xFF314B62.toInt()), index, index + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                editable.setSpan(NativeBracketSpan(0xFF314B62.toInt()), p, p + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                return
+            }
+            p += direction
+        }
+    }
+
+    fun dispose() {
+        pendingHighlight?.let(handler::removeCallbacks)
+        pendingBracketHighlight?.let(handler::removeCallbacks)
+        pendingHighlight = null
+        pendingBracketHighlight = null
+    }
+
+    private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
+        source.startsWith("//", index) ||
+            (extension in setOf("py", "sh", "yaml", "yml", "toml", "pro", "properties", "cmake") && source[index] == '#')
+
+    private fun keywordsFor(extension: String): Set<String> = when (extension) {
+        "kt", "kts" -> KOTLIN_KEYWORDS
+        "java" -> JAVA_KEYWORDS
+        "c", "h" -> C_KEYWORDS
+        "cpp", "cc", "cxx", "hpp", "hh", "hxx" -> CPP_KEYWORDS
+        "json" -> setOf("true", "false", "null")
+        "xml" -> setOf("xmlns", "android", "tools", "manifest", "application", "activity", "uses-sdk", "uses-permission")
+        "gradle" -> KOTLIN_KEYWORDS
+        "cmake" -> CMAKE_ARGUMENTS
+        else -> emptySet()
+    }
+
+    private fun languageLabel(name: String): String {
+        if (name.equals("CMakeLists.txt", ignoreCase = true)) return "CMAKE"
+        return when (name.substringAfterLast('.', "").lowercase()) {
+        "kt", "kts" -> "KOTLIN"
+        "java" -> "JAVA"
+        "c" -> "C"
+        "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C/C++"
+        "xml" -> "XML"
+        "json" -> "JSON"
+        "gradle" -> "GRADLE"
+        "yaml", "yml" -> "YAML"
+        "cmake" -> "CMAKE"
+        else -> "TEXTO"
+        }
+    }
+
+    private fun findMatch(source: String, query: String, from: Int, ignoreCase: Boolean, regex: Boolean, forward: Boolean): IntRange? {
+        if (query.isEmpty()) return null
+        return try {
+            if (regex) {
+                val pattern = Regex(query, if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                val matches = pattern.findAll(source)
+                if (forward) matches.firstOrNull { it.range.first >= from }?.range
+                else matches.lastOrNull { it.range.first <= from }?.range
+            } else {
+                val index = if (forward) source.indexOf(query, from.coerceIn(0, source.length), ignoreCase)
+                else source.lastIndexOf(query, from.coerceIn(0, source.length), ignoreCase)
+                if (index >= 0) index until index + query.length else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    companion object {
+        private val KOTLIN_KEYWORDS = setOf(
+            "abstract", "actual", "annotation", "as", "break", "by", "catch", "class", "companion", "const",
+            "constructor", "continue", "data", "do", "else", "enum", "expect", "external", "false", "field",
+            "file", "final", "finally", "for", "fun", "if", "import", "in", "infix", "init", "inline", "inner",
+            "interface", "internal", "is", "lateinit", "noinline", "object", "open", "operator", "out", "override",
+            "package", "private", "protected", "public", "reified", "return", "sealed", "suspend", "tailrec",
+            "this", "throw", "try", "typealias", "val", "var", "vararg", "when", "while",
+        )
+        private val JAVA_KEYWORDS = setOf(
+            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+            "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
+            "for", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new",
+            "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super",
+            "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile",
+        )
+        private val C_KEYWORDS = setOf(
+            "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+            "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
+            "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+            "volatile", "while", "_Bool",
+        )
+        private val CMAKE_COMMANDS = setOf(
+            "add_compile_definitions", "add_compile_options", "add_custom_command", "add_custom_target",
+            "add_definitions", "add_dependencies", "add_executable", "add_library", "add_subdirectory",
+            "add_test", "aux_source_directory", "cmake_minimum_required", "configure_file", "enable_language",
+            "enable_testing", "execute_process", "export", "file", "find_file", "find_library", "find_package",
+            "find_path", "find_program", "get_cmake_property", "get_directory_property", "get_filename_component",
+            "get_property", "get_target_property", "include", "include_directories", "install", "link_directories",
+            "list", "macro", "message", "option", "project", "return", "separate_arguments", "set", "set_property",
+            "set_target_properties", "source_group", "string", "target_compile_definitions", "target_compile_features",
+            "target_compile_options", "target_include_directories", "target_link_directories", "target_link_libraries",
+            "target_link_options", "target_sources", "unset", "while", "if", "elseif", "else", "endif", "foreach",
+            "endforeach", "function", "endfunction", "block", "endblock",
+        )
+        private val CMAKE_ARGUMENTS = setOf(
+            "PUBLIC", "PRIVATE", "INTERFACE", "SHARED", "STATIC", "MODULE", "OBJECT", "EXECUTABLE",
+            "IMPORTED", "ALIAS", "EXCLUDE_FROM_ALL", "SYSTEM", "BEFORE", "AFTER", "APPEND", "APPEND_STRING",
+            "PREPEND", "PREPEND_STRING", "CACHE", "FORCE", "BOOL", "STRING", "PATH", "FILEPATH",
+            "ON", "OFF", "TRUE", "FALSE", "YES", "NO", "IGNORE", "NOTFOUND", "C", "CXX",
+            "REQUIRED", "QUIET", "CONFIG", "COMPONENTS", "OPTIONAL", "FATAL_ERROR", "SEND_ERROR",
+            "WARNING", "AUTHOR_WARNING", "STATUS", "VERBOSE", "DEBUG", "TRACE",
+        )
+        private val CPP_KEYWORDS = C_KEYWORDS + setOf(
+            "alignas", "alignof", "and", "asm", "bool", "catch", "class", "constexpr", "delete", "dynamic_cast",
+            "explicit", "false", "friend", "mutable", "namespace", "new", "noexcept", "nullptr", "operator",
+            "private", "protected", "public", "reinterpret_cast", "static_cast", "template", "this", "throw",
+            "true", "try", "typename", "using", "virtual", "wchar_t",
+        )
+    }
+}
+
+private object SyntaxPalette {
+    val keyword = 0xFFC6A0F6.toInt()
+    val string = 0xFFA6E3A1.toInt()
+    val comment = 0xFF7F8B9F.toInt()
+    val number = 0xFFF2CD83.toInt()
+    val type = 0xFF89B4FA.toInt()
+    val annotation = 0xFFF5A9B8.toInt()
+    val literal = 0xFF89DCEB.toInt()
+}
+
+private class NativeSyntaxSpan(color: Int) : ForegroundColorSpan(color)
+private class NativeBracketSpan(color: Int) : BackgroundColorSpan(color)
+ &&
+                (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))
+            ) {
+                val close = source.indexOf('}', i + 2)
+                val end = if (close < 0) source.length else close + 1
+                color(editable, i, end, colors.type)
+                i = end
+            } else if (ch == '@' && syntaxExtension in setOf("kt", "kts", "java")) {
                 var end = i + 1
                 while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_' || source[end] == '.')) end++
                 color(editable, i, end, colors.annotation)

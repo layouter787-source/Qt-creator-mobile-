@@ -276,8 +276,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Cria o projeto e o abre. Devolve a mensagem de erro, ou null se deu certo. */
-    fun createProject(templateId: String, name: String, packageName: String): String? = try {
-        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot)
+    fun createProject(templateId: String, name: String, packageName: String, minSdk: Int = 26): String? = try {
+        val dir = ProjectTemplates.create(templateId, name.trim(), packageName.trim(), projectsRoot, minSdk)
         refreshProjects()
         openProject(dir)
         null
@@ -472,15 +472,47 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(expanded = it.expanded + dir.absolutePath) }
     }
 
+    /**
+     * Resolve a name relative to a selected tree folder. Both nested paths ("src/native/new") and
+     * ordinary names are accepted, but canonical-path checks keep creation inside the active project.
+     */
+    private fun nestedEntryTarget(parent: File, rawName: String): File? {
+        val projectRoot = _state.value.project?.canonicalFile ?: return null
+        val base = runCatching { parent.canonicalFile }.getOrNull() ?: return null
+        if (!base.isDirectory || !base.toPath().startsWith(projectRoot.toPath())) return null
+        val relative = rawName.trim().replace('\\', '/').trim('/')
+        if (relative.isEmpty()) return null
+        val segments = relative.split('/')
+        if (segments.any { !ProjectFiles.isValidEntryName(it) }) return null
+        val target = runCatching {
+            File(base, segments.joinToString(File.separator)).canonicalFile
+        }.getOrNull() ?: return null
+        return target.takeIf {
+            it.toPath().startsWith(base.toPath()) && it.toPath().startsWith(projectRoot.toPath())
+        }
+    }
+
+    /** Expande no explorador o caminho novo para o elemento recém-criado ficar visível. */
+    private fun expandCreatedPath(base: File, leaf: File) {
+        val root = runCatching { base.canonicalFile }.getOrNull() ?: return
+        var cursor = runCatching { leaf.canonicalFile }.getOrNull() ?: return
+        if (!cursor.toPath().startsWith(root.toPath())) return
+        while (cursor.toPath().startsWith(root.toPath())) {
+            expand(cursor)
+            if (cursor == root) break
+            cursor = cursor.parentFile ?: break
+        }
+    }
+
     fun createFile(parent: File, name: String): String? {
-        val clean = name.trim()
-        if (!ProjectFiles.isValidEntryName(clean)) return "Nome inválido."
-        val target = File(parent, clean)
+        val target = nestedEntryTarget(parent, name)
+            ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
         if (target.exists()) return "Já existe um item com esse nome."
         return try {
-            parent.mkdirs()
-            target.createNewFile()
-            expand(parent)
+            val targetParent = target.parentFile ?: return "Pasta de destino inválida."
+            if (!targetParent.exists() && !targetParent.mkdirs()) return "Não foi possível criar as pastas intermédias."
+            if (!target.createNewFile()) return "Não foi possível criar o arquivo."
+            expandCreatedPath(parent, targetParent)
             refreshTree()
             openFile(target)
             null
@@ -490,15 +522,17 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createFolder(parent: File, name: String): String? {
-        val clean = name.trim()
-        if (!ProjectFiles.isValidEntryName(clean)) return "Nome inválido."
-        val target = File(parent, clean)
+        val target = nestedEntryTarget(parent, name)
+            ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
         if (target.exists()) return "Já existe um item com esse nome."
-        if (!target.mkdirs()) return "Não foi possível criar a pasta."
-        expand(parent)
-        expand(target)
-        refreshTree()
-        return null
+        return try {
+            if (!target.mkdirs()) return "Não foi possível criar a pasta."
+            expandCreatedPath(parent, target)
+            refreshTree()
+            null
+        } catch (e: IOException) {
+            e.message ?: "Falha ao criar a pasta."
+        }
     }
 
     private fun remap(path: String, from: String, to: String): String =
