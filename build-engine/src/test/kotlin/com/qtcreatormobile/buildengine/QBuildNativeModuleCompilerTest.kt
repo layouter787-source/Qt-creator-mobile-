@@ -1,0 +1,75 @@
+package com.qtcreatormobile.buildengine
+
+import com.qtcreatormobile.projectmodel.BuildModule
+import com.qtcreatormobile.projectmodel.BuildModuleType
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class QBuildNativeModuleCompilerTest {
+    private class RecordingRunner : ProcessRunner {
+        val commands = mutableListOf<List<String>>()
+        var failAt: Int? = null
+
+        override fun run(command: List<String>, workingDir: File): ProcessResult {
+            commands += command
+            val failed = failAt == commands.size
+            return ProcessResult(if (failed) 1 else 0, if (failed) "" else "ok", if (failed) "native compiler error" else "")
+        }
+    }
+
+    @Test
+    fun `compiles every native source then links one shared library per module`() {
+        val root = Files.createTempDirectory("qbuild-native").toFile()
+        val cpp = File(root, "app/src/main/cpp").apply { mkdirs() }
+        val include = File(cpp, "include").apply { mkdirs() }
+        File(include, "common.h").writeText("#pragma once")
+        val first = File(cpp, "first.cpp").apply { writeText("#include \"common.h\"\nint first() { return 1; }") }
+        val second = File(cpp, "second.cpp").apply { writeText("int second() { return 2; }") }
+        val module = BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26)
+        val sources = QBuildModuleSourceScanner.scan(root, module)
+        val moduleOutput = QBuildModuleOutput("app", File(root, ".qbuild/app/classes"), sources)
+        val runner = RecordingRunner()
+
+        val result = QBuildNativeModuleCompiler(runner).compile(
+            mapOf("app" to moduleOutput),
+            NdkConfig("/ndk/bin/clang", "/ndk/sysroot", "arm64-v8a", 26),
+            File(root, ".qbuild-native"),
+        )
+
+        assertTrue(result.succeeded)
+        assertEquals(3, runner.commands.size)
+        assertEquals(2, result.moduleOutputs.getValue("app").objectFiles.size)
+        assertTrue(result.moduleOutputs.getValue("app").sharedLibrary.path.endsWith("libapp.so"))
+        assertTrue(runner.commands[0].contains("-I"))
+        assertTrue(runner.commands[0].contains(include.absolutePath))
+        assertTrue(runner.commands[2].contains("-shared"))
+        assertTrue(runner.commands[2].contains("--target=aarch64-linux-android26"))
+        assertTrue(runner.commands[2].any { it.endsWith("first-" + first.absolutePath.substringAfterLast("first.cpp").hashCode().toUInt().toString(16) + ".o") }.not())
+        assertTrue(second.isFile)
+    }
+
+    @Test
+    fun `stops before linking when native compilation fails`() {
+        val root = Files.createTempDirectory("qbuild-native-fail").toFile()
+        File(root, "app/src/main/cpp").apply { mkdirs() }
+            .resolve("native.cpp").writeText("int native() { return 1; }")
+        val sources = QBuildModuleSourceScanner.scan(
+            root, BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26)
+        )
+        val runner = RecordingRunner().apply { failAt = 1 }
+
+        val result = QBuildNativeModuleCompiler(runner).compile(
+            mapOf("app" to QBuildModuleOutput("app", File(root, "classes"), sources)),
+            NdkConfig("/ndk/bin/clang", "/ndk/sysroot"),
+            File(root, ".qbuild-native"),
+        )
+
+        assertFalse(result.succeeded)
+        assertEquals(1, runner.commands.size)
+        assertTrue(result.moduleOutputs.isEmpty())
+    }
+}
