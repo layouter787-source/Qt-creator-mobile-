@@ -25,3 +25,13 @@ dependencies {
 kotlin {
     jvmToolchain(17)
 }
+
+tasks.withType<Test>().configureEach {
+    // Mostra a mensagem completa das falhas no log da CI (sem precisar abrir o relatorio HTML).
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
+}
