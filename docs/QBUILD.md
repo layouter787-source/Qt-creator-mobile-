@@ -1,18 +1,18 @@
-# QBuild: motor leve de compilacao do QT Creator Mobile
+# QBuild: motor leve de compilação do QT Creator Mobile
 
 ## Objetivo
 
-QBuild sera o motor nativo do QT Creator Mobile para construir projetos Android no aparelho sem carregar uma distribuicao Gradle, executar scripts Groovy/Kotlin ou manter um Gradle daemon residente.
+QBuild é o motor declarativo que está a ser desenvolvido para construir projetos Android no aparelho sem carregar uma distribuição Gradle, executar scripts Groovy/Kotlin ou manter um Gradle daemon residente.
 
-A cadeia reutiliza ferramentas Android reais ja provisionadas pela IDE:
+A cadeia pretende reutilizar as ferramentas Android já provisionadas pela IDE:
 
 1. compiladores Java e Kotlin;
 2. Clang/LLD e sysroot do NDK para C/C++;
 3. AAPT2 para compilar e ligar recursos Android e manifestos;
 4. D8 para converter bytecode Java/Kotlin em DEX;
-5. empacotamento ZIP/APK e assinatura com apksigner.
+5. empacotamento ZIP/APK e assinatura.
 
-Isto nao e uma implementacao do Gradle e nao promete compatibilidade com todos os plugins Gradle. O formato QBuild descreve explicitamente o grafo que a IDE sabe construir.
+QBuild não é uma implementação do Gradle e não promete compatibilidade com todos os plugins Gradle. O formato próprio descreve explicitamente o grafo que a IDE consegue construir.
 
 ## Manifesto inicial
 
@@ -43,22 +43,48 @@ modules:
         scope: implementation
 ```
 
-Tipos de modulo suportados pelo schema inicial:
+Tipos de módulo do schema atual:
 
-- `android-app`: modulo que produz o APK;
+- `android-app`: módulo que produz o APK;
 - `android-library`: biblioteca Android com manifest/resources;
-- `java-library`: biblioteca JVM/Java/Kotlin;
+- `java-library`: biblioteca JVM/Java;
 - `native-library`: biblioteca C/C++.
 
-Scopes iniciais: `api`, `implementation`, `compileOnly` e `runtimeOnly`. Versoes Maven devem ser fixas; intervalos e aliases dinamicos sao recusados para permitir builds reproduziveis.
+Scopes: `api`, `implementation`, `compileOnly` e `runtimeOnly`. As versões Maven devem ser fixas; intervalos e aliases dinâmicos são recusados para permitir builds reproduzíveis.
 
-## Seguranca e determinismo
+## Implementado na branch de desenvolvimento
 
-O manifesto e lido com SnakeYAML SafeConstructor; nenhum script do projeto e executado. Caminhos de modulos e dependencias locais sao verificados contra a raiz canonica do workspace. Referencias a modulos inexistentes, coordenadas Maven invalidas, IDs duplicados e ciclos no grafo sao erros explicitos.
+- Modelo de workspace e validação do manifesto YAML com parser seguro.
+- Verificação de caminhos relativos contra traversal e saída da raiz do workspace.
+- Planeamento topológico de módulos, dependências transitivas, deduplicação e deteção de ciclos.
+- Resolução Maven transitiva por POM, com propriedades, parent POM, dependencyManagement e importação de BOM.
+- Tratamento de dependências compile/runtime, exclusões e optional; conflitos de versão resolvidos deterministicamente por proximidade (BFS).
+- Cache local por coordenada Maven. O downloader HTTP existente continua responsável por retries, retoma e escrita concorrente segura.
+- Extração AAR preservando classes.jar, libs/*.jar, res/, assets/, jni/, AndroidManifest.xml e regras ProGuard/consumer, com validação dos caminhos e limites de tamanho.
+- Preparação de dependências externas por módulo, com classpaths de compilação e runtime, JAR/AAR locais e relatório de conflitos.
 
-## Compatibilidade e limites
+## O que ainda NÃO está concluído
 
-- O pipeline antigo baseado em `qtcm.project.yaml` permanece como fallback e nao e substituido.
-- QBuild ainda nao executa `settings.gradle`, `build.gradle`, plugins nem scripts de build. A importacao de projetos Gradle tera de converter apenas construcoes conhecidas para o manifesto QBuild e mostrar qualquer funcionalidade nao suportada.
-- Esta primeira etapa implementa o modelo declarativo e o planeamento do grafo de modulos. Ainda nao e a cadeia completa de producao de APK multimodulo.
-- As etapas seguintes implementarao resolver Maven transitivo, leitura de AAR, classpaths por modulo, merge de manifests/recursos, compilacao, DEX, empacotamento, assinatura e cache incremental.
+A infraestrutura acima ainda não significa que a IDE já produza APKs de workspaces QBuild multimódulo.
+
+Ainda falta:
+- integrar o loader QBuild e o resolvedor no fluxo da interface e no ProjectBuilder;
+- compilar cada módulo pela ordem do plano e criar os artefactos intermédios das bibliotecas de projeto;
+- aplicar corretamente a visibilidade `api`/ `implementation` entre módulos;
+- merge de manifests Android, incluindo regras de prioridade e conflitos;
+- merge/compilação dos recursos AAR e do módulo app por AAPT2;
+- incorporar assets e bibliotecas JNI com validação de ABI;
+- D8 com todos os outputs e classpaths corretos;
+- empacotar, assinar e verificar o APK multimódulo;
+- cache incremental por inputs/outputs, checksums e invalidação;
+- importar projetos Gradle conhecidos e apresentar diagnóstico de funcionalidades não suportadas.
+
+O resolvedor atual usa Google Maven e Maven Central como repositórios predefinidos. Repositórios personalizados declarados no manifesto ainda não estão implementados. A política de conflitos atual escolhe a primeira versão encontrada no nível mais próximo; a compatibilidade completa com a mediação Maven ainda precisa de testes adicionais.
+
+## Segurança e determinismo
+
+O manifesto é lido com SnakeYAML SafeConstructor; nenhum script do projeto é executado. POMs são analisados com entidades externas/DOCTYPE desativados e limite de tamanho. Os caminhos locais e as entradas relevantes dos AAR são validados antes da leitura/escrita.
+
+## Compatibilidade
+
+O pipeline antigo baseado em `qtcm.project.yaml` permanece intacto como fallback. Os templates simples já confirmados pelo utilizador continuam a usar esse caminho. QBuild só deverá tornar-se o caminho de build padrão depois de passar os testes reais de projetos Android multimódulo, incluindo Debug e Release assinados.
