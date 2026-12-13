@@ -299,12 +299,15 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     fun openProject(dir: File) {
         buffers.clear()
         dir.setLastModified(System.currentTimeMillis())
-        val src = File(dir, "src")
-        val expanded = if (src.isDirectory) {
-            src.walkTopDown().onEnter { true }.filter { it.isDirectory }.take(200).map { it.absolutePath }.toSet()
-        } else {
-            emptySet()
-        }
+        // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.
+        // Mantém o explorador útil tanto para os templates nativos do QT Creator como para projetos importados.
+        val sourceRoots = listOf(File(dir, "src"), File(dir, "app"), File(dir, "app/src"))
+        val expanded = sourceRoots
+            .filter { it.isDirectory }
+            .flatMap { root ->
+                root.walkTopDown().onEnter { true }.filter { it.isDirectory }.take(200).map { it.absolutePath }.toList()
+            }
+            .toSet()
         _state.update {
             it.copy(
                 project = dir, expanded = expanded, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
