@@ -587,6 +587,27 @@ private fun FileTreePanel(
             BuildWorkspaceLoader.loadFromFile(File(project, BuildWorkspaceLoader.FILE_NAME)).modules
         }.getOrDefault(emptyList())
     }
+    val sourceRoots = remember(project, declaredModules, state.tree) {
+        val candidates = listOf(
+            "src/java", "src/kotlin", "src/native", "src/cpp",
+            "src/main/java", "src/main/kotlin", "src/main/cpp",
+            "src/test/java", "src/test/kotlin",
+            "app/src/main/java", "app/src/main/kotlin", "app/src/main/cpp",
+            "app/src/test/java", "app/src/test/kotlin",
+        )
+        val moduleRoots = (listOf(project) + declaredModules.map { File(project, it.path) })
+            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+        moduleRoots.flatMap { moduleRoot ->
+            candidates.mapNotNull { relative ->
+                File(moduleRoot, relative).takeIf { it.isDirectory }?.let { dir ->
+                    val path = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+                    val label = runCatching { dir.relativeTo(project).path.replace(File.separatorChar, '/') }
+                        .getOrDefault(relative)
+                    label to dir
+                }
+            }
+        }.distinctBy { it.second.absolutePath }.sortedBy { it.first }
+    }
     val visibleEntries = remember(state.tree, treeQuery, project) {
         if (treeQuery.isBlank()) state.tree else {
             val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
@@ -730,6 +751,60 @@ private fun FileTreePanel(
                     }
                     Text(
                         "${module.dependencies.size} deps",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (sourceRoots.isNotEmpty()) {
+            Text(
+                "SOURCE ROOTS",
+                modifier = Modifier.padding(start = 14.dp, top = 7.dp, bottom = 3.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            sourceRoots.forEach { (label, directory) ->
+                val expanded = directory.absolutePath in state.expanded
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .background(
+                            if (expanded) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                            else Color.Transparent,
+                            RoundedCornerShape(7.dp),
+                        )
+                        .clickable { onToggle(directory) }
+                        .padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        IdeIcons.caretRight,
+                        contentDescription = if (expanded) "Recolher source root" else "Expandir source root",
+                        modifier = Modifier.size(13.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    ProjectTreeIcon(file = directory, isDirectory = true, expanded = expanded)
+                    Text(
+                        label,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        when (directory.name.lowercase()) {
+                            "java" -> "JAVA"
+                            "kotlin" -> "KOTLIN"
+                            "cpp", "native" -> "C/C++"
+                            else -> "SOURCE"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
