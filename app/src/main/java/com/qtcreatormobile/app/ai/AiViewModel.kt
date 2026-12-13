@@ -266,7 +266,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         val count = reader.read(buffer)
                         if (count <= 0) "" else String(buffer, 0, count)
                     }
-                    "Ficheiro: ${file.relativeTo(root).path.replace(File.separatorChar, '/')}\n```\n$content\n```"
+                    val safeContent = redactWorkspaceSecrets(content)
+                    "Ficheiro: ${file.relativeTo(root).path.replace(File.separatorChar, '/')}\n```\n$safeContent\n```"
                 }
                 "search_files" -> {
                     val query = call.query.trim()
@@ -279,7 +280,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                 lines.forEachIndexed { index, line ->
                                     if (line.contains(query, ignoreCase = true) && hits.size < 100) {
                                         val relative = file.relativeTo(root).path.replace(File.separatorChar, '/')
-                                        hits += "$relative:${index + 1}: ${line.trim().take(220)}"
+                                        hits += "$relative:${index + 1}: ${redactWorkspaceSecrets(line.trim()).take(220)}"
                                     }
                                 }
                             }
@@ -354,6 +355,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         return target
     }
 
+    private fun redactWorkspaceSecrets(content: String): String =
+        content.lineSequence().map { line ->
+            if (Regex("(?i)(password|token|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
+                "[linha omitida: possível credencial]"
+            else line
+        }.joinToString("\n")
+
     private fun isSensitiveWorkspaceFile(file: File): Boolean {
         val name = file.name.lowercase()
         return listOf(".env", "secret", "credential", "token", "password", "keystore", "private").any { name.contains(it) } ||
@@ -391,11 +399,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (count <= 0) "" else String(buffer, 0, count)
                 }
             }.getOrNull() ?: continue
-            val safe = source.lineSequence().map { line ->
-                if (Regex("(?i)(password|token|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
-                    "[linha omitida: possível credencial]"
-                else line
-            }.joinToString("\n").take(3_000)
+            val safe = redactWorkspaceSecrets(source).take(3_000)
             if (safe.isBlank()) continue
             val relative = runCatching { file.relativeTo(root).path.replace(File.separatorChar, '/') }.getOrDefault(file.name)
             val block = "\n--- $relative ---\n```\n$safe\n```\n"
