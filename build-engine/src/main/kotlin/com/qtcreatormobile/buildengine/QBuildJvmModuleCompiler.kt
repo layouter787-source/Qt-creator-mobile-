@@ -56,13 +56,50 @@ class QBuildJvmModuleCompiler(
             if (!classesDirectory.toPath().startsWith(canonicalOutputRoot.toPath())) {
                 throw BuildEngineException("Pasta de saída inválida para o módulo '${module.id}'.")
             }
-            classesDirectory.mkdirs()
-
             val moduleDependencies = dependencyByModule[module.id]
                 ?: QBuildResolvedModuleDependencies(module.id, emptyList(), emptyList(), emptyList(), emptyList())
             val projectClasspath = collectProjectClasspath(module, moduleById, outputs, outputRoot)
             val externalClasspath = moduleDependencies.compileClasspath.map { it.absolutePath }
             val compileClasspath = (externalClasspath + projectClasspath.map { it.absolutePath }).distinct()
+
+            val cache = QBuildCompileCache(outputRoot)
+            val toolchainFiles = buildList {
+                add(File(toolchain.javaPath))
+                toolchain.androidJarPath?.let { add(File(it)) }
+                toolchain.kotlinHome?.let { home ->
+                    add(File(home, "lib/kotlin-compiler.jar"))
+                    add(File(home, "lib/kotlin-preloader.jar"))
+                }
+                toolchain.composeCompilerPluginJar?.let { add(File(it)) }
+            }
+            val fingerprint = cache.fingerprint(
+                signature = listOf(
+                    "qbuild-jvm-v1",
+                    module.id,
+                    module.type.name,
+                    module.namespace.orEmpty(),
+                    module.minSdk?.toString().orEmpty(),
+                    toolchain.javaPath,
+                    toolchain.kotlinHome.orEmpty(),
+                    toolchain.composeCompilerPluginJar.orEmpty(),
+                    compileClasspath.joinToString(File.pathSeparator),
+                ),
+                inputFiles = sources.java + sources.kotlin + sources.c + sources.cpp +
+                    compileClasspath.map(::File) + toolchainFiles,
+            )
+            if (cache.isUpToDate(module.id, fingerprint, classesDirectory)) {
+                steps += PipelineStepResult(
+                    "qbuild-cache-hit:${module.id}",
+                    true,
+                    "Fontes, classpaths e toolchain não mudaram; compilação JVM reutilizada.",
+                )
+                outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources)
+                return@forEach
+            }
+
+            cache.invalidate(module.id)
+            classesDirectory.deleteRecursively()
+            classesDirectory.mkdirs()
 
             if (sources.kotlin.isNotEmpty()) {
                 val kotlinHome = toolchain.kotlinHome
@@ -121,6 +158,7 @@ class QBuildJvmModuleCompiler(
                 if (!result.succeeded) return QBuildCompilationResult(steps, outputs)
             }
 
+            cache.markSuccessful(module.id, fingerprint)
             outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources)
         }
 
