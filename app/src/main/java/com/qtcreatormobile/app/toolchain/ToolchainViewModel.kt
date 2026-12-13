@@ -89,7 +89,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                     File(root, "compose-libs/kotlin-stdlib-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.jar").isFile &&
                     File(root, "compose-libs/material3-1.4.0.jar").isFile
             }
-            Language.JAVA -> File(installRootDir(Language.JAVA), "bin/javac").isFile
+            Language.JAVA -> isJdkInstalled()
         }
     }
 
