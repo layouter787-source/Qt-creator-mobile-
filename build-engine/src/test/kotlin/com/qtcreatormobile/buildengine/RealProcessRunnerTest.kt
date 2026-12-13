@@ -61,4 +61,41 @@ class RealProcessRunnerTest {
         assertTrue(result.stderr.contains("Nao foi possivel executar"))
         assertFalse(result.succeeded)
     }
+
+    @Test
+    fun `streams stdout and stderr while the process is still running`() {
+        val events = java.util.Collections.synchronizedList(mutableListOf<ProcessOutputEvent>())
+        val runner = RealProcessRunner(ProcessOutputListener { events += it })
+        val result = runner.run(
+            listOf(sh, "-c", "echo compiling; echo warning >&2; sleep 0.1; echo finished"),
+            File("."),
+        )
+
+        assertTrue(result.succeeded)
+        assertTrue(events.any { it.channel == "COMMAND" && it.message.contains("sleep 0.1") })
+        assertTrue(events.any { it.channel == "STDOUT" && it.message == "compiling" })
+        assertTrue(events.any { it.channel == "STDERR" && it.message == "warning" })
+        assertTrue(events.any { it.channel == "STDOUT" && it.message == "finished" })
+        assertEquals("exitCode=0", events.last { it.channel == "EXIT" }.message)
+    }
+
+    @Test
+    fun `redacts signing secrets from command output`() {
+        val events = mutableListOf<ProcessOutputEvent>()
+        val runner = RealProcessRunner(ProcessOutputListener { events += it })
+        runner.run(
+            listOf(
+                sh, "-c", "echo safe",
+                "--ks-pass", "pass:store-secret",
+                "--key-pass=pass:key-secret",
+            ),
+            File("."),
+        )
+
+        val commandLine = events.first { it.channel == "COMMAND" }.message
+        assertFalse(commandLine.contains("store-secret"))
+        assertFalse(commandLine.contains("key-secret"))
+        assertTrue(commandLine.contains("***"))
+    }
+
 }
