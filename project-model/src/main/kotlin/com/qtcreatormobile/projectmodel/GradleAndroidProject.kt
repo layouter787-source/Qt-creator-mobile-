@@ -7,16 +7,14 @@ import java.io.File
  * The on-device builder continues to use qtcm.project.yaml; Gradle files provide Android Studio interoperability.
  */
 internal object GradleAndroidProject {
-    private const val AGP_VERSION = "8.10.1"
-    private const val KOTLIN_VERSION = "2.2.21"
-    private const val GRADLE_VERSION = "8.11.1"
+    private const val AGP_VERSION = "9.5.3"
+    private const val GRADLE_VERSION = "9.9.4"
 
     fun write(
         root: File, name: String, packageName: String, minSdk: Int, targetSdk: Int, compileSdk: Int,
         hasKotlin: Boolean, hasJava: Boolean, hasNative: Boolean, nativeActivity: Boolean,
     ) {
         val appName = xml(name)
-        val kotlinPlugin = if (hasKotlin) "    alias(libs.plugins.kotlin.android)" else ""
         val nativeBlock = if (hasNative) """
             externalNativeBuild {
                 cmake {
@@ -61,7 +59,6 @@ internal object GradleAndroidProject {
         root.put("build.gradle.kts", buildString {
             appendLine("plugins {")
             appendLine("    alias(libs.plugins.android.application) apply false")
-            if (hasKotlin) appendLine("    alias(libs.plugins.kotlin.android) apply false")
             appendLine("}")
         })
 
@@ -77,17 +74,14 @@ internal object GradleAndroidProject {
         root.put("gradle/libs.versions.toml", buildString {
             appendLine("[versions]")
             appendLine("agp = \"$AGP_VERSION\"")
-            if (hasKotlin) appendLine("kotlin = \"$KOTLIN_VERSION\"")
             appendLine()
             appendLine("[plugins]")
             appendLine("android-application = { id = \"com.android.application\", version.ref = \"agp\" }")
-            if (hasKotlin) appendLine("kotlin-android = { id = \"org.jetbrains.kotlin.android\", version.ref = \"kotlin\" }")
         })
 
         root.put("app/build.gradle.kts", buildString {
             appendLine("plugins {")
             appendLine("    alias(libs.plugins.android.application)")
-            if (hasKotlin) appendLine(kotlinPlugin)
             appendLine("}")
             appendLine()
             appendLine("android {")
@@ -159,6 +153,8 @@ internal object GradleAndroidProject {
             This directory contains a standard Gradle Android application module (`:app`).
             QT Creator Mobile's on-device builder still uses `qtcm.project.yaml`; these Gradle
             files provide an interoperable project definition for Android Studio.
+            AGP $AGP_VERSION supplies built-in Kotlin support; do not apply `org.jetbrains.kotlin.android`
+            to this project. Java compilation targets JDK 17.
 
             Generate the Gradle wrapper scripts and JAR with an installed Gradle $GRADLE_VERSION:
 
