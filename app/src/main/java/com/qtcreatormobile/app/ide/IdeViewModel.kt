@@ -686,6 +686,51 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         current.project?.let { saveTreeExpansion(it, current.treeMode, current.expanded) }
     }
 
+    /**
+     * Starter content for common source/resource extensions. Java and Kotlin package names come from
+     * the destination path under src/java or src/kotlin, so nested names keep the package in sync.
+     */
+    private fun scaffoldNewFileContent(projectRoot: File, target: File): String {
+        val extension = target.extension.lowercase()
+        val typeName = target.nameWithoutExtension
+        val validType = typeName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))
+        fun packageUnder(sourceLanguage: String): String? = runCatching {
+            val sourceRoot = File(projectRoot, "src/$sourceLanguage").canonicalFile
+            val parent = requireNotNull(target.parentFile).canonicalFile
+            if (!parent.toPath().startsWith(sourceRoot.toPath())) return@runCatching null
+            sourceRoot.toPath().relativize(parent.toPath()).toString()
+                .split(File.separatorChar)
+                .filter { it.isNotBlank() }
+                .joinToString(".")
+        }.getOrNull()
+
+        return when (extension) {
+            "java" -> {
+                if (!validType) return ""
+                val packageName = packageUnder("java").orEmpty()
+                (if (packageName.isEmpty()) "" else "package $packageName;\\n\\n") +
+                    "public class $typeName {\\n}\\n"
+            }
+            "kt" -> {
+                if (!validType) return ""
+                val packageName = packageUnder("kotlin").orEmpty()
+                (if (packageName.isEmpty()) "" else "package $packageName\\n\\n") +
+                    "class $typeName {\\n}\\n"
+            }
+            "xml" -> "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<root>\\n</root>\\n"
+            "c" -> {
+                val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
+                "/* C source created by QT Creator Mobile. */\\nint ${symbol}_init(void) {\\n    return 0;\\n}\\n"
+            }
+            "cpp", "cc", "cxx" -> {
+                val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
+                "// C++ source created by QT Creator Mobile.\\nint ${symbol}_init() {\\n    return 0;\\n}\\n"
+            }
+            "h", "hpp" -> "#pragma once\\n\\n// Add shared declarations here.\\n"
+            else -> ""
+        }
+    }
+
     fun createFile(parent: File, name: String): String? {
         val target = nestedEntryTarget(parent, name)
             ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
@@ -694,6 +739,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             val targetParent = target.parentFile ?: return "Pasta de destino inválida."
             if (!targetParent.exists() && !targetParent.mkdirs()) return "Não foi possível criar as pastas intermédias."
             if (!target.createNewFile()) return "Não foi possível criar o arquivo."
+            val starterContent = scaffoldNewFileContent(projectRoot = _state.value.project ?: return "Nenhum projeto está aberto.", target = target)
+            if (starterContent.isNotEmpty()) target.writeText(starterContent)
             expandCreatedPath(parent, targetParent)
             refreshTree()
             openFile(target)
