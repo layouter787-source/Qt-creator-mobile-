@@ -100,6 +100,7 @@ object IdeIcons {
         "M12.5 15H17",
     )
     val play = filled("play", "M8 5.5L19 12L8 18.5Z")
+    val stop = filled("stop", "M7 7H17V17H7Z")
     val copy = outline(
         "copy",
         "M8 8V4.5H19.5V16H16",
