@@ -127,6 +127,7 @@ fun IdeHomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val wideLayout = maxWidth >= IdeUiMetrics.Layout.wideHomeBreakpoint && !creating
+            val wideProjectMetadata = maxWidth >= 760.dp
             Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (wideLayout) {
                     HomeWideSidebar(onProjects = onRefresh, onLogs = onLogs, onSettings = onSettings)
