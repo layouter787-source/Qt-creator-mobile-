@@ -79,6 +79,7 @@ data class IdeUiState(
     val project: File? = null,
     val tree: List<ProjectFiles.Entry> = emptyList(),
     val expanded: Set<String> = emptySet(),
+    val treeMode: ProjectFiles.TreeMode = ProjectFiles.TreeMode.PROJECT,
     val tabs: List<File> = emptyList(),
     val activeIndex: Int = -1,
     val activeText: String = "",
@@ -107,6 +108,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private val projectsRoot = File(application.filesDir, "projects").apply { mkdirs() }
     private val builder = ProjectBuilder(application)
     val settings = IdeSettings(application)
+    private val treePreferences = application.getSharedPreferences("ide-project-tree", Application.MODE_PRIVATE)
     private val buildLogFile = File(application.filesDir, "logs/build-last.log").apply {
         parentFile?.mkdirs()
     }
@@ -390,16 +392,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         dir.setLastModified(System.currentTimeMillis())
         // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.
         // Mantém o explorador útil tanto para os templates nativos do QT Creator como para projetos importados.
-        val sourceRoots = listOf(File(dir, "src"), File(dir, "app"), File(dir, "app/src"))
-        val expanded = sourceRoots
-            .filter { it.isDirectory }
-            .flatMap { root ->
-                root.walkTopDown().onEnter { true }.filter { it.isDirectory }.take(200).map { it.absolutePath }.toList()
-            }
-            .toSet()
+        val treeMode = loadTreeMode(dir)
+        val expanded = loadTreeExpansion(dir, treeMode) ?: defaultExpandedTree(dir)
         _state.update {
             it.copy(
-                project = dir, expanded = expanded, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
+                project = dir, expanded = expanded, treeMode = treeMode, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
                 build = BuildPanelState.Idle, findQuery = "", findHits = emptyList(), fileIndex = emptyList(),
                 editorRevision = it.editorRevision + 1,
             )
@@ -544,17 +541,101 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------- arvore e arquivos ----------
 
+    private fun treePreferenceKey(root: File, suffix: String): String =
+        "${runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)}::$suffix"
+
+    private fun loadTreeMode(root: File): ProjectFiles.TreeMode =
+        runCatching {
+            ProjectFiles.TreeMode.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "mode"), null) ?: ProjectFiles.TreeMode.PROJECT.name
+            )
+        }.getOrDefault(ProjectFiles.TreeMode.PROJECT)
+
+    private fun loadTreeExpansion(root: File, mode: ProjectFiles.TreeMode): Set<String>? {
+        val stored = treePreferences.getStringSet(treePreferenceKey(root, "expanded.${mode.name}"), null)
+            ?: return null
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return emptySet()
+        return stored.mapNotNull { raw ->
+            runCatching { File(raw).canonicalFile }
+                .getOrNull()
+                ?.takeIf { it.toPath().startsWith(canonicalRoot.toPath()) && it.isDirectory }
+                ?.absolutePath
+        }.toSet()
+    }
+
+    private fun saveTreeExpansion(root: File, mode: ProjectFiles.TreeMode, expanded: Set<String>) {
+        treePreferences.edit()
+            .putStringSet(treePreferenceKey(root, "expanded.${mode.name}"), expanded.toSet())
+            .apply()
+    }
+
+    private fun defaultExpandedTree(root: File): Set<String> {
+        val sourceRoots = listOf(File(root, "src"), File(root, "app"), File(root, "app/src"))
+        return sourceRoots.filter { it.isDirectory }
+            .flatMap { source ->
+                source.walkTopDown()
+                    .onEnter { it == source || (it.name != "build" && !it.name.startsWith(".")) }
+                    .filter { it.isDirectory }
+                    .take(200)
+                    .map { it.absolutePath }
+                    .toList()
+            }.toSet()
+    }
+
+    fun setTreeMode(mode: ProjectFiles.TreeMode) {
+        val root = _state.value.project ?: return
+        if (_state.value.treeMode == mode) return
+        treePreferences.edit().putString(treePreferenceKey(root, "mode"), mode.name).apply()
+        val expanded = loadTreeExpansion(root, mode) ?: if (mode == ProjectFiles.TreeMode.PROJECT) {
+            defaultExpandedTree(root)
+        } else {
+            emptySet()
+        }
+        _state.update { current ->
+            if (current.project?.absolutePath == root.absolutePath) current.copy(treeMode = mode, expanded = expanded)
+            else current
+        }
+        refreshTree()
+    }
+
     fun refreshTree() {
         _state.update { s ->
             val root = s.project ?: return@update s
-            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded))
+            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded, s.treeMode))
         }
     }
 
     fun toggleFolder(dir: File) {
-        val path = dir.absolutePath
-        _state.update { it.copy(expanded = if (path in it.expanded) it.expanded - path else it.expanded + path) }
+        val current = _state.value
+        val root = current.project ?: return
+        val path = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+        val expanded = if (path in current.expanded) current.expanded - path else current.expanded + path
+        _state.update { it.copy(expanded = expanded) }
+        saveTreeExpansion(root, current.treeMode, expanded)
         refreshTree()
+    }
+
+    /** Expand/collapse every directory in the selected tree view, with a bounded background traversal. */
+    fun setAllFoldersExpanded(expand: Boolean) {
+        val current = _state.value
+        val root = current.project ?: return
+        val mode = current.treeMode
+        if (!expand) {
+            _state.update { it.copy(expanded = emptySet()) }
+            saveTreeExpansion(root, mode, emptySet())
+            refreshTree()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val expanded = ProjectFiles.allDirectories(root, mode)
+            saveTreeExpansion(root, mode, expanded)
+            _state.update { latest ->
+                if (latest.project?.absolutePath == root.absolutePath && latest.treeMode == mode) {
+                    latest.copy(expanded = expanded)
+                } else latest
+            }
+            refreshTree()
+        }
     }
 
     private fun expand(dir: File) {
@@ -591,6 +672,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             if (cursor == root) break
             cursor = cursor.parentFile ?: break
         }
+        val current = _state.value
+        current.project?.let { saveTreeExpansion(it, current.treeMode, current.expanded) }
     }
 
     fun createFile(parent: File, name: String): String? {
@@ -645,6 +728,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         buffers.putAll(moved)
         val expanded = s.expanded.map { remap(it, from, to) }.toSet()
         _state.update { it.copy(tabs = tabs, expanded = expanded, dirty = emptySet()) }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
         refreshTree()
         if (activePathBefore != null && s.activeIndex in tabs.indices) select(tabs, s.activeIndex)
         return null
@@ -659,14 +743,19 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val tabs = s.tabs - doomed.toSet()
         val activeFile = s.activeFile
         val keepActive = activeFile != null && activeFile !in doomed
+        val expanded = s.expanded.filterNot { expandedPath ->
+            expandedPath == path || expandedPath.startsWith(path + File.separator)
+        }.toSet()
         _state.update { st ->
             st.copy(
                 tabs = tabs,
+                expanded = expanded,
                 dirty = st.dirty.filterNot { d -> doomed.any { it.absolutePath == d } }.toSet(),
                 activeIndex = if (keepActive) tabs.indexOf(activeFile) else if (tabs.isEmpty()) -1 else 0,
                 editorRevision = st.editorRevision + 1,
             )
         }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
         if (tabs.isNotEmpty() && !keepActive) select(tabs, 0) else if (tabs.isEmpty()) _state.update { it.copy(activeText = "") }
         viewModelScope.launch(Dispatchers.IO) {
             file.deleteRecursively()
