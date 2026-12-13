@@ -221,8 +221,18 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         Box(
                             modifier = Modifier.fillMaxWidth()
                                 .height(22.dp)
+                                .clickable {
+                                    val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
+                                    buildPanelHeight = if (buildPanelHeight < half + 24f) maxBuildPanelHeight else 180f
+                                }
                                 .pointerInput(maxBuildPanelHeight) {
-                                    detectVerticalDragGestures { change, dragAmount ->
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
+                                            buildPanelHeight = listOf(180f, half, maxBuildPanelHeight)
+                                                .minBy { kotlin.math.abs(it - buildPanelHeight) }
+                                        },
+                                    ) { change, dragAmount ->
                                         change.consume()
                                         buildPanelHeight = (buildPanelHeight - dragAmount / density)
                                             .coerceIn(180f, maxBuildPanelHeight)
