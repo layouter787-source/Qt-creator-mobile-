@@ -58,6 +58,26 @@ class ProjectFilesTest {
     }
 
     @Test
+    fun `project and all-files modes expose different workspace scopes`() {
+        File(root, ".idea").mkdirs()
+        File(root, ".idea/workspace.xml").writeText("internal state")
+        File(root, ".git").mkdirs()
+
+        val project = ProjectFiles.visibleTree(root, emptySet(), ProjectFiles.TreeMode.PROJECT)
+        assertFalse(project.any { it.file.name == "build" })
+        assertFalse(project.any { it.file.name == ".idea" })
+
+        val allFiles = ProjectFiles.visibleTree(root, emptySet(), ProjectFiles.TreeMode.ALL_FILES)
+        assertTrue(allFiles.any { it.file.name == "build" })
+        assertTrue(allFiles.any { it.file.name == ".idea" })
+        assertFalse(allFiles.any { it.file.name == ".git" })
+
+        val expanded = ProjectFiles.allDirectories(root, ProjectFiles.TreeMode.ALL_FILES)
+        assertTrue(File(root, "build").absolutePath in expanded)
+        assertTrue(File(root, ".idea").absolutePath in expanded)
+    }
+
+    @Test
     fun `search finds text with 1-based lines and skips build and binary files`() {
         val hits = ProjectFiles.search(root, "todo")
         assertEquals(1, hits.size)
