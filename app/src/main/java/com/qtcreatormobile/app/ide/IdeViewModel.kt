@@ -33,8 +33,9 @@ data class BuildLogEntry(
     val severity: String
         get() = when {
             channel == "ERROR" || channel == "STEP_ERROR" -> "ERROR"
-            channel == "STDERR" && Regex("(?i)error|failed|exception|fatal").containsMatchIn(message) -> "ERROR"
-            channel == "STDERR" -> "WARNING"
+            channel == "EXIT" && !message.endsWith("=0") -> "ERROR"
+            Regex("(?i)error:|fatal|exception|failed").containsMatchIn(message) -> "ERROR"
+            channel == "STDERR" || Regex("(?i)warning:|deprecated").containsMatchIn(message) -> "WARNING"
             else -> "INFO"
         }
 
