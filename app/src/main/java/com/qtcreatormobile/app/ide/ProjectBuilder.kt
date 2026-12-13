@@ -20,6 +20,7 @@ import com.qtcreatormobile.buildengine.JavaToolchainConfig
 import com.qtcreatormobile.buildengine.KotlinCompileCommandBuilder
 import com.qtcreatormobile.buildengine.KotlinTaskExecutor
 import com.qtcreatormobile.buildengine.KotlinToolchainConfig
+import com.qtcreatormobile.buildengine.MissingToolchainExecutor
 import com.qtcreatormobile.buildengine.NdkConfig
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingStepResult
@@ -31,7 +32,10 @@ import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
 import com.qtcreatormobile.projectmodel.ProjectTemplates
+import android.content.pm.PackageManager
+import android.os.Build
 import java.io.File
+import java.util.zip.ZipFile
 
 enum class BuildVariant(val label: String, val title: String) {
     DEBUG("debug", "Debug"),
@@ -144,11 +148,19 @@ class ProjectBuilder(private val app: Application) {
         val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
         val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
         val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-        listOf(java, androidJar, d8Jar, aapt2).forEach {
-            check(it.isFile) { "Ferramenta ausente: ${it.name}. Reinstale o ambiente em Configurações." }
-        }
-
         val usesNative = target.sources.c.isNotEmpty() || target.sources.cpp.isNotEmpty()
+        val usesJava = target.sources.java.isNotEmpty()
+        val usesKotlin = target.sources.kotlin.isNotEmpty()
+        val usesJvm = usesJava || usesKotlin
+
+        // Android packaging tools are shared. Java/Kotlin compilers and D8 are conditional:
+        // a NativeActivity made only from C/C++ must not need a JDK or a DEX toolchain.
+        check(aapt2.isFile) { "AAPT2 ausente. Reinstale as ferramentas Android em Configurações." }
+        check(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Configurações." }
+        if (usesJvm) {
+            check(java.isFile) { "Runtime Java ausente. Instale o suporte Java/Kotlin em Configurações." }
+            check(d8Jar.isFile) { "D8 ausente. Instale as ferramentas Android de DEX em Configurações." }
+        }
         val clang = File(cppRoot, "usr/bin/clang")
         val sysroot = File(cppRoot, "sysroot")
         if (usesNative) {
@@ -159,14 +171,14 @@ class ProjectBuilder(private val app: Application) {
 
         val kotlinCompilerJar = File(kotlinRoot, "lib/kotlin-compiler.jar")
         val kotlinPreloaderJar = File(kotlinRoot, "lib/kotlin-preloader.jar")
-        if (target.sources.java.isNotEmpty() || target.sources.kotlin.isNotEmpty()) {
+        if (usesJava || usesKotlin) {
             check(
                 File(javaRoot, PackagingLayout.JAVAC_BINARY).isFile &&
                     File(javaRoot, PackagingLayout.JVM_LIBRARY).isFile
             ) { "OpenJDK Android 25 incompleto. Reinstale o ambiente Java em Configurações." }
         }
 
-        if (target.sources.kotlin.isNotEmpty()) {
+        if (usesKotlin) {
             check(kotlinCompilerJar.isFile && kotlinPreloaderJar.isFile) {
                 "O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Configurações."
             }
@@ -198,7 +210,11 @@ class ProjectBuilder(private val app: Application) {
         val process = RealProcessRunner(
             com.qtcreatormobile.buildengine.ProcessOutputListener(onOutput),
         )
-        val libs = File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" }.orEmpty()
+        val libs = if (usesKotlin) {
+            File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" }.orEmpty()
+        } else {
+            emptyList()
+        }
         val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
         val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
         val usesCompose = target.sources.kotlin.any { File(projectDir, it).readText().contains("androidx.compose") }
@@ -241,13 +257,24 @@ class ProjectBuilder(private val app: Application) {
 
         val executor = CompositeTaskExecutor(
             cppExecutor = CppTaskExecutor(ndk, process, projectDir),
-            javaExecutor = JavaTaskExecutor(javaConfig, process, projectDir),
-            kotlinExecutor = KotlinTaskExecutor(kotlinConfig, process, projectDir),
+            javaExecutor = if (usesJava) JavaTaskExecutor(javaConfig, process, projectDir)
+                else MissingToolchainExecutor("Este target não declara fontes Java."),
+            kotlinExecutor = if (usesKotlin) KotlinTaskExecutor(kotlinConfig, process, projectDir)
+                else MissingToolchainExecutor("Este target não declara fontes Kotlin."),
         )
         val dexer = object : Dexer {
             override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
                 val classes = classesDir.walkTopDown().filter { it.isFile && it.extension == "class" }.map { it.absolutePath }.toList()
-                return D8Executor(D8Config(java.absolutePath, d8Jar.absolutePath), process, projectDir).dex(classes + runtimeJars, outputDir)
+                return D8Executor(
+                    D8Config(
+                        javaPath = java.absolutePath,
+                        d8JarPath = d8Jar.absolutePath,
+                        androidJarPath = androidJar.absolutePath,
+                        minApi = target.minSdk,
+                    ),
+                    process,
+                    projectDir,
+                ).dex(classes + runtimeJars, outputDir)
             }
         }
 
@@ -267,7 +294,15 @@ class ProjectBuilder(private val app: Application) {
             dexer,
             Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir, compiledResourcesPath),
             ApkSignerExecutor(
-                ApkSignerConfig(java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath, spec.storePassword, spec.keyAlias, spec.keyPassword),
+                ApkSignerConfig(
+                    javaPath = java.absolutePath,
+                    apksignerJarPath = signerJar.absolutePath,
+                    keystorePath = spec.keystore.absolutePath,
+                    keystorePassword = spec.storePassword,
+                    keyAlias = spec.keyAlias,
+                    keyPassword = spec.keyPassword,
+                    minSdkVersion = target.minSdk,
+                ),
                 process,
                 projectDir,
             ),
@@ -278,7 +313,15 @@ class ProjectBuilder(private val app: Application) {
             },
         )
         onStage("Compilando e empacotando")
-        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("STAGE", "Compiling sources, linking native code, running D8/AAPT2, assembling and signing APK."))
+        val pipelineDescription = buildList {
+            if (usesNative) add("Clang/NDK")
+            if (usesJvm) add("Javac/Kotlin")
+            if (usesJvm) add("D8")
+            add("AAPT2")
+            add("APK assembly")
+            add("APK signing")
+        }.joinToString(" → ")
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("STAGE", pipelineDescription))
         val result = pipeline.build(target, manifest.absolutePath, unsigned.absolutePath, File(buildDir, "intermediates").absolutePath)
         val elapsed = System.currentTimeMillis() - started
         result.steps.forEach { step ->
@@ -297,8 +340,83 @@ class ProjectBuilder(private val app: Application) {
         val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
         unsigned.copyTo(finalApk, overwrite = true)
         unsigned.delete()
-        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} generated successfully."))
-        return BuildOutcome(true, "APK ${variant.title} gerado.", result.steps, finalApk, System.currentTimeMillis() - started)
+
+        val archiveCheck = validateAndroidArchive(finalApk, model.packageName, target.entryPoint, target.id, usesNative, usesJvm)
+        if (archiveCheck != null) {
+            finalApk.delete()
+            onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("ERROR", archiveCheck))
+            return BuildOutcome(false, archiveCheck, result.steps, null, System.currentTimeMillis() - started)
+        }
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("STEP_OK", "verify-package: PackageManager reconheceu o manifesto e os componentes do APK."))
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} generated and preflight-verified successfully."))
+        return BuildOutcome(true, "APK ${variant.title} gerado e validado pelo PackageManager.", result.steps, finalApk, System.currentTimeMillis() - started)
+    }
+
+
+    /**
+     * Asks Android's own PackageManager to parse the finished archive and checks the
+     * payload expected from this target. A valid signature alone does not prove that
+     * PackageManager can parse/install an APK.
+     */
+    private fun validateAndroidArchive(
+        apk: File,
+        expectedPackage: String,
+        entryPoint: EntryPoint,
+        targetId: String,
+        usesNative: Boolean,
+        usesJvm: Boolean,
+    ): String? {
+        if (!apk.isFile || apk.length() == 0L) return "APK final ausente ou vazio."
+
+        try {
+            ZipFile(apk).use { zip ->
+                if (zip.getEntry("AndroidManifest.xml") == null) {
+                    return "APK inválido: AndroidManifest.xml não foi incluído."
+                }
+                if (usesJvm && zip.getEntry("classes.dex") == null) {
+                    return "APK inválido: o target usa Java/Kotlin, mas classes.dex não foi empacotado."
+                }
+                if (usesNative && zip.getEntry("lib/arm64-v8a/lib$targetId.so") == null) {
+                    return "APK inválido: biblioteca nativa lib$targetId.so ausente em arm64-v8a."
+                }
+                if (usesNative && zip.getEntry("lib/arm64-v8a/libc++_shared.so") == null) {
+                    return "APK inválido: runtime libc++_shared.so ausente em arm64-v8a."
+                }
+            }
+        } catch (error: Exception) {
+            return "APK inválido: não foi possível ler a estrutura ZIP (${error.message ?: error.javaClass.simpleName})."
+        }
+
+        val flags = PackageManager.GET_ACTIVITIES
+        val info = try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                app.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
+            }
+        } catch (error: Exception) {
+            return "O PackageManager Android não conseguiu analisar o APK: ${error.message ?: error.javaClass.simpleName}."
+        } ?: return "APK rejeitado no pré-teste: o PackageManager Android não conseguiu ler o manifesto compilado."
+
+        if (info.packageName != expectedPackage) {
+            return "APK inválido: pacote interno '${info.packageName}' não corresponde a '$expectedPackage'."
+        }
+
+        val expectedActivity = if (entryPoint == EntryPoint.NATIVE_ACTIVITY) {
+            "android.app.NativeActivity"
+        } else {
+            "$expectedPackage.MainActivity"
+        }
+        if (info.activities.orEmpty().none { it.name == expectedActivity && it.exported }) {
+            return "APK inválido: Activity de entrada '$expectedActivity' não está exportada no manifesto."
+        }
+
+        val minSdk = info.applicationInfo?.minSdkVersion ?: 1
+        if (Build.VERSION.SDK_INT < minSdk) {
+            return "Este APK exige Android API $minSdk; este aparelho usa API ${Build.VERSION.SDK_INT}."
+        }
+        return null
     }
 
     private fun processRunnerForResources(
