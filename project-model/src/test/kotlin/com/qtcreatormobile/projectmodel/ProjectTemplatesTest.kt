@@ -32,6 +32,9 @@ class ProjectTemplatesTest {
             assertEquals("Proj-${template.id}", model.name, template.id)
             assertEquals(AndroidSdkLevels.DEFAULT_TARGET_SDK, model.targets.single().targetSdk, template.id)
             assertEquals(AndroidSdkLevels.COMPILE_SDK, model.targets.single().compileSdk, template.id)
+            val appGradle = if (template.id == ProjectTemplates.CPP_NATIVE) "" else {
+                File(dir, "app/build.gradle.kts").readText()
+            }
 
             if (template.id == ProjectTemplates.CPP_NATIVE) {
                 // A pure C/C++ NativeActivity is built by Clang/NDK + AAPT2; it has no JVM/Gradle project.
@@ -58,22 +61,23 @@ class ProjectTemplatesTest {
                 assertFalse("kotlin-android" in versionCatalog, template.id)
                 val rootGradle = File(dir, "build.gradle.kts").readText()
                 assertFalse("org.jetbrains.kotlin.android" in rootGradle, template.id)
-                val appGradle = File(dir, "app/build.gradle.kts").readText()
                 assertFalse("org.jetbrains.kotlin.android" in appGradle, template.id)
     
             }
-            assertTrue("java.srcDirs(\"../src/java\")" in appGradle, template.id)
-            assertFalse("java.srcDirs(\"../src/java\", \"../src/kotlin\")" in appGradle, template.id)
-            if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
-                template.id == ProjectTemplates.KOTLIN_JAVA_CPP
-            ) {
-                assertTrue("compilerOptions" in appGradle, template.id)
-                assertTrue("kotlin.srcDirs(\"../src/kotlin\")" in appGradle, template.id)
-            } else {
-                assertFalse("kotlin.srcDirs" in appGradle, template.id)
+            if (template.id != ProjectTemplates.CPP_NATIVE) {
+                assertTrue("java.srcDirs(\"../src/java\")" in appGradle, template.id)
+                assertFalse("java.srcDirs(\"../src/java\", \"../src/kotlin\")" in appGradle, template.id)
+                if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
+                    template.id == ProjectTemplates.KOTLIN_JAVA_CPP
+                ) {
+                    assertTrue("compilerOptions" in appGradle, template.id)
+                    assertTrue("kotlin.srcDirs(\"../src/kotlin\")" in appGradle, template.id)
+                } else {
+                    assertFalse("kotlin.srcDirs" in appGradle, template.id)
+                }
+                assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
+                assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
             }
-            assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
-            assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
             if (template.id != ProjectTemplates.CPP_NATIVE) {
                 val manifest = File(dir, "app/src/main/AndroidManifest.xml")
                 assertTrue(manifest.isFile, template.id)
