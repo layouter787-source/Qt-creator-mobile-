@@ -67,6 +67,10 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         SettingsGroup {
             SettingsRow(Icons.Default.Lock, "Gerenciador de keystore", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
         }
+        SectionTitle("SDK e compiladores")
+        SettingsGroup {
+            SettingsRow(Icons.Default.Build, "SDK e Toolchains", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
+        }
         SectionTitle("Extensões")
         SettingsGroup {
             SettingsRow(Icons.Default.Star, "IA", "OpenAI, Anthropic, OpenRouter, NVIDIA e gateways") { onNavigate("ai") }
