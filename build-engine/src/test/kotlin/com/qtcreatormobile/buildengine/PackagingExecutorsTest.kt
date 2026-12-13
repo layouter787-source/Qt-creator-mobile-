@@ -1,9 +1,11 @@
 package com.qtcreatormobile.buildengine
 
 import com.android.apksig.ApkVerifier
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.Base64
+import java.util.zip.InflaterInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
@@ -66,16 +68,17 @@ class InProcessSigningTest {
     )
 
     /**
-     * Creates the signing test APK with the real compiled binary manifest from the app.
-     * The fixture is checked in as Base64 text so JVM tests do not need Android SDK/aapt2.
+     * Creates a real APK-like signing fixture with the compiled binary manifest
+     * from the app's successful Android build. Zlib/Base64 keeps the resource small
+     * and lets JVM tests run without Android SDK/aapt2.
      */
     private fun unsignedApk(): File {
-        val manifestStream = requireNotNull(
-            javaClass.getResourceAsStream("/fixtures/AndroidManifest.xml.b64")
-        ) { "Fixture AndroidManifest.xml binary nao encontrada." }
-        val manifest = manifestStream.bufferedReader(Charsets.US_ASCII).use {
-            Base64.getMimeDecoder().decode(it.readText())
-        }
+        val encoded = requireNotNull(
+            javaClass.getResourceAsStream("/fixtures/AndroidManifest.xml.zlib.b64")
+        ) { "Fixture AndroidManifest.xml binario nao encontrada." }
+            .bufferedReader(Charsets.US_ASCII).use { it.readText() }
+        val compressed = Base64.getMimeDecoder().decode(encoded)
+        val manifest = InflaterInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
 
         val apk = File(tempDir, "app.apk")
         ZipOutputStream(apk.outputStream()).use { zip ->
