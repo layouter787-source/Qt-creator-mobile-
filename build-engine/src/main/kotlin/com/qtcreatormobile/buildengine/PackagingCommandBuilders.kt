@@ -7,13 +7,14 @@ object Aapt2LinkCommandBuilder {
         manifestPath: String,
         outputApkPath: String,
         config: Aapt2Config,
-    ): List<String> = listOf(
-        config.aapt2Path,
-        "link",
-        "-I", config.androidJarPath,
-        "--manifest", manifestPath,
-        "-o", outputApkPath,
-    )
+        compiledResourcesZipPath: String? = null,
+    ): List<String> = buildList {
+        add(config.aapt2Path)
+        add("link")
+        addAll(listOf("-I", config.androidJarPath, "--manifest", manifestPath))
+        compiledResourcesZipPath?.let { addAll(listOf("-R", it)) }
+        addAll(listOf("-o", outputApkPath))
+    }
 }
 
 /** Monta o comando que roda o d8 via JVM: `java -cp d8.jar com.android.tools.r8.D8 ...`. */
