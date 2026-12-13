@@ -62,6 +62,11 @@ object IdeIcons {
         "M12 16.5A1.5 1.5 0 1 0 12 19.5A1.5 1.5 0 1 0 12 16.5Z",
     )
     val caretRight = outline("caret-right", "M9 5L16 12L9 19")
+    val panelLeft = outline(
+        "panel-left",
+        "M4.5 4.5H19.5A1.5 1.5 0 0 1 21 6V18A1.5 1.5 0 0 1 19.5 19.5H4.5A1.5 1.5 0 0 1 3 18V6A1.5 1.5 0 0 1 4.5 4.5Z",
+        "M9 4.5V19.5",
+    )
     val folder = outline(
         "folder",
         "M3.5 7V6.5A1.5 1.5 0 0 1 5 5H9L11 7H19A1.5 1.5 0 0 1 20.5 8.5V17.5A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5Z",
