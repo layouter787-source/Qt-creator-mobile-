@@ -506,6 +506,16 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             }
         }
 
+        (state.build as? BuildPanelState.Running)?.let { running ->
+            Text(
+                "Working…  ${running.stage}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -516,8 +526,8 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     TextButton(onClick = { selectedTab = index }) {
                         Text(
                             when (index) {
-                                0 -> "$title \${state.buildSteps.count { it.status == "FAILED" }}"
-                                2 -> "$title \${state.buildSteps.count { it.status == "SUCCESS" }}/\${state.buildSteps.size}"
+                                0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
+                                2 -> "$title ${state.buildSteps.count { it.status == "SUCCESS" }}/${state.buildSteps.size}"
                                 else -> title
                             },
                             color = if (selectedTab == index) MaterialTheme.colorScheme.onSurface
@@ -547,7 +557,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         items(problems, key = { it.id }) { problem ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                Text("✕  \${problem.name}", color = IdeColors.Error)
+                                Text("✕  ${problem.name}", color = IdeColors.Error)
                                 if (problem.detail.isNotBlank()) {
                                     Text(problem.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 }
@@ -693,6 +703,9 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     TextButton(onClick = {
                         if (state.logcatRunning) viewModel.stopLogcat() else viewModel.startLogcat()
                     }) { Text(if (state.logcatRunning) "Stop" else "Start") }
+                    TextButton(onClick = {
+                        copyToClipboard(context, "logcat", state.logcatEntries.joinToString("\n") { it.message })
+                    }) { Text("Copy") }
                     TextButton(onClick = viewModel::clearLogcat) { Text("Clear") }
                 }
                 OutlinedTextField(
