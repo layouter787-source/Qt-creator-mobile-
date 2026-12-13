@@ -4,15 +4,25 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
 
-/** Extrai um arquivo `.tar.xz` de verdade, preservando o bit de execucao. */
+/**
+ * Extrai um arquivo `.tar.xz` de verdade, preservando o bit de execucao.
+ *
+ * Seguranca: nenhuma entrada pode resolver para fora de `targetDir` (path traversal / "tar-slip");
+ * uma entrada assim aborta a extracao com [BuildEngineException].
+ */
 class TarXzExtractor : ArchiveExtractor {
 
     override fun extract(archive: File, targetDir: File) {
         targetDir.mkdirs()
+        val canonicalRoot = targetDir.canonicalFile
         TarArchiveInputStream(XZCompressorInputStream(archive.inputStream().buffered())).use { tar ->
             var entry = tar.nextEntry
             while (entry != null) {
                 val outFile = File(targetDir, entry.name)
+                val canonicalOut = outFile.canonicalFile
+                if (canonicalOut != canonicalRoot && !canonicalOut.path.startsWith(canonicalRoot.path + File.separator)) {
+                    throw BuildEngineException("Entrada de TAR recusada por sair do diretório de destino: ${entry.name}")
+                }
                 if (entry.isDirectory) {
                     outFile.mkdirs()
                 } else {
