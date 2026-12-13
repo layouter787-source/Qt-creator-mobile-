@@ -42,6 +42,22 @@ class DownloadControl {
     }
 }
 
+/** Validação do cabeçalho `Content-Range` de respostas HTTP 206. */
+object RangeValidation {
+    private val CONTENT_RANGE = Regex("""^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$""", RegexOption.IGNORE_CASE)
+
+    /** `true` se [contentRange] (ex.: `bytes 100-999/1000`) começa exatamente em [expectedStart]. */
+    fun startsAt(contentRange: String?, expectedStart: Long): Boolean {
+        if (contentRange == null) return false
+        val match = CONTENT_RANGE.find(contentRange) ?: return false
+        return match.groupValues[1].toLongOrNull() == expectedStart
+    }
+}
+
+/**
+ * Downloader HTTP com retoma (.part + Range), retries com backoff exponencial e validação estrita de
+ * Content-Range (centralizada em [RangeValidation], testada).
+ */
 class HttpDownloader(private val control: DownloadControl = DownloadControl()) : Downloader {
     private companion object {
         private const val MAX_RETRIES = 4
@@ -49,7 +65,6 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val BUFFER_SIZE = 64 * 1024
-        private val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)")
 
         /**
          * Um trava por arquivo de destino (compartilhada por todas as instancias): duas chamadas
@@ -128,7 +143,7 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
 
             if (code == 416 && offset > 0L) {
                 val completeLength = connection.getHeaderField("Content-Range")?.substringAfter("*/")?.toLongOrNull()
-                if (completeLength == offset && offset > 0L) {
+                if (completeLength == offset) {
                     moveCompletedFile(partial, destination)
                     completeSource.writeText(url)
                     partialSource.delete()
@@ -143,13 +158,15 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
 
             val append = offset > 0L && code == HttpURLConnection.HTTP_PARTIAL
             if (code == HttpURLConnection.HTTP_PARTIAL) {
-                val range = CONTENT_RANGE.matchEntire(connection.getHeaderField("Content-Range").orEmpty())
-                    ?: throw IOException("Resposta HTTP 206 sem Content-Range válido.")
-                val rangeStart = range.groupValues[1].toLongOrNull()
-                    ?: throw IOException("Content-Range inválido.")
-                if (rangeStart != if (append) offset else 0L) {
+                val expectedStart = if (append) offset else 0L
+                val contentRange = connection.getHeaderField("Content-Range")
+                if (!RangeValidation.startsAt(contentRange, expectedStart)) {
+                    // Nunca concatenar bytes de um intervalo diferente do pedido.
                     partial.delete()
-                    throw IOException("O servidor retomou no byte $rangeStart, mas era esperado ${if (append) offset else 0L}.")
+                    throw IOException(
+                        "Content-Range inesperado ('${contentRange ?: "ausente"}'); era esperado início no byte $expectedStart. " +
+                            "O parcial foi descartado."
+                    )
                 }
             }
             if (offset > 0L && !append) {
@@ -233,10 +250,16 @@ interface ArchiveExtractor {
 
 class ZipArchiveExtractor : ArchiveExtractor {
     override fun extract(archive: File, targetDir: File) {
+        val canonicalRoot = targetDir.canonicalFile
         java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
+                // Bloqueia zip-slip: nenhuma entrada pode resolver para fora do destino.
                 val outFile = File(targetDir, entry.name)
+                val canonicalOut = outFile.canonicalFile
+                if (canonicalOut != canonicalRoot && !canonicalOut.path.startsWith(canonicalRoot.path + File.separator)) {
+                    throw BuildEngineException("Entrada de ZIP recusada por sair do diretório de destino: ${entry.name}")
+                }
                 if (entry.isDirectory) {
                     outFile.mkdirs()
                 } else {
