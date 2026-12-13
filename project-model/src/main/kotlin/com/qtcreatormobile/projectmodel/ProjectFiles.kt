@@ -20,7 +20,8 @@ object ProjectFiles {
     /** Nome valido para criar/renomear um arquivo ou pasta (sem separadores nem "."/".."). */
     fun isValidEntryName(name: String): Boolean =
         name.isNotBlank() && name.length <= 100 && name != "." && name != ".." &&
-            '/' !in name && '\\' !in name && '\u0000' !in name
+            '/' !in name && '\\' !in name && '\u0000' !in name &&
+            name.none { it in charArrayOf(':', '*', '?', '"', '<', '>', '|') }
 
     /** True se [file] e um arquivo de texto pequeno o bastante para o editor (sem bytes nulos). */
     fun isEditableText(file: File): Boolean {
