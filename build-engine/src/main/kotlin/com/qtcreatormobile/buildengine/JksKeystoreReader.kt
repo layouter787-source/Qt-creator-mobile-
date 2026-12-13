@@ -43,12 +43,14 @@ internal object JksKeystoreReader {
         if (bytes.size < 12 + DIGEST_SIZE) throw IOException("O ficheiro JKS está incompleto.")
         verifyStorePassword(bytes, storePassword)
 
-        val data = DataInputStream(ByteArrayInputStream(bytes))
+        // Exclude the 20-byte store-password digest from the stream the parser can consume.
+        val payload = bytes.copyOfRange(0, bytes.size - DIGEST_SIZE)
+        val data = DataInputStream(ByteArrayInputStream(payload))
         if (data.readInt() != MAGIC) throw IOException("O ficheiro não é um JKS.")
         val version = data.readInt()
         if (version != 1 && version != 2) throw IOException("Versão JKS não suportada: $version.")
         val count = data.readInt()
-        if (count < 0 || count > bytes.size) throw IOException("Número de entradas JKS inválido.")
+        if (count < 0 || count > payload.size) throw IOException("Número de entradas JKS inválido.")
 
         val certificates = CertificateFactory.getInstance("X.509")
         val entries = ArrayList<KeystoreKeyMaterial>()
@@ -57,7 +59,7 @@ internal object JksKeystoreReader {
                 KEY_ENTRY -> {
                     val alias = data.readUTF().lowercase(Locale.ROOT)
                     data.readLong() // creation timestamp
-                    val protectedKey = readBlock(data, bytes.size)
+                    val protectedKey = readBlock(data, payload.size)
                     val chainCount = data.readInt()
                     if (chainCount < 0 || chainCount > bytes.size) throw IOException("Cadeia de certificados JKS inválida.")
                     val chain = ArrayList<X509Certificate>(chainCount)
@@ -82,6 +84,7 @@ internal object JksKeystoreReader {
                 else -> throw IOException("Tipo de entrada JKS desconhecido: $tag.")
             }
         }
+        if (data.available() != 0) throw IOException("O JKS contém dados inesperados antes do digest final.")
         if (entries.isEmpty()) throw IOException("O JKS não contém uma chave privada com certificado.")
         return entries
     }
@@ -146,7 +149,7 @@ internal object JksKeystoreReader {
 
     private fun readBlock(data: DataInputStream, limit: Int): ByteArray {
         val length = data.readInt()
-        if (length < 0 || length > limit) throw IOException("Bloco JKS inválido.")
+        if (length < 0 || length > limit || length > data.available()) throw IOException("Bloco JKS inválido.")
         return ByteArray(length).also(data::readFully)
     }
 }
