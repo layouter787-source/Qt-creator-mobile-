@@ -11,6 +11,7 @@ object ProjectFiles {
 
     /** Two complementary tree shapes: a focused project tree and the raw workspace file system. */
     enum class TreeMode { PROJECT, ALL_FILES }
+    enum class TreeSort { NAME, TYPE }
 
     /** Uma linha da arvore de arquivos. [depth] 0 = filho direto da raiz. */
     data class Entry(val file: File, val depth: Int, val isDirectory: Boolean)
@@ -35,16 +36,25 @@ object ProjectFiles {
         }.getOrDefault(false)
     }
 
-    private fun visibleChildren(dir: File, mode: TreeMode): List<File> =
+    private fun visibleChildren(dir: File, mode: TreeMode, sort: TreeSort = TreeSort.NAME): List<File> =
         (dir.listFiles() ?: emptyArray())
             .filter { child ->
                 val hidden = if (mode == TreeMode.PROJECT) child.name in PROJECT_HIDDEN else child.name in ALL_FILES_HIDDEN
                 !hidden && (mode == TreeMode.ALL_FILES || !(child.isDirectory && child.name == "build"))
             }
-            .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+            .sortedWith(
+                compareBy<File>({ !it.isDirectory })
+                    .thenBy { if (sort == TreeSort.TYPE && it.isFile) it.extension.lowercase() else "" }
+                    .thenBy { it.name.lowercase() }
+            )
 
     /** Lista a árvore como linhas planas; só desce nas pastas de [expanded] (caminhos absolutos). */
-    fun visibleTree(root: File, expanded: Set<String>, mode: TreeMode = TreeMode.PROJECT): List<Entry> {
+    fun visibleTree(
+        root: File,
+        expanded: Set<String>,
+        mode: TreeMode = TreeMode.PROJECT,
+        sort: TreeSort = TreeSort.NAME,
+    ): List<Entry> {
         val rows = mutableListOf<Entry>()
         val rootPath = runCatching { root.canonicalFile.toPath() }.getOrNull() ?: return rows
         val visited = HashSet<String>()
@@ -52,7 +62,7 @@ object ProjectFiles {
         fun walk(dir: File, depth: Int) {
             val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return
             if (!canonical.toPath().startsWith(rootPath) || !visited.add(canonical.path)) return
-            for (child in visibleChildren(canonical, mode)) {
+            for (child in visibleChildren(canonical, mode, sort)) {
                 val isDirectory = child.isDirectory
                 rows += Entry(child, depth, isDirectory)
                 if (isDirectory && child.absolutePath in expanded) walk(child, depth + 1)
