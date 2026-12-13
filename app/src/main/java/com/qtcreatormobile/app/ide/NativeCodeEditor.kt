@@ -380,7 +380,7 @@ internal class NativeCodeEditorController(
     fun applySettings(value: EditorSettings) {
         settings = value
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
-        editText.isHorizontallyScrolling = !value.wordWrap
+        editText.setHorizontallyScrolling(!value.wordWrap)
         gutter.visibility = if (value.lineNumbers) View.VISIBLE else View.GONE
         gutter.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
         gutter.setLineSpacing(editText.lineSpacingExtra, editText.lineSpacingMultiplier)
