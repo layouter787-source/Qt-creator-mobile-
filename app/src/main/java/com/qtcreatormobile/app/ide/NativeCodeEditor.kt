@@ -34,7 +34,6 @@ internal class NativeCodeEditorView(
     private val status = TextView(context)
     val controller = NativeCodeEditorController(code, gutter, status, onChanged)
     private var appliedSettings: EditorSettings? = null
-    private var appliedSettings: EditorSettings? = null
 
     init {
         orientation = VERTICAL
@@ -134,14 +133,11 @@ internal class NativeCodeEditorController(
     private val handler = Handler(Looper.getMainLooper())
     private var pendingHighlight: Runnable? = null
     private var pendingBracketHighlight: Runnable? = null
-    private var pendingBracketHighlight: Runnable? = null
     private var before = ""
     private var suppress = false
     private var fileName = ""
     private var searchQuery = ""
     private var searchIndex = -1
-    private var searchIgnoreCase = true
-    private var searchRegex = false
     private var searchIgnoreCase = true
     private var searchRegex = false
     private var settings = EditorSettings()
@@ -370,17 +366,6 @@ internal class NativeCodeEditorController(
         val task = Runnable { applyHighlight() }
         pendingHighlight = task
         handler.postDelayed(task, 90L)
-    }
-
-    private fun scheduleBracketHighlight() {
-        pendingBracketHighlight?.let(handler::removeCallbacks)
-        val task = Runnable {
-            val editable = editText.text ?: return@Runnable
-            editable.getSpans(0, editable.length, NativeBracketSpan::class.java).forEach { editable.removeSpan(it) }
-            highlightMatchingBracket(editable, editable.toString(), selectionStart)
-        }
-        pendingBracketHighlight = task
-        handler.postDelayed(task, 35L)
     }
 
     private fun scheduleBracketHighlight() {
