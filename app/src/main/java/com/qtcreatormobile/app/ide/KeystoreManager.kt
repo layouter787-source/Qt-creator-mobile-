@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qtcreatormobile.app.ai.KeyCipher
 import com.qtcreatormobile.buildengine.KeystoreCrypto
-import com.qtcreatormobile.projectmodel.Language
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +42,7 @@ object KeystoreRules {
         if (password.length >= 6) null else "A senha precisa ter pelo menos 6 caracteres."
 
     /** Remove caracteres que quebram um Distinguished Name (X.500). */
-    fun cleanDnValue(value: String): String = value.filterNot { it in ",=+<>#;\\" \\" }.trim()
+    fun cleanDnValue(value: String): String = value.filter { it.isLetterOrDigit() || it.isWhitespace() || it in "._-" }.trim()
 
     fun distinguishedName(commonName: String, organization: String, country: String): String =
         buildList {
@@ -246,9 +245,11 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
                     if (!validation.valid) {
                         return@withContext "Keystore inválido: ${validation.error ?: "senha, alias ou formato incorreto."}"
                     }
-                    val selectedAlias = alias.trim().ifBlank { validation.aliases.first() }
-                    if (selectedAlias !in validation.aliases) {
-                        return@withContext "Alias '$selectedAlias' não encontrado. Disponíveis: ${validation.aliases.joinToString()}."
+                    val requestedAlias = alias.trim()
+                    val selectedAlias = validation.aliases.firstOrNull { it.equals(requestedAlias, ignoreCase = true) }
+                        ?: if (requestedAlias.isBlank()) validation.aliases.first() else null
+                    if (selectedAlias == null) {
+                        return@withContext "Alias '$requestedAlias' não encontrado. Disponíveis: ${validation.aliases.joinToString()}."
                     }
 
                     val imported = KeystoreCrypto.copyForSigning(
