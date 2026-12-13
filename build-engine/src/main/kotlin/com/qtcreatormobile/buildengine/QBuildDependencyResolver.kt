@@ -14,24 +14,26 @@ data class QBuildAarDependency(
 
 data class QBuildResolvedModuleDependencies(
     val moduleId: String,
-    /** JARs e classes.jar de AARs necessários durante javac/kotlinc. */
     val compileClasspath: List<File>,
-    /** JARs e classes.jar que entram no D8/runtime; compileOnly fica de fora. */
     val runtimeClasspath: List<File>,
-    /** AARs completos que o futuro merge de resources/manifests deve consumir. */
     val aarDependencies: List<QBuildAarDependency>,
     val conflicts: List<MavenVersionConflict>,
 )
 
 /**
- * Constrói dependências externas por módulo a partir do grafo QBuild.
- * Não compila módulos nem faz merge Android ainda; entrega classpaths e payloads
- * AAR já extraídos, com escopos distintos para a etapa de compilação/empacotamento.
+ * Resolve dependências externas por módulo com visibilidade API/implementation.
+ * As dependências compileOnly não seguem para runtime; runtimeOnly não entra
+ * no classpath de compilação. Dependências implementation de uma biblioteca
+ * não são expostas ao consumidor como dependências de compilação.
  */
 class QBuildDependencyResolver(
     private val resolverFactory: (File) -> MavenDependencyResolver = { MavenDependencyResolver(it) },
 ) {
     private data class LocalDependency(val file: File, val scope: String)
+    private data class CollectedDependencies(
+        val maven: List<MavenDependencyRequest>,
+        val files: List<LocalDependency>,
+    )
 
     fun resolve(
         workspaceRoot: File,
@@ -42,111 +44,190 @@ class QBuildDependencyResolver(
         val modulesById = plan.orderedModules.associateBy { it.id }
 
         return plan.orderedModules.map { module ->
-            val mavenRoots = mutableListOf<MavenDependencyRequest>()
-            val localFiles = mutableListOf<LocalDependency>()
-            val visited = mutableSetOf<String>()
+            val compileInputs = collect(module, modulesById, root, forRuntime = false)
+            val runtimeInputs = collect(module, modulesById, root, forRuntime = true)
 
-            fun visit(moduleId: String, inheritedScope: String) {
-                val key = moduleId + ":" + inheritedScope
-                if (!visited.add(key)) return
-                val current = modulesById[moduleId]
-                    ?: throw BuildEngineException("Módulo fora do plano QBuild: " + moduleId)
-
-                current.dependencies.forEach { dependency ->
-                    val declaredScope = dependency.scope.toMavenScope()
-                    val effectiveScope = combineScopes(inheritedScope, declaredScope) ?: return@forEach
-                    when (dependency.kind) {
-                        BuildDependencyKind.PROJECT -> visit(dependency.notation, effectiveScope)
-                        BuildDependencyKind.MAVEN -> {
-                            val parts = dependency.notation.split(':')
-                            if (parts.size != 3) {
-                                throw BuildEngineException("Coordenada Maven inválida no módulo " + current.id + ": " + dependency.notation)
-                            }
-                            mavenRoots += MavenDependencyRequest(
-                                MavenCoordinate(parts[0], parts[1], parts[2]),
-                                scope = effectiveScope,
-                            )
-                        }
-                        BuildDependencyKind.FILE -> {
-                            val file = File(File(root, current.path), dependency.notation).canonicalFile
-                            if (!file.toPath().startsWith(root.toPath())) {
-                                throw BuildEngineException("Dependência local sai do workspace: " + dependency.notation)
-                            }
-                            if (!file.isFile) {
-                                throw BuildEngineException("Dependência local não encontrada: " + file.relativeTo(root).path)
-                            }
-                            localFiles += LocalDependency(file, effectiveScope)
-                        }
-                    }
-                }
-            }
-
-            visit(module.id, "compile")
-
-            val mavenResult = if (mavenRoots.isEmpty()) {
-                MavenResolutionResult(emptyList(), emptyList())
-            } else {
-                resolverFactory(cacheDirectory).resolve(mavenRoots)
-            }
+            val compileResult = resolveMaven(cacheDirectory, compileInputs.maven)
+            val runtimeResult = resolveMaven(cacheDirectory, runtimeInputs.maven)
 
             val compileClasspath = mutableListOf<File>()
             val runtimeClasspath = mutableListOf<File>()
             val aarDependencies = mutableListOf<QBuildAarDependency>()
+            val extractedAars = linkedMapOf<String, AarArtifactContents>()
 
-            fun addJar(file: File, scope: String) {
-                if (scope == "compile" || scope == "provided") compileClasspath += file
-                if (scope == "compile" || scope == "runtime") runtimeClasspath += file
+            fun aarContents(file: File): AarArtifactContents {
+                val key = sha256(file)
+                return extractedAars.getOrPut(key) {
+                    val output = File(File(cacheDirectory, "aar"), key)
+                    if (output.exists()) output.deleteRecursively()
+                    AarArtifactExtractor.extract(file, output)
+                }
             }
 
-            fun extractAar(file: File, scope: String, sourceLabel: String) {
-                val digest = sha256(file)
-                val output = File(File(cacheDirectory, "aar"), digest)
-                val contents = AarArtifactExtractor.extract(file, output)
-                contents.classJars.forEach { addJar(it, scope) }
-                aarDependencies += QBuildAarDependency(sourceLabel, scope, contents)
-            }
-
-            mavenResult.artifacts.forEach { artifact ->
+            fun addMavenCompile(artifact: MavenResolvedArtifact) {
                 when (artifact.extension) {
-                    "jar" -> addJar(artifact.file, artifact.scope)
-                    "aar" -> extractAar(artifact.file, artifact.scope, artifact.coordinate.toString())
+                    "jar" -> if (artifact.scope == "compile" || artifact.scope == "provided") {
+                        compileClasspath += artifact.file
+                    }
+                    "aar" -> {
+                        val contents = aarContents(artifact.file)
+                        if (artifact.scope == "compile" || artifact.scope == "provided") {
+                            compileClasspath += contents.classJars
+                        }
+                    }
                     "pom" -> Unit
                     else -> throw BuildEngineException("Artefacto Maven não suportado: " + artifact.file.name)
                 }
             }
 
-            localFiles.forEach { local ->
+            fun addMavenRuntime(artifact: MavenResolvedArtifact) {
+                when (artifact.extension) {
+                    "jar" -> if (artifact.scope == "compile" || artifact.scope == "runtime") {
+                        runtimeClasspath += artifact.file
+                    }
+                    "aar" -> {
+                        val contents = aarContents(artifact.file)
+                        if (artifact.scope == "compile" || artifact.scope == "runtime") {
+                            runtimeClasspath += contents.classJars
+                            aarDependencies += QBuildAarDependency(
+                                artifact.coordinate.group + ":" + artifact.coordinate.artifact + ":" + artifact.coordinate.version,
+                                artifact.scope,
+                                contents,
+                            )
+                        }
+                    }
+                    "pom" -> Unit
+                    else -> throw BuildEngineException("Artefacto Maven não suportado: " + artifact.file.name)
+                }
+            }
+
+            compileResult.artifacts.forEach(::addMavenCompile)
+            runtimeResult.artifacts.forEach(::addMavenRuntime)
+
+            fun addLocalCompile(local: LocalDependency) {
                 when (local.file.extension.lowercase()) {
-                    "jar" -> addJar(local.file, local.scope)
-                    "aar" -> extractAar(local.file, local.scope, local.file.relativeTo(root).path)
+                    "jar" -> if (local.scope == "compile" || local.scope == "provided") compileClasspath += local.file
+                    "aar" -> {
+                        val contents = aarContents(local.file)
+                        if (local.scope == "compile" || local.scope == "provided") compileClasspath += contents.classJars
+                    }
                     else -> throw BuildEngineException(
                         "Dependência local deve ser JAR ou AAR: " + local.file.relativeTo(root).path
                     )
                 }
             }
 
+            fun addLocalRuntime(local: LocalDependency) {
+                when (local.file.extension.lowercase()) {
+                    "jar" -> if (local.scope == "compile" || local.scope == "runtime") runtimeClasspath += local.file
+                    "aar" -> {
+                        val contents = aarContents(local.file)
+                        if (local.scope == "compile" || local.scope == "runtime") {
+                            runtimeClasspath += contents.classJars
+                            aarDependencies += QBuildAarDependency(
+                                local.file.relativeTo(root).path,
+                                local.scope,
+                                contents,
+                            )
+                        }
+                    }
+                    else -> throw BuildEngineException(
+                        "Dependência local deve ser JAR ou AAR: " + local.file.relativeTo(root).path
+                    )
+                }
+            }
+
+            compileInputs.files.forEach(::addLocalCompile)
+            runtimeInputs.files.forEach(::addLocalRuntime)
+
             QBuildResolvedModuleDependencies(
                 module.id,
                 compileClasspath.distinctBy { it.canonicalPath },
                 runtimeClasspath.distinctBy { it.canonicalPath },
                 aarDependencies.distinctBy { it.source + ":" + it.scope },
-                mavenResult.conflicts,
+                (compileResult.conflicts + runtimeResult.conflicts).distinct(),
             )
         }
     }
 
-    private fun BuildDependencyScope.toMavenScope(): String = when (this) {
-        BuildDependencyScope.API, BuildDependencyScope.IMPLEMENTATION -> "compile"
-        BuildDependencyScope.COMPILE_ONLY -> "provided"
-        BuildDependencyScope.RUNTIME_ONLY -> "runtime"
+    private fun collect(
+        rootModule: BuildModule,
+        modulesById: Map<String, BuildModule>,
+        workspaceRoot: File,
+        forRuntime: Boolean,
+    ): CollectedDependencies {
+        val maven = mutableListOf<MavenDependencyRequest>()
+        val files = mutableListOf<LocalDependency>()
+        val visited = mutableSetOf<String>()
+
+        fun visit(current: BuildModule, isRoot: Boolean, inheritedRuntime: Boolean) {
+            val visitKey = current.id + ":" + isRoot + ":" + inheritedRuntime
+            if (!visited.add(visitKey)) return
+
+            current.dependencies.forEach { dependency ->
+                val scope = dependency.scope
+                val include = if (forRuntime) {
+                    scope != BuildDependencyScope.COMPILE_ONLY
+                } else if (isRoot) {
+                    scope != BuildDependencyScope.RUNTIME_ONLY
+                } else {
+                    scope == BuildDependencyScope.API
+                }
+                if (!include) return@forEach
+
+                val dependencyIsRuntime = inheritedRuntime || scope == BuildDependencyScope.RUNTIME_ONLY
+                when (dependency.kind) {
+                    BuildDependencyKind.PROJECT -> {
+                        val target = modulesById[dependency.notation]
+                            ?: throw BuildEngineException("Módulo fora do plano QBuild: " + dependency.notation)
+                        visit(target, false, dependencyIsRuntime)
+                    }
+                    BuildDependencyKind.MAVEN -> {
+                        val parts = dependency.notation.split(':')
+                        if (parts.size != 3) {
+                            throw BuildEngineException(
+                                "Coordenada Maven inválida no módulo " + current.id + ": " + dependency.notation
+                            )
+                        }
+                        val artifactScope = when {
+                            !forRuntime && scope == BuildDependencyScope.COMPILE_ONLY -> "provided"
+                            forRuntime && dependencyIsRuntime -> "runtime"
+                            else -> "compile"
+                        }
+                        maven += MavenDependencyRequest(
+                            MavenCoordinate(parts[0], parts[1], parts[2]),
+                            scope = artifactScope,
+                        )
+                    }
+                    BuildDependencyKind.FILE -> {
+                        val file = File(File(workspaceRoot, current.path), dependency.notation).canonicalFile
+                        if (!file.toPath().startsWith(workspaceRoot.toPath())) {
+                            throw BuildEngineException("Dependência local sai do workspace: " + dependency.notation)
+                        }
+                        if (!file.isFile) {
+                            throw BuildEngineException("Dependência local não encontrada: " + file.relativeTo(workspaceRoot).path)
+                        }
+                        val fileScope = when {
+                            !forRuntime && scope == BuildDependencyScope.COMPILE_ONLY -> "provided"
+                            forRuntime && dependencyIsRuntime -> "runtime"
+                            else -> "compile"
+                        }
+                        files += LocalDependency(file, fileScope)
+                    }
+                }
+            }
+        }
+
+        visit(rootModule, true, false)
+        return CollectedDependencies(maven, files)
     }
 
-    private fun combineScopes(inherited: String, declared: String): String? = when {
-        inherited == "provided" -> null
-        inherited == "runtime" && declared == "provided" -> null
-        inherited == "runtime" -> "runtime"
-        else -> declared
-    }
+    private fun resolveMaven(
+        cacheDirectory: File,
+        roots: List<MavenDependencyRequest>,
+    ): MavenResolutionResult =
+        if (roots.isEmpty()) MavenResolutionResult(emptyList(), emptyList())
+        else resolverFactory(cacheDirectory).resolve(roots)
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

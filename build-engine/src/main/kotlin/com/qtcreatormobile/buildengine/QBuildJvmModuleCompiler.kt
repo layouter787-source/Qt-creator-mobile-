@@ -176,7 +176,14 @@ class QBuildJvmModuleCompiler(
 
         fun visit(current: BuildModule) {
             current.dependencies
-                .filter { it.kind == BuildDependencyKind.PROJECT }
+                .filter { dependency ->
+                    dependency.kind == BuildDependencyKind.PROJECT &&
+                        if (current.id == module.id) {
+                            dependency.scope != com.qtcreatormobile.projectmodel.BuildDependencyScope.RUNTIME_ONLY
+                        } else {
+                            dependency.scope == com.qtcreatormobile.projectmodel.BuildDependencyScope.API
+                        }
+                }
                 .map { modulesById[it.notation] ?: throw BuildEngineException("Dependência de módulo ausente: ${it.notation}") }
                 .sortedBy { it.id }
                 .forEach { dependency ->

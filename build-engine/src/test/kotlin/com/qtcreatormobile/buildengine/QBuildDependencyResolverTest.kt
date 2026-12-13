@@ -115,4 +115,56 @@ class QBuildDependencyResolverTest {
         assertEquals(1, result.aarDependencies.single().contents.jniLibraries["arm64-v8a"]?.size)
         assertTrue(result.aarDependencies.single().contents.resourcesDirectory!!.isDirectory)
     }
+
+    @Test
+    fun `implementation dependencies of a project library are hidden from consumer compile classpath`() {
+        val root = Files.createTempDirectory("qbuild-api-visibility").toFile()
+        File(root, "feature").mkdirs()
+        val workspace = BuildWorkspace(
+            1,
+            "api-visibility",
+            listOf(
+                BuildModule(
+                    "app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26,
+                    listOf(BuildDependency(BuildDependencyKind.PROJECT, "feature")),
+                ),
+                BuildModule(
+                    "feature", "feature", BuildModuleType.JAVA_LIBRARY,
+                    dependencies = listOf(
+                        BuildDependency(BuildDependencyKind.MAVEN, "org.demo:public-api:1", BuildDependencyScope.API),
+                        BuildDependency(BuildDependencyKind.MAVEN, "org.demo:private-impl:1", BuildDependencyScope.IMPLEMENTATION),
+                    ),
+                ),
+            ),
+        )
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                val path = url.substringAfter("https://repo.test/")
+                val parts = path.split('/')
+                val group = parts.dropLast(3).joinToString(".")
+                val artifact = parts[parts.size - 3]
+                val version = parts[parts.size - 2]
+                val payload = if (path.endsWith(".pom")) {
+                    "<project><groupId>$group</groupId><artifactId>$artifact</artifactId><version>$version</version></project>"
+                } else {
+                    "jar:$path"
+                }
+                destination.parentFile?.mkdirs()
+                destination.writeText(payload)
+                listener.onProgress(DownloadProgress(destination.length(), destination.length()))
+            }
+        }
+        val resolver = QBuildDependencyResolver { cache ->
+            MavenDependencyResolver(cache, downloader, listOf(MavenRepository("test", "https://repo.test")))
+        }
+
+        val app = resolver.resolve(root, plan, File(root, ".qbuild-cache")).single { it.moduleId == "app" }
+
+        assertTrue(app.compileClasspath.any { it.name == "public-api-1.jar" })
+        assertTrue(app.runtimeClasspath.any { it.name == "public-api-1.jar" })
+        assertTrue(app.runtimeClasspath.any { it.name == "private-impl-1.jar" })
+        assertTrue(app.compileClasspath.none { it.name == "private-impl-1.jar" })
+    }
+
 }
