@@ -123,7 +123,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
     // Ao iniciar um build, abre o console inferior. A tecla Voltar fecha o painel ativo.
     LaunchedEffect(state.build is BuildPanelState.Running) {
-        if (state.build is BuildPanelState.Running) panel = Panel.BUILD
+        if (state.build is BuildPanelState.Running) {
+            aiOpen = false
+            panel = Panel.BUILD
+        }
     }
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
 
@@ -135,8 +138,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.arrowBack, contentDescription = "Fechar projeto", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
                     IconButton(onClick = { panel = if (drawerVisible) Panel.NONE else Panel.FILES }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.panelLeft, contentDescription = "Mostrar ou ocultar painel lateral", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar), tint = if (drawerVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.undo, contentDescription = "Desfazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
-                    IconButton(onClick = { handle.redo(); historyTick++ }, enabled = handle.canRedo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.redo, contentDescription = "Refazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                    if (state.activeFile != null) {
+                        IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.undo, contentDescription = "Desfazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                        IconButton(onClick = { handle.redo(); historyTick++ }, enabled = handle.canRedo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.redo, contentDescription = "Refazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                    }
                     IconButton(onClick = { viewModel.save() }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.save, contentDescription = "Guardar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
                     IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
                         Icon(IdeIcons.play, contentDescription = "Executar", modifier = Modifier.size(IdeUiMetrics.Icon.standard), tint = IdeColors.Accent)
@@ -148,7 +153,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Salvar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
                             DropdownMenuItem(text = { Text("Buscar no arquivo") }, onClick = { menuOpen = false; findOpen = true })
-                            DropdownMenuItem(text = { Text("Painel de Build") }, onClick = { menuOpen = false; panel = Panel.BUILD })
+                            DropdownMenuItem(text = { Text("Painel de Build") }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
                             DropdownMenuItem(text = { Text("Configurações") }, onClick = { menuOpen = false; onSettings() })
                         }
                     }
@@ -213,47 +218,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onChanged = { viewModel.markDirty(); historyTick++ },
                             onJumped = viewModel::consumeJump,
                         )
-                    }
-                }
-
-                // ----- painel inferior (busca / build) -----
-                if (panel == Panel.BUILD) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                            .height(buildPanelHeight.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth()
-                                .height(22.dp)
-                                .clickable {
-                                    val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
-                                    buildPanelHeight = if (buildPanelHeight < half + 24f) maxBuildPanelHeight else 180f
-                                }
-                                .pointerInput(maxBuildPanelHeight) {
-                                    detectVerticalDragGestures(
-                                        onDragEnd = {
-                                            val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
-                                            buildPanelHeight = listOf(180f, half, maxBuildPanelHeight)
-                                                .minBy { kotlin.math.abs(it - buildPanelHeight) }
-                                        },
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        buildPanelHeight = (buildPanelHeight - dragAmount / density)
-                                            .coerceIn(180f, maxBuildPanelHeight)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.width(38.dp).height(4.dp)
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(50)),
-                            )
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
-                        }
                     }
                 }
 
@@ -329,6 +293,55 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     onReplaceFile = { code -> handle.editor?.setText(code) },
                     onClose = { aiOpen = false },
                 )
+            }
+
+            // Build is a bottom sheet over the editor, not another row that squeezes the code viewport.
+            if (panel == Panel.BUILD) {
+                val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .height(buildPanelHeight.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), sheetShape),
+                    shape = sheetShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth()
+                                .height(26.dp)
+                                .clickable {
+                                    val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
+                                    buildPanelHeight = if (buildPanelHeight < half + 24f) maxBuildPanelHeight else half
+                                }
+                                .pointerInput(maxBuildPanelHeight) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
+                                            buildPanelHeight = listOf(180f, half, maxBuildPanelHeight)
+                                                .minBy { kotlin.math.abs(it - buildPanelHeight) }
+                                        },
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        buildPanelHeight = (buildPanelHeight - dragAmount / density)
+                                            .coerceIn(180f, maxBuildPanelHeight)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.width(38.dp).height(4.dp)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(50)),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            BuildPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                        }
+                    }
+                }
             }
         }
     }
@@ -1205,8 +1218,6 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             FilterChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text("Ir para arquivo") })
             Spacer(Modifier.width(8.dp))
             FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(IdeIcons.close, contentDescription = "Fechar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
         }
         if (mode == 0) {
             OutlinedTextField(value = fileQuery, onValueChange = { fileQuery = it }, label = { Text("Nome do arquivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
