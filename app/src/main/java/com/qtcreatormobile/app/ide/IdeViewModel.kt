@@ -278,6 +278,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         (projectsRoot.listFiles() ?: emptyArray())
             .filter { it.isDirectory && File(it, "qtcm.project.yaml").isFile }
             .map { dir ->
+                // Migrate older project folders to a real default launcher icon before listing them.
+                runCatching { ProjectTemplates.ensureDefaultLauncherIcons(dir) }
                 val languages = runCatching {
                     ProjectModelLoader.loadFromFile(File(dir, "qtcm.project.yaml")).languages.joinToString(" · ") { languageLabel(it) }
                 }.getOrDefault("")
