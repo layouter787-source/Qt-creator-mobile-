@@ -198,7 +198,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 else line
             }.joinToString("\n").take(3_000)
             if (safe.isBlank()) continue
-            val relative = runCatching { file.relativeTo(root).invariantSeparatorsPath }.getOrDefault(file.name)
+            val relative = runCatching { file.relativeTo(root).path.replace(File.separatorChar, '/') }.getOrDefault(file.name)
             val block = "\n--- $relative ---\n```\n$safe\n```\n"
             if (output.length + block.length > 48_000) { omitted++; continue }
             output.append(block)
