@@ -8,6 +8,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,12 +105,18 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
-    // Compact push drawer: keep a 56 dp editor strip visible, like CodeAssist's phone layout.
+    // CodeAssist's compact layout keeps a 56 dp strip of the editor visible when the
+    // left project drawer is open; the drawer itself never exceeds 320 dp.
     val drawerWidth = (configuration.screenWidthDp - 56f).coerceAtLeast(0f).coerceAtMost(320f).dp
     val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH
     val drawerOffset by animateDpAsState(if (drawerVisible) drawerWidth else 0.dp, label = "workspacePushDrawer")
-    val maxBuildPanelHeight = (configuration.screenHeightDp * 0.82f).coerceAtLeast(180f)
-    var buildPanelHeight by remember { mutableFloatStateOf((configuration.screenHeightDp * 0.48f).coerceIn(180f, maxBuildPanelHeight)) }
+    // The right tool window is an overlay, mirroring CodeAssist's phone-only AI drawer.
+    val aiPanelWidth = (configuration.screenWidthDp - 48f).coerceAtLeast(0f).coerceAtMost(420f).dp
+    val aiPanelOffset by animateDpAsState(if (aiOpen) 0.dp else aiPanelWidth, label = "workspaceRightTool")
+    // BuildDock detents: collapsed bar (60 dp), half (~60% of the view), and full.
+    val maxBuildPanelHeight = (configuration.screenHeightDp * 0.90f).coerceAtLeast(240f)
+    val buildHalfHeight = (maxBuildPanelHeight * 0.60f).coerceAtLeast(180f)
+    var buildPanelHeight by remember { mutableFloatStateOf(buildHalfHeight) }
 
     DisposableEffect(handle) {
         viewModel.attachEditor { path -> handle.currentText(path) }
@@ -132,29 +141,121 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(drawerWidth) {
+                    // Edge-open and drawer-swipe-close gestures. Only the 24 dp leading edge
+                    // can open a closed drawer, so the editor's horizontal pan is not stolen.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val wasOpen = panel == Panel.FILES || panel == Panel.SEARCH
+                        val edgeWidth = with(LocalDensity.current) { 24.dp.toPx() }
+                        val drawerWidthPx = with(LocalDensity.current) { drawerWidth.toPx() }
+                        val canOpen = !wasOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= edgeWidth
+                        val canClose = wasOpen && down.position.x <= drawerWidthPx
+                        if (!canOpen && !canClose) return@awaitEachGesture
+
+                        var totalX = 0f
+                        var totalY = 0f
+                        var claimed = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val delta = change.position - change.previousPosition
+                            totalX += delta.x
+                            totalY += delta.y
+                            if (!claimed && kotlin.math.abs(totalX) > viewConfiguration.touchSlop &&
+                                kotlin.math.abs(totalX) > kotlin.math.abs(totalY)
+                            ) {
+                                if (canOpen && totalX > 0f) {
+                                    panel = Panel.FILES
+                                    claimed = true
+                                } else if (canClose && totalX < 0f) {
+                                    panel = Panel.NONE
+                                    claimed = true
+                                }
+                            }
+                            if (claimed) change.consume()
+                            if (!change.pressed) break
+                        }
+                    }
+                },
+        ) {
             Column(modifier = Modifier.fillMaxSize().offset(x = drawerOffset).statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
-                Row(modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.arrowBack, contentDescription = "Fechar projeto", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
-                    IconButton(onClick = { panel = if (drawerVisible) Panel.NONE else Panel.FILES }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.panelLeft, contentDescription = "Mostrar ou ocultar painel lateral", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar), tint = if (drawerVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WorkspaceToolbarButton(IdeIcons.arrowBack, "Fechar projeto", onClick = viewModel::closeProject)
+                    WorkspaceToolbarButton(
+                        IdeIcons.panelLeft,
+                        "Mostrar ou ocultar navegador",
+                        selected = drawerVisible,
+                        onClick = { panel = if (drawerVisible) Panel.NONE else Panel.FILES },
+                    )
+                    Text(
+                        project.name,
+                        modifier = Modifier.weight(1f).padding(start = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     if (state.activeFile != null) {
-                        IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.undo, contentDescription = "Desfazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
-                        IconButton(onClick = { handle.redo(); historyTick++ }, enabled = handle.canRedo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.redo, contentDescription = "Refazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                        WorkspaceToolbarButton(
+                            IdeIcons.undo,
+                            "Desfazer",
+                            enabled = handle.canUndo(),
+                            onClick = { viewModel.activeFileUndo(handle); historyTick++ },
+                            boxSize = 34.dp,
+                            iconSize = 17.dp,
+                        )
+                        WorkspaceToolbarButton(
+                            IdeIcons.redo,
+                            "Refazer",
+                            enabled = handle.canRedo(),
+                            onClick = { handle.redo(); historyTick++ },
+                            boxSize = 34.dp,
+                            iconSize = 17.dp,
+                        )
                     }
-                    IconButton(onClick = { viewModel.save() }, enabled = state.dirty.isNotEmpty(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.save, contentDescription = "Guardar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
-                    IconButton(onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) }, enabled = state.build !is BuildPanelState.Running, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
-                        Icon(IdeIcons.play, contentDescription = "Executar", modifier = Modifier.size(IdeUiMetrics.Icon.standard), tint = IdeColors.Accent)
-                    }
+                    WorkspaceToolbarButton(
+                        IdeIcons.save,
+                        "Guardar",
+                        enabled = state.dirty.isNotEmpty(),
+                        onClick = viewModel::save,
+                        boxSize = 34.dp,
+                        iconSize = 17.dp,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.terminal,
+                        "Painel de Build",
+                        selected = panel == Panel.BUILD,
+                        onClick = {
+                            aiOpen = false
+                            panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD
+                        },
+                        boxSize = 34.dp,
+                        iconSize = 17.dp,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.play,
+                        "Executar",
+                        enabled = state.build !is BuildPanelState.Running,
+                        onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) },
+                        boxSize = 36.dp,
+                        iconSize = 20.dp,
+                        tint = IdeColors.Accent,
+                    )
                     Box {
-                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.more, contentDescription = "Mais", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+                        WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true })
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
-                            DropdownMenuItem(text = { Text("Salvar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
+                            DropdownMenuItem(text = { Text("Guardar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
                             DropdownMenuItem(text = { Text("Buscar no arquivo") }, onClick = { menuOpen = false; findOpen = true })
-                            DropdownMenuItem(text = { Text("Painel de Build") }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
                             DropdownMenuItem(text = { Text("Configurações") }, onClick = { menuOpen = false; onSettings() })
                         }
                     }
@@ -162,7 +263,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
                 // ----- abas -----
                 if (state.tabs.isNotEmpty()) {
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    Row(modifier = Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         state.tabs.forEachIndexed { index, file ->
                             val active = index == state.activeIndex
                             val dirty = file.absolutePath in state.dirty
@@ -170,7 +271,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                 modifier = Modifier
                                     .clickable { viewModel.selectTab(index) }
                                     .background(if (active) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    .padding(start = 9.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ProjectTreeIcon(file = file, isDirectory = false, expanded = false)
@@ -178,18 +279,22 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                 Text(
                                     (if (dirty) "● " else "") + file.name,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
-                                IconButton(onClick = { viewModel.closeTab(index) }, modifier = Modifier.width(28.dp).height(28.dp)) {
-                                    Icon(IdeIcons.close, contentDescription = "Fechar aba", modifier = Modifier.size(IdeUiMetrics.Icon.inline))
-                                }
+                                WorkspaceToolbarButton(
+                                    IdeIcons.close,
+                                    "Fechar aba",
+                                    onClick = { viewModel.closeTab(index) },
+                                    boxSize = 26.dp,
+                                    iconSize = 13.dp,
+                                )
                             }
                         }
                     }
                     state.activeFile?.let { file ->
                         Text(
                             ProjectFiles.relativePath(project, file).replace("/", "  ›  "),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp).padding(horizontal = 12.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -239,9 +344,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             }
 
             // Sidebar em push: a árvore/pesquisa fica atrás do editor, que se desloca para a direita.
-            if (drawerVisible) {
+            if (drawerVisible || drawerOffset > 0.5.dp) {
                 Surface(
-                    modifier = Modifier.fillMaxHeight().width(drawerWidth).statusBarsPadding().navigationBarsPadding(),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(drawerWidth)
+                        .offset(x = drawerOffset - drawerWidth)
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 0.dp,
                 ) {
@@ -276,25 +386,48 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 }
             }
             // A faixa de 56 dp que continua visível é o alvo de toque para fechar a sidebar.
-            if (drawerVisible) {
+            if (drawerVisible || drawerOffset > 0.5.dp) {
                 Box(
-                    Modifier.fillMaxHeight().width(56.dp).offset(x = drawerOffset).clickable { panel = Panel.NONE }
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(56.dp)
+                        .clickable { panel = Panel.NONE }
                 )
             }
 
-            // ----- assistente de IA (sobre o editor, que continua montado) -----
-            if (aiOpen) {
-                BackHandler { aiOpen = false }
-                AiChatScreen(
-                    viewModel = aiViewModel,
-                    fileName = state.activeFile?.name,
-                    fileText = { state.activeFile?.let { viewModel.currentText(it) } },
-                    projectRoot = project,
-                    onWorkspaceChanged = viewModel::refreshTree,
-                    onInsert = { handle.insert(it) },
-                    onReplaceFile = { code -> handle.editor?.setText(code) },
-                    onClose = { aiOpen = false },
+            // Right tool-window overlay (AI): its panel slides from the right like CodeAssist.
+            if (aiOpen || aiPanelOffset < aiPanelWidth - 0.5.dp) {
+                if (aiOpen) BackHandler { aiOpen = false }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (aiOpen) 0.30f else 0.30f))
+                        .clickable { /* modal scrim keeps editor gestures behind the tool window */ }
                 )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(aiPanelWidth)
+                        .offset(x = aiPanelOffset)
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 12.dp,
+                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                ) {
+                    AiChatScreen(
+                        viewModel = aiViewModel,
+                        fileName = state.activeFile?.name,
+                        fileText = { state.activeFile?.let { viewModel.currentText(it) } },
+                        projectRoot = project,
+                        onWorkspaceChanged = viewModel::refreshTree,
+                        onInsert = { handle.insert(it) },
+                        onReplaceFile = { code -> handle.editor?.setText(code) },
+                        onClose = { aiOpen = false },
+                    )
+                }
             }
 
             // Build is a bottom sheet over the editor, not another row that squeezes the code viewport.
@@ -316,20 +449,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             modifier = Modifier.fillMaxWidth()
                                 .height(26.dp)
                                 .clickable {
-                                    val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
-                                    buildPanelHeight = if (buildPanelHeight < half + 24f) maxBuildPanelHeight else half
+                                    buildPanelHeight = if (buildPanelHeight < buildHalfHeight + 24f) maxBuildPanelHeight else buildHalfHeight
                                 }
                                 .pointerInput(maxBuildPanelHeight) {
                                     detectVerticalDragGestures(
                                         onDragEnd = {
-                                            val half = (maxBuildPanelHeight * 0.58f).coerceAtLeast(180f)
-                                            buildPanelHeight = listOf(180f, half, maxBuildPanelHeight)
+                                            val settled = listOf(60f, buildHalfHeight, maxBuildPanelHeight)
                                                 .minBy { kotlin.math.abs(it - buildPanelHeight) }
+                                            if (settled <= 60.5f) panel = Panel.NONE else buildPanelHeight = settled
                                         },
                                     ) { change, dragAmount ->
                                         change.consume()
                                         buildPanelHeight = (buildPanelHeight - dragAmount / density)
-                                            .coerceIn(180f, maxBuildPanelHeight)
+                                            .coerceIn(60f, maxBuildPanelHeight)
                                     }
                                 },
                             contentAlignment = Alignment.Center,
