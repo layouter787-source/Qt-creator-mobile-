@@ -21,7 +21,7 @@ class ToolchainLayoutTest {
     @Test
     fun `jdk and Kotlin compiler have independent validation artifacts`() {
         assertNotEquals(ToolchainLayout.subdirFor(Language.JAVA), ToolchainLayout.subdirFor(Language.KOTLIN))
-        assertEquals("bin/java", ToolchainLayout.mainBinaryNameFor(Language.JAVA))
+        assertEquals(PackagingLayout.JAVA_BINARY, ToolchainLayout.mainBinaryNameFor(Language.JAVA))
         assertEquals("lib/kotlin-compiler.jar", ToolchainLayout.mainBinaryNameFor(Language.KOTLIN))
     }
 }

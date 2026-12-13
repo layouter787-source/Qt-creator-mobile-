@@ -49,31 +49,42 @@ class PackagingToolsInstaller(
 }
 
 /**
- * Instala o JDK (javac, keytool, java) via [GitHubReleaseResolver] contra
- * `itsaky/openjdk-17-android` - o build real de OpenJDK que RODA em Android
- * arm64. O formato do arquivo e detectado pela extensao da URL resolvida, e o
- * tarball vem com tudo dentro de uma pasta raiz versionada (`flattenAfterExtract`).
+ * Instala o OpenJDK 25 do repositório Termux, compilado nativamente para Android/Bionic.
+ * O instalador de pacotes também instala as dependências e corrige o prefixo ELF para
+ * um alias exclusivo do JDK, sem interferir no prefixo utilizado pelo Clang.
+ *
+ * O pacote Termux atual inclui o runtime Android e a correção para ponteiros marcados.
  */
 class JdkInstaller(
-    private val releaseResolver: GitHubReleaseResolver = GitHubReleaseResolver(),
+    private val prefixAlias: String,
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
+    private val packageInstallerFactory: ((String) -> ToolchainInstaller)? = null,
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: File) {
-        val url = releaseResolver.resolveLatestAssetUrlAny(
-            owner = "itsaky",
-            repo = "openjdk-17-android",
-            assetNameFragments = listOf("aarch64", "arm64"),
+        val installer = packageInstallerFactory?.invoke(PackagingLayout.OPENJDK_PACKAGE)
+            ?: TermuxToolchainInstaller(
+                rootPackage = PackagingLayout.OPENJDK_PACKAGE,
+                downloader = downloader,
+                prefixAlias = prefixAlias,
+                progressListener = progressListener,
+                stageListener = stageListener,
+            )
+        installer.install(installRootDir)
+
+        val required = listOf(
+            PackagingLayout.JAVA_BINARY,
+            PackagingLayout.JAVAC_BINARY,
+            PackagingLayout.KEYTOOL_BINARY,
+            PackagingLayout.JVM_LIBRARY,
         )
-        RemoteToolchainInstaller(
-            downloadUrl = url,
-            downloader = downloader,
-            extractor = ArchiveExtractors.forUrl(url),
-            flattenAfterExtract = true,
-            progressListener = progressListener,
-            stageListener = stageListener,
-        ).install(installRootDir)
+        val missing = required.filterNot { File(installRootDir, it).isFile }
+        if (missing.isNotEmpty()) {
+            throw BuildEngineException(
+                "A instalação do OpenJDK Android ficou incompleta. Faltam: ${missing.joinToString()}."
+            )
+        }
     }
 }

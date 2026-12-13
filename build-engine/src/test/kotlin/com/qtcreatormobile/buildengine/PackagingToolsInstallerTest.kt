@@ -141,44 +141,59 @@ class JdkInstallerTest {
         tempDir.deleteRecursively()
     }
 
-    private val fakeReleaseJson = """
-        {
-          "assets": [
-            { "name": "openjdk-17-android-aarch64.zip", "browser_download_url": "https://example.com/jdk-aarch64.zip" }
-          ]
-        }
-    """.trimIndent()
-
     @Test
-    fun `resolves the real asset, extracts and flattens the wrapping root folder`() {
-        val jdkZip = File(tempDir, "jdk.zip")
-        ZipOutputStream(jdkZip.outputStream()).use { zip ->
-            zip.putNextEntry(ZipEntry("jdk-17.0.9+9/bin/javac"))
-            zip.write("fake javac".toByteArray())
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry("jdk-17.0.9+9/bin/keytool"))
-            zip.write("fake keytool".toByteArray())
-            zip.closeEntry()
-        }
-        val jdkBytes = jdkZip.readBytes()
-
-        val downloader = object : Downloader {
-            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
-                destination.writeBytes(jdkBytes)
-                listener.onProgress(DownloadProgress(jdkBytes.size.toLong(), jdkBytes.size.toLong()))
-            }
-        }
-
+    fun `installs the current Android Termux OpenJDK package and checks every required runtime file`() {
+        val packages = mutableListOf<String>()
         val installer = JdkInstaller(
-            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeReleaseJson }),
-            downloader = downloader,
+            prefixAlias = "/data/data/com.qtcm/files/jdk",
+            packageInstallerFactory = { packageName ->
+                object : ToolchainInstaller {
+                    override fun install(installRootDir: File) {
+                        packages += packageName
+                        listOf(
+                            PackagingLayout.JAVA_BINARY,
+                            PackagingLayout.JAVAC_BINARY,
+                            PackagingLayout.KEYTOOL_BINARY,
+                            PackagingLayout.JVM_LIBRARY,
+                        ).forEach { relative ->
+                            File(installRootDir, relative).apply {
+                                parentFile?.mkdirs()
+                                writeText("test binary")
+                            }
+                        }
+                    }
+                }
+            },
         )
         val installRoot = File(tempDir, "java")
 
         installer.install(installRoot)
 
-        assertEquals("fake javac", File(installRoot, "bin/javac").readText())
-        assertEquals("fake keytool", File(installRoot, "bin/keytool").readText())
-        assertTrue(!File(installRoot, "jdk-17.0.9+9").exists())
+        assertEquals(listOf("openjdk-25"), packages)
+        assertEquals("test binary", File(installRoot, PackagingLayout.JAVA_BINARY).readText())
+        assertEquals("test binary", File(installRoot, PackagingLayout.JAVAC_BINARY).readText())
+        assertEquals("test binary", File(installRoot, PackagingLayout.KEYTOOL_BINARY).readText())
+        assertEquals("test binary", File(installRoot, PackagingLayout.JVM_LIBRARY).readText())
+        assertEquals("25.0.5.1", PackagingLayout.OPENJDK_VERSION)
+    }
+
+    @Test
+    fun `rejects an incomplete OpenJDK package`() {
+        val installer = JdkInstaller(
+            prefixAlias = "/data/data/com.qtcm/files/jdk",
+            packageInstallerFactory = {
+                object : ToolchainInstaller {
+                    override fun install(installRootDir: File) {
+                        File(installRootDir, PackagingLayout.JAVA_BINARY).apply {
+                            parentFile?.mkdirs()
+                            writeText("java only")
+                        }
+                    }
+                }
+            },
+        )
+        val error = kotlin.test.assertFailsWith<BuildEngineException> { installer.install(File(tempDir, "java")) }
+        assertTrue(error.message!!.contains(PackagingLayout.JAVAC_BINARY))
+        assertTrue(error.message!!.contains(PackagingLayout.JVM_LIBRARY))
     }
 }

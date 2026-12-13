@@ -40,6 +40,10 @@ object KotlinCompileCommandBuilder {
         add("-Xmx512M")
         add("-Xms128M")
         add("-Dkotlin.home=${config.kotlinHome}")
+        // Android consola interna: evitar inicializar o Jansi Linux (glbic) empacotado no Kotlin.
+        add("-Dkotlin.colors.enabled=false")
+        add("-Djansi.mode=strip")
+        add("-Djansi.graceful=true")
         add("-cp")
         add(File(config.kotlinHome, "lib/kotlin-preloader.jar").absolutePath)
         add(PRELOADER_MAIN)

@@ -14,7 +14,13 @@ object PackagingLayout {
     const val ANDROID_JAR = "android.jar"
     const val DEBUG_KEYSTORE = "debug.keystore"
 
-    /** Caminhos relativos a raiz do JDK instalado (subdiretorio `java`). */
-    const val JAVA_BINARY = "bin/java"
-    const val KEYTOOL_BINARY = "bin/keytool"
+    /** OpenJDK Android/Bionic fornecido pelo repositório Termux para arm64. */
+    const val OPENJDK_PACKAGE = "openjdk-25"
+    const val OPENJDK_VERSION = "25.0.5.1"
+
+    /** Caminhos relativos ao subdiretório privado toolchain/java. */
+    const val JAVA_BINARY = "usr/lib/jvm/java-25-openjdk/bin/java"
+    const val JAVAC_BINARY = "usr/lib/jvm/java-25-openjdk/bin/javac"
+    const val KEYTOOL_BINARY = "usr/lib/jvm/java-25-openjdk/bin/keytool"
+    const val JVM_LIBRARY = "usr/lib/jvm/java-25-openjdk/lib/server/libjvm.so"
 }

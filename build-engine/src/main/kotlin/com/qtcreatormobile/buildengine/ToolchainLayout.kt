@@ -17,7 +17,7 @@ object ToolchainLayout {
      */
     fun mainBinaryNameFor(language: Language): String = when (language) {
         Language.C, Language.CPP -> "usr/bin/clang"
-        Language.JAVA -> "bin/java"
+        Language.JAVA -> PackagingLayout.JAVA_BINARY
         Language.KOTLIN -> "lib/kotlin-compiler.jar"
     }
 }

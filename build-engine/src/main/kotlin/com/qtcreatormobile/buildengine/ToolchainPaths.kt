@@ -14,8 +14,9 @@ class ToolchainPaths(val toolchainRoot: File) {
     val sysroot = File(cppDir, "sysroot")
 
     val java = File(javaDir, PackagingLayout.JAVA_BINARY)
-    val javac = File(javaDir, "bin/javac")
+    val javac = File(javaDir, PackagingLayout.JAVAC_BINARY)
     val keytool = File(javaDir, PackagingLayout.KEYTOOL_BINARY)
+    val jvmLibrary = File(javaDir, PackagingLayout.JVM_LIBRARY)
 
     val kotlinCompilerJar = File(kotlinDir, "lib/kotlin-compiler.jar")
     val kotlinPreloaderJar = File(kotlinDir, "lib/kotlin-preloader.jar")

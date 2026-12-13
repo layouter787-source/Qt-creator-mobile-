@@ -138,6 +138,13 @@ class ProjectBuilder(private val app: Application) {
 
         val kotlinCompilerJar = File(kotlinRoot, "lib/kotlin-compiler.jar")
         val kotlinPreloaderJar = File(kotlinRoot, "lib/kotlin-preloader.jar")
+        if (target.sources.java.isNotEmpty() || target.sources.kotlin.isNotEmpty()) {
+            check(
+                File(javaRoot, PackagingLayout.JAVAC_BINARY).isFile &&
+                    File(javaRoot, PackagingLayout.JVM_LIBRARY).isFile
+            ) { "OpenJDK Android 25 incompleto. Reinstale o ambiente Java em Configurações." }
+        }
+
         if (target.sources.kotlin.isNotEmpty()) {
             check(kotlinCompilerJar.isFile && kotlinPreloaderJar.isFile) {
                 "O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Configurações."

@@ -99,9 +99,13 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             File(packagingDir, PackagingLayout.APKSIGNER_JAR).isFile &&
             File(packagingDir, PackagingLayout.ANDROID_JAR).isFile
 
-    private fun isJdkInstalled(): Boolean =
-        File(installRootDir(Language.JAVA), "bin/java").isFile &&
-            File(installRootDir(Language.JAVA), "bin/javac").isFile
+    private fun isJdkInstalled(): Boolean {
+        val root = installRootDir(Language.JAVA)
+        return File(root, PackagingLayout.JAVA_BINARY).isFile &&
+            File(root, PackagingLayout.JAVAC_BINARY).isFile &&
+            File(root, PackagingLayout.KEYTOOL_BINARY).isFile &&
+            File(root, PackagingLayout.JVM_LIBRARY).isFile
+    }
 
     private fun isNdkRuntimeInstalled(): Boolean {
         val libDir = File(installRootDir(Language.CPP), "usr/lib")
@@ -143,12 +147,23 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 )
             }
+            val jdkPrefixAlias = "/data/data/${getApplication<Application>().packageName}/files/jdk"
             runStep(
                 mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages,
-                "jdk-android-runtime", "github.com/itsaky/openjdk-17-android",
-                extraRequiredFiles = listOf("bin/javac"),
+                "jdk-termux-openjdk-25", "packages.termux.dev (openjdk-25, aarch64)",
+                version = PackagingLayout.OPENJDK_VERSION,
+                extraRequiredFiles = listOf(
+                    PackagingLayout.JAVAC_BINARY,
+                    PackagingLayout.KEYTOOL_BINARY,
+                    PackagingLayout.JVM_LIBRARY,
+                ),
             ) {
-                JdkInstaller(downloader = downloader, progressListener = progress, stageListener = stages)
+                JdkInstaller(
+                    prefixAlias = jdkPrefixAlias,
+                    downloader = downloader,
+                    progressListener = progress,
+                    stageListener = stages,
+                )
             }
             runStep(File(packagingDir, PackagingLayout.AAPT2_BINARY), packagingDir, stateFlow, stages, "aapt2", "packages.termux.dev (pacote aapt2)") {
                 Aapt2TermuxInstaller(
@@ -328,12 +343,13 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         stages: ToolchainStageListener,
         toolId: String,
         source: String,
+        version: String = "nao registrada",
         extraRequiredFiles: List<String> = emptyList(),
         installerFactory: () -> ToolchainInstaller,
     ) {
         stateFlow.value = ToolchainUiState.Downloading(0f)
         val relative = runCatching { expectedFile.relativeTo(installRoot).path }.getOrNull()
-        val manifest = relative?.let { ManifestSpec(toolId, "nao registrada", source, listOf(it) + extraRequiredFiles) }
+        val manifest = relative?.let { ManifestSpec(toolId, version, source, listOf(it) + extraRequiredFiles) }
         CachingToolchainProvisioner(expectedFile.absolutePath, installRoot, installerFactory(), stages, manifest).ensureAvailable()
     }
 
