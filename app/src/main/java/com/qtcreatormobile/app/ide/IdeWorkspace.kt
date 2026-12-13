@@ -472,7 +472,7 @@ private fun FileTreePanel(
             modifier = Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProjectTreeIcon(project, isDirectory = true, expanded = true)
+            ProjectTreeIcon(file = project, isDirectory = true, expanded = true)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -510,10 +510,10 @@ private fun FileTreePanel(
                     DropdownMenuItem(text = { Text("Recolher todas") }, onClick = {
                         headerMenu = false; onSetAllExpanded(false)
                     })
-                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ Ordenar por nome" else "Ordenar por nome"), onClick = {
+                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ Ordenar por nome" else "Ordenar por nome") }, onClick = {
                         headerMenu = false; onSortChange(ProjectFiles.TreeSort.NAME)
                     })
-                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ Ordenar por tipo" else "Ordenar por tipo"), onClick = {
+                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ Ordenar por tipo" else "Ordenar por tipo") }, onClick = {
                         headerMenu = false; onSortChange(ProjectFiles.TreeSort.TYPE)
                     })
                 }
