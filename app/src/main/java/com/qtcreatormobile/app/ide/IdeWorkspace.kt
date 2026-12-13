@@ -55,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -761,13 +762,15 @@ private fun FileTreePanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 38.dp)
+                            .height(40.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                             .background(
                                 when {
-                                    active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                    focused -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                    active -> MaterialTheme.colorScheme.secondaryContainer
+                                    focused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                     else -> Color.Transparent
-                                }
+                                },
+                                RoundedCornerShape(8.dp),
                             )
                             .combinedClickable(
                                 onClick = {
@@ -779,29 +782,31 @@ private fun FileTreePanel(
                                     menu = true
                                 },
                             )
-                            .padding(start = (8 + entry.depth * 13).dp, end = 3.dp),
+                            .padding(start = (6 + entry.depth * 12).dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            if (entry.isDirectory) if (expanded) "⌄" else "›" else "",
-                            modifier = Modifier.width(16.dp),
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (entry.isDirectory) {
+                            Icon(
+                                IdeIcons.caretRight,
+                                contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta",
+                                modifier = Modifier.size(14.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                        } else {
+                            Spacer(Modifier.width(14.dp))
+                        }
+                        Spacer(Modifier.width(4.dp))
                         ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
                         Text(
                             entry.file.name,
-                            modifier = Modifier.weight(1f).padding(start = 7.dp, top = 5.dp, bottom = 5.dp),
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
-                        Box {
-                            IconButton(onClick = { selectedPath = entry.file.absolutePath; menu = true }, modifier = Modifier.size(32.dp)) {
-                                Icon(IdeIcons.more, contentDescription = "Ações de ${entry.file.name}", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (entry.isDirectory) {
                                     val relativeDirectory = entry.file.absolutePath
                                         .replace(File.separatorChar, '/')
