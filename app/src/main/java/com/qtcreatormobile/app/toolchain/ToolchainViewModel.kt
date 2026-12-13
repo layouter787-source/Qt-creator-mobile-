@@ -17,6 +17,7 @@ import com.qtcreatormobile.buildengine.JdkInstaller
 import com.qtcreatormobile.buildengine.KotlinInstaller
 import com.qtcreatormobile.buildengine.ManifestSpec
 import com.qtcreatormobile.buildengine.MavenArtifactDownloader
+import com.qtcreatormobile.buildengine.NdkRuntimeLibrariesInstaller
 import com.qtcreatormobile.buildengine.PackagingLayout
 import com.qtcreatormobile.buildengine.PackagingToolsInstaller
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
@@ -88,7 +89,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         return when (language) {
             // O sysroot do NDK NAO faz parte do setup automatico: o usuario baixa o NDK e o importa
             // (ver NdkImportViewModel), porque o pacote tem ~700 MB.
-            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled()
+            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
             Language.KOTLIN -> File(installRootDir(Language.KOTLIN), "compose-libs/material3-1.4.0.jar").exists()
             Language.JAVA -> true
         }
@@ -101,6 +102,13 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             File(packagingDir, PackagingLayout.ANDROID_JAR).exists()
 
     private fun isJdkInstalled(): Boolean = mainBinaryFile(Language.JAVA).exists()
+
+    /** libunwind.a e libatomic.a (runtime do Clang para Android) no prefixo do Clang. */
+    private fun isNdkRuntimeInstalled(): Boolean {
+        val libDir = File(installRootDir(Language.CPP), "usr/lib")
+        return NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.all { File(libDir, it).let { lib -> lib.isFile && lib.length() > 0L } }
+    }
+
     private fun installRootDir(language: Language): File = File(toolchainRoot, ToolchainLayout.subdirFor(language))
     private fun mainBinaryFile(language: Language): File = File(installRootDir(language), ToolchainLayout.mainBinaryNameFor(language))
     fun jdkHome(): String = installRootDir(Language.JAVA).absolutePath
@@ -121,6 +129,29 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             val prefixAlias = "/data/data/${getApplication<Application>().packageName}/files/usr"
             runStep(mainBinaryFile(Language.CPP), installRootDir(Language.CPP), stateFlow, stages, "clang", "packages.termux.dev (termux-main, aarch64)") {
                 TermuxToolchainInstaller(downloader = downloader, prefixAlias = prefixAlias, progressListener = progress, stageListener = stages)
+            }
+            // Runtime do Clang para Android (libunwind.a/libatomic.a) via pacote Termux ndk-sysroot.
+            // Se faltar (instalacao anterior a este passo), o marcador e removido para forcar o passo.
+            val runtimeMarker = File(installRootDir(Language.CPP), "usr/lib/${NdkRuntimeLibrariesInstaller.READY_MARKER}")
+            if (!isNdkRuntimeInstalled()) runtimeMarker.delete()
+            runStep(
+                runtimeMarker,
+                installRootDir(Language.CPP),
+                stateFlow,
+                stages,
+                "ndk-runtime",
+                "packages.termux.dev (pacote ndk-sysroot)",
+                extraRequiredFiles = NdkRuntimeLibrariesInstaller.REQUIRED_LIBRARIES.map { "usr/lib/$it" },
+            ) {
+                NdkRuntimeLibrariesInstaller(
+                    TermuxToolchainInstaller(
+                        rootPackage = "ndk-sysroot",
+                        downloader = downloader,
+                        prefixAlias = prefixAlias,
+                        progressListener = progress,
+                        stageListener = stages,
+                    )
+                )
             }
             runStep(mainBinaryFile(Language.JAVA), installRootDir(Language.JAVA), stateFlow, stages, "jdk", "github.com/itsaky/openjdk-17-android") {
                 JdkInstaller(downloader = downloader, progressListener = progress, stageListener = stages)
@@ -281,10 +312,11 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * Instala (se preciso) uma ferramenta e confere sua integridade por manifesto SHA-256 do
-     * binario principal. [toolId] precisa ser unico por ferramenta: varias dividem a mesma pasta
-     * (ex.: aapt2 e android.jar em packaging/), e cada uma tem o proprio manifesto. A versao nao
-     * e conhecida por este metodo, entao e registrada como "nao registrada".
+     * Instala (se preciso) uma ferramenta e confere sua integridade por manifesto SHA-256.
+     * [toolId] precisa ser unico por ferramenta: varias dividem a mesma pasta (ex.: aapt2 e
+     * android.jar em packaging/), e cada uma tem o proprio manifesto. Alem do arquivo esperado,
+     * [extraRequiredFiles] (relativos a [installRoot]) tambem entram no manifesto. A versao nao e
+     * conhecida por este metodo, entao e registrada como "nao registrada".
      */
     private fun runStep(
         expectedFile: File,
@@ -293,11 +325,12 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         stages: ToolchainStageListener,
         toolId: String,
         source: String,
+        extraRequiredFiles: List<String> = emptyList(),
         installerFactory: () -> ToolchainInstaller,
     ) {
         stateFlow.value = ToolchainUiState.Downloading(0f)
         val relative = runCatching { expectedFile.relativeTo(installRoot).path }.getOrNull()
-        val manifest = relative?.let { ManifestSpec(toolId, "nao registrada", source, listOf(it)) }
+        val manifest = relative?.let { ManifestSpec(toolId, "nao registrada", source, listOf(it) + extraRequiredFiles) }
         CachingToolchainProvisioner(expectedFile.absolutePath, installRoot, installerFactory(), stages, manifest).ensureAvailable()
     }
 
