@@ -33,7 +33,7 @@ object ModuleBuildPlanner {
         fun visit(module: BuildModule) {
             if (module.id in completed) return
             if (module.id in visiting) {
-                val cycle = (visiting + module.id).joinToString(" -> ")
+                val cycle = (visiting.toList() + module.id).joinToString(" -> ")
                 throw BuildEngineException("Ciclo entre modulos detectado: $cycle.")
             }
             visiting += module.id

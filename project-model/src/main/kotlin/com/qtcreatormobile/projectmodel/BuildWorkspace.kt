@@ -135,7 +135,7 @@ data class BuildWorkspace(
         private val MAVEN_VERSION = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
         private fun isSafeRelativePath(value: String): Boolean {
-            if (value.isBlank() || '\\\\' in value || value.startsWith('/') ||
+            if (value.isBlank() || value.contains(92.toChar()) || value.startsWith('/') ||
                 Regex("^[A-Za-z]:").containsMatchIn(value)
             ) return false
             val parts = value.split('/')
