@@ -115,11 +115,29 @@ object ProjectTemplates {
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = false))
                 }
             }
+            writeDefaultLauncherIcons(dir)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
         }
         return dir
+    }
+
+    /**
+     * Every Android app template receives real launcher PNG resources, not a letter placeholder.
+     * The five density buckets are generated artwork owned by this project and can be replaced by
+     * the user by overwriting the matching mipmap/ic_launcher.png resources.
+     */
+    private fun writeDefaultLauncherIcons(projectDir: File) {
+        val buckets = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        for (bucket in buckets) {
+            val resource = "/project-icons/ic_launcher_${bucket}.png"
+            val bytes = ProjectTemplates::class.java.getResourceAsStream(resource)?.use { it.readBytes() }
+                ?: error("Recurso padrão do ícone ausente: $resource")
+            val target = File(projectDir, "res/mipmap-${bucket}/ic_launcher.png")
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
     }
 
     private fun File.put(relative: String, text: String) {
