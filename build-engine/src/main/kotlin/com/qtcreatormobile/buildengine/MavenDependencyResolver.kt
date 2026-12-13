@@ -21,6 +21,8 @@ data class MavenDependencyRequest(
     val extension: String = "auto",
     val classifier: String? = null,
     val exclusions: Set<String> = emptySet(),
+    /** compile, runtime ou provided (compileOnly). */
+    val scope: String = "compile",
 )
 
 data class MavenResolvedArtifact(
@@ -29,6 +31,7 @@ data class MavenResolvedArtifact(
     val file: File,
     val depth: Int,
     val requestedBy: String?,
+    val scope: String,
 )
 
 data class MavenVersionConflict(
@@ -47,6 +50,7 @@ private data class PomDependency(
     val coordinate: MavenCoordinate,
     val type: String,
     val classifier: String?,
+    val scope: String,
     val exclusions: Set<String>,
 )
 
@@ -75,6 +79,7 @@ class MavenDependencyResolver(
         val depth: Int,
         val requestedBy: String?,
         val exclusions: Set<String>,
+        val scope: String,
     )
 
     private val pomCache = mutableMapOf<MavenCoordinate, PomModel>()
@@ -89,7 +94,8 @@ class MavenDependencyResolver(
         roots.forEach { root ->
             validateCoordinate(root.coordinate)
             validateExtension(root.extension, true)
-            queue.addLast(Pending(root.coordinate, root.extension, root.classifier, 0, null, root.exclusions))
+            validateScope(root.scope)
+            queue.addLast(Pending(root.coordinate, root.extension, root.classifier, 0, null, root.exclusions, root.scope))
         }
 
         val selected = linkedMapOf<String, String>()
@@ -131,23 +137,27 @@ class MavenDependencyResolver(
                     downloadIntoCache(pending.coordinate, extension, pending.classifier, artifactFile)
                 }
                 artifacts += MavenResolvedArtifact(
-                    pending.coordinate, extension, artifactFile, pending.depth, pending.requestedBy
+                    pending.coordinate, extension, artifactFile, pending.depth, pending.requestedBy, pending.scope
                 )
             }
 
-            model.dependencies.forEach { dependency ->
-                val dependencyKey = dependency.coordinate.group + ":" + dependency.coordinate.artifact
-                if (dependencyKey !in pending.exclusions) {
-                    queue.addLast(
-                        Pending(
-                            dependency.coordinate,
-                            dependency.type,
-                            dependency.classifier,
-                            pending.depth + 1,
-                            pending.coordinate.toString(),
-                            pending.exclusions + dependency.exclusions,
+            if (pending.scope != "provided") {
+                model.dependencies.forEach { dependency ->
+                    val dependencyKey = dependency.coordinate.group + ":" + dependency.coordinate.artifact
+                    if (dependencyKey !in pending.exclusions) {
+                        val effectiveScope = if (pending.scope == "runtime") "runtime" else dependency.scope
+                        queue.addLast(
+                            Pending(
+                                dependency.coordinate,
+                                dependency.type,
+                                dependency.classifier,
+                                pending.depth + 1,
+                                pending.coordinate.toString(),
+                                pending.exclusions + dependency.exclusions,
+                                effectiveScope,
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -220,12 +230,20 @@ class MavenDependencyResolver(
                 val depType = dep.childText("type")?.let { resolve(it, properties) } ?: "jar"
                 val depScope = dep.childText("scope")?.let { resolve(it, properties) } ?: "compile"
                 // BOM imports são tratados numa etapa própria; não os interpretamos como JARs.
-                if (depType == "pom" && depScope == "import") return@forEach
-                validateVersion(depVersion, depGroup + ":" + depArtifact)
-                managed[depGroup + ":" + depArtifact] = depVersion
+                if (depType == "pom" && depScope == "import") {
+                    validateVersion(depVersion, depGroup + ":" + depArtifact)
+                    val bom = loadPom(MavenCoordinate(depGroup, depArtifact, depVersion), loading)
+                    managed.putAll(bom.managedVersions)
+                } else {
+                    validateVersion(depVersion, depGroup + ":" + depArtifact)
+                    managed[depGroup + ":" + depArtifact] = depVersion
+                }
             }
 
-            val dependencies = mutableListOf<PomDependency>()
+            val dependenciesByKey = linkedMapOf<String, PomDependency>()
+            parentModel?.dependencies?.forEach { inherited ->
+                dependenciesByKey[inherited.coordinate.group + ":" + inherited.coordinate.artifact] = inherited
+            }
             root.child("dependencies")?.childElements("dependency")?.forEach { dep ->
                 val depGroup = dep.childText("groupId")?.let { resolve(it, properties) } ?: return@forEach
                 val depArtifact = dep.childText("artifactId")?.let { resolve(it, properties) } ?: return@forEach
@@ -249,10 +267,11 @@ class MavenDependencyResolver(
                         if (excludedGroup != null && excludedArtifact != null) "$excludedGroup:$excludedArtifact" else null
                     }?.toSet().orEmpty()
 
-                dependencies += PomDependency(
+                dependenciesByKey[key] = PomDependency(
                     MavenCoordinate(depGroup, depArtifact, depVersion),
                     type,
                     dep.childText("classifier")?.let { resolve(it, properties) },
+                    scope,
                     exclusions,
                 )
             }
@@ -262,7 +281,7 @@ class MavenDependencyResolver(
                 root.childText("packaging")?.let { resolve(it, properties) } ?: "jar",
                 properties.toMap(),
                 managed.toMap(),
-                dependencies,
+                dependenciesByKey.values.toList(),
             )
             pomCache[coordinate] = model
             return model
@@ -362,6 +381,12 @@ class MavenDependencyResolver(
     private fun validateVersion(version: String, artifact: String) {
         if (!Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$").matches(version)) {
             throw BuildEngineException("Versão dinâmica ou inválida recusada em " + artifact + ": " + version)
+        }
+    }
+
+    private fun validateScope(scope: String) {
+        if (scope !in setOf("compile", "runtime", "provided")) {
+            throw BuildEngineException("Scope Maven não suportado: " + scope)
         }
     }
 
