@@ -42,6 +42,13 @@ data class TargetSources(
     val java: List<String> = emptyList(),
 )
 
+/** API levels available to the current on-device Android packaging toolchain. */
+object AndroidSdkLevels {
+    const val MIN_API = 26
+    const val COMPILE_SDK = 34
+    const val DEFAULT_TARGET_SDK = 34
+}
+
 data class Target(
     val id: String,
     val type: String,
@@ -49,6 +56,10 @@ data class Target(
     val sources: TargetSources,
     val nativeDeps: List<NativeDependency> = emptyList(),
     val entryPoint: EntryPoint,
+    /** API the generated app is tested against. Defaults to minSdk for older project files. */
+    val targetSdk: Int = minSdk,
+    /** Compile platform represented by the bundled android.jar; currently fixed by this build engine. */
+    val compileSdk: Int = AndroidSdkLevels.COMPILE_SDK,
 )
 
 data class ProjectModel(
@@ -65,6 +76,21 @@ data class ProjectModel(
      */
     fun validate() {
         for (target in targets) {
+            if (target.minSdk !in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
+                throw ProjectModelException(
+                    "Target '${target.id}': minSdk deve estar entre API ${AndroidSdkLevels.MIN_API} e ${AndroidSdkLevels.COMPILE_SDK}."
+                )
+            }
+            if (target.compileSdk != AndroidSdkLevels.COMPILE_SDK) {
+                throw ProjectModelException(
+                    "Target '${target.id}': este pipeline usa compileSdk ${AndroidSdkLevels.COMPILE_SDK}; outro nível ainda não está instalado."
+                )
+            }
+            if (target.targetSdk !in target.minSdk..target.compileSdk) {
+                throw ProjectModelException(
+                    "Target '${target.id}': targetSdk deve estar entre minSdk e compileSdk."
+                )
+            }
             if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
                 if (target.sources.kotlin.isNotEmpty() || target.sources.java.isNotEmpty()) {
                     throw ProjectModelException(
