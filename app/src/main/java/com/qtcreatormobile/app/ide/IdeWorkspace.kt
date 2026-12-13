@@ -914,7 +914,19 @@ private fun FileTreePanel(
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        Box {
+                            IconButton(
+                                onClick = { selectedPath = entry.file.absolutePath; menu = true },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    IdeIcons.more,
+                                    contentDescription = "Ações do item",
+                                    modifier = Modifier.size(15.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (entry.isDirectory) {
                                     DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFile(entry.file))
@@ -955,6 +967,7 @@ private fun FileTreePanel(
                                     menu = false; onDialog(TreeDialog.Delete(entry.file))
                                 })
                             }
+                        }
                     }
                 }
             }
