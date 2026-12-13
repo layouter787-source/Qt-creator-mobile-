@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -101,7 +102,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
-    val drawerWidth = (configuration.screenWidthDp * 0.88f).coerceIn(280f, 360f).coerceAtMost(configuration.screenWidthDp.toFloat()).dp
+    val drawerWidth = (configuration.screenWidthDp * 0.78f).coerceIn(260f, 320f).coerceAtMost(configuration.screenWidthDp.toFloat()).dp
     val maxBuildPanelHeight = (configuration.screenHeightDp * 0.72f).coerceAtLeast(180f)
     var buildPanelHeight by remember { mutableFloatStateOf(320f.coerceAtMost(maxBuildPanelHeight)) }
 
@@ -125,9 +126,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(modifier = Modifier.fillMaxSize().offset(x = if (panel == Panel.FILES) drawerWidth else 0.dp).statusBarsPadding().navigationBarsPadding()) {
                 // ----- barra superior -----
                 Row(modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { panel = if (panel == Panel.FILES) Panel.NONE else Panel.FILES }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.panelLeft, contentDescription = "Mostrar ou ocultar navegador", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar), tint = if (panel == Panel.FILES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                     IconButton(onClick = { viewModel.closeProject() }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.arrowBack, contentDescription = "Fechar projeto", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
                     Text(project.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = { viewModel.activeFileUndo(handle); historyTick++ }, enabled = handle.canUndo(), modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.undo, contentDescription = "Desfazer", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
@@ -314,7 +316,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onSetAllExpanded = viewModel::setAllFoldersExpanded,
                         )
                     }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0x66000000)).clickable { panel = Panel.NONE })
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable { panel = Panel.NONE })
                 }
             }
 
@@ -663,11 +665,11 @@ private fun FileTreePanel(
     Column(modifier = Modifier.fillMaxSize()) {
         // Compact project identity and tree-wide actions: no oversized title row.
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProjectTreeIcon(file = project, isDirectory = true, expanded = true)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     project.name,
@@ -715,13 +717,13 @@ private fun FileTreePanel(
         }
 
         // IntelliJ-style view selector, reduced to a single compact control on phones.
-        Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 5.dp)) {
+        Box(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 4.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
                     .clickable { viewMenu = true }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -742,120 +744,10 @@ private fun FileTreePanel(
             }
         }
 
-        if (declaredModules.isNotEmpty()) {
-            Text(
-                "MODULES",
-                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 3.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            declaredModules.forEach { module ->
-                val moduleDir = File(project, module.path)
-                val moduleExpanded = moduleDir.absolutePath in state.expanded
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                        .background(
-                            if (moduleExpanded) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
-                            else Color.Transparent,
-                            RoundedCornerShape(8.dp),
-                        )
-                        .clickable { if (moduleDir.isDirectory) onToggle(moduleDir) }
-                        .padding(start = 6.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ProjectTreeIcon(
-                        file = moduleDir,
-                        isDirectory = true,
-                        expanded = moduleExpanded,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            module.id,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${module.type.yamlValue} · ${module.path}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        "${module.dependencies.size} deps",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        if (sourceRoots.isNotEmpty()) {
-            Text(
-                "SOURCE ROOTS",
-                modifier = Modifier.padding(start = 14.dp, top = 7.dp, bottom = 3.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            sourceRoots.forEach { (label, directory) ->
-                val expanded = directory.absolutePath in state.expanded
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                        .background(
-                            if (expanded) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-                            else Color.Transparent,
-                            RoundedCornerShape(7.dp),
-                        )
-                        .clickable { onToggle(directory) }
-                        .padding(start = 12.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        IdeIcons.caretRight,
-                        contentDescription = if (expanded) "Recolher source root" else "Expandir source root",
-                        modifier = Modifier.size(13.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    ProjectTreeIcon(file = directory, isDirectory = true, expanded = expanded)
-                    Text(
-                        label,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        when (directory.name.lowercase()) {
-                            "java" -> "JAVA"
-                            "kotlin" -> "KOTLIN"
-                            "cpp", "native" -> "C/C++"
-                            else -> "SOURCE"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
         OutlinedTextField(
             value = treeQuery,
             onValueChange = { treeQuery = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(48.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(42.dp),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodySmall,
             placeholder = { Text("Pesquisar ficheiros…", style = MaterialTheme.typography.bodySmall) },
@@ -890,8 +782,8 @@ private fun FileTreePanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .height(34.dp)
+                            .padding(horizontal = 5.dp, vertical = 0.5.dp)
                             .background(
                                 when {
                                     active -> MaterialTheme.colorScheme.secondaryContainer
@@ -910,7 +802,7 @@ private fun FileTreePanel(
                                     menu = true
                                 },
                             )
-                            .padding(start = (6 + entry.depth * 12).dp, end = 6.dp),
+                            .padding(start = (5 + entry.depth * 11).dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (entry.isDirectory) {
