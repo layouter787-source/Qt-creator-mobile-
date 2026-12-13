@@ -123,4 +123,10 @@ object IdeIcons {
         "M16.8 12A4.8 4.8 0 1 0 7.2 12A4.8 4.8 0 1 0 16.8 12Z",
     )
     val code = outline("code", "M8.5 7L4 12L8.5 17", "M15.5 7L20 12L15.5 17", "M13.5 5L10.5 19")
+    // Neutral launcher fallback: an app tile, never a letter derived from the IDE name.
+    val app = outline(
+        "app",
+        "M7 3.8H17A3.2 3.2 0 0 1 20.2 7V17A3.2 3.2 0 0 1 17 20.2H7A3.2 3.2 0 0 1 3.8 17V7A3.2 3.2 0 0 1 7 3.8Z",
+        "M8 8H16V16H8Z",
+    )
 }
