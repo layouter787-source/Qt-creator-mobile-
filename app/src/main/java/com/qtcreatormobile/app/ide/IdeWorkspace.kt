@@ -408,11 +408,21 @@ private fun FileTreePanel(
         state.tree.filter { it.file.absolutePath in keep }
     }
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(project.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onRefresh) { Text("↻") }
-            TextButton(onClick = { onDialog(TreeDialog.NewFile(project)) }) { Text("+ Arquivo") }
-            TextButton(onClick = { onDialog(TreeDialog.NewFolder(project)) }) { Text("+ Pasta") }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("PROJECT", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
+                Icon(IdeIcons.refresh, contentDescription = "Atualizar árvore", modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = { onDialog(TreeDialog.NewFile(project)) }, modifier = Modifier.size(36.dp)) {
+                Icon(IdeIcons.add, contentDescription = "Novo ficheiro", modifier = Modifier.size(17.dp))
+            }
+            IconButton(onClick = { onDialog(TreeDialog.NewFolder(project)) }, modifier = Modifier.size(36.dp)) {
+                Icon(IdeIcons.folder, contentDescription = "Nova pasta", modifier = Modifier.size(17.dp))
+            }
         }
         OutlinedTextField(
             value = treeQuery,
@@ -431,8 +441,8 @@ private fun FileTreePanel(
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
-                        .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
-                        .padding(start = (12 + entry.depth * 16).dp),
+                        .heightIn(min = 34.dp)
+                        .padding(start = (10 + entry.depth * 14).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(if (entry.isDirectory) (if (expanded) "▾" else "›") else " ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
