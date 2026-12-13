@@ -582,8 +582,6 @@ private fun DirectoryPickerDialog(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 @Composable
 private fun WorkspaceSidebarHeader(
     selected: Panel,
@@ -638,15 +636,58 @@ private fun WorkspaceBottomBar(
     onBuild: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-        Row(
-            Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.bottomDock).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
-            WorkspaceBottomItem(IdeIcons.code, "IA", aiOpen, onAi, Modifier.weight(1f))
-            WorkspaceBottomItem(IdeIcons.terminal, "Build", selected == Panel.BUILD, onBuild, Modifier.weight(1f))
-            WorkspaceBottomItem(IdeIcons.settings, "Ajustes", false, onSettings, Modifier.weight(1f))
+    var moreOpen by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        modifier = Modifier.pointerInput(onBuild) {
+            var dragDistance = 0f
+            var triggered = false
+            detectVerticalDragGestures(
+                onDragStart = { dragDistance = 0f; triggered = false },
+                onDragEnd = { dragDistance = 0f; triggered = false },
+                onDragCancel = { dragDistance = 0f; triggered = false },
+            ) { change, dragAmount ->
+                dragDistance += dragAmount
+                val threshold = with(density) { 42.dp.toPx() }
+                if (!triggered && dragDistance < -threshold) {
+                    triggered = true
+                    onBuild()
+                    change.consume()
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.bottomDock)) {
+            Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.width(28.dp).height(4.dp).background(
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
+                        RoundedCornerShape(50),
+                    ),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
+                WorkspaceBottomItem(IdeIcons.code, "IA", aiOpen, onAi, Modifier.weight(1f))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    WorkspaceBottomItem(IdeIcons.more, "Mais", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth())
+                    DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        DropdownMenuItem(text = { Text("Painel de Build") }, onClick = {
+                            moreOpen = false
+                            onBuild()
+                        })
+                        DropdownMenuItem(text = { Text("Ajustes") }, onClick = {
+                            moreOpen = false
+                            onSettings()
+                        })
+                    }
+                }
+            }
         }
     }
 }
@@ -680,6 +721,7 @@ private fun WorkspaceBottomItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileTreePanel(
     state: IdeUiState,
