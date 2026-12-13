@@ -384,7 +384,7 @@ private fun HomeWideSidebar(
     Row(modifier = Modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier
-                .width(64.dp)
+                .width(IdeUiMetrics.Layout.homeSidebarWidth)
                 .fillMaxHeight()
                 .background(HomePalette.SurfaceRaised)
                 .padding(horizontal = 8.dp, vertical = 12.dp),
@@ -417,7 +417,7 @@ private fun HomeSidebarItem(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 44.dp, height = 40.dp)
+            .size(width = 44.dp, height = IdeUiMetrics.Layout.homeSidebarItemHeight)
             .background(
                 if (selected) HomePalette.MintDark else Color.Transparent,
                 RoundedCornerShape(12.dp),
@@ -503,7 +503,7 @@ private fun NewProjectTemplatePicker(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(44.dp),
             placeholder = { Text("Search templates") },
             leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard)) },
         )
