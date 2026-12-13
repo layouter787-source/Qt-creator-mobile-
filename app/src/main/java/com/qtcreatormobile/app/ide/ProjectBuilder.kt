@@ -26,6 +26,7 @@ import com.qtcreatormobile.buildengine.PackagingStepResult
 import com.qtcreatormobile.buildengine.PipelineStepResult
 import com.qtcreatormobile.buildengine.RealProcessRunner
 import com.qtcreatormobile.buildengine.ToolchainLayout
+import com.qtcreatormobile.projectmodel.AndroidSdkLevels
 import com.qtcreatormobile.projectmodel.EntryPoint
 import com.qtcreatormobile.projectmodel.Language
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
@@ -88,7 +89,15 @@ class ProjectBuilder(private val app: Application) {
         val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
-        check(declared.minSdk in 26..34) { "minSdk deve estar entre 26 e 34 para este toolchain." }
+        check(declared.minSdk in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
+            "minSdk deve estar entre API ${AndroidSdkLevels.MIN_API} e ${AndroidSdkLevels.COMPILE_SDK}."
+        }
+        check(declared.compileSdk == AndroidSdkLevels.COMPILE_SDK) {
+            "compileSdk disponível neste ambiente: API ${AndroidSdkLevels.COMPILE_SDK}."
+        }
+        check(declared.targetSdk in declared.minSdk..declared.compileSdk) {
+            "targetSdk deve estar entre minSdk e compileSdk."
+        }
         if (variant == BuildVariant.RELEASE) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
         }
@@ -179,7 +188,7 @@ class ProjectBuilder(private val app: Application) {
             }
             compiledResources.absolutePath
         } else null
-        manifest.writeText(androidManifest(model.packageName, model.name, target.minSdk, target.entryPoint, target.id))
+        manifest.writeText(androidManifest(model.packageName, model.name, target.minSdk, target.targetSdk, target.entryPoint, target.id))
         val unsigned = File(buildDir, "${target.id}-${variant.label}-unsigned.apk")
         unsigned.delete()
         File(buildDir, "dex").deleteRecursively()
@@ -303,7 +312,7 @@ class ProjectBuilder(private val app: Application) {
             projectDir,
         )
 
-    private fun androidManifest(packageName: String, appName: String, minSdk: Int, entryPoint: EntryPoint, targetId: String): String {
+    private fun androidManifest(packageName: String, appName: String, minSdk: Int, targetSdk: Int, entryPoint: EntryPoint, targetId: String): String {
         require(packageName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+"))) { "Pacote inválido: $packageName" }
         val escapedName = appName.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
         val native = entryPoint == EntryPoint.NATIVE_ACTIVITY
@@ -311,7 +320,7 @@ class ProjectBuilder(private val app: Application) {
         val nativeMeta = if (native) "<meta-data android:name=\"android.app.lib_name\" android:value=\"$targetId\"/>" else ""
         return """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$packageName">
-    <uses-sdk android:minSdkVersion="$minSdk" />
+    <uses-sdk android:minSdkVersion="$minSdk" android:targetSdkVersion="$targetSdk" />
     <application android:label="$escapedName" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:hasCode="${!native}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="$activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
