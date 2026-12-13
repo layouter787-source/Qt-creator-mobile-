@@ -116,6 +116,47 @@ class MavenDependencyResolverTest {
         }.exceptionOrNull()
 
         assertTrue(failure is BuildEngineException)
-        assertTrue(failure.message.orEmpty().contains("POM XML"))
+        assertTrue(failure?.message.orEmpty().contains("POM XML"))
     }
+
+    @Test
+    fun `imports BOM dependency management for dependencies without explicit versions`() {
+        val files = mapOf(
+            "org/demo/app/1/app-1.pom" to pom("""
+                <groupId>org.demo</groupId><artifactId>app</artifactId><version>1</version>
+                <dependencyManagement><dependencies>
+                  <dependency><groupId>org.demo</groupId><artifactId>platform</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                </dependencies></dependencyManagement>
+                <dependencies>
+                  <dependency><groupId>org.demo</groupId><artifactId>lib</artifactId></dependency>
+                </dependencies>
+            """),
+            "org/demo/platform/1/platform-1.pom" to pom("""
+                <groupId>org.demo</groupId><artifactId>platform</artifactId><version>1</version><packaging>pom</packaging>
+                <dependencyManagement><dependencies>
+                  <dependency><groupId>org.demo</groupId><artifactId>lib</artifactId><version>2</version></dependency>
+                </dependencies></dependencyManagement>
+            """),
+            "org/demo/lib/2/lib-2.pom" to pom("<groupId>org.demo</groupId><artifactId>lib</artifactId><version>2</version>"),
+            "org/demo/app/1/app-1.jar" to "app",
+            "org/demo/lib/2/lib-2.jar" to "lib",
+        )
+        val temp = Files.createTempDirectory("qbuild-maven-bom").toFile()
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                val path = url.substringAfter("https://repo.test/")
+                destination.parentFile?.mkdirs()
+                destination.writeText(files[path] ?: throw IOException("404: " + path))
+                listener.onProgress(DownloadProgress(destination.length(), destination.length()))
+            }
+        }
+
+        val result = MavenDependencyResolver(
+            File(temp, "cache"), downloader, listOf(MavenRepository("test", "https://repo.test"))
+        ).resolve(listOf(MavenDependencyRequest(MavenCoordinate("org.demo", "app", "1"))))
+
+        assertEquals(listOf("app-1.jar", "lib-2.jar"), result.artifacts.map { it.file.name })
+        assertTrue(result.artifacts.none { it.coordinate.artifact == "platform" })
+    }
+
 }
