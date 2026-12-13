@@ -194,7 +194,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
                     val result = if (snapshot.includeWorkspace) executeWorkspaceTool(workspaceRoot, call) else "Acesso ao workspace está desligado no controlo Workspace."
-                    if (call.name == "write_file") {
+                    if (call.name == "write_file" && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
                         _state.update { s ->
                             s.copy(messages = s.messages.map {
                                 if (it.id == replyId) it.copy(text = "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
