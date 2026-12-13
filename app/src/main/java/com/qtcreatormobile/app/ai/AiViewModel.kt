@@ -121,7 +121,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearChat() {
         stopRequested = true
-        _state.update { it.copy(messages = emptyList(), error = null, sending = false) }
+        pendingWriteRoot = null
+        _state.update { it.copy(messages = emptyList(), error = null, sending = false, pendingWrite = null) }
     }
 
     fun stop() {
@@ -249,11 +250,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 "list_files" -> {
                     val dir = resolveWorkspacePath(root, call.path.ifBlank { "." })
                     if (!dir.isDirectory) return@runCatching "Erro: o caminho não é uma pasta."
-                    val entries = ProjectFiles.allTextFiles(dir, limit = 1_000)
-                        .filterNot(::isSensitiveWorkspaceFile)
-                        .map { file -> file.relativeTo(root).path.replace(File.separatorChar, '/') }
-                        .take(400)
-                    if (entries.isEmpty()) "Nenhum ficheiro de texto encontrado nesta pasta."
+                    val excluded = setOf(".git", ".gradle", ".idea", "build", "node_modules", ".kotlin", ".cxx")
+                    val entries = dir.walkTopDown()
+                        .onEnter { it == dir || (it.name !in excluded && !isSensitiveWorkspaceFile(it)) }
+                        .filter { it.isFile && !isSensitiveWorkspaceFile(it) }
+                        .take(500)
+                        .map { file ->
+                            val kind = if (ProjectFiles.isEditableText(file)) "text" else "binary"
+                            val relative = file.relativeTo(root).path.replace(File.separatorChar, '/')
+                            "$relative  [$kind · ${file.length()} B]"
+                        }.toList()
+                    if (entries.isEmpty()) "Nenhum ficheiro encontrado nesta pasta."
                     else entries.joinToString("\n")
                 }
                 "read_file" -> {
@@ -318,7 +325,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val target = resolveWorkspacePath(root, pending.path)
                 if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
                 target.parentFile?.mkdirs()
-                val temp = File(target.parentFile, ".${target.name}.qtcm-tmp")
+                val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.qtcm-tmp")
                 temp.writeText(pending.content)
                 try {
                     Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
