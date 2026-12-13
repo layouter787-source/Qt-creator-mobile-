@@ -100,6 +100,11 @@ object IdeIcons {
         "M12.5 15H17",
     )
     val play = filled("play", "M8 5.5L19 12L8 18.5Z")
+    val copy = outline(
+        "copy",
+        "M8 8V4.5H19.5V16H16",
+        "M4.5 8H16V19.5H4.5Z",
+    )
     val save = outline(
         "save",
         "M5 4.5H16.5L19.5 7.5V19A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A0.5 0.5 0 0 1 5 4.5Z",
