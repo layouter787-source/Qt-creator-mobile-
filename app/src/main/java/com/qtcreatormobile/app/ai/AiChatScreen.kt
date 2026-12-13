@@ -66,6 +66,7 @@ import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.aiclient.ProviderPresets
 import com.qtcreatormobile.app.ide.copyToClipboard
 import java.util.UUID
+import java.io.File
 
 /** Tela cheia do assistente de IA. Os callbacks ligam as respostas ao editor. */
 @Composable
@@ -73,6 +74,7 @@ fun AiChatScreen(
     viewModel: AiViewModel,
     fileName: String?,
     fileText: () -> String?,
+    projectRoot: File? = null,
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
@@ -150,12 +152,22 @@ fun AiChatScreen(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = state.includeWorkspace && projectRoot != null,
+                    onClick = { viewModel.setIncludeWorkspace(!state.includeWorkspace) },
+                    enabled = projectRoot != null,
+                    label = { Text(if (projectRoot != null) "Workspace: " + projectRoot.name else "Sem projeto aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
                 FilterChip(
                     selected = state.includeFile && fileName != null,
                     onClick = { viewModel.setIncludeFile(!state.includeFile) },
                     enabled = fileName != null,
-                    label = { Text(if (fileName != null) "Arquivo atual: $fileName" else "Nenhum arquivo aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(if (fileName != null) "Ficheiro: $fileName" else "Sem ficheiro aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
@@ -174,7 +186,7 @@ fun AiChatScreen(
                         onClick = {
                             val text = input
                             input = ""
-                            viewModel.send(text, fileName, fileText())
+                            viewModel.send(text, fileName, fileText(), projectRoot)
                         },
                         enabled = input.isNotBlank() && state.providers.isNotEmpty(),
                     ) { Icon(Icons.Default.Send, contentDescription = "Enviar") }
