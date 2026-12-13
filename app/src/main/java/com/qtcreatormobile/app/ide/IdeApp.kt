@@ -84,8 +84,9 @@ fun installApk(context: Context, apk: File) {
                 setAppPackageName(archive.packageName)
                 setSize(apk.length())
             }
-            sessionId = installer.createSession(parameters)
-            installer.openSession(sessionId).use { session ->
+            val createdSessionId = installer.createSession(parameters)
+            sessionId = createdSessionId
+            installer.openSession(createdSessionId).use { session ->
                 session.openWrite("base.apk", 0L, apk.length()).use { output ->
                     apk.inputStream().buffered().use { input -> input.copyTo(output) }
                     session.fsync(output)
@@ -97,7 +98,7 @@ fun installApk(context: Context, apk: File) {
                 val mutableFlag = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
                 val statusPendingIntent = PendingIntent.getBroadcast(
                     context,
-                    sessionId,
+                    createdSessionId,
                     statusIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
                 )
