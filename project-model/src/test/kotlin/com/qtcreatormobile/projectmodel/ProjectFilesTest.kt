@@ -36,6 +36,9 @@ class ProjectFilesTest {
         assertFalse(ProjectFiles.isValidEntryName(".."))
         assertFalse(ProjectFiles.isValidEntryName("a/b"))
         assertFalse(ProjectFiles.isValidEntryName("a\\b"))
+        assertFalse(ProjectFiles.isValidEntryName("a:b"))
+        assertFalse(ProjectFiles.isValidEntryName("a*b"))
+        assertFalse(ProjectFiles.isValidEntryName("a|b"))
     }
 
     @Test
