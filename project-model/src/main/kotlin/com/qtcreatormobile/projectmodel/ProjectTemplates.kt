@@ -131,6 +131,18 @@ object ProjectTemplates {
                 }
             }
             ensureDefaultLauncherIcons(dir)
+            GradleAndroidProject.write(
+                root = dir,
+                name = name,
+                packageName = packageName,
+                minSdk = minSdk,
+                targetSdk = targetSdk,
+                compileSdk = compileSdk,
+                hasKotlin = templateId == KOTLIN || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
+                hasJava = templateId == JAVA || templateId == JAVA_CPP || templateId == KOTLIN_JAVA_CPP,
+                hasNative = templateId == CPP_NATIVE || templateId == JAVA_CPP || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
+                nativeActivity = templateId == CPP_NATIVE,
+            )
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
