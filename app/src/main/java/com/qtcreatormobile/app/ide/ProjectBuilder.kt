@@ -165,6 +165,17 @@ class ProjectBuilder(private val app: Application) {
         val buildDir = File(projectDir, "build")
         buildDir.mkdirs()
         val manifest = File(buildDir, "AndroidManifest.xml")
+        val resourceDir = File(projectDir, "res")
+        val compiledResources = File(buildDir, "compiled-resources.zip")
+        compiledResources.delete()
+        val compiledResourcesPath = if (resourceDir.isDirectory && (resourceDir.listFiles()?.isNotEmpty() == true)) {
+            onStage("Compilando recursos Android")
+            val compileResources = processRunnerForResources(aapt2, resourceDir, compiledResources, projectDir)
+            check(compileResources.succeeded) {
+                "Falha ao compilar recursos Android (AAPT2): ${compileResources.stderr.ifBlank { compileResources.stdout }}"
+            }
+            compiledResources.absolutePath
+        } else null
         manifest.writeText(androidManifest(model.packageName, model.name, target.minSdk, target.entryPoint, target.id))
         val unsigned = File(buildDir, "${target.id}-${variant.label}-unsigned.apk")
         unsigned.delete()
@@ -242,7 +253,7 @@ class ProjectBuilder(private val app: Application) {
             executor,
             CppLinkExecutor(ndk, process, projectDir),
             dexer,
-            Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir),
+            Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir, compiledResourcesPath),
             ApkSignerExecutor(
                 ApkSignerConfig(java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath, spec.storePassword, spec.keyAlias, spec.keyPassword),
                 process,
@@ -278,6 +289,17 @@ class ProjectBuilder(private val app: Application) {
         return BuildOutcome(true, "APK ${variant.title} gerado.", result.steps, finalApk, System.currentTimeMillis() - started)
     }
 
+    private fun processRunnerForResources(
+        aapt2: File,
+        resourceDir: File,
+        outputZip: File,
+        projectDir: File,
+    ): com.qtcreatormobile.buildengine.ProcessResult =
+        RealProcessRunner().run(
+            listOf(aapt2.absolutePath, "compile", "--dir", resourceDir.absolutePath, "-o", outputZip.absolutePath),
+            projectDir,
+        )
+
     private fun androidManifest(packageName: String, appName: String, minSdk: Int, entryPoint: EntryPoint, targetId: String): String {
         require(packageName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+"))) { "Pacote inválido: $packageName" }
         val escapedName = appName.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
@@ -287,7 +309,7 @@ class ProjectBuilder(private val app: Application) {
         return """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$packageName">
     <uses-sdk android:minSdkVersion="$minSdk" />
-    <application android:label="$escapedName" android:hasCode="${!native}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="$escapedName" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:hasCode="${!native}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="$activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             $nativeMeta
