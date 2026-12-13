@@ -229,7 +229,7 @@ fun IdeHomeScreen(
                                     }
                                     Box {
                                         IconButton(onClick = { menu = true }) {
-                                            Icon(Icons.Default.MoreVert, contentDescription = "Opções do projeto", tint = HomePalette.Muted)
+                                            Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
                                         }
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                             DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
@@ -247,7 +247,7 @@ fun IdeHomeScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(HomePalette.Surface).padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -388,7 +388,7 @@ private fun NewProjectFlow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = HomePalette.Text)
+                Icon(IdeIcons.arrowBack, contentDescription = "Voltar", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
             }
             Column(Modifier.weight(1f)) {
                 Text(template.title, color = HomePalette.Text, fontSize = 25.sp, fontWeight = FontWeight.Medium)
