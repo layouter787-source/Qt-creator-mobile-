@@ -113,9 +113,21 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
     val drawerOffset by animateDpAsState(if (drawerVisible) drawerWidth else 0.dp, label = "workspacePushDrawer")
-    // The right tool window is an overlay, mirroring CodeAssist's phone-only AI drawer.
-    val aiPanelWidth = (configuration.screenWidthDp - 48f).coerceAtLeast(0f).coerceAtMost(420f).dp
+    // On phones the AI tool is a modal right drawer. On wide layouts it becomes a
+    // reserved right tool window, so code remains visible without a dim overlay.
+    val wideToolLayout = configuration.screenWidthDp >= 840
+    val aiPanelWidth = when {
+        wideToolLayout -> 360.dp
+        configuration.screenWidthDp >= 600 -> 320.dp
+        else -> (configuration.screenWidthDp - 48f).coerceAtLeast(0f).coerceAtMost(420f).dp
+    }
     val aiPanelOffset by animateDpAsState(if (aiOpen) 0.dp else aiPanelWidth, label = "workspaceRightTool")
+    val editorWidthFraction by animateFloatAsState(
+        targetValue = if (wideToolLayout && aiOpen) {
+            ((configuration.screenWidthDp - aiPanelWidth.value) / configuration.screenWidthDp.toFloat()).coerceIn(0.45f, 0.82f)
+        } else 1f,
+        label = "workspaceEditorWidth",
+    )
     val aiPanelWidthPx = with(densityState) { aiPanelWidth.toPx() }
     val aiEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     // BuildDock detents: collapsed bar (60 dp), half (~60% of the view), and full.
@@ -188,7 +200,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     }
                 },
         ) {
-            Column(modifier = Modifier.fillMaxSize().offset(x = drawerOffset).statusBarsPadding().navigationBarsPadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(editorWidthFraction)
+                    .offset(x = drawerOffset)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
                 // ----- barra superior -----
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp),
@@ -413,12 +432,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             // Right tool-window overlay (AI): its panel slides from the right like CodeAssist.
             if (aiOpen || aiPanelOffset < aiPanelWidth - 0.5.dp) {
                 if (aiOpen) BackHandler { aiOpen = false }
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = if (aiOpen) 0.30f else 0.30f))
-                        .clickable { /* modal scrim keeps editor gestures behind the tool window */ }
-                )
+                if (!wideToolLayout) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.30f))
+                            .clickable { /* modal scrim blocks the editor on phones */ }
+                    )
+                }
                 Surface(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -428,8 +449,9 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 12.dp,
-                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                    shadowElevation = if (wideToolLayout) 0.dp else 12.dp,
+                    shape = if (wideToolLayout) RoundedCornerShape(0.dp)
+                        else RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
                 ) {
                     AiChatScreen(
                         viewModel = aiViewModel,
