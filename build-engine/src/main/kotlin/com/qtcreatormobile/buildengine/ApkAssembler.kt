@@ -54,7 +54,7 @@ object ApkAssembler {
                     entries.toSortedMap().forEach { (apkPath, sourcePath) ->
                         validateEntryPath(apkPath)
                         check(seen.add(apkPath)) {
-                            "A entrada '\$apkPath' já existe no APK; não será sobrescrita silenciosamente."
+                            "A entrada '$apkPath' já existe no APK; não será sobrescrita silenciosamente."
                         }
                         val source = File(sourcePath)
                         check(source.isFile) { "Arquivo para empacotar não encontrado: ${source.path}" }
@@ -102,10 +102,10 @@ object ApkAssembler {
 
     private fun validateEntryPath(path: String) {
         require(path.isNotBlank() && !path.startsWith('/') && '\\' !in path) {
-            "Caminho inválido dentro do APK: '\$path'."
+            "Caminho inválido dentro do APK: '$path'."
         }
         require(path.split('/').none { it.isBlank() || it == "." || it == ".." }) {
-            "Caminho inseguro dentro do APK: '\$path'."
+            "Caminho inseguro dentro do APK: '$path'."
         }
     }
 }
