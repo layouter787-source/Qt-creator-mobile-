@@ -267,6 +267,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onDialog = { dialog = it },
                             onRefresh = viewModel::refreshTree,
                             onModeChange = viewModel::setTreeMode,
+                            onSortChange = viewModel::setTreeSort,
                             onSetAllExpanded = viewModel::setAllFoldersExpanded,
                         )
                     }
@@ -443,6 +444,7 @@ private fun FileTreePanel(
     onDialog: (TreeDialog) -> Unit,
     onRefresh: () -> Unit,
     onModeChange: (ProjectFiles.TreeMode) -> Unit,
+    onSortChange: (ProjectFiles.TreeSort) -> Unit,
     onSetAllExpanded: (Boolean) -> Unit,
 ) {
     var treeQuery by remember(project) { mutableStateOf("") }
@@ -483,6 +485,20 @@ private fun FileTreePanel(
                         headerMenu = false
                         onDialog(TreeDialog.NewFolder(project))
                     })
+                    DropdownMenuItem(
+                        text = { Text((if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ " else "") + "Ordenar por nome") },
+                        onClick = {
+                            headerMenu = false
+                            onSortChange(ProjectFiles.TreeSort.NAME)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text((if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ " else "") + "Ordenar por tipo") },
+                        onClick = {
+                            headerMenu = false
+                            onSortChange(ProjectFiles.TreeSort.TYPE)
+                        },
+                    )
                     DropdownMenuItem(text = { Text("Expandir todas as pastas") }, onClick = {
                         headerMenu = false
                         onSetAllExpanded(true)
