@@ -17,6 +17,15 @@ class QBuildNativeModuleCompilerTest {
         override fun run(command: List<String>, workingDir: File): ProcessResult {
             commands += command
             val failed = failAt == commands.size
+            if (!failed) {
+                val outputIndex = command.indexOf("-o")
+                if (outputIndex >= 0 && outputIndex + 1 < command.size) {
+                    File(command[outputIndex + 1]).apply {
+                        parentFile?.mkdirs()
+                        writeText("native-output")
+                    }
+                }
+            }
             return ProcessResult(if (failed) 1 else 0, if (failed) "" else "ok", if (failed) "native compiler error" else "")
         }
     }
@@ -48,7 +57,10 @@ class QBuildNativeModuleCompilerTest {
         assertTrue(runner.commands[0].contains(include.absolutePath))
         assertTrue(runner.commands[2].contains("-shared"))
         assertTrue(runner.commands[2].contains("--target=aarch64-linux-android26"))
-        assertTrue(runner.commands[2].any { it.endsWith("first-" + first.absolutePath.substringAfterLast("first.cpp").hashCode().toUInt().toString(16) + ".o") }.not())
+        val firstRelative = first.relativeTo(File(root, "app")).invariantSeparatorsPath
+        val expectedFirstObject = "first-" + firstRelative.hashCode().toUInt().toString(16) + ".o"
+        assertTrue(result.moduleOutputs.getValue("app").objectFiles.any { it.name == expectedFirstObject })
+        assertTrue(result.moduleOutputs.getValue("app").sharedLibrary.isFile)
         assertTrue(second.isFile)
     }
 
