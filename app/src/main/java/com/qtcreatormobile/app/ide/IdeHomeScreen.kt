@@ -39,7 +39,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -628,9 +627,7 @@ private fun NewProjectFlow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(IdeIcons.arrowBack, contentDescription = "Voltar", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-            }
+            HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
                 Text(template.title, color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
