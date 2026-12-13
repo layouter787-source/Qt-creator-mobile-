@@ -120,7 +120,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadPreviousBuildLog(): List<BuildLogEntry> = runCatching {
         if (!buildLogFile.isFile) return@runCatching emptyList()
-        buildLogFile.readLines().takeLast(8_000).mapIndexed { index, line ->
+        buildLogFile.readLines().takeLast(20_000).mapIndexed { index, line ->
             val parts = line.split('\t', limit = 3)
             val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: 0L
             val channel = parts.getOrNull(1) ?: "LOG"
@@ -146,7 +146,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             }
             _state.update { current ->
                 current.copy(
-                    buildLogEntries = (current.buildLogEntries + entries).takeLast(8_000),
+                    buildLogEntries = (current.buildLogEntries + entries).takeLast(20_000),
                     buildLogPath = buildLogFile.absolutePath,
                 )
             }
@@ -192,6 +192,16 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+        }
+    }
+
+    fun clearBuildLogs() {
+        synchronized(buildLogLock) {
+            runCatching {
+                buildLogFile.parentFile?.mkdirs()
+                buildLogFile.writeText("")
+            }
+            _state.update { it.copy(buildLogEntries = emptyList(), buildLogPath = buildLogFile.absolutePath) }
         }
     }
 
@@ -592,17 +602,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (_state.value.build is BuildPanelState.Running) return
         saveAll()
-        synchronized(buildLogLock) {
-            runCatching {
-                buildLogFile.parentFile?.mkdirs()
-                buildLogFile.writeText("")
-            }
-        }
         activeBuildStepId = null
         _state.update {
             it.copy(
                 build = BuildPanelState.Running("Preparando", variant),
-                buildLogEntries = emptyList(),
                 buildSteps = emptyList(),
                 buildLogPath = buildLogFile.absolutePath,
             )
