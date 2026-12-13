@@ -57,6 +57,10 @@ object ProjectModelLoader {
         val type = raw.requireString("type")
         val minSdk = (raw["minSdk"] as? Number)?.toInt()
             ?: throw ProjectModelException("Target '$id': campo 'minSdk' ausente ou invalido.")
+        // Existing project files without these optional fields remain readable and retain their old
+        // target behavior (targetSdk=minSdk); new templates always persist both values explicitly.
+        val targetSdk = (raw["targetSdk"] as? Number)?.toInt() ?: minSdk
+        val compileSdk = (raw["compileSdk"] as? Number)?.toInt() ?: AndroidSdkLevels.COMPILE_SDK
 
         @Suppress("UNCHECKED_CAST")
         val sourcesRaw = raw["sources"] as? Map<String, Any?> ?: emptyMap()
@@ -87,6 +91,8 @@ object ProjectModelLoader {
             sources = sources,
             nativeDeps = nativeDeps,
             entryPoint = entryPoint,
+            targetSdk = targetSdk,
+            compileSdk = compileSdk,
         )
     }
 
