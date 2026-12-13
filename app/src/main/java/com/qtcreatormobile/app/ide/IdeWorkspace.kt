@@ -544,7 +544,7 @@ private fun FileTreePanel(
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
                         .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
-                        .padding(start = (10 + entry.depth * 14).dp),
+                        .padding(start = (10 + entry.depth * 12).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
