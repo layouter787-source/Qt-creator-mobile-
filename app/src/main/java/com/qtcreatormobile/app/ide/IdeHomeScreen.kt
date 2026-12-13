@@ -525,7 +525,10 @@ private fun NewProjectTemplatePicker(
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
                 Text("New Project", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
@@ -624,7 +627,7 @@ private fun NewProjectFlow(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
