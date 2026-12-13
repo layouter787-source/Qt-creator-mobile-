@@ -695,9 +695,15 @@ private fun FileTreePanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
+                        .height(40.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .background(
+                            if (moduleExpanded) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                            else Color.Transparent,
+                            RoundedCornerShape(8.dp),
+                        )
                         .clickable { if (moduleDir.isDirectory) onToggle(moduleDir) }
-                        .padding(start = 12.dp, end = 8.dp),
+                        .padding(start = 6.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ProjectTreeIcon(
