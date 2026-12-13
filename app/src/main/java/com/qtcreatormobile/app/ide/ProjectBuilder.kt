@@ -16,7 +16,6 @@ import com.qtcreatormobile.buildengine.DebugKeystoreProvisioner
 import com.qtcreatormobile.buildengine.Dexer
 import com.qtcreatormobile.buildengine.JavaTaskExecutor
 import com.qtcreatormobile.buildengine.JavaToolchainConfig
-import com.qtcreatormobile.buildengine.KeytoolConfig
 import com.qtcreatormobile.buildengine.KotlinTaskExecutor
 import com.qtcreatormobile.buildengine.KotlinToolchainConfig
 import com.qtcreatormobile.buildengine.NdkConfig
@@ -120,12 +119,11 @@ class ProjectBuilder(private val app: Application) {
         val packagingRoot = File(toolchain, PackagingLayout.SUBDIR)
         val java = File(javaRoot, "bin/java")
         val javac = File(javaRoot, "bin/javac")
-        val keytool = File(javaRoot, "bin/keytool")
         val androidJar = File(packagingRoot, PackagingLayout.ANDROID_JAR)
         val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
         val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
         val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-        listOf(java, javac, keytool, androidJar, d8Jar, signerJar, aapt2).forEach {
+        listOf(java, javac, androidJar, d8Jar, aapt2).forEach {
             check(it.exists()) { "Ferramenta ausente: ${it.name}. Reinstale o ambiente em Configurações." }
         }
         val usesNative = target.sources.c.isNotEmpty() || target.sources.cpp.isNotEmpty()
@@ -183,7 +181,7 @@ class ProjectBuilder(private val app: Application) {
         } else {
             onStage("Preparando a chave de debug")
             val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
-            DebugKeystoreProvisioner(debugKeystore.absolutePath, KeytoolConfig(keytool.absolutePath), process, projectDir).ensureAvailable()
+            DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
             SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD)
         }
         check(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
