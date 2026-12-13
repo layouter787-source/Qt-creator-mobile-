@@ -859,7 +859,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resolveWorkspaceDirectory(root: File, relativePath: String): File? {
-        val clean = relativePath.trim().replace('\\\\', '/').trim('/')
+        val clean = relativePath.trim().replace('\\', '/').trim('/')
         val candidate = if (clean.isEmpty() || clean == ".") root else File(root, clean)
         val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
         return canonical.takeIf { it.isDirectory && it.toPath().startsWith(root.toPath()) }
