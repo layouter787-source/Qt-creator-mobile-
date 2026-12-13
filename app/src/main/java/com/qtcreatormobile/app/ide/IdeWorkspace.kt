@@ -623,6 +623,22 @@ private fun FileTreePanel(
     val displayEntries = remember(visibleEntries, sourceRoots) {
         compactSourcePackageEntries(visibleEntries, sourceRoots.map { it.second })
     }
+    val javaSourceRootPaths = remember(sourceRoots) {
+        sourceRoots.asSequence()
+            .filter { (_, directory) -> directory.name.equals("java", ignoreCase = true) }
+            .mapNotNull { (_, directory) ->
+                runCatching { directory.canonicalFile.toPath() }.getOrNull()
+            }
+            .toList()
+    }
+    val kotlinSourceRootPaths = remember(sourceRoots) {
+        sourceRoots.asSequence()
+            .filter { (_, directory) -> directory.name.equals("kotlin", ignoreCase = true) }
+            .mapNotNull { (_, directory) ->
+                runCatching { directory.canonicalFile.toPath() }.getOrNull()
+            }
+            .toList()
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Compact project identity and tree-wide actions: no oversized title row.
@@ -844,6 +860,13 @@ private fun FileTreePanel(
                     val expanded = entry.file.absolutePath in state.expanded
                     val active = state.activeFile?.absolutePath == entry.file.absolutePath
                     val focused = selectedPath == entry.file.absolutePath
+                    val entryPath = remember(entry.file.absolutePath) {
+                        runCatching { entry.file.canonicalFile.toPath() }.getOrNull()
+                    }
+                    val insideJavaSourceRoot = entryPath != null &&
+                        javaSourceRootPaths.any { entryPath.startsWith(it) }
+                    val insideKotlinSourceRoot = entryPath != null &&
+                        kotlinSourceRootPaths.any { entryPath.startsWith(it) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -893,20 +916,18 @@ private fun FileTreePanel(
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (entry.isDirectory) {
-                                    val relativeDirectory = entry.file.absolutePath
-                                        .replace(File.separatorChar, '/')
                                     DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFile(entry.file))
                                     })
                                     DropdownMenuItem(text = { Text("Nova pasta") }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFolder(entry.file))
                                     })
-                                    if (relativeDirectory.contains("/src/java")) {
+                                    if (insideJavaSourceRoot) {
                                         DropdownMenuItem(text = { Text("Nova classe Java") }, onClick = {
                                             menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Nova classe Java"))
                                         })
                                     }
-                                    if (relativeDirectory.contains("/src/kotlin")) {
+                                    if (insideKotlinSourceRoot) {
                                         DropdownMenuItem(text = { Text("Novo ficheiro Kotlin") }, onClick = {
                                             menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Novo ficheiro Kotlin"))
                                         })
