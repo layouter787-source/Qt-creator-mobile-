@@ -12,12 +12,13 @@ class MavenDependencyResolverTest {
 
     @Test
     fun `resolves transitive dependencies and skips test scope`() {
+        val corePlaceholder = "$" + "{core.version}"
         val files = mapOf(
             "org/demo/app/1/app-1.pom" to pom("""
                 <groupId>org.demo</groupId><artifactId>app</artifactId><version>1</version>
                 <properties><core.version>2.1</core.version></properties>
                 <dependencies>
-                  <dependency><groupId>org.demo</groupId><artifactId>core</artifactId><version>$"+"{core.version}</version></dependency>
+                  <dependency><groupId>org.demo</groupId><artifactId>core</artifactId><version>$corePlaceholder</version></dependency>
                   <dependency><groupId>org.demo</groupId><artifactId>test-only</artifactId><version>1</version><scope>test</scope></dependency>
                 </dependencies>
             """),
