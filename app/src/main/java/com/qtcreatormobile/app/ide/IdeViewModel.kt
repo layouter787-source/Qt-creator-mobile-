@@ -846,7 +846,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         if (from.isDirectory && destination.toPath().startsWith(from.toPath())) {
             return "Não podes copiar uma pasta para dentro dela própria."
         }
-        val target = File(destination, "${from.name}-copy")
+        val target = File(destination, from.name)
         if (target.exists()) return "Já existe um item chamado '${target.name}' no destino."
         return try {
             copyWorkspaceEntry(from, target, root)
