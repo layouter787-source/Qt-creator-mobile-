@@ -64,7 +64,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private object HomePalette {
-    // Same Aurora dark surfaces and accents as CodeAssist.
+    // QT Creator Mobile keeps its own dark navy surfaces and teal accent.
     val Background = Color(0xFF0E1424)
     val Surface = Color(0xFF151B2C)
     val SurfaceRaised = Color(0xFF232A3C)
@@ -145,8 +145,8 @@ fun IdeHomeScreen(
                 ) {
                     Button(
                         onClick = { creating = true; selectedTemplate = null },
-                        modifier = Modifier.weight(1f).height(62.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = HomePalette.Mint,
                             contentColor = Color(0xFF052B2B),
@@ -159,7 +159,7 @@ fun IdeHomeScreen(
                     }
                     Box {
                         Surface(
-                            modifier = Modifier.size(62.dp).clickable { moreMenu = true },
+                            modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget).clickable { moreMenu = true },
                             shape = RoundedCornerShape(18.dp),
                             color = HomePalette.Purple,
                         ) {
@@ -222,7 +222,7 @@ fun IdeHomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
-                                        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
                                             ProjectLauncherIcon(entry.launcherIcon)
                                         }
                                     }
@@ -269,13 +269,13 @@ fun IdeHomeScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HomeNavItem("Projects", IdeIcons.folder, true, onRefresh)
-                    HomeNavItem("Build logs", IdeIcons.terminal, false, onLogs)
-                    HomeNavItem("Settings", IdeIcons.settings, false, onSettings)
+                    HomeNavItem("Projects", IdeIcons.folder, true, onRefresh, Modifier.weight(1f))
+                    HomeNavItem("Build logs", IdeIcons.terminal, false, onLogs, Modifier.weight(1f))
+                    HomeNavItem("Settings", IdeIcons.settings, false, onSettings, Modifier.weight(1f))
                 }
             }
         }
@@ -303,14 +303,14 @@ private fun ProjectLauncherIcon(iconFile: java.io.File?) {
         Image(
             bitmap = bitmap,
             contentDescription = "Ícone do aplicativo",
-            modifier = Modifier.size(54.dp),
+            modifier = Modifier.size(IdeUiMetrics.Layout.projectTile),
         )
     } else {
         Icon(
             IdeIcons.app,
             contentDescription = "Ícone padrão do projeto",
             tint = HomePalette.Mint,
-            modifier = Modifier.size(31.dp),
+            modifier = Modifier.size(IdeUiMetrics.Icon.navigation),
         )
     }
 }
@@ -426,12 +426,12 @@ private fun NewProjectTemplatePicker(
                     colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
-                            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-                                Icon(IdeIcons.code, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.illustration), tint = HomePalette.Green)
+                            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                Icon(IdeIcons.code, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.navigation), tint = HomePalette.Green)
                             }
                         }
                         Spacer(Modifier.width(14.dp))
@@ -615,7 +615,7 @@ private fun NewProjectFlow(
                 val result = onCreate(template.id, name.trim(), packageName.trim(), minSdk, targetSdk)
                 if (result != null) error = result
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(58.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(48.dp),
             shape = RoundedCornerShape(16.dp),
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                 containerColor = HomePalette.Mint,
