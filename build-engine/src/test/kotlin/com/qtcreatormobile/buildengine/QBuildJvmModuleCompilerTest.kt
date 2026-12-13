@@ -68,6 +68,9 @@ class QBuildJvmModuleCompilerTest {
         )
         val plan = ModuleBuildPlanner.plan(workspace, "app")
         val runner = RecordingRunner()
+        val kotlinLib = File(root, "toolchain/kotlin/lib").apply { mkdirs() }
+        File(kotlinLib, "kotlin-compiler.jar").writeText("compiler")
+        File(kotlinLib, "kotlin-preloader.jar").writeText("preloader")
         val result = QBuildJvmModuleCompiler(runner).compile(
             root,
             plan,
@@ -75,7 +78,7 @@ class QBuildJvmModuleCompilerTest {
             QBuildJvmToolchain(
                 javaPath = "/toolchain/java",
                 androidJarPath = "/sdk/android.jar",
-                kotlinHome = "/toolchain/kotlin",
+                kotlinHome = File(root, "toolchain/kotlin").absolutePath,
             ),
             File(root, ".qbuild"),
         )
@@ -88,7 +91,7 @@ class QBuildJvmModuleCompilerTest {
         assertTrue(appKotlinCommand.contains("-classpath"))
         assertTrue(appKotlinCommand.joinToString(" ").contains("core/classes"))
         assertTrue(appJavaCommand.joinToString(" ").contains("core/classes"))
-        assertTrue(appKotlinCommand.contains("Main.java"))
+        assertTrue(appKotlinCommand.any { it.endsWith("Main.java") })
         assertTrue(result.moduleOutputs.containsKey("app"))
     }
 
