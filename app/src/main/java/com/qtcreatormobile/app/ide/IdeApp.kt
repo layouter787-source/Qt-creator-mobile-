@@ -4,6 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.qtcreatormobile.app.ai.AiProvidersScreen
@@ -23,15 +34,85 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 
 fun installApk(context: Context, apk: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, "application/vnd.android.package-archive")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (!apk.isFile || !apk.canRead() || apk.length() == 0L) {
+        Toast.makeText(context, "O APK não existe, está vazio ou não pode ser lido.", Toast.LENGTH_LONG).show()
+        return
     }
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "Não foi possível abrir o instalador: ${e.message}", Toast.LENGTH_LONG).show()
+
+    val packageManager = context.packageManager
+    val archive = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageArchiveInfo(
+                apk.absolutePath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES)
+        }
+    } catch (error: Exception) {
+        null
+    }
+    if (archive == null) {
+        Toast.makeText(context, "O PackageManager não consegue ler este APK. O pacote não será enviado para instalação.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val minSdk = archive.applicationInfo?.minSdkVersion ?: 1
+    if (Build.VERSION.SDK_INT < minSdk) {
+        Toast.makeText(context, "Este APK exige Android API $minSdk; este aparelho usa API ${Build.VERSION.SDK_INT}.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+        Toast.makeText(context, "Permite a instalação de aplicações a partir do QT Creator Mobile e tenta novamente.", Toast.LENGTH_LONG).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure {
+            Toast.makeText(context, "Não foi possível abrir as permissões de instalação: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+        return
+    }
+
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val installer = packageManager.packageInstaller
+        var sessionId: Int? = null
+        try {
+            val parameters = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(archive.packageName)
+                setSize(apk.length())
+            }
+            sessionId = installer.createSession(parameters)
+            installer.openSession(sessionId).use { session ->
+                session.openWrite("base.apk", 0L, apk.length()).use { output ->
+                    apk.inputStream().buffered().use { input -> input.copyTo(output) }
+                    session.fsync(output)
+                }
+
+                val statusIntent = Intent(context, ApkInstallStatusReceiver::class.java).apply {
+                    action = "${context.packageName}.APK_INSTALL_STATUS"
+                }
+                val mutableFlag = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                val statusPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    statusIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
+                )
+                session.commit(statusPendingIntent.intentSender)
+            }
+        } catch (error: Exception) {
+            sessionId?.let { id -> runCatching { installer.abandonSession(id) } }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    "Não foi possível iniciar a instalação: ${error.message ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 }
 
