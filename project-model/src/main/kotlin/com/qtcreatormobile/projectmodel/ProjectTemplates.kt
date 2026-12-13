@@ -107,11 +107,11 @@ object ProjectTemplates {
                     dir.put("src/java/${packageName.replace('.', '/')}/Greeter.java", greeterJava(packageName))
                 }
                 JAVA -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java"), cpp = false, java = true, kotlin = false, entry = "kotlin-wrapper"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("java"), cpp = false, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk))
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = false))
                 }
                 KOTLIN -> {
-                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper"))
+                    dir.put("qtcm.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk))
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = false))
                 }
             }
