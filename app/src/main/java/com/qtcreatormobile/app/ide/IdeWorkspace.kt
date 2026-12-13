@@ -594,21 +594,23 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it; handle.find(it) },
-                label = { Text("Buscar") },
+                placeholder = { Text("Buscar", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodySmall,
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(44.dp),
             )
             TextButton(onClick = { handle.findPrevious() }) { Text("▲") }
             TextButton(onClick = { handle.findNext() }) { Text("▼") }
-            IconButton(onClick = onClose) { Icon(IdeIcons.close, contentDescription = "Fechar busca", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }
+            WorkspaceToolbarButton(IdeIcons.close, "Fechar busca", onClick = onClose, boxSize = 32.dp, iconSize = 16.dp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = replacement,
                 onValueChange = { replacement = it },
-                label = { Text("Substituir por") },
+                placeholder = { Text("Substituir por", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodySmall,
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(44.dp),
             )
             TextButton(onClick = { handle.replaceCurrent(replacement) }) { Text("Uma") }
             TextButton(onClick = { handle.replaceAll(replacement) }) { Text("Todas") }
@@ -1383,7 +1385,14 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
         }
         if (mode == 0) {
-            OutlinedTextField(value = fileQuery, onValueChange = { fileQuery = it }, label = { Text("Nome do arquivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = fileQuery,
+                onValueChange = { fileQuery = it },
+                placeholder = { Text("Nome do arquivo", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodySmall,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            )
             val matches = state.fileIndex.filter { fileQuery.isBlank() || it.name.contains(fileQuery, ignoreCase = true) }.take(100)
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(matches, key = { it.absolutePath }) { file ->
@@ -1394,7 +1403,14 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
                 }
             }
         } else {
-            OutlinedTextField(value = state.findQuery, onValueChange = viewModel::findInFiles, label = { Text("Texto (mínimo 2 letras)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = state.findQuery,
+                onValueChange = viewModel::findInFiles,
+                placeholder = { Text("Texto (mínimo 2 letras)", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodySmall,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            )
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(state.findHits) { hit ->
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(hit.file, hit.line); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
@@ -1583,15 +1599,20 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                         )
                     }
                     Spacer(Modifier.weight(1f, fill = false))
-                    IconButton(
+                    WorkspaceToolbarButton(
+                        IdeIcons.copy,
+                        "Copiar log",
                         onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(IdeIcons.copy, contentDescription = "Copiar log", modifier = Modifier.size(15.dp))
-                    }
-                    IconButton(onClick = viewModel::clearBuildLogs, modifier = Modifier.size(30.dp)) {
-                        Icon(IdeIcons.delete, contentDescription = "Limpar log", modifier = Modifier.size(15.dp))
-                    }
+                        boxSize = 30.dp,
+                        iconSize = 15.dp,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.delete,
+                        "Limpar log",
+                        onClick = viewModel::clearBuildLogs,
+                        boxSize = 30.dp,
+                        iconSize = 15.dp,
+                    )
                 }
                 val visibleLogs = state.buildLogEntries.filter { entry ->
                     val bySeverity = when (logFilter) {
