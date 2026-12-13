@@ -38,9 +38,22 @@ class ProjectTemplatesTest {
             assertTrue(File(dir, "build.gradle.kts").isFile, template.id)
             assertTrue(File(dir, "gradle.properties").isFile, template.id)
             assertTrue(File(dir, "gradle/libs.versions.toml").isFile, template.id)
-            assertTrue(File(dir, "gradle/wrapper/gradle-wrapper.properties").isFile, template.id)
+            val wrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
+            assertTrue(wrapper.isFile, template.id)
+            assertTrue(wrapper.readText().contains("gradle-9.9.4-bin.zip"), template.id)
+            val versionCatalog = File(dir, "gradle/libs.versions.toml").readText()
+            assertTrue("agp = \"9.5.3\"" in versionCatalog, template.id)
+            assertFalse("kotlin-android" in versionCatalog, template.id)
+            val rootGradle = File(dir, "build.gradle.kts").readText()
+            assertFalse("org.jetbrains.kotlin.android" in rootGradle, template.id)
             val appGradle = File(dir, "app/build.gradle.kts").readText()
-            assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
+            assertFalse("org.jetbrains.kotlin.android" in appGradle, template.id)
+            if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
+                template.id == ProjectTemplates.KOTLIN_JAVA_CPP
+            ) {
+                assertTrue("compilerOptions" in appGradle, template.id)
+            }
+                        assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
             assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
             val manifest = File(dir, "app/src/main/AndroidManifest.xml")
             assertTrue(manifest.isFile, template.id)
