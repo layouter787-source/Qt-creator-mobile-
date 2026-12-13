@@ -45,11 +45,11 @@ object IdeUiMetrics {
     object Layout {
         val touchTarget = 44.dp
         val topBar = 52.dp
-        val toolWindowHeader = 40.dp
-        val bottomDock = 60.dp
-        val projectTile = 40.dp
-        val fileRowMinimum = 40.dp
-        val homeNavigation = 64.dp
+        val toolWindowHeader = 38.dp
+        val bottomDock = 54.dp
+        val projectTile = 38.dp
+        val fileRowMinimum = 34.dp
+        val homeNavigation = 58.dp
         val buttonHeight = 40.dp
         val cardRadius = 18.dp
     }
