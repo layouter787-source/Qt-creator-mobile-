@@ -42,20 +42,20 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
     val nativeState by viewModel.state(Language.CPP).collectAsState()
     val kotlinState by viewModel.state(Language.KOTLIN).collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                 Icon(IdeIcons.arrowBack, contentDescription = "Voltar")
             }
             Column(Modifier.weight(1f)) {
-                Text("SDK e Toolchains", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("SDK e Toolchains", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("Compiladores, runtime e plataforma Android", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ToolchainCard(
                 title = "Ambiente nativo e Java",
@@ -110,11 +110,11 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
             )
 
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Plataforma Android do projeto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -152,11 +152,11 @@ private fun ToolchainCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when (state) {
@@ -169,7 +169,7 @@ private fun ToolchainCard(
             details.forEach { detail ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
-                    Text(detail, style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
