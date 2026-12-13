@@ -10,15 +10,29 @@ import androidx.compose.ui.graphics.luminance
 
 /** Cores fixas (estado) que nao dependem da cor de destaque. */
 object IdeColors {
-    val Accent = Color(0xFF6BE0C5)
-    val TextDim = Color(0xFFADB8CD)
-    val Text = Color(0xFFE2E8F4)
-    val Success = Color(0xFF52E39A)
-    val Error = Color(0xFFFF8A75)
-    val Warning = Color(0xFFFFC36B)
+    // CodeAssist Aurora dark palette, matched to the supplied reference screenshots.
+    val Accent = Color(0xFF6FE0C8)
+    val AccentStrong = Color(0xFF4FCDB2)
+    val Violet = Color(0xFFB9A6FF)
+    val Gold = Color(0xFFF2CF7A)
+    val TextDim = Color(0xFFBFC6DA)
+    val Text = Color(0xFFDFE3F0)
+    val Success = Color(0xFF34D058)
+    val Error = Color(0xFFFFB4AB)
+    val Warning = Color(0xFFFFB340)
+    val Android = Color(0xFF3DDC84)
+    val Kotlin = Color(0xFFCD7EE0)
+    val Java = Color(0xFFD9A066)
+    val Xml = Color(0xFF61AFEF)
+    val C = Color(0xFF659AD2)
+    val Cpp = Color(0xFF7FB7E8)
+    val Gradle = Color(0xFF6BA84F)
+    val Git = Color(0xFFDE6E43)
+    val Proguard = Color(0xFF56B6C2)
+    val Json = Color(0xFFC9A227)
 }
 
-val DefaultAccentArgb: Int = 0xFF6BE0C5.toInt()
+val DefaultAccentArgb: Int = 0xFF6FE0C8.toInt()
 
 data class AppearanceSettings(
     val accent: Int = DefaultAccentArgb,
@@ -41,28 +55,33 @@ val AccentPresets: List<AccentPreset> = listOf(
 /** Esquema escuro; fundo e superficies ganham um leve tom da cor de destaque. */
 fun ideColorScheme(accentArgb: Int, amoled: Boolean): ColorScheme {
     val accent = Color(accentArgb)
-    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF151A05) else Color.White
-    val background = if (amoled) Color.Black else lerp(Color(0xFF0E1425), accent, 0.015f)
-    val surface = lerp(if (amoled) Color(0xFF0B0B0B) else Color(0xFF182238), accent, 0.04f)
-    val surfaceHigh = lerp(if (amoled) Color(0xFF171717) else Color(0xFF222D45), accent, 0.05f)
-    val container = lerp(background, accent, 0.24f)
-    val outline = lerp(Color(0xFF33425E), accent, 0.10f)
+    val isAurora = accentArgb == DefaultAccentArgb
+    val onAccent = if (isAurora) Color(0xFF00382F)
+        else if (accent.luminance() > 0.45f) Color(0xFF151A05) else Color.White
+    val background = if (amoled) Color.Black else Color(0xFF0E1424)
+    val surface = if (amoled) Color(0xFF090E1B) else Color(0xFF151B2C)
+    val surfaceHigh = if (amoled) Color(0xFF151B2C) else Color(0xFF232A3C)
     return darkColorScheme(
         primary = accent,
         onPrimary = onAccent,
-        primaryContainer = container,
-        onPrimaryContainer = accent,
-        secondary = IdeColors.TextDim,
-        onSecondary = background,
-        secondaryContainer = surfaceHigh,
-        onSecondaryContainer = IdeColors.Text,
+        primaryContainer = if (isAurora) Color(0xFF005045) else accent.copy(alpha = 0.22f),
+        onPrimaryContainer = if (isAurora) Color(0xFF8FF7DF) else accent,
+        secondary = IdeColors.Violet,
+        onSecondary = Color(0xFF2A1A6B),
+        secondaryContainer = Color(0xFF413284),
+        onSecondaryContainer = Color(0xFFE5DEFF),
+        tertiary = IdeColors.Gold,
+        onTertiary = Color(0xFF3E2E00),
+        tertiaryContainer = Color(0xFF594400),
+        onTertiaryContainer = Color(0xFFFFE08F),
         background = background,
         onBackground = IdeColors.Text,
         surface = surface,
         onSurface = IdeColors.Text,
         surfaceVariant = surfaceHigh,
         onSurfaceVariant = IdeColors.TextDim,
-        outline = outline,
+        outline = Color(0xFF8990A4),
+        outlineVariant = Color(0xFF3F4759),
         error = IdeColors.Error,
     )
 }

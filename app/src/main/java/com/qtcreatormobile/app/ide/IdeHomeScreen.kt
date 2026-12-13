@@ -58,15 +58,16 @@ import java.text.DateFormat
 import java.util.Date
 
 private object HomePalette {
-    val Background = Color(0xFF0E1425)
-    val Surface = Color(0xFF182238)
-    val SurfaceRaised = Color(0xFF222D45)
-    val Text = Color(0xFFE2E8F4)
-    val Muted = Color(0xFFADB8CD)
-    val Mint = Color(0xFF6BE0C5)
-    val MintDark = Color(0xFF005B50)
-    val Green = Color(0xFF52E39A)
-    val Purple = Color(0xFF4B368E)
+    // Same Aurora dark surfaces and accents as CodeAssist.
+    val Background = Color(0xFF0E1424)
+    val Surface = Color(0xFF151B2C)
+    val SurfaceRaised = Color(0xFF232A3C)
+    val Text = Color(0xFFDFE3F0)
+    val Muted = Color(0xFFBFC6DA)
+    val Mint = Color(0xFF6FE0C8)
+    val MintDark = Color(0xFF005045)
+    val Green = Color(0xFF34D058)
+    val Purple = Color(0xFF413284)
 }
 
 @Composable

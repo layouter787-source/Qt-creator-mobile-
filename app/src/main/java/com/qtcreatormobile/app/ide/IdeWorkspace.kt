@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,6 +152,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                ProjectTreeIcon(file = file, isDirectory = false, expanded = false)
+                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     (if (dirty) "● " else "") + file.name,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -425,26 +429,21 @@ private fun FileTreePanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
                         .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
                         .padding(start = (12 + entry.depth * 16).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(if (entry.isDirectory) (if (expanded) "▾" else "›") else " ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(
-                        imageVector = if (entry.isDirectory) (if (expanded) IdeIcons.folderOpen else IdeIcons.folder) else IdeIcons.file,
-                        contentDescription = null,
-                        modifier = Modifier.size(IdeUiMetrics.Icon.standard),
-                        tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
                     Text(
                         entry.file.name,
                         modifier = Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                     )
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
@@ -459,6 +458,107 @@ private fun FileTreePanel(
                             DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; onDialog(TreeDialog.Delete(entry.file)) })
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+private data class ProjectTreeBadge(val label: String, val color: Color)
+
+private fun projectTreeBadge(fileName: String): ProjectTreeBadge? {
+    val name = fileName.lowercase()
+    return when {
+        name == "androidmanifest.xml" -> ProjectTreeBadge("A", IdeColors.Android)
+        name.endsWith(".java") -> ProjectTreeBadge("J", IdeColors.Java)
+        name.endsWith(".kt") || name.endsWith(".kts") -> ProjectTreeBadge("K", IdeColors.Kotlin)
+        name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
+            name.endsWith(".hpp") || name.endsWith(".hxx") || name.endsWith(".hh") ->
+            ProjectTreeBadge("C++", IdeColors.Cpp)
+        name.endsWith(".c") -> ProjectTreeBadge("C", IdeColors.C)
+        name.endsWith(".h") -> ProjectTreeBadge("H", IdeColors.C)
+        name.endsWith(".aidl") -> ProjectTreeBadge("AI", IdeColors.Android)
+        name.endsWith(".pro") -> ProjectTreeBadge("R8", IdeColors.Proguard)
+        name.endsWith(".xml") -> ProjectTreeBadge("<>", IdeColors.Xml)
+        name.endsWith(".json") -> ProjectTreeBadge("{}", IdeColors.Json)
+        name.endsWith(".toml") -> ProjectTreeBadge("T", Color(0xFFB0703A))
+        name.endsWith(".yaml") || name.endsWith(".yml") -> ProjectTreeBadge("Y", Color(0xFFCB4B34))
+        name.endsWith(".properties") -> ProjectTreeBadge("=", Color(0xFF8B8D96))
+        name.endsWith(".gradle") -> ProjectTreeBadge("G", IdeColors.Gradle)
+        name.endsWith(".md") || name.endsWith(".markdown") -> ProjectTreeBadge("M", Color(0xFF6C9BD1))
+        name == ".gitignore" || name == ".gitattributes" || name == ".gitmodules" || name == ".gitkeep" ->
+            ProjectTreeBadge("git", IdeColors.Git)
+        name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") ||
+            name.endsWith(".gif") || name.endsWith(".webp") || name.endsWith(".svg") ->
+            ProjectTreeBadge("▧", IdeColors.Xml)
+        else -> null
+    }
+}
+
+private fun projectDirectoryTint(name: String, fallback: Color): Color = when (name.lowercase()) {
+    "app", "androidapp", "android-app", "res", "drawable", "mipmap", "mipmap-anydpi-v26", "values" -> IdeColors.Android
+    "kotlin" -> IdeColors.Kotlin
+    "java" -> IdeColors.Xml
+    "test", "androidtest", "jvmtest", "commontest" -> IdeColors.Success
+    "assets" -> IdeColors.Gold
+    "jni", "jnilibs", "cpp", "native", "c", "c++" -> IdeColors.C
+    "gradle", ".gradle" -> IdeColors.Gradle
+    "build", "outputs", "build outputs" -> IdeColors.Gold
+    ".git" -> IdeColors.Git
+    else -> fallback
+}
+
+/** File and folder marks follow CodeAssist's compact, language-coloured tree vocabulary. */
+@Composable
+private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean) {
+    if (isDirectory) {
+        val name = file.name
+        val tint = projectDirectoryTint(name, MaterialTheme.colorScheme.onSurfaceVariant)
+        val isAndroidModule = name.equals("app", ignoreCase = true) ||
+            name.equals("androidApp", ignoreCase = true) || name.equals("android-app", ignoreCase = true)
+        Box(Modifier.size(IdeUiMetrics.Icon.standard), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (expanded) IdeIcons.folderOpen else IdeIcons.folder,
+                contentDescription = null,
+                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                tint = tint,
+            )
+            if (isAndroidModule) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .size(7.dp)
+                        .background(IdeColors.Android, RoundedCornerShape(2.dp))
+                )
+            }
+        }
+    } else {
+        val badge = projectTreeBadge(file.name)
+        if (badge == null) {
+            Icon(
+                imageVector = IdeIcons.file,
+                contentDescription = null,
+                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Surface(
+                color = badge.color.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(5.dp),
+            ) {
+                Box(
+                    Modifier.size(18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        badge.label,
+                        color = badge.color,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = if (badge.label.length > 1) 7.sp else 10.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
