@@ -61,18 +61,29 @@ class ProjectBuilder(private val app: Application) {
         projectDir: File,
         variant: BuildVariant,
         signing: SigningSpec?,
+        onOutput: (com.qtcreatormobile.buildengine.ProcessOutputEvent) -> Unit = {},
         onStage: (String) -> Unit = {},
     ): BuildOutcome {
         val started = System.currentTimeMillis()
         return try {
-            execute(projectDir, variant, signing, onStage, started)
+            execute(projectDir, variant, signing, onOutput, onStage, started)
         } catch (e: Exception) {
-            BuildOutcome(false, e.message ?: "Falha ao compilar o projeto.", emptyList(), null, System.currentTimeMillis() - started)
+            val message = e.message ?: "Falha ao compilar o projeto."
+            onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("ERROR", message))
+            BuildOutcome(false, message, emptyList(), null, System.currentTimeMillis() - started)
         }
     }
 
-    private fun execute(projectDir: File, variant: BuildVariant, signing: SigningSpec?, onStage: (String) -> Unit, started: Long): BuildOutcome {
+    private fun execute(
+        projectDir: File,
+        variant: BuildVariant,
+        signing: SigningSpec?,
+        onOutput: (com.qtcreatormobile.buildengine.ProcessOutputEvent) -> Unit,
+        onStage: (String) -> Unit,
+        started: Long,
+    ): BuildOutcome {
         onStage("Lendo o projeto")
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("INFO", "Build ${variant.title} started for ${projectDir.name}."))
         val model = ProjectModelLoader.loadFromFile(File(projectDir, "qtcm.project.yaml"))
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
@@ -160,7 +171,10 @@ class ProjectBuilder(private val app: Application) {
         File(buildDir, "dex").deleteRecursively()
         File(buildDir, "intermediates").deleteRecursively()
 
-        val process = RealProcessRunner()
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("INFO", "Toolchains and packaging tools validated."))
+        val process = RealProcessRunner(
+            com.qtcreatormobile.buildengine.ProcessOutputListener(onOutput),
+        )
         val libs = File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" }.orEmpty()
         val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
         val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
@@ -241,8 +255,17 @@ class ProjectBuilder(private val app: Application) {
             },
         )
         onStage("Compilando e empacotando")
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("STAGE", "Compiling sources, linking native code, running D8/AAPT2, assembling and signing APK."))
         val result = pipeline.build(target, manifest.absolutePath, unsigned.absolutePath, File(buildDir, "intermediates").absolutePath)
         val elapsed = System.currentTimeMillis() - started
+        result.steps.forEach { step ->
+            onOutput(
+                com.qtcreatormobile.buildengine.ProcessOutputEvent(
+                    if (step.succeeded) "STEP_OK" else "STEP_ERROR",
+                    "${step.stepName}: ${step.log}",
+                )
+            )
+        }
         if (!result.succeeded || !unsigned.isFile) {
             val failed = result.steps.lastOrNull { !it.succeeded }
             val summary = failed?.let { "A etapa '${it.stepName}' falhou." } ?: "Falha ao gerar o APK."
@@ -251,6 +274,7 @@ class ProjectBuilder(private val app: Application) {
         val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
         unsigned.copyTo(finalApk, overwrite = true)
         unsigned.delete()
+        onOutput(com.qtcreatormobile.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} generated successfully."))
         return BuildOutcome(true, "APK ${variant.title} gerado.", result.steps, finalApk, System.currentTimeMillis() - started)
     }
 
