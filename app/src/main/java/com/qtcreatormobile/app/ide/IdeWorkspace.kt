@@ -622,6 +622,13 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
+                                    "[${entry.channel}]",
+                                    color = Color(0xFF858B99),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
                                     entry.message,
                                     color = when (entry.severity) {
                                         "ERROR" -> Color(0xFFFF7777)
