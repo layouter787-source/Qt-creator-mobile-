@@ -53,7 +53,7 @@ class ProjectTemplatesTest {
             ) {
                 assertTrue("compilerOptions" in appGradle, template.id)
             }
-                        assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
+            assertTrue("""namespace = "com.exemplo.app"""" in appGradle, template.id)
             assertTrue("""applicationId = "com.exemplo.app"""" in appGradle, template.id)
             val manifest = File(dir, "app/src/main/AndroidManifest.xml")
             assertTrue(manifest.isFile, template.id)
