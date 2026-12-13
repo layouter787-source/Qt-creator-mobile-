@@ -266,6 +266,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onOpen = { viewModel.openFile(it); panel = Panel.NONE },
                             onDialog = { dialog = it },
                             onRefresh = viewModel::refreshTree,
+                            onModeChange = viewModel::setTreeMode,
+                            onSetAllExpanded = viewModel::setAllFoldersExpanded,
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0x66000000)).clickable { panel = Panel.NONE })
@@ -432,6 +434,7 @@ private fun NameDialog(
 }
 
 @Composable
+@Composable
 private fun FileTreePanel(
     state: IdeUiState,
     project: File,
@@ -439,8 +442,11 @@ private fun FileTreePanel(
     onOpen: (File) -> Unit,
     onDialog: (TreeDialog) -> Unit,
     onRefresh: () -> Unit,
+    onModeChange: (ProjectFiles.TreeMode) -> Unit,
+    onSetAllExpanded: (Boolean) -> Unit,
 ) {
     var treeQuery by remember(project) { mutableStateOf("") }
+    var headerMenu by remember { mutableStateOf(false) }
     val visibleEntries = if (treeQuery.isBlank()) state.tree else {
         val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
         val keep = matches.flatMap { entry ->
@@ -452,20 +458,58 @@ private fun FileTreePanel(
     }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("PROJECT", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
-                Icon(IdeIcons.refresh, contentDescription = "Atualizar árvore", modifier = Modifier.size(16.dp))
+            Text(
+                project.name.uppercase(),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Box {
+                IconButton(onClick = { headerMenu = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(IdeIcons.more, contentDescription = "Ações da árvore", modifier = Modifier.size(17.dp))
+                }
+                DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+                    DropdownMenuItem(text = { Text("Atualizar") }, onClick = { headerMenu = false; onRefresh() })
+                    DropdownMenuItem(text = { Text("Novo arquivo na raiz") }, onClick = {
+                        headerMenu = false
+                        onDialog(TreeDialog.NewFile(project))
+                    })
+                    DropdownMenuItem(text = { Text("Nova pasta na raiz") }, onClick = {
+                        headerMenu = false
+                        onDialog(TreeDialog.NewFolder(project))
+                    })
+                    DropdownMenuItem(text = { Text("Expandir todas as pastas") }, onClick = {
+                        headerMenu = false
+                        onSetAllExpanded(true)
+                    })
+                    DropdownMenuItem(text = { Text("Recolher todas as pastas") }, onClick = {
+                        headerMenu = false
+                        onSetAllExpanded(false)
+                    })
+                }
             }
-            IconButton(onClick = { onDialog(TreeDialog.NewFile(project)) }, modifier = Modifier.size(36.dp)) {
-                Icon(IdeIcons.add, contentDescription = "Novo ficheiro", modifier = Modifier.size(17.dp))
-            }
-            IconButton(onClick = { onDialog(TreeDialog.NewFolder(project)) }, modifier = Modifier.size(36.dp)) {
-                Icon(IdeIcons.folder, contentDescription = "Nova pasta", modifier = Modifier.size(17.dp))
-            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = state.treeMode == ProjectFiles.TreeMode.PROJECT,
+                onClick = { onModeChange(ProjectFiles.TreeMode.PROJECT) },
+                label = { Text("Projeto") },
+            )
+            FilterChip(
+                selected = state.treeMode == ProjectFiles.TreeMode.ALL_FILES,
+                onClick = { onModeChange(ProjectFiles.TreeMode.ALL_FILES) },
+                label = { Text("Todos os ficheiros") },
+            )
         }
         OutlinedTextField(
             value = treeQuery,
@@ -484,11 +528,15 @@ private fun FileTreePanel(
                         .fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
-                        .heightIn(min = 34.dp)
+                        .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
                         .padding(start = (10 + entry.depth * 14).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (entry.isDirectory) (if (expanded) "▾" else "›") else " ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (entry.isDirectory) (if (expanded) "▾" else "›") else " ",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
                     Text(
                         entry.file.name,
@@ -504,11 +552,23 @@ private fun FileTreePanel(
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (entry.isDirectory) {
-                                DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = { menu = false; onDialog(TreeDialog.NewFile(entry.file)) })
-                                DropdownMenuItem(text = { Text("Nova pasta") }, onClick = { menu = false; onDialog(TreeDialog.NewFolder(entry.file)) })
+                                DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
+                                    menu = false
+                                    onDialog(TreeDialog.NewFile(entry.file))
+                                })
+                                DropdownMenuItem(text = { Text("Nova pasta") }, onClick = {
+                                    menu = false
+                                    onDialog(TreeDialog.NewFolder(entry.file))
+                                })
                             }
-                            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menu = false; onDialog(TreeDialog.Rename(entry.file)) })
-                            DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; onDialog(TreeDialog.Delete(entry.file)) })
+                            DropdownMenuItem(text = { Text("Renomear") }, onClick = {
+                                menu = false
+                                onDialog(TreeDialog.Rename(entry.file))
+                            })
+                            DropdownMenuItem(text = { Text("Excluir") }, onClick = {
+                                menu = false
+                                onDialog(TreeDialog.Delete(entry.file))
+                            })
                         }
                     }
                 }
