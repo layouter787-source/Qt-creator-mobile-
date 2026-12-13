@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 /**
  * QT Creator Mobile's compact line-icon vocabulary.
  *
- * Icons share a 24 dp canvas, a 1.8 dp stroke and rounded terminals. Paths are authored
+ * Icons share a 24 dp canvas, a 1.7 dp stroke and rounded terminals. Paths are authored
  * for this app; no CodeAssist source files or icon assets are bundled.
  */
 object IdeIcons {
@@ -27,7 +27,7 @@ object IdeIcons {
             builder.addPath(
                 pathData = PathParser().parsePathString(path).toNodes(),
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f,
+                strokeLineWidth = 1.7f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
