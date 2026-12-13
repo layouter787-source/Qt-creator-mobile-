@@ -145,7 +145,7 @@ object ProjectTemplates {
             ?.filter { it.isFile && it.nameWithoutExtension == "ic_launcher" }
             ?.any { file ->
                 val bucket = file.parentFile?.name?.removePrefix("mipmap-")
-                val generated = if (file.name == "ic_launcher.png") defaultBytes[bucket] else null
+                val generated = if (file.name == "ic_launcher.png") bucket?.let { defaultBytes[it] } else null
                 generated == null || !runCatching { file.readBytes().contentEquals(generated) }.getOrDefault(false)
             } == true
 
