@@ -587,15 +587,41 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (_state.value.build is BuildPanelState.Running) return
         saveAll()
-        _state.update { it.copy(build = BuildPanelState.Running("Preparando", variant)) }
+        synchronized(buildLogLock) {
+            runCatching {
+                buildLogFile.parentFile?.mkdirs()
+                buildLogFile.writeText("")
+            }
+        }
+        activeBuildStepId = null
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Running("Preparando", variant),
+                buildLogEntries = emptyList(),
+                buildSteps = emptyList(),
+                buildLogPath = buildLogFile.absolutePath,
+            )
+        }
+        appendBuildLog("INFO", "===== ${variant.title} build: ${project.name} =====")
         val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
         viewModelScope.launch(Dispatchers.IO) {
-            val outcome = builder.build(project, variant, signing) { stage ->
-                _state.update { s ->
-                    val current = s.build
-                    if (current is BuildPanelState.Running) s.copy(build = current.copy(stage = stage)) else s
-                }
-            }
+            val outcome = builder.build(
+                projectDir = project,
+                variant = variant,
+                signing = signing,
+                onOutput = ::onBuildOutput,
+                onStage = { stage ->
+                    appendBuildLog("STAGE", stage)
+                    _state.update { current ->
+                        val build = current.build
+                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
+                    }
+                },
+            )
+            appendBuildLog(
+                if (outcome.succeeded) "SUCCESS" else "ERROR",
+                outcome.summary + " (${outcome.durationMs} ms)",
+            )
             _state.update {
                 it.copy(
                     build = BuildPanelState.Done(outcome, variant, installAfter && outcome.succeeded),
