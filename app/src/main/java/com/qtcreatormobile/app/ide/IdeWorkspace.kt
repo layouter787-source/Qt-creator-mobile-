@@ -91,6 +91,7 @@ private sealed interface TreeDialog {
 fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit) {
     val project = state.project ?: return
     val handle = remember { EditorHandle() }
+    val fileTreeListState = rememberLazyListState()
     var panel by remember { mutableStateOf(Panel.NONE) }
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -258,6 +259,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                 FileTreePanel(
                                     state = state,
                                     project = project,
+                                    listState = fileTreeListState,
                                     onToggle = viewModel::toggleFolder,
                                     onOpen = { viewModel.openFile(it); panel = Panel.NONE },
                                     onDialog = { dialog = it },
@@ -739,6 +741,7 @@ private fun WorkspaceBottomItem(
 private fun FileTreePanel(
     state: IdeUiState,
     project: File,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onToggle: (File) -> Unit,
     onOpen: (File) -> Unit,
     onDialog: (TreeDialog) -> Unit,
@@ -776,21 +779,11 @@ private fun FileTreePanel(
             }
         }.distinctBy { it.second.absolutePath }.sortedBy { it.first }
     }
-    val sourceRootLabels = remember(sourceRoots) {
-        buildMap {
-            sourceRoots.forEach { (_, directory) ->
-                val label = when (directory.name.lowercase()) {
-                    "java" -> "JAVA"
-                    "kotlin" -> "KOTLIN"
-                    "native", "cpp" -> "C/C++"
-                    else -> "SOURCE"
-                }
-                val absolute = directory.absolutePath
-                val canonical = runCatching { directory.canonicalPath }.getOrDefault(absolute)
-                put(absolute, label)
-                put(canonical, label)
-            }
-        }
+    val moduleByCanonicalPath = remember(project, declaredModules) {
+        declaredModules.mapNotNull { module ->
+            val directory = File(project, module.path)
+            runCatching { directory.canonicalPath }.getOrNull()?.let { it to module }
+        }.toMap()
     }
     val visibleEntries = state.tree
     val displayEntries = remember(visibleEntries, sourceRoots) {
@@ -887,6 +880,7 @@ private fun FileTreePanel(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 10.dp),
             ) {
@@ -900,14 +894,7 @@ private fun FileTreePanel(
                     }
                     val insideJavaSourceRoot = entryPath != null && javaSourceRootPaths.any { entryPath.startsWith(it) }
                     val insideKotlinSourceRoot = entryPath != null && kotlinSourceRootPaths.any { entryPath.startsWith(it) }
-                    val sourceRootPath = runCatching { entry.file.canonicalPath }.getOrDefault(entry.file.absolutePath)
-                    val sourceRootLabel = sourceRootLabels[sourceRootPath] ?: sourceRootLabels[entry.file.absolutePath]
-                    val sourceRootColor = when (sourceRootLabel) {
-                        "KOTLIN" -> IdeColors.Kotlin
-                        "JAVA" -> IdeColors.Xml
-                        "C/C++" -> IdeColors.Cpp
-                        else -> MaterialTheme.colorScheme.outline
-                    }
+                    val module = entryPath?.toString()?.let(moduleByCanonicalPath::get)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -945,7 +932,21 @@ private fun FileTreePanel(
                             Spacer(Modifier.width(14.dp))
                         }
                         Spacer(Modifier.width(4.dp))
-                        ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
+                        when {
+                            module != null -> Icon(
+                                IdeIcons.app,
+                                contentDescription = null,
+                                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                                tint = if (module.type.isAndroid) IdeColors.Android else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            entry.isDirectory && entry.displayName != entry.file.name -> Icon(
+                                IdeIcons.packageBox,
+                                contentDescription = null,
+                                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            else -> ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
+                        }
                         Text(
                             entry.displayName,
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -955,16 +956,6 @@ private fun FileTreePanel(
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
-                        if (sourceRootLabel != null) {
-                            Text(
-                                sourceRootLabel,
-                                color = sourceRootColor,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                        }
                         // The menu is opened by long-press, not a permanent three-dot button on every row.
                         Box(Modifier.size(1.dp)) {
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
