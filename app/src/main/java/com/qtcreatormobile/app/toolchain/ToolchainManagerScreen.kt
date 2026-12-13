@@ -11,13 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qtcreatormobile.app.ide.IdeIcons
 import com.qtcreatormobile.projectmodel.AndroidSdkLevels
 import com.qtcreatormobile.projectmodel.Language
 
@@ -52,7 +45,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                Icon(IdeIcons.arrowBack, contentDescription = "Voltar")
             }
             Column(Modifier.weight(1f)) {
                 Text("SDK e Toolchains", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -80,7 +73,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
                     is ToolchainUiState.Paused -> "Retomar downloads"
                     else -> "Instalar / tentar novamente"
                 },
-                actionEnabled = nativeState !is ToolchainUiState.Installed,
+                actionEnabled = nativeState !is ToolchainUiState.Installed && nativeState !is ToolchainUiState.Extracting && nativeState !is ToolchainUiState.Integrating,
                 onAction = {
                     when (nativeState) {
                         is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
@@ -106,7 +99,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
                     is ToolchainUiState.Paused -> "Retomar downloads"
                     else -> "Instalar Kotlin"
                 },
-                actionEnabled = kotlinState !is ToolchainUiState.Installed,
+                actionEnabled = kotlinState !is ToolchainUiState.Installed && kotlinState !is ToolchainUiState.Extracting && kotlinState !is ToolchainUiState.Integrating,
                 onAction = {
                     when (kotlinState) {
                         is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
@@ -166,19 +159,11 @@ private fun ToolchainCard(
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Icon(
-                    imageVector = when (state) {
-                        ToolchainUiState.Installed -> Icons.Default.CheckCircle
-                        is ToolchainUiState.Failed -> Icons.Default.Error
-                        else -> Icons.Default.CloudDownload
-                    },
-                    contentDescription = null,
-                    tint = when (state) {
-                        ToolchainUiState.Installed -> MaterialTheme.colorScheme.primary
-                        is ToolchainUiState.Failed -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                when (state) {
+                    ToolchainUiState.Installed -> Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    is ToolchainUiState.Failed -> Text("!", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    else -> Icon(IdeIcons.code, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
 
             details.forEach { detail ->
@@ -212,14 +197,13 @@ private fun ToolchainCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onAction, enabled = actionEnabled) {
-                    Icon(
-                        imageVector = when (state) {
-                            is ToolchainUiState.Downloading -> Icons.Default.Pause
-                            is ToolchainUiState.Paused -> Icons.Default.PlayArrow
-                            else -> Icons.Default.CloudDownload
+                    Text(
+                        when (state) {
+                            is ToolchainUiState.Downloading -> "Ⅱ"
+                            is ToolchainUiState.Paused -> "▶"
+                            else -> "↓"
                         },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.size(7.dp))
                     Text(actionLabel)
