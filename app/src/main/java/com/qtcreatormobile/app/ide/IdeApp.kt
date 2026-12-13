@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.qtcreatormobile.app.ai.AiProvidersScreen
 import com.qtcreatormobile.app.ai.AiViewModel
+import com.qtcreatormobile.app.toolchain.ToolchainManagerScreen
+import com.qtcreatormobile.app.toolchain.ToolchainViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 
@@ -57,6 +59,7 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     val appearance by viewModel.settings.appearance.collectAsStateWithLifecycle()
     val keystoreViewModel: KeystoreViewModel = viewModel()
     val aiViewModel: AiViewModel = viewModel()
+    val toolchainViewModel: ToolchainViewModel = viewModel()
     val aiState by aiViewModel.state.collectAsStateWithLifecycle()
     // Rota de configuracoes: null = fechado; "hub" = menu; demais = subtelas.
     var route by remember { mutableStateOf<String?>(null) }
@@ -92,6 +95,7 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
                 "appearance" -> AppearanceScreen(appearance, viewModel.settings::updateAppearance, back)
                 "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
                 "keystore" -> KeystoreScreen(keystoreViewModel, back)
+                "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back)
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
                 "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
                 "about" -> AboutScreen(back)
