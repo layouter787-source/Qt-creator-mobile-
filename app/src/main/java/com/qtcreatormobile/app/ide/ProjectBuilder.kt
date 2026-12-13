@@ -439,7 +439,7 @@ class ProjectBuilder(private val app: Application) {
         return """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$packageName">
     <uses-sdk android:minSdkVersion="$minSdk" android:targetSdkVersion="$targetSdk" />
-    <application android:label="$escapedName" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:hasCode="${!native}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="$escapedName" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:hasCode="${!native}" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="$activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             $nativeMeta
