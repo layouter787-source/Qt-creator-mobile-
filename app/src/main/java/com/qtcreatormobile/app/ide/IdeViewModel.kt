@@ -820,6 +820,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     fun moveEntry(source: File, destinationRelativePath: String): String? {
         val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
         val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
+        if (source.absolutePath != from.absolutePath) return "Operações em links simbólicos não são suportadas."
         val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
             ?: return "A pasta de destino não existe ou está fora do projeto."
         if (from == root || !from.toPath().startsWith(root.toPath())) return "Não é permitido mover a raiz do projeto."
