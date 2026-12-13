@@ -3,6 +3,8 @@ package com.qtcreatormobile.app.ide
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +94,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
-    val drawerWidth = (configuration.screenWidthDp * 0.84f).coerceAtMost(340f).dp
+    val drawerWidth = (configuration.screenWidthDp * 0.88f).coerceIn(280f, 360f).coerceAtMost(configuration.screenWidthDp.toFloat()).dp
     val maxBuildPanelHeight = (configuration.screenHeightDp * 0.72f).coerceAtLeast(180f)
     var buildPanelHeight by remember { mutableFloatStateOf(320f.coerceAtMost(maxBuildPanelHeight)) }
 
@@ -211,7 +213,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .height(buildPanelHeight.dp)
-                            .background(MaterialTheme.colorScheme.surface),
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     ) {
                         Box(
                             modifier = Modifier.fillMaxWidth()
@@ -256,8 +259,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 Row(modifier = Modifier.fillMaxSize()) {
                     Surface(
                         modifier = Modifier.fillMaxHeight().width(drawerWidth).statusBarsPadding().navigationBarsPadding(),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 8.dp,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        shadowElevation = 12.dp,
                     ) {
                         FileTreePanel(
                             state = state,
@@ -448,142 +451,194 @@ private fun FileTreePanel(
 ) {
     var treeQuery by remember(project) { mutableStateOf("") }
     var headerMenu by remember { mutableStateOf(false) }
-    val visibleEntries = if (treeQuery.isBlank()) state.tree else {
-        val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
-        val keep = matches.flatMap { entry ->
-            generateSequence(entry.file.parentFile) { it.parentFile }
-                .takeWhile { it != null && it.absolutePath.startsWith(project.absolutePath) }
-                .mapNotNull { it?.absolutePath }
-        }.toSet() + matches.map { it.file.absolutePath }
-        state.tree.filter { it.file.absolutePath in keep }
+    var viewMenu by remember { mutableStateOf(false) }
+    var selectedPath by remember(project) { mutableStateOf<String?>(null) }
+
+    val visibleEntries = remember(state.tree, treeQuery, project) {
+        if (treeQuery.isBlank()) state.tree else {
+            val matches = state.tree.filter { it.file.name.contains(treeQuery.trim(), ignoreCase = true) }
+            val keep = matches.flatMap { entry ->
+                generateSequence(entry.file.parentFile) { it.parentFile }
+                    .takeWhile { it != null && it.absolutePath.startsWith(project.absolutePath) }
+                    .mapNotNull { it?.absolutePath }
+            }.toSet() + matches.map { it.file.absolutePath }
+            state.tree.filter { it.file.absolutePath in keep }
+        }
     }
+
     Column(modifier = Modifier.fillMaxSize()) {
+        // Compact project identity and tree-wide actions: no oversized title row.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                project.name.uppercase(),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ProjectTreeIcon(project, isDirectory = true, expanded = true)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    project.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${state.tree.size} itens visíveis",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
             Box {
                 IconButton(onClick = { headerMenu = true }, modifier = Modifier.size(36.dp)) {
                     Icon(IdeIcons.more, contentDescription = "Ações da árvore", modifier = Modifier.size(17.dp))
                 }
                 DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
-                    DropdownMenuItem(text = { Text("Atualizar") }, onClick = { headerMenu = false; onRefresh() })
                     DropdownMenuItem(text = { Text("Novo arquivo na raiz") }, onClick = {
-                        headerMenu = false
-                        onDialog(TreeDialog.NewFile(project))
+                        headerMenu = false; onDialog(TreeDialog.NewFile(project))
                     })
                     DropdownMenuItem(text = { Text("Nova pasta na raiz") }, onClick = {
-                        headerMenu = false
-                        onDialog(TreeDialog.NewFolder(project))
+                        headerMenu = false; onDialog(TreeDialog.NewFolder(project))
                     })
-                    DropdownMenuItem(
-                        text = { Text((if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ " else "") + "Ordenar por nome") },
-                        onClick = {
-                            headerMenu = false
-                            onSortChange(ProjectFiles.TreeSort.NAME)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text((if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ " else "") + "Ordenar por tipo") },
-                        onClick = {
-                            headerMenu = false
-                            onSortChange(ProjectFiles.TreeSort.TYPE)
-                        },
-                    )
-                    DropdownMenuItem(text = { Text("Expandir todas as pastas") }, onClick = {
-                        headerMenu = false
-                        onSetAllExpanded(true)
+                    DropdownMenuItem(text = { Text("Atualizar árvore") }, onClick = {
+                        headerMenu = false; onRefresh()
                     })
-                    DropdownMenuItem(text = { Text("Recolher todas as pastas") }, onClick = {
-                        headerMenu = false
-                        onSetAllExpanded(false)
+                    DropdownMenuItem(text = { Text("Expandir todas") }, onClick = {
+                        headerMenu = false; onSetAllExpanded(true)
+                    })
+                    DropdownMenuItem(text = { Text("Recolher todas") }, onClick = {
+                        headerMenu = false; onSetAllExpanded(false)
+                    })
+                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ Ordenar por nome" else "Ordenar por nome"), onClick = {
+                        headerMenu = false; onSortChange(ProjectFiles.TreeSort.NAME)
+                    })
+                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ Ordenar por tipo" else "Ordenar por tipo"), onClick = {
+                        headerMenu = false; onSortChange(ProjectFiles.TreeSort.TYPE)
                     })
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = state.treeMode == ProjectFiles.TreeMode.PROJECT,
-                onClick = { onModeChange(ProjectFiles.TreeMode.PROJECT) },
-                label = { Text("Projeto") },
-            )
-            FilterChip(
-                selected = state.treeMode == ProjectFiles.TreeMode.ALL_FILES,
-                onClick = { onModeChange(ProjectFiles.TreeMode.ALL_FILES) },
-                label = { Text("Todos os ficheiros") },
-            )
+
+        // IntelliJ-style view selector, reduced to a single compact control on phones.
+        Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 5.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
+                    .clickable { viewMenu = true }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (state.treeMode == ProjectFiles.TreeMode.PROJECT) "Project" else "All files",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(IdeIcons.more, contentDescription = "Alterar visualização", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                DropdownMenuItem(text = { Text("Project") }, onClick = {
+                    viewMenu = false; onModeChange(ProjectFiles.TreeMode.PROJECT)
+                })
+                DropdownMenuItem(text = { Text("All files") }, onClick = {
+                    viewMenu = false; onModeChange(ProjectFiles.TreeMode.ALL_FILES)
+                })
+            }
         }
+
         OutlinedTextField(
             value = treeQuery,
             onValueChange = { treeQuery = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(48.dp),
             singleLine = true,
-            placeholder = { Text("Filtrar arquivos e pastas") },
+            textStyle = MaterialTheme.typography.bodySmall,
+            placeholder = { Text("Pesquisar ficheiros…", style = MaterialTheme.typography.bodySmall) },
+            shape = RoundedCornerShape(10.dp),
         )
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(visibleEntries, key = { it.file.absolutePath }) { entry ->
-                var menu by remember { mutableStateOf(false) }
-                val expanded = entry.file.absolutePath in state.expanded
-                val active = state.activeFile?.absolutePath == entry.file.absolutePath
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .clickable { if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file) }
-                        .heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
-                        .padding(start = (10 + entry.depth * 12).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (entry.isDirectory) (if (expanded) "▾" else "›") else " ",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
-                    Text(
-                        entry.file.name,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) {
-                            Icon(IdeIcons.more, contentDescription = "Ações", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (entry.isDirectory) {
-                                DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
-                                    menu = false
-                                    onDialog(TreeDialog.NewFile(entry.file))
+
+        if (visibleEntries.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    if (treeQuery.isBlank()) "Este projeto ainda não tem ficheiros." else "Nenhum resultado.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 12.dp),
+            ) {
+                items(visibleEntries, key = { it.file.absolutePath }) { entry ->
+                    var menu by remember(entry.file.absolutePath) { mutableStateOf(false) }
+                    val expanded = entry.file.absolutePath in state.expanded
+                    val active = state.activeFile?.absolutePath == entry.file.absolutePath
+                    val focused = selectedPath == entry.file.absolutePath
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 38.dp)
+                            .background(
+                                when {
+                                    active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    focused -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                    else -> Color.Transparent
+                                }
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    selectedPath = entry.file.absolutePath
+                                    if (entry.isDirectory) onToggle(entry.file) else onOpen(entry.file)
+                                },
+                                onLongClick = {
+                                    selectedPath = entry.file.absolutePath
+                                    menu = true
+                                },
+                            )
+                            .padding(start = (8 + entry.depth * 13).dp, end = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (entry.isDirectory) if (expanded) "⌄" else "›" else "",
+                            modifier = Modifier.width(16.dp),
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
+                        Text(
+                            entry.file.name,
+                            modifier = Modifier.weight(1f).padding(start = 7.dp, top = 5.dp, bottom = 5.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Box {
+                            IconButton(onClick = { selectedPath = entry.file.absolutePath; menu = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(IdeIcons.more, contentDescription = "Ações de ${entry.file.name}", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (entry.isDirectory) {
+                                    DropdownMenuItem(text = { Text("Novo arquivo") }, onClick = {
+                                        menu = false; onDialog(TreeDialog.NewFile(entry.file))
+                                    })
+                                    DropdownMenuItem(text = { Text("Nova pasta") }, onClick = {
+                                        menu = false; onDialog(TreeDialog.NewFolder(entry.file))
+                                    })
+                                } else {
+                                    DropdownMenuItem(text = { Text("Abrir") }, onClick = {
+                                        menu = false; onOpen(entry.file)
+                                    })
+                                }
+                                DropdownMenuItem(text = { Text("Renomear") }, onClick = {
+                                    menu = false; onDialog(TreeDialog.Rename(entry.file))
                                 })
-                                DropdownMenuItem(text = { Text("Nova pasta") }, onClick = {
-                                    menu = false
-                                    onDialog(TreeDialog.NewFolder(entry.file))
+                                DropdownMenuItem(text = { Text("Excluir") }, onClick = {
+                                    menu = false; onDialog(TreeDialog.Delete(entry.file))
                                 })
                             }
-                            DropdownMenuItem(text = { Text("Renomear") }, onClick = {
-                                menu = false
-                                onDialog(TreeDialog.Rename(entry.file))
-                            })
-                            DropdownMenuItem(text = { Text("Excluir") }, onClick = {
-                                menu = false
-                                onDialog(TreeDialog.Delete(entry.file))
-                            })
                         }
                     }
                 }
@@ -591,7 +646,6 @@ private fun FileTreePanel(
         }
     }
 }
-
 
 private data class ProjectTreeBadge(val label: String, val color: Color)
 
