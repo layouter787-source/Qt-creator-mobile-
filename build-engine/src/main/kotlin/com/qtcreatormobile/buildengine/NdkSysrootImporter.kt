@@ -26,7 +26,8 @@ data class NdkImportResult(
  *
  * Seguranca: entradas com `..` (zip-slip) abortam a importacao. A extracao e feita numa pasta
  * temporaria e so substitui o sysroot atual depois de validada, entao uma importacao interrompida
- * ou invalida nunca deixa um sysroot pela metade.
+ * ou invalida nunca deixa um sysroot pela metade. A troca em si preserva o sysroot antigo como
+ * `<sysroot>.old` e o restaura se a troca falhar (ou se o app for encerrado no meio dela).
  *
  * @param keptTriples arquiteturas de destino mantidas (as demais sao descartadas para poupar espaco
  *   e tempo). Por padrao arm64 e arm 32-bits, que cobrem os aparelhos Android reais.
@@ -140,9 +141,15 @@ class NdkSysrootImporter(
         return relative
     }
 
+    private fun backupDirFor(sysrootDir: File): File =
+        File(sysrootDir.absoluteFile.parentFile, sysrootDir.name + ".old")
+
     private fun prepareStaging(sysrootDir: File): File {
         val parent = sysrootDir.absoluteFile.parentFile ?: throw IOException("Pasta de destino invalida: $sysrootDir")
         parent.mkdirs()
+        // Recuperacao: o app pode ter sido encerrado no meio de uma troca anterior, deixando so o backup.
+        val backup = backupDirFor(sysrootDir)
+        if (!sysrootDir.exists() && backup.isDirectory) backup.renameTo(sysrootDir)
         val staging = File(parent, sysrootDir.name + ".importing")
         staging.deleteRecursively()
         if (!staging.mkdirs()) throw IOException("Nao foi possivel criar a pasta temporaria ${staging.path}")
@@ -168,13 +175,33 @@ class NdkSysrootImporter(
             )
         }
         result.ndkRevision?.let { File(staging, VERSION_FILE).writeText(it) }
-        sysrootDir.deleteRecursively()
-        if (!staging.renameTo(sysrootDir)) {
-            // rename pode falhar entre sistemas de arquivos diferentes; copiar e apagar resolve.
-            staging.copyRecursively(sysrootDir, overwrite = true)
-            staging.deleteRecursively()
-        }
+        swapIn(staging, sysrootDir)
         return result
+    }
+
+    /**
+     * Troca o sysroot atual pelo novo preservando o antigo como backup ate o novo estar no lugar.
+     * Se a troca falhar, o antigo e restaurado; nunca fica sem sysroot por causa de uma importacao.
+     */
+    private fun swapIn(staging: File, sysrootDir: File) {
+        val backup = backupDirFor(sysrootDir)
+        backup.deleteRecursively()
+        val hadOld = sysrootDir.exists()
+        if (hadOld && !sysrootDir.renameTo(backup)) {
+            throw IOException("Nao foi possivel preservar o sysroot atual antes de substituir; ele foi mantido.")
+        }
+        try {
+            if (!staging.renameTo(sysrootDir)) {
+                // rename pode falhar entre sistemas de arquivos diferentes; copiar e apagar resolve.
+                staging.copyRecursively(sysrootDir, overwrite = true)
+                staging.deleteRecursively()
+            }
+        } catch (e: Throwable) {
+            sysrootDir.deleteRecursively()
+            if (hadOld) backup.renameTo(sysrootDir)
+            throw e
+        }
+        backup.deleteRecursively()
     }
 
     /** Resolve [relative] dentro de [root] recusando qualquer caminho que escape dele (zip-slip). */
