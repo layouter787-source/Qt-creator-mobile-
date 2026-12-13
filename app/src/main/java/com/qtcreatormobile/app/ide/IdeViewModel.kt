@@ -97,7 +97,6 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         parentFile?.mkdirs()
     }
     private val buildLogLock = Any()
-    private var activeBuildStepId: Long? = null
     private var logcatJob: Job? = null
     @Volatile private var logcatProcess: Process? = null
 
@@ -154,44 +153,23 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onBuildOutput(event: ProcessOutputEvent) {
+        // COMMAND/STDOUT/STDERR/EXIT ficam no Log em tempo real.
+        // Steps é alimentado pelas etapas reais do BuildPipeline no fim do estágio,
+        // evitando contar compiladores internos e resumos duplicados como duas tarefas.
         appendBuildLog(event.channel, event.message)
-        when (event.channel) {
-            "COMMAND" -> {
-                val id = System.nanoTime()
-                activeBuildStepId = id
-                _state.update { current ->
-                    current.copy(buildSteps = current.buildSteps + BuildStepEntry(id, event.message, "RUNNING"))
-                }
-            }
-            "EXIT" -> {
-                val id = activeBuildStepId
-                if (id != null) {
-                    val code = event.message.substringAfter("exitCode=", "unknown").toIntOrNull()
-                    _state.update { current ->
-                        current.copy(buildSteps = current.buildSteps.map { step ->
-                            if (step.id == id) step.copy(
-                                status = if (code == 0) "SUCCESS" else "FAILED",
-                                detail = event.message,
-                            ) else step
-                        })
-                    }
-                    activeBuildStepId = null
-                }
-            }
-            "STEP_OK", "STEP_ERROR" -> {
-                val parts = event.message.split(':', limit = 2)
-                val id = System.nanoTime()
-                _state.update { current ->
-                    current.copy(
-                        buildSteps = current.buildSteps + BuildStepEntry(
-                            id,
-                            parts.first(),
-                            if (event.channel == "STEP_OK") "SUCCESS" else "FAILED",
-                            parts.getOrNull(1).orEmpty().trim(),
-                        )
-                    )
-                }
-            }
+        if (event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
+
+        val parts = event.message.split(':', limit = 2)
+        val id = System.nanoTime()
+        _state.update { current ->
+            current.copy(
+                buildSteps = current.buildSteps + BuildStepEntry(
+                    id,
+                    parts.first(),
+                    if (event.channel == "STEP_OK") "SUCCESS" else "FAILED",
+                    parts.getOrNull(1).orEmpty().trim(),
+                )
+            )
         }
     }
 
@@ -602,7 +580,6 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (_state.value.build is BuildPanelState.Running) return
         saveAll()
-        activeBuildStepId = null
         _state.update {
             it.copy(
                 build = BuildPanelState.Running("Preparando", variant),
