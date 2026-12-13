@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -307,14 +308,16 @@ internal fun BuildModulesDialog(
                             if (!directory.exists()) require(directory.mkdirs()) {
                                 "Não foi possível criar a pasta do módulo '${module.id}'."
                             }
-                            val sourceRelative = when (module.type) {
-                                BuildModuleType.NATIVE_LIBRARY -> "src/main/cpp"
-                                BuildModuleType.ANDROID_APP, BuildModuleType.ANDROID_LIBRARY,
-                                BuildModuleType.JAVA_LIBRARY -> "src/main/java"
-                            }
-                            val source = File(directory, sourceRelative)
-                            if (!source.exists()) require(source.mkdirs()) {
-                                "Não foi possível criar a source root de '${module.id}'."
+                            if (module.path != ".") {
+                                val sourceRelative = when (module.type) {
+                                    BuildModuleType.NATIVE_LIBRARY -> "src/main/cpp"
+                                    BuildModuleType.ANDROID_APP, BuildModuleType.ANDROID_LIBRARY,
+                                    BuildModuleType.JAVA_LIBRARY -> "src/main/java"
+                                }
+                                val source = File(directory, sourceRelative)
+                                if (!source.exists()) require(source.mkdirs()) {
+                                    "Não foi possível criar a source root de '${module.id}'."
+                                }
                             }
                         }
                         BuildWorkspaceEditor.save(root, toSave)
