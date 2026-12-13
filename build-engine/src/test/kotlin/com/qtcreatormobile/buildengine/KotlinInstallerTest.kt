@@ -3,6 +3,7 @@ package com.qtcreatormobile.buildengine
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -22,12 +23,15 @@ class KotlinInstallerTest {
         tempDir.deleteRecursively()
     }
 
-    private fun zipBytes(entries: Map<String, String>): ByteArray {
+    private fun zipBytes(entries: Map<String, String>): ByteArray =
+        zipBytesWithBinaryEntries(entries.mapValues { it.value.toByteArray() })
+
+    private fun zipBytesWithBinaryEntries(entries: Map<String, ByteArray>): ByteArray {
         val f = File(tempDir, "z-${System.nanoTime()}.zip")
         ZipOutputStream(f.outputStream()).use { zip ->
             entries.forEach { (name, content) ->
                 zip.putNextEntry(ZipEntry(name))
-                zip.write(content.toByteArray())
+                zip.write(content)
                 zip.closeEntry()
             }
         }
@@ -62,11 +66,18 @@ class KotlinInstallerTest {
 
     @Test
     fun `installs the compiler jars and Compose libraries`() {
-        val compilerZip = zipBytes(
+        val jansiJar = zipBytes(
             mapOf(
-                "kotlinc/bin/kotlinc" to "fake launcher",
-                "kotlinc/lib/kotlin-preloader.jar" to "preloader bytes",
-                "kotlinc/lib/kotlin-compiler.jar" to "compiler bytes",
+                "org/fusesource/jansi/internal/native/Linux/arm64/libjansi.so" to "glibc native bytes",
+                "org/fusesource/jansi/AnsiConsole.class" to "JAnsi class bytes",
+            )
+        )
+        val compilerZip = zipBytesWithBinaryEntries(
+            mapOf(
+                "kotlinc/bin/kotlinc" to "fake launcher".toByteArray(),
+                "kotlinc/lib/kotlin-preloader.jar" to "preloader bytes".toByteArray(),
+                "kotlinc/lib/kotlin-compiler.jar" to "compiler bytes".toByteArray(),
+                "kotlinc/lib/jansi-2.4.0.jar" to jansiJar,
             )
         )
         val downloader = object : Downloader {
@@ -92,6 +103,10 @@ class KotlinInstallerTest {
         assertTrue(File(installRoot, "lib/kotlin-preloader.jar").isFile)
         assertTrue(File(installRoot, ".kotlin-version").readText() == ComposeMaterial3Artifacts.KOTLIN_VERSION)
         assertTrue(File(installRoot, "bin/kotlinc").isFile)
+        ZipFile(File(installRoot, "lib/jansi-2.4.0.jar")).use { jansi ->
+            assertTrue(jansi.getEntry("org/fusesource/jansi/internal/native/Linux/arm64/libjansi.so") == null)
+            assertTrue(jansi.getEntry("org/fusesource/jansi/AnsiConsole.class") != null)
+        }
         val libsDir = File(installRoot, "compose-libs")
         assertTrue(File(libsDir, "runtime-1.12.0.jar").exists())
         assertTrue(File(libsDir, "material3-1.4.0.jar").exists())

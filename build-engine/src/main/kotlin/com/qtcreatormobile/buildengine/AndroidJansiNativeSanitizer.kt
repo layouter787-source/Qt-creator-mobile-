@@ -31,7 +31,11 @@ internal object AndroidJansiNativeSanitizer {
         if (!toolchainRoot.isDirectory) return emptyList()
 
         val jars = toolchainRoot.walkTopDown()
-            .filter { it.isFile && it.extension.equals("jar", ignoreCase = true) }
+            .filter {
+                it.isFile &&
+                    it.extension.equals("jar", ignoreCase = true) &&
+                    it.name.contains("jansi", ignoreCase = true)
+            }
             .toList()
 
         return jars.filter(::removeUnsupportedPayload)
