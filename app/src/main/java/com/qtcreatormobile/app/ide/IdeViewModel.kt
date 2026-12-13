@@ -1,6 +1,9 @@
 package com.qtcreatormobile.app.ide
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Process as AndroidProcess
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import com.qtcreatormobile.buildengine.ProcessOutputEvent
 import java.text.SimpleDateFormat
@@ -296,6 +300,63 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         e.message ?: "Dados inválidos."
     } catch (e: Exception) {
         "Falha ao criar o projeto: ${e.message}"
+    }
+
+    /**
+     * Imports a user-selected image as the Android launcher icon. The operation is staged in temporary
+     * files first, so a failed decode/write never leaves a partially replaced icon set.
+     */
+    fun setProjectIcon(entry: ProjectEntry, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val result = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: error("Não foi possível abrir a imagem selecionada.")
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "O ficheiro selecionado não é uma imagem válida." }
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                val sample = Integer.highestOneBit((largest / 1024).coerceAtLeast(1))
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val decoded = app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    ?: error("Não foi possível descodificar a imagem.")
+                try {
+                    val densities = listOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
+                    val staged = densities.map { (density, pixels) ->
+                        val folder = File(entry.dir, "res/mipmap-$density")
+                        folder.mkdirs()
+                        val target = File(folder, "ic_launcher.png")
+                        val temporary = File(folder, "ic_launcher.png.tmp")
+                        val scaled = Bitmap.createScaledBitmap(decoded, pixels, pixels, true)
+                        try {
+                            FileOutputStream(temporary).use { output ->
+                                check(scaled.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Falha ao codificar o ícone." }
+                                output.fd.sync()
+                            }
+                        } finally {
+                            if (scaled !== decoded) scaled.recycle()
+                        }
+                        temporary to target
+                    }
+                    staged.forEach { (temporary, target) ->
+                        if (!temporary.renameTo(target)) {
+                            temporary.copyTo(target, overwrite = true)
+                            temporary.delete()
+                        }
+                    }
+                } finally {
+                    decoded.recycle()
+                }
+            }
+            _state.update { current ->
+                current.copy(
+                    projects = scanProjects(),
+                    notice = result.fold(
+                        { "Ícone do projeto '${entry.name}' atualizado." },
+                        { "Não foi possível alterar o ícone: ${it.message ?: "erro desconhecido"}" },
+                    ),
+                )
+            }
+        }
     }
 
     fun suggestPackage(name: String): String = ProjectNames.suggestPackage(name)
