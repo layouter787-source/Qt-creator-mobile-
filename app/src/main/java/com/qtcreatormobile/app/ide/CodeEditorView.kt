@@ -59,21 +59,26 @@ internal fun CodeEditorView(
         },
     )
 
-    LaunchedEffect(revision, file.absolutePath, jumpLine) {
+    LaunchedEffect(revision, file.absolutePath) {
         val editor = handle.editor ?: return@LaunchedEffect
         handle.loading = true
         handle.loadedPath = null
         try {
             editor.load(file.name, text)
             handle.loadedPath = file.absolutePath
-            if (jumpLine != null) {
-                editor.jumpToLine(jumpLine)
-                onJumped()
-            }
         } catch (error: Throwable) {
             onError("Não foi possível abrir " + file.name + ": " + (error.message ?: error.javaClass.simpleName))
         } finally {
             handle.loading = false
+        }
+    }
+
+    LaunchedEffect(jumpLine, revision) {
+        val line = jumpLine ?: return@LaunchedEffect
+        val editor = handle.editor ?: return@LaunchedEffect
+        if (handle.loadedPath == file.absolutePath) {
+            editor.jumpToLine(line)
+            onJumped()
         }
     }
 }
