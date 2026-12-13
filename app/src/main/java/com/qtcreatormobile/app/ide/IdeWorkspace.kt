@@ -116,6 +116,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     // The right tool window is an overlay, mirroring CodeAssist's phone-only AI drawer.
     val aiPanelWidth = (configuration.screenWidthDp - 48f).coerceAtLeast(0f).coerceAtMost(420f).dp
     val aiPanelOffset by animateDpAsState(if (aiOpen) 0.dp else aiPanelWidth, label = "workspaceRightTool")
+    val aiPanelWidthPx = with(densityState) { aiPanelWidth.toPx() }
+    val aiEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     // BuildDock detents: collapsed bar (60 dp), half (~60% of the view), and full.
     val maxBuildPanelHeight = (configuration.screenHeightDp * 0.90f).coerceAtLeast(240f)
     val buildHalfHeight = (maxBuildPanelHeight * 0.60f).coerceAtLeast(180f)
@@ -147,15 +149,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(drawerWidth) {
-                    // Edge-open and drawer-swipe-close gestures. Only the 24 dp leading edge
-                    // can open a closed drawer, so the editor's horizontal pan is not stolen.
+                .pointerInput(drawerWidth, aiPanelWidth) {
+                    // Edge gestures mirror the two CodeAssist mobile tool windows. Only a
+                    // 24 dp edge strip can open either drawer; ordinary editor pans stay owned
+                    // by the editor. A horizontal swipe inside an open panel closes it.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val wasOpen = panel == Panel.FILES || panel == Panel.SEARCH
-                        val canOpen = !wasOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= drawerEdgeSwipePx
-                        val canClose = wasOpen && down.position.x <= drawerWidthPx
-                        if (!canOpen && !canClose) return@awaitEachGesture
+                        val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH
+                        val canOpenLeft = !leftOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= drawerEdgeSwipePx
+                        val canCloseLeft = leftOpen && down.position.x <= drawerWidthPx
+                        val canOpenRight = !aiOpen && !leftOpen && panel != Panel.BUILD &&
+                            down.position.x >= size.width - aiEdgeSwipePx
+                        val canCloseRight = aiOpen && down.position.x >= size.width - aiPanelWidthPx
+                        if (!canOpenLeft && !canCloseLeft && !canOpenRight && !canCloseRight) return@awaitEachGesture
 
                         var totalX = 0f
                         var totalY = 0f
@@ -169,12 +175,11 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             if (!claimed && kotlin.math.abs(totalX) > viewConfiguration.touchSlop &&
                                 kotlin.math.abs(totalX) > kotlin.math.abs(totalY)
                             ) {
-                                if (canOpen && totalX > 0f) {
-                                    panel = Panel.FILES
-                                    claimed = true
-                                } else if (canClose && totalX < 0f) {
-                                    panel = Panel.NONE
-                                    claimed = true
+                                when {
+                                    canOpenLeft && totalX > 0f -> { panel = Panel.FILES; claimed = true }
+                                    canCloseLeft && totalX < 0f -> { panel = Panel.NONE; claimed = true }
+                                    canOpenRight && totalX < 0f -> { aiOpen = true; claimed = true }
+                                    canCloseRight && totalX > 0f -> { aiOpen = false; claimed = true }
                                 }
                             }
                             if (claimed) change.consume()
@@ -344,6 +349,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         onAi = { panel = Panel.NONE; aiOpen = !aiOpen },
                         onBuild = { aiOpen = false; panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
                         onSettings = onSettings,
+                        buildRunning = state.build is BuildPanelState.Running,
+                        buildSucceeded = (state.build as? BuildPanelState.Done)?.outcome?.succeeded == true,
+                        buildFailed = state.build is BuildPanelState.Done &&
+                            (state.build as? BuildPanelState.Done)?.outcome?.succeeded == false,
                     )
                 }
             }
@@ -825,6 +834,9 @@ private fun WorkspaceBottomBar(
     onAi: () -> Unit,
     onBuild: () -> Unit,
     onSettings: () -> Unit,
+    buildRunning: Boolean,
+    buildSucceeded: Boolean,
+    buildFailed: Boolean,
 ) {
     var moreOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -850,7 +862,12 @@ private fun WorkspaceBottomBar(
         },
     ) {
         Column(Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.bottomDock)) {
-            Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().height(2.dp).background(
+                    if (buildRunning) IdeColors.Accent else Color.Transparent,
+                ),
+            )
+            Box(Modifier.fillMaxWidth().height(6.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.width(28.dp).height(4.dp).background(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
@@ -864,13 +881,22 @@ private fun WorkspaceBottomBar(
             ) {
                 WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
                 WorkspaceBottomItem(IdeIcons.code, "IA", aiOpen, onAi, Modifier.weight(1f))
+                WorkspaceBottomItem(
+                    IdeIcons.terminal,
+                    "Build",
+                    selected == Panel.BUILD,
+                    onBuild,
+                    Modifier.weight(1f),
+                    busy = buildRunning,
+                    statusColor = when {
+                        buildSucceeded -> IdeColors.Success
+                        buildFailed -> IdeColors.Error
+                        else -> null
+                    },
+                )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     WorkspaceBottomItem(IdeIcons.more, "Mais", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth())
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                        DropdownMenuItem(text = { Text("Painel de Build") }, onClick = {
-                            moreOpen = false
-                            onBuild()
-                        })
                         DropdownMenuItem(text = { Text("Ajustes") }, onClick = {
                             moreOpen = false
                             onSettings()
@@ -889,6 +915,8 @@ private fun WorkspaceBottomItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    statusColor: Color? = null,
 ) {
     Box(
         modifier.fillMaxHeight().clickable(onClick = onClick),
@@ -907,6 +935,17 @@ private fun WorkspaceBottomItem(
                 modifier = Modifier.size(21.dp),
                 tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            when {
+                busy -> CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(8.dp),
+                    strokeWidth = 1.5.dp,
+                    color = IdeColors.Accent,
+                )
+                statusColor != null -> Box(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(6.dp)
+                        .background(statusColor, RoundedCornerShape(50)),
+                )
+            }
         }
     }
 }
