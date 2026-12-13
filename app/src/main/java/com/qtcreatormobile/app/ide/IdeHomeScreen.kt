@@ -160,10 +160,8 @@ fun IdeHomeScreen(
                         fontSize = 23.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    IconButton(onClick = onLogs, modifier = Modifier.size(IdeUiMetrics.Layout.touchTarget)) { Icon(IdeIcons.terminal, contentDescription = "Build logs", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.navigation)) }
-                    IconButton(onClick = onSettings) {
-                        Icon(IdeIcons.settings, contentDescription = "Configurações", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
-                    }
+                    HomeIconButton(IdeIcons.terminal, "Build logs", onLogs)
+                    HomeIconButton(IdeIcons.settings, "Configurações", onSettings)
                 }
 
                 Row(
@@ -334,9 +332,7 @@ fun IdeHomeScreen(
                                             )
                                         }
                                         Box {
-                                            IconButton(onClick = { menu = true }) {
-                                                Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-                                            }
+                                            HomeIconButton(IdeIcons.more, "Opções do projeto") { menu = true }
                                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                                 DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
                                                 DropdownMenuItem(text = { Text("Change app icon") }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
@@ -461,6 +457,20 @@ private fun HomeSidebarItem(
     }
 }
 @Composable
+private fun HomeIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.size(36.dp).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = HomePalette.Muted)
+    }
+}
+
+@Composable
 private fun HomeNavItem(
     label: String,
     icon: ImageVector,
@@ -517,9 +527,7 @@ private fun NewProjectTemplatePicker(
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(IdeIcons.arrowBack, contentDescription = "Voltar", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-            }
+            HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
                 Text("New Project", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text("Choose a starting point.", color = HomePalette.Muted, fontSize = 14.sp)
