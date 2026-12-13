@@ -3,12 +3,8 @@ package com.qtcreatormobile.buildengine
 import com.android.apksig.ApkSigner as AndroidApkSigner
 import com.android.apksig.ApkVerifier
 import java.io.File
-import java.io.FileInputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.KeyStore
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
 
 data class PackagingStepResult(
     val succeeded: Boolean,
@@ -78,54 +74,53 @@ class ApkSignerExecutor(
 
         val temporary = File(input.absoluteFile.parentFile ?: workingDir, input.nameWithoutExtension + ".signed.tmp.apk")
         temporary.delete()
+        var phase = "validar o APK e o keystore"
         return try {
-            val keyStore = loadKeyStore(keyStoreFile)
-            val key = keyStore.getKey(config.keyAlias, config.keyPassword.toCharArray()) as? PrivateKey
-                ?: error("A entrada '${config.keyAlias}' nao contem uma chave privada.")
-            val chain = keyStore.getCertificateChain(config.keyAlias)
-                ?.map { it as? X509Certificate ?: error("Certificado X.509 invalido no keystore.") }
-                ?: error("A cadeia de certificados do alias '${config.keyAlias}' esta vazia.")
+            val validation = KeystoreCrypto.validate(
+                keyStoreFile.toPath(), config.keystorePassword, config.keyPassword,
+            )
+            check(validation.valid) {
+                validation.error ?: "O keystore não contém uma chave privada utilizável."
+            }
 
-            val signerConfig = AndroidApkSigner.SignerConfig.Builder(config.keyAlias, key, chain).build()
+            phase = "abrir a chave de assinatura"
+            val material = KeystoreCrypto.signingMaterial(
+                keyStoreFile.toPath(), config.keystorePassword, config.keyAlias, config.keyPassword,
+            ) ?: error("Alias '${'$'}{config.keyAlias}' não encontrado ou senha da chave incorreta.")
+            check(material.certificateChain.isNotEmpty()) {
+                "A chave '${'$'}{config.keyAlias}' não possui certificado X.509."
+            }
+
+            phase = "assinar com apksig em processo"
+            val signerConfig = AndroidApkSigner.SignerConfig.Builder(
+                material.alias, material.privateKey, material.certificateChain,
+            ).build()
             AndroidApkSigner.Builder(listOf(signerConfig))
                 .setInputApk(input)
                 .setOutputApk(temporary)
                 .setMinSdkVersion(config.minSdkVersion)
+                .setV1SigningEnabled(config.minSdkVersion < 24)
+                .setV2SigningEnabled(true)
+                // Apksig alinha entries descomprimidas e bibliotecas nativas antes de assinar.
+                .setAlignmentPreserved(false)
                 .build()
                 .sign()
 
+            phase = "verificar a assinatura gerada"
             val verification = ApkVerifier.Builder(temporary)
                 .setMinCheckedPlatformVersion(config.minSdkVersion)
                 .build()
                 .verify()
             check(verification.isVerified) {
-                "A assinatura foi criada, mas a verificacao falhou: ${verification.errors.joinToString("; ")}"
+                "A assinatura foi criada, mas a verificação falhou: ${'$'}{verification.errors.joinToString("; ")}"
             }
 
+            phase = "publicar o APK assinado"
             Files.move(temporary.toPath(), input.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            PackagingStepResult(true, "APK assinado e verificado em processo.")
+            PackagingStepResult(true, "APK assinado, alinhado e verificado com apksig em processo.")
         } catch (error: Throwable) {
             temporary.delete()
-            PackagingStepResult(false, "Falha ao assinar APK: ${error.message ?: error.javaClass.simpleName}")
+            PackagingStepResult(false, "Falha ao ${'$'}{phase}: ${'$'}{error.message ?: error.javaClass.simpleName}")
         }
-    }
-
-    private fun loadKeyStore(file: File): KeyStore {
-        val requested = config.keystoreType?.takeIf { it.isNotBlank() }
-        val candidates = listOfNotNull(requested, "PKCS12", "JKS").distinct()
-        var lastFailure: Throwable? = null
-        for (type in candidates) {
-            try {
-                val store = KeyStore.getInstance(type)
-                FileInputStream(file).use { store.load(it, config.keystorePassword.toCharArray()) }
-                return store
-            } catch (failure: Throwable) {
-                lastFailure = failure
-            }
-        }
-        throw IllegalArgumentException(
-            "Nao foi possivel abrir o keystore como ${candidates.joinToString("/")}: ${lastFailure?.message}",
-            lastFailure,
-        )
     }
 }
