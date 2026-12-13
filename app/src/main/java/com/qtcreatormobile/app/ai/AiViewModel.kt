@@ -37,7 +37,9 @@ private const val SYSTEM_PROMPT =
     "Você é um assistente de programação dentro de uma IDE Android (QT Creator Mobile). " +
         "O usuário desenvolve apps Android em C++, Java e Kotlin e compila no próprio aparelho " +
         "(clang/NDK, javac, kotlinc, d8, aapt2). Responda no idioma do usuário, de forma objetiva, " +
-        "e coloque todo código em blocos cercados por ``` com a linguagem indicada."
+        "e coloque todo código em blocos cercados por ``` com a linguagem indicada. " +
+        "Quando receber CONTEXTO DO WORKSPACE, use os caminhos relativos e os conteúdos incluídos para analisar o projeto. " +
+        "Não afirme que leu ficheiros omitidos e nunca solicite nem exponha credenciais, tokens ou chaves privadas."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -191,7 +193,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         var omitted = 0
         for (file in files) {
             if (output.length >= 46_000) { omitted++; continue }
-            val source = runCatching { file.readText() }.getOrNull() ?: continue
+            val source = runCatching {
+                file.inputStream().reader().use { reader ->
+                    val buffer = CharArray(3_000)
+                    val count = reader.read(buffer)
+                    if (count <= 0) "" else String(buffer, 0, count)
+                }
+            }.getOrNull() ?: continue
             val safe = source.lineSequence().map { line ->
                 if (Regex("(?i)(password|token|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
                     "[linha omitida: possível credencial]"
