@@ -53,12 +53,10 @@ class D8Executor(
 
 /**
  * Assina o APK EM PROCESSO com apksig e verifica a assinatura antes de substituir o arquivo.
- * Evita iniciar uma segunda JVM so para assinar, o que em alguns JDKs para Android falha com
- * "Pointer tag ... was truncated" (tagged pointers). Origem: adaptado da branch
- * codex/amatch-creator-development.
+ * Não executa keytool/apksigner nem inicia uma JVM filha para tratar a chave ou assinar o pacote.
  *
- * O [processRunner] e mantido na assinatura por compatibilidade e nao e usado.
- * NAO verificado em aparelho: o comportamento de apksig em ART real depende do aparelho.
+ * O [processRunner] é mantido no construtor por compatibilidade e não é usado neste executor.
+ * A CI valida a assinatura no JVM; a validação final do comportamento no ART exige teste no aparelho.
  */
 class ApkSignerExecutor(
     private val config: ApkSignerConfig,
