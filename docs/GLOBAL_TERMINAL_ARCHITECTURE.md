@@ -238,11 +238,13 @@ Estes comandos devem chamar serviços internos tipados da IDE por um canal local
 
 Os argumentos de caminhos têm de ser validados e normalizados. O comando `qtc project create` usa os modelos existentes e atualiza a biblioteca de projetos. `qtc build` só pode atuar num projeto selecionado/aberto e nunca instalar automaticamente um APK.
 
-### Agente integrado, numa fase posterior
+### Agentes de programação externos
 
-O terminal não deve instalar nem depender de Codex CLI, Claude Code, Gemini CLI, Antigravity CLI ou outros agentes locais.
+O Terminal terá uma TUI própria para selecionar e controlar agentes oficiais externos (Codex CLI, Claude Code e Antigravity CLI). Estes agentes não são o mesmo que o agente do Chat/API: cada um mantém o seu motor, autenticação, modelo, políticas e sessões.
 
-Quando a integração do agente for retomada, o agente incorporado na app poderá usar as mesmas operações de projeto e build por ferramentas estruturadas, com permissões próprias e aprovação explícita para escrita/ações sensíveis. Não será necessário executar um CLI de IA dentro do shell para o agente controlar a IDE.
+A integração inicial e os limites de compatibilidade Android estão descritos em [AGENT_INTEGRATION_ARCHITECTURE.md](AGENT_INTEGRATION_ARCHITECTURE.md). O Chat API e a TUI externa partilham um registo neutro de continuidade por workspace, sem tentar fundir a memória privada dos fornecedores.
+
+O PTY e o emulador VT/ANSI continuam a ser requisitos próprios do Terminal; esta primeira TUI de agentes usa invocação CLI não interativa e ainda não incorpora os TUIs originais dos fornecedores.
 
 ## 7. Segurança e limites
 
