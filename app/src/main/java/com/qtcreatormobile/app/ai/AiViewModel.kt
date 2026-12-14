@@ -10,6 +10,8 @@ import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.aiclient.OpenAiAudioTranscriber
 import com.qtcreatormobile.aiclient.OpenAiResponsesWebSearch
 import com.qtcreatormobile.projectmodel.ProjectFiles
+import com.qtcreatormobile.projectmodel.ProjectNames
+import com.qtcreatormobile.projectmodel.ProjectTemplates
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -59,10 +61,14 @@ private const val SYSTEM_PROMPT =
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
-        "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release) e web_search (query). " +
+        "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
+        "create_project (project_name, package_name, template_id) e web_search (query). " +
         "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
         "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
+        "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.qtcm.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
+        "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
+        "Esta ferramenta só funciona na raiz global Projects; nunca tentes criar um projeto dentro de outro projeto. " +
         "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
         "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
@@ -320,6 +326,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val content: String = "",
         val title: String = "",
         val variant: String = "debug",
+        val projectName: String = "",
+        val packageName: String = "",
+        val templateId: String = "",
     )
 
     private fun parseWorkspaceToolCall(response: String): WorkspaceToolCall? {
@@ -338,9 +347,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 content = json.optString("content"),
                 title = json.optString("title"),
                 variant = json.optString("variant", "debug"),
+                projectName = json.optString("project_name"),
+                packageName = json.optString("package_name"),
+                templateId = json.optString("template_id"),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project")
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project")
         }
     }
 
@@ -377,6 +389,28 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         append("\n- [${citation.title}](${citation.url})")
                     }
                 }
+            }
+        }
+        if (call.name == "create_project") {
+            val projectsRoot = File(getApplication<Application>().filesDir, "projects")
+            val allowedRoot = runCatching { projectsRoot.canonicalFile }.getOrNull()
+            val requestedRoot = runCatching { root?.canonicalFile }.getOrNull()
+            if (allowedRoot == null || requestedRoot != allowedRoot) {
+                return "Erro: create_project só pode ser usado no Terminal global, fora de um projeto aberto."
+            }
+            return runCatching {
+                val name = call.projectName.trim()
+                val packageName = call.packageName.trim().ifBlank { ProjectNames.suggestPackage(name) }
+                val templateId = call.templateId.trim().ifBlank { ProjectTemplates.KOTLIN }
+                val created = ProjectTemplates.create(
+                    templateId = templateId,
+                    name = name,
+                    packageName = packageName,
+                    projectsRoot = projectsRoot,
+                )
+                "Projeto '${created.name}' criado com o modelo '$templateId'. Caminho na aba Projects: ${created.absolutePath}. O projeto já pode ser atualizado pelo agente ou aberto no editor."
+            }.getOrElse { error ->
+                "Não foi possível criar o projeto: ${error.message ?: error.javaClass.simpleName}"
             }
         }
         if (root == null || !root.isDirectory) return "Erro: nenhum projeto está aberto."
