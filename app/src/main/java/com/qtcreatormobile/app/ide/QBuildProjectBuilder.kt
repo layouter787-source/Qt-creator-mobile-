@@ -167,6 +167,16 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 resourceInputs,
                 File(buildDir, "qbuild/merged-res"),
             )
+            val compiledResources = File(buildDir, "qbuild/compiled-resources.zip")
+            compiledResources.delete()
+            val compiledResourcesPath = if (mergedResources != null) {
+                val result = process.run(
+                    listOf(aapt2.absolutePath, "compile", "--dir", mergedResources.absolutePath, "-o", compiledResources.absolutePath),
+                    root,
+                )
+                step("qbuild-resources:merged", result.succeeded, result.stderr.ifBlank { result.stdout })
+                compiledResources.absolutePath
+            } else null
             val generatedByModule = linkedMapOf<String, MutableList<File>>()
             val probeApk = File(buildDir, "qbuild/resources-probe.apk")
 
