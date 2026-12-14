@@ -159,7 +159,7 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
     ): GitCommandResult {
         val git = gitExecutable() ?: return GitCommandResult(127, "Git CLI não está instalado.")
         privateFilesDir.mkdirs()
-        val output = File(privateFilesDir, "git-output-\${System.nanoTime()}.txt")
+        val output = File(privateFilesDir, "git-output-${System.nanoTime()}.txt")
         return try {
             val process = ProcessBuilder(listOf(git.absolutePath) + arguments)
                 .directory(workspace)
@@ -175,12 +175,12 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
             if (!finished) {
                 process.destroy()
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
-                GitCommandResult(124, "Git excedeu o limite de \${timeoutSeconds}s. Operação interrompida.")
+                GitCommandResult(124, "Git excedeu o limite de ${timeoutSeconds}s. Operação interrompida.")
             } else {
                 GitCommandResult(process.exitValue(), output.takeIf { it.isFile }?.readText()?.take(64_000).orEmpty())
             }
         } catch (error: Exception) {
-            GitCommandResult(126, "Não foi possível executar Git: \${error.message ?: error.javaClass.simpleName}")
+            GitCommandResult(126, "Não foi possível executar Git: ${error.message ?: error.javaClass.simpleName}")
         } finally {
             output.delete()
         }
