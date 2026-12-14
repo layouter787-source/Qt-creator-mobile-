@@ -142,7 +142,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         stopRequested = true
         pendingWriteRoot = null
         pendingWriteMessageId = null
-        _state.update { it.copy(messages = emptyList(), error = null, sending = false, pendingWrite = null) }
+        _state.update {
+            it.copy(
+                messages = emptyList(),
+                error = null,
+                sending = false,
+                pendingWrite = null,
+                agentPlan = emptyList(),
+                agentStatus = null,
+            )
+        }
     }
 
     fun stop() {
@@ -229,7 +238,20 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                     }
-                    val call = parseWorkspaceToolCall(response) ?: break
+                    val call = parseWorkspaceToolCall(response)
+                    if (call == null) {
+                        val visible = response.replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "").trim()
+                        if (plan.isNotEmpty() && visible.isBlank() && toolTurns < 6) {
+                            conversation += ChatMessage(ChatMessage.ASSISTANT, "Plano proposto: ${plan.joinToString("; ")}")
+                            conversation += ChatMessage(
+                                ChatMessage.USER,
+                                "Agora executa as etapas do plano usando as ferramentas disponíveis. Consulta os ficheiros necessários, compila quando fizer sentido e verifica os resultados. Não repitas apenas o plano.",
+                            )
+                            toolTurns++
+                            continue
+                        }
+                        break
+                    }
                     if (toolTurns == 6) {
                         _state.update { s ->
                             s.copy(messages = s.messages.map {
