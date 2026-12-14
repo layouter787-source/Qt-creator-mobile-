@@ -211,7 +211,7 @@ internal class NativeCodeEditorController(
         val oldEnd = maxOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(oldStart, before.length)
         if (replacedCount > 0 && oldEnd > oldStart) {
             val pair = when (typed) {
-                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> "\\""; '\'' -> "'"
+                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> 34.toChar().toString(); '\'' -> "'"
                 else -> null
             }
             if (pair != null) {
@@ -242,7 +242,7 @@ internal class NativeCodeEditorController(
 
         if (replacedCount == 0) {
             val closing = when (typed) {
-                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> "\\""; '\'' -> "'"
+                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> 34.toChar().toString(); '\'' -> "'"
                 else -> null
             }
             val next = editable.getOrNull(index + 1)
