@@ -369,7 +369,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val sign = ApkSignerExecutor(
                 ApkSignerConfig(
                     java.absolutePath, signerJar.absolutePath, spec.keystore.absolutePath,
-                    spec.storePassword, spec.keyAlias, spec.keyPassword, appMinSdk,
+                    spec.storePassword, spec.keyAlias, spec.keyPassword,
+                    minSdkVersion = appMinSdk,
                 ), process, root,
             ).sign(unsigned.absolutePath)
             step("qbuild-sign", sign.succeeded, sign.log)
