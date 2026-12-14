@@ -161,7 +161,7 @@ fun AiChatScreen(
                 FilterChip(
                     selected = orchestratorEnabled,
                     onClick = {
-                        if (ApiModelOrchestrator.isAvailable(state.providers)) {
+                        if (LocalAgentOrchestrator.isApiAvailable(state.providers)) {
                             orchestratorEnabled = !orchestratorEnabled
                         } else {
                             showProviders = true
@@ -185,7 +185,7 @@ fun AiChatScreen(
                         Text("Conecte uma IA", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Use OpenAI, Anthropic, OpenRouter, 9Router, NVIDIA ou qualquer gateway compatível com chat completions. Sua chave fica cifrada no aparelho.",
+                            "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -524,7 +524,7 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                 Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Nenhum provedor ainda", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("OpenAI, Anthropic, OpenRouter, 9Router, NVIDIA ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("OpenAI, Anthropic, OpenRouter, NVIDIA ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { creating = true }) { Text("Adicionar provedor") }
                 }
