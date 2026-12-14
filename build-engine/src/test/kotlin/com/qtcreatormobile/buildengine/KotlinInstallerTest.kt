@@ -155,6 +155,47 @@ class KotlinInstallerTest {
     }
 
     @Test
+    fun `falls back to AndroidX android AAR when the multiplatform coordinate is missing`() {
+        val compilerZip = zipBytes(
+            mapOf(
+                "kotlinc/bin/kotlinc" to "fake launcher",
+                "kotlinc/lib/kotlin-preloader.jar" to "preloader bytes",
+                "kotlinc/lib/kotlin-compiler.jar" to "compiler bytes",
+            )
+        )
+        var androidIconsRequested = false
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                if (url.endsWith("kotlin-compiler-2.5.0.zip")) {
+                    destination.writeBytes(compilerZip)
+                } else if (url.contains("/material-icons-core/1.12.0/material-icons-core-1.12.0.aar")) {
+                    throw java.io.IOException("Servidor respondeu HTTP 404 para $url")
+                } else if (url.contains("/material-icons-core-android/1.12.0/material-icons-core-android-1.12.0.aar")) {
+                    androidIconsRequested = true
+                    destination.writeBytes(aarBytes("material icons Android bytecode"))
+                } else if (url.endsWith(".aar")) {
+                    destination.writeBytes(aarBytes("class bytes for ${url.substringAfterLast('/')}"))
+                } else {
+                    destination.writeBytes("jar bytes for ${url.substringAfterLast('/')} ".toByteArray())
+                }
+                listener.onProgress(DownloadProgress(destination.length(), destination.length()))
+            }
+        }
+        val installer = KotlinInstaller(
+            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            mavenDownloader = MavenArtifactDownloader(downloader),
+            downloader = downloader,
+        )
+        val installRoot = File(tempDir, "kotlin-androidx-fallback")
+        installer.install(installRoot)
+
+        val iconsJar = File(installRoot, "compose-libs/material-icons-core-1.12.0.jar")
+        assertTrue(androidIconsRequested)
+        assertTrue(iconsJar.isFile && iconsJar.length() > 0L)
+        ZipFile(iconsJar).use { jar -> assertTrue(jar.getEntry("dummy.class") != null) }
+    }
+
+    @Test
     fun `rejects a Kotlin distribution without compiler runtime jars`() {
         val compilerZip = zipBytes(mapOf("kotlinc/bin/kotlinc" to "launcher only"))
         val downloader = object : Downloader {
