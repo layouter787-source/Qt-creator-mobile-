@@ -66,7 +66,9 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
         check(untracked.successful) { untracked.output }
         val modified = run(root, listOf("diff", "--name-only"))
         check(modified.successful) { modified.output }
-        val sensitive = (untracked.output + "\n" + modified.output)
+        val staged = run(root, listOf("diff", "--cached", "--name-only"))
+        check(staged.successful) { staged.output }
+        val sensitive = (untracked.output + "\n" + modified.output + "\n" + staged.output)
             .lineSequence()
             .map { it.trim() }
             .filter { it.isNotBlank() }
@@ -81,10 +83,17 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
         run(requireWorkspace(workspace), listOf("reset", "--", "."))
 
     fun commit(workspace: File, message: String): GitCommandResult {
+        val root = requireWorkspace(workspace)
         val clean = message.trim()
         require(clean.isNotBlank()) { "A mensagem do commit não pode estar vazia." }
         require(clean.length <= 200) { "A mensagem do commit excede 200 caracteres." }
-        return run(requireWorkspace(workspace), listOf("commit", "-m", clean))
+        val staged = run(root, listOf("diff", "--cached", "--name-only"))
+        check(staged.successful) { staged.output }
+        val sensitive = staged.output.lineSequence().map { it.trim() }.firstOrNull(::isSensitiveGitPath)
+        require(sensitive == null) {
+            "Commit recusado: o staging contém um ficheiro potencialmente sensível ($sensitive). Remove-o do staging e revê o conteúdo."
+        }
+        return run(root, listOf("commit", "-m", clean))
     }
 
     fun createBranch(workspace: File, name: String): GitCommandResult {
@@ -147,9 +156,12 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
     private fun isSensitiveGitPath(value: String): Boolean {
         val path = value.replace('\\', '/').lowercase()
         val name = path.substringAfterLast('/')
-        return path.split('/').any { it == ".env" || it == "local.properties" || it == "secrets" || it == "credentials" } ||
-            listOf(".jks", ".keystore", ".pem", ".p12", ".pfx", ".key").any(name::endsWith) ||
-            listOf("secret", "credential", "password", "token", "private_key").any(name::contains)
+        return path.split('/').any { segment ->
+            segment == "local.properties" || segment == "secrets" || segment == "credentials" ||
+                segment == ".env" || segment.startsWith(".env.") || segment.startsWith(".env_")
+        } ||
+            listOf(".jks", ".keystore", ".pem", ".p12", ".pfx", ".key").any { suffix -> name.endsWith(suffix) } ||
+            listOf("secret", "credential", "password", "token", "private", "api-key", "api_key").any { marker -> name.contains(marker) }
     }
 
     private fun runSafePathCommand(workspace: File, command: String, relativePath: String): GitCommandResult {
