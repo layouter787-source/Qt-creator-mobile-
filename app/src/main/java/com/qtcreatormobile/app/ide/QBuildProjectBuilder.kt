@@ -231,7 +231,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 val aarResources = dependency.contents.resourcesDirectory
                     ?.let { listOf("aar_$index" to it) }.orEmpty()
                 val manifestText = dependency.contents.manifestFile?.takeIf { it.isFile }?.readText().orEmpty()
-                val aarNamespace = Regex("""<manifest[^>]*\\bpackage\\s*=\\s*["']([^"']+)["']""")
+                val aarNamespace = Regex("""<manifest[^>]*\bpackage\s*=\s*["']([^"']+)["']""")
                     .find(manifestText)?.groupValues?.getOrNull(1)
                 if (aarResources.isNotEmpty() && !aarNamespace.isNullOrBlank()) {
                     generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generateR(
@@ -244,6 +244,12 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val hasJvm = scanned.values.any { it.java.isNotEmpty() || it.kotlin.isNotEmpty() } ||
                 generatedSources.isNotEmpty()
             val hasNative = scanned.values.any { it.c.isNotEmpty() || it.cpp.isNotEmpty() }
+            val appHasNative = appSources.c.isNotEmpty() || appSources.cpp.isNotEmpty()
+            if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
+                require(appHasNative) {
+                    "O entry point NativeActivity exige fontes C/C++ no módulo android-app '\${appModule.id}'."
+                }
+            }
             if (hasJvm) {
                 require(java.isFile && d8Jar.isFile) {
                     "JDK/D8 ausente. Instale o suporte Java/Kotlin e as ferramentas Android."
@@ -378,7 +384,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             check(unsigned.renameTo(finalApk) || runCatching { unsigned.copyTo(finalApk, true); unsigned.delete(); true }.getOrDefault(false)) {
                 "Não foi possível publicar o APK final."
             }
-            val validation = validateArchive(finalApk, model.packageName, target.entryPoint, target.id, hasNative, dexPath != null)
+            val validation = validateArchive(finalApk, model.packageName, target.entryPoint, target.id, appHasNative, dexPath != null)
             if (validation != null) {
                 finalApk.delete()
                 throw BuildEngineException(validation)
