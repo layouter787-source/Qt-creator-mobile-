@@ -42,6 +42,14 @@ data class AgentExecutableState(
 )
 
 data class AgentInvocation(val command: List<String>, val stdin: String? = null)
+data class AgentTaskSummary(
+    val id: String,
+    val title: String,
+    val status: String,
+    val activeAgent: String,
+    val lastSummary: String,
+    val updatedAt: Long,
+)
 data class AgentInteractiveLaunch(
     val agent: ExternalAgent,
     val invocation: AgentInvocation,
@@ -73,19 +81,49 @@ data class AgentTuiState(
 class AgentContinuityStore(context: Context) {
     private val directory = File(context.filesDir, "agent-continuity").apply { mkdirs() }
 
-    private fun fileFor(root: File): File {
+    private fun workspaceDigest(root: File): String {
         val canonical = root.canonicalFile.absolutePath
-        val digest = MessageDigest.getInstance("SHA-256")
+        return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return File(directory, "$digest.json")
     }
 
+    private fun fileFor(root: File): File =
+        File(directory, workspaceDigest(root) + ".json")
+
+    private fun historyDirectoryFor(root: File): File =
+        File(directory, workspaceDigest(root) + "-history").apply { mkdirs() }
+
+    private fun archive(root: File, task: JSONObject) {
+        val id = task.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val timestamp = task.optLong("updatedAt", System.currentTimeMillis())
+        val destination = File(historyDirectoryFor(root), "$timestamp-$id.json")
+        if (!destination.exists()) write(destination, JSONObject(task.toString()))
+    }
+
+    private fun summary(task: JSONObject): AgentTaskSummary =
+        AgentTaskSummary(
+            id = task.optString("id"),
+            title = task.optString("title", "Tarefa sem título"),
+            status = task.optString("status", "UNKNOWN"),
+            activeAgent = task.optString("activeAgent"),
+            lastSummary = task.optString("lastSummary"),
+            updatedAt = task.optLong("updatedAt", task.optLong("createdAt")),
+        )
+
     @Synchronized
-    fun beginOrContinue(root: File, prompt: String, agentId: String): String {
+    fun beginOrContinue(
+        root: File,
+        prompt: String,
+        agentId: String,
+        startNew: Boolean = false,
+    ): String {
         require(root.isDirectory) { "O diretório de trabalho não existe." }
         val file = fileFor(root)
-        val task = read(file) ?: JSONObject().apply {
+        if (startNew) {
+            read(file)?.let { previous -> archive(root, previous) }
+        }
+        val task = if (startNew) null else read(file) ?: JSONObject().apply {
             put("id", UUID.randomUUID().toString())
             put("root", root.canonicalPath)
             put("title", prompt.trim().take(120))
@@ -141,6 +179,43 @@ class AgentContinuityStore(context: Context) {
 
     @Synchronized
     fun currentTask(root: File): JSONObject? = read(fileFor(root))
+
+    @Synchronized
+    fun recentTasks(root: File, limit: Int = 12): List<AgentTaskSummary> {
+        val tasks = mutableListOf<JSONObject>()
+        read(fileFor(root))?.let(tasks::add)
+        historyDirectoryFor(root).listFiles { file -> file.isFile && file.extension == "json" }
+            .orEmpty()
+            .sortedByDescending { it.lastModified() }
+            .take(50)
+            .forEach { file -> read(file)?.let(tasks::add) }
+        return tasks.map(::summary)
+            .filter { it.id.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.updatedAt }
+            .take(limit)
+    }
+
+    @Synchronized
+    fun restoreTask(root: File, taskId: String): Boolean {
+        require(root.isDirectory) { "O diretório de trabalho não existe." }
+        val currentFile = fileFor(root)
+        val current = read(currentFile)
+        if (current?.optString("id") == taskId) return true
+
+        val archivedFile = historyDirectoryFor(root)
+            .listFiles { file -> file.isFile && file.extension == "json" }
+            .orEmpty()
+            .firstOrNull { file -> read(file)?.optString("id") == taskId }
+            ?: return false
+        val archived = read(archivedFile) ?: return false
+        current?.let { archive(root, it) }
+        archived.put("status", if (archived.optString("status") == "ACTIVE") "PAUSED" else archived.optString("status"))
+        archived.put("updatedAt", System.currentTimeMillis())
+        archived.put("restoredAt", System.currentTimeMillis())
+        write(currentFile, archived)
+        return true
+    }
 
     @Synchronized
     fun previousAgent(root: File, taskId: String): String? {
