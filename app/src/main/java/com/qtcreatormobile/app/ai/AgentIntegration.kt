@@ -433,16 +433,17 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         if (prompt.isEmpty() || current.running) return
 
         val selectedAgent = if (current.autoMode) {
-            val preferredOrder = listOf(
-                ExternalAgent.CODEX,
-                ExternalAgent.CLAUDE_CODE,
-                ExternalAgent.ANTIGRAVITY,
+            val authenticatedIds = current.providers
+                .filter { it.available && it.authenticated == true }
+                .map { it.agent.id }
+                .toSet()
+            val chosenId = LocalAgentOrchestrator.chooseExternalAgent(
+                availableAgentIds = authenticatedIds,
+                prompt = prompt,
+                hasWorkspace = true,
             )
-            preferredOrder.firstOrNull { candidate ->
-                current.providers.any { it.agent == candidate && it.available && it.authenticated == true }
-            }
+            ExternalAgent.fromId(chosenId.orEmpty())
         } else current.selectedAgent
-
         if (selectedAgent == null) {
             _state.update {
                 it.copy(error = "Nenhum agente do Terminal está autenticado. Faz login num dos CLIs ou escolhe um agente manualmente.")
@@ -484,7 +485,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
 
         _state.update {
             it.copy(
-                input = "", running = true, status = "A iniciar " + agent.label + "…",
+                input = "", running = true, status = if (current.autoMode) "Auto escolheu " + agent.label + " · perfil " + LocalAgentOrchestrator.profile(prompt, true) else "A iniciar " + agent.label + "…",
                 error = null, taskId = taskId, selectedAgentId = agent.id,
                 taskTitle = continuity.currentTask(root)?.optString("title"),
                 lastExitCode = null,
