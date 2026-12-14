@@ -77,7 +77,7 @@ class QBuildNativeModuleCompiler(
             val compileTasks = mutableListOf<CompileTask>()
             val objectFiles = mutableListOf<File>()
             sourceFiles.sortedBy { it.first.absolutePath }.forEach { (source, language) ->
-                val relative = source.relativeTo(File(source.path.substringBefore("/src/main/"))).invariantSeparatorsPath
+                val relative = source.relativeTo(moduleRoot).invariantSeparatorsPath
                 val stem = source.nameWithoutExtension + "-" + relative.hashCode().toUInt().toString(16)
                 val objectFile = File(objectDirectory, stem + ".o")
                 val task = CompileTask(
