@@ -89,6 +89,9 @@ object IdeIcons {
         "M14 3.5V8H18.5",
     )
     val mic = outline("mic", "M12 3.5A3 3 0 0 0 9 6.5V12A3 3 0 0 0 15 12V6.5A3 3 0 0 0 12 3.5Z", "M5.5 11.5V12A6.5 6.5 0 0 0 18.5 12V11.5", "M12 18.5V21", "M9 21H15")
+    val thumbUp = outline("thumb-up", "M7 10V20H4V10Z", "M7 10L11 4A2 2 0 0 1 13 6V10H18A2 2 0 0 1 20 12L18 18A2 2 0 0 1 16 20H7")
+    val thumbDown = outline("thumb-down", "M7 14V4H4V14Z", "M7 14L11 20A2 2 0 0 0 13 18V14H18A2 2 0 0 0 20 12L18 6A2 2 0 0 0 16 4H7")
+    val volume = outline("volume", "M4 9V15H8L13 19V5L8 9Z", "M16 9A5 5 0 0 1 16 15", "M18.5 6.5A9 9 0 0 1 18.5 17.5")
     val search = outline(
         "search",
         "M10.5 4.5A6 6 0 1 0 10.5 16.5A6 6 0 1 0 10.5 4.5Z",
