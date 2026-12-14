@@ -53,7 +53,11 @@ A UI mostra o provedor/modelo selecionado e o perfil de tarefa.
 
 ## Seleção de CLIs
 
-O Terminal só escolhe entre CLIs que estejam instalados e autenticados. A política local dá prioridade diferente a Codex, Claude Code e Antigravity conforme o perfil e tenta o próximo agente autenticado quando o preferido não está disponível.
+O Terminal só escolhe entre CLIs cujo executável foi encontrado e cujo comando oficial de estado confirmou a autenticação. A verificação atual usa `codex login status`, `claude auth status` e `agy login --status`. O QTCM não lê nem apresenta a saída que possa conter dados de conta.
+
+A política local dá prioridade diferente a Codex, Claude Code e Antigravity conforme o perfil e tenta o próximo agente autenticado quando o preferido termina com um erro classificado como recuperável.
+
+Encontrar um executável não prova compatibilidade com Android. Os CLIs podem depender de runtimes, bibliotecas nativas, ABI e armazenamento de credenciais específicos do sistema. A integração Android deve tratar cada CLI como experimental até a respetiva instalação, execução, autenticação, permissões e retomada de sessão serem validadas num dispositivo real. Não se deve presumir que a pasta privada do Termux é acessível ao QTCM.
 
 A seleção é uma regra de encaminhamento, não uma promessa de ranking universal de qualidade. O utilizador continua a poder selecionar o agente manualmente.
 
