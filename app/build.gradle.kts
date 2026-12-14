@@ -139,4 +139,6 @@ dependencies {
     implementation("org.connectbot:termlib:0.0.16")
     // Extract the official Claude Code and Alpine musl archives in the app-private runtime.
     implementation("org.apache.commons:commons-compress:1.26.2")
+    // PDF text extraction for local document analysis (no upload to third-party parser).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
