@@ -585,6 +585,15 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         return AgentInteractiveLaunch(agent, invocation, taskId, root)
     }
 
+    fun reportInteractiveLaunchError(message: String) {
+        _state.update {
+            it.copy(
+                status = "Falha ao abrir a TUI nativa",
+                error = message,
+            )
+        }
+    }
+
     fun finishInteractiveLaunch(launch: AgentInteractiveLaunch, exitCode: Int?) {
         val summary = if (exitCode == null) {
             "Sessão TUI encerrada ou interrompida pelo utilizador."
