@@ -218,6 +218,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 sending = true,
                 error = null,
                 agentPlan = emptyList(),
+                agentPlanStates = emptyList(),
                 agentStatus = "A preparar a tarefa…",
                 routingStatus = routeDecision?.let { it.profile.name + " · " + it.routeLabel },
             )
@@ -347,11 +348,37 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
+                    val activePlanIndex = _state.value.agentPlanStates.indexOfFirst { it == "PENDING" }
+                    if (activePlanIndex >= 0) {
+                        _state.update { current ->
+                            val statuses = current.agentPlanStates.toMutableList()
+                            if (activePlanIndex in statuses.indices) statuses[activePlanIndex] = "WORKING"
+                            current.copy(agentPlanStates = statuses, agentStatus = "A executar etapa ${activePlanIndex + 1}…")
+                        }
+                    }
                     val needsWorkspace = call.name !in setOf("web_search", "build_project")
                     val result = if (!needsWorkspace || snapshot.includeWorkspace) {
                         executeWorkspaceTool(workspaceRoot, call, provider, buildProject)
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
+                    }
+                    val awaitingApproval = call.name in setOf("write_file", "create_pdf") && _state.value.pendingWrite != null
+                    if (activePlanIndex >= 0) {
+                        val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
+                            result.startsWith("Falha", ignoreCase = true) ||
+                            result.contains("BUILD FAILED", ignoreCase = true) ||
+                            result.contains("exception", ignoreCase = true)
+                        _state.update { current ->
+                            val statuses = current.agentPlanStates.toMutableList()
+                            if (activePlanIndex in statuses.indices) {
+                                statuses[activePlanIndex] = when {
+                                    awaitingApproval -> "WAITING_APPROVAL"
+                                    resultFailed -> "FAILED"
+                                    else -> "DONE"
+                                }
+                            }
+                            current.copy(agentPlanStates = statuses)
+                        }
                     }
                     if (workspaceRoot != null && continuityTaskId != null) {
                         continuityStore.recordEvent(
@@ -406,7 +433,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     agentStatus = when {
                         failure != null -> "A tarefa encontrou um erro"
                         s.pendingWrite != null -> "A aguardar aprovação"
-                        else -> if (routeDecision != null) "Tarefa concluída · " + routeDecision.routeLabel else "Tarefa concluída"
+                        else -> {
+                            val pending = s.agentPlanStates.count { it == "PENDING" || it == "WORKING" || it == "WAITING_APPROVAL" || it == "FAILED" }
+                            when {
+                                pending > 0 -> "Tarefa terminou · $pending etapa(s) por confirmar"
+                                routeDecision != null -> "Tarefa concluída · " + routeDecision.routeLabel
+                                else -> "Tarefa concluída"
+                            }
+                        }
                     },
                 )
             }
@@ -571,6 +605,68 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         if (hits.size >= 100) break
                     }
                     if (hits.isEmpty()) "Nenhuma ocorrência encontrada para '$query'." else hits.joinToString("\n")
+                }
+                "verify_file" -> {
+                    val path = call.path.trim()
+                    if (path.isBlank()) return@runCatching "Erro: indica o caminho relativo do ficheiro."
+                    val target = resolveWorkspacePath(root, path)
+                    if (!target.isFile) return@runCatching "Falha de validação: o ficheiro não existe."
+                    if (isSensitiveWorkspaceFile(target)) return@runCatching "Erro: ficheiro protegido; a verificação foi recusada."
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    target.inputStream().buffered().use { input ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            digest.update(buffer, 0, count)
+                        }
+                    }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                    "VERIFICADO: ${target.relativeTo(root).path.replace(File.separatorChar, '/')} existe; tamanho=${target.length()} bytes; sha256=$hash. O hash identifica o conteúdo, mas não prova correção semântica."
+                }
+                "git_status" -> {
+                    val app = getApplication<Application>()
+                    val candidates = listOf(
+                        File(app.filesDir, "usr/bin/git"),
+                        File(app.filesDir, "toolchain/cpp/usr/bin/git"),
+                        File("/system/bin/git"),
+                    )
+                    val git = candidates.firstOrNull { it.isFile && it.canExecute() }
+                        ?: return@runCatching "Git não está instalado nesta toolchain. Não foi simulada uma resposta."
+                    val outputFile = File(app.cacheDir, "agent-git-check-${System.nanoTime()}.log")
+                    fun runGit(args: List<String>): Pair<Int, String> {
+                        return try {
+                            val process = ProcessBuilder(listOf(git.absolutePath) + args)
+                                .directory(root)
+                                .redirectErrorStream(true)
+                                .redirectOutput(outputFile)
+                                .start()
+                            val finished = process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+                            if (!finished) {
+                                process.destroyForcibly()
+                                process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                                -1 to "Comando Git excedeu 10 segundos."
+                            } else {
+                                process.exitValue() to outputFile.takeIf { it.isFile }?.readText()?.take(8_000).orEmpty()
+                            }
+                        } catch (error: Exception) {
+                            -2 to (error.message ?: error.javaClass.simpleName)
+                        } finally {
+                            outputFile.delete()
+                        }
+                    }
+                    val statusResult = runGit(listOf("status", "--short", "--branch"))
+                    if (statusResult.first != 0) {
+                        return@runCatching "Não foi possível consultar o Git (código ${statusResult.first}): ${statusResult.second}"
+                    }
+                    val diffResult = runGit(listOf("diff", "--check"))
+                    buildString {
+                        appendLine("Git status --short --branch:")
+                        appendLine(statusResult.second.ifBlank { "Árvore de trabalho limpa." })
+                        appendLine("Verificação git diff --check:")
+                        appendLine(if (diffResult.first == 0 && diffResult.second.isBlank()) "Sem erros de whitespace no diff." else diffResult.second.ifBlank { "Código ${diffResult.first}." })
+                        append("Consulta somente de leitura; nenhuma alteração foi feita no repositório.")
+                    }
                 }
                 "write_file" -> {
                     val path = call.path.trim()
