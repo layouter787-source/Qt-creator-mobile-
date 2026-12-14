@@ -145,7 +145,11 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     val aiState by aiViewModel.state.collectAsStateWithLifecycle()
     // Rota de configuracoes: null = fechado; "hub" = menu; demais = subtelas.
     var route by remember { mutableStateOf<String?>(null) }
+    var homeTab by remember { mutableStateOf("projects") }
     val context = LocalContext.current
+    val projectsRoot = remember(context) {
+        File(context.filesDir, "projects").apply { mkdirs() }
+    }
 
     LaunchedEffect(Unit) {
         val store = KeystoreStore(context)
@@ -184,20 +188,38 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
                 else -> SettingsHub(onNavigate = { route = it }, onBack = { route = null })
             }
         }
-        state.project == null -> IdeHomeScreen(
+        state.project != null -> {
+            BackHandler { viewModel.closeProject() }
+            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings, onSettings = { route = "hub" })
+        }
+        homeTab == "terminal" -> GlobalTerminalScreen(
+            projectsRoot = projectsRoot,
+            aiViewModel = aiViewModel,
+            onProjects = {
+                homeTab = "projects"
+                viewModel.refreshProjects()
+            },
+            onSettings = { route = "hub" },
+            onWorkspaceChanged = viewModel::refreshProjects,
+            onOpenProject = { directory ->
+                val manifest = File(directory, "qtcm.project.yaml")
+                if (manifest.isFile) viewModel.openProject(directory)
+                else Toast.makeText(context, "Esta pasta não contém um projeto QT Creator Mobile válido.", Toast.LENGTH_LONG).show()
+            },
+        )
+        else -> IdeHomeScreen(
             state = state,
             onOpen = { viewModel.openProject(it.dir) },
             onDelete = viewModel::deleteProject,
             onCreate = viewModel::createProject,
             suggestPackage = viewModel::suggestPackage,
             onSettings = { route = "hub" },
-            onLogs = { route = "logs" },
+            onTerminal = {
+                homeTab = "terminal"
+                viewModel.refreshProjects()
+            },
             onRefresh = viewModel::refreshProjects,
             onSetIcon = viewModel::setProjectIcon,
         )
-        else -> {
-            BackHandler { viewModel.closeProject() }
-            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings, onSettings = { route = "hub" })
-        }
     }
 }
