@@ -100,7 +100,7 @@ fun AiChatScreen(
     fileName: String?,
     fileText: () -> String?,
     projectRoot: File? = null,
-    onWorkspaceChanged: () -> Unit = {},
+    onWorkspaceChanged: (String) -> Unit = {},
     onBuildProject: suspend (String) -> String = { "Build indisponível." },
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
@@ -535,10 +535,10 @@ fun AiChatScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
+                    TextButton(onClick = { viewModel.approveWorkspaceWrite { onWorkspaceChanged(pending.path) } }) {
                         Text("Aprovar alteração")
                     }
-                    TextButton(onClick = { viewModel.approveWorkspaceWriteForSession(onWorkspaceChanged) }) {
+                    TextButton(onClick = { viewModel.approveWorkspaceWriteForSession { onWorkspaceChanged(pending.path) } }) {
                         Text("Aprovar nesta sessão")
                     }
                 }

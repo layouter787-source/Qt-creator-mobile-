@@ -219,7 +219,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         workspaceRoot: File? = null,
         buildProject: suspend (String) -> String = { "A execução de build não está ligada a esta interface." },
         orchestratorEnabled: Boolean = false,
-        onWorkspaceChanged: () -> Unit = {},
+        onWorkspaceChanged: (String) -> Unit = {},
     ) {
         val snapshot = _state.value
         val clean = text.trim()
@@ -614,7 +614,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         provider: ProviderConfig,
         buildProject: suspend (String) -> String,
         allowDelegation: Boolean,
-        onWorkspaceChanged: () -> Unit,
+        onWorkspaceChanged: (String) -> Unit,
     ): String {
         if (call.name == "build_project") return buildProject(call.variant)
         if (call.name == "image_search") return PublicImageSearch().search(call.query)
@@ -918,7 +918,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun awaitWorkspaceWrite(
         root: File?,
         pending: PendingWorkspaceWrite,
-        onWorkspaceChanged: () -> Unit,
+        onWorkspaceChanged: (String) -> Unit,
     ): String {
         val workspace = root ?: return "Erro: não existe um projeto aberto para receber a alteração."
         pendingWriteRoot = workspace
@@ -928,7 +928,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
         suspendCancellableCoroutine<Unit> { continuation ->
             pendingWriteContinuation = continuation
-            if (automaticApproval) approveWorkspaceWrite(onWorkspaceChanged)
+            if (automaticApproval) approveWorkspaceWrite { onWorkspaceChanged(pending.path) }
         }
         return pendingWriteResult.also { pendingWriteResult = null }
             ?: "A proposta de alteração foi processada."

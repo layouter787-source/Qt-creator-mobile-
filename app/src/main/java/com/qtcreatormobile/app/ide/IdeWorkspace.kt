@@ -579,8 +579,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         fileName = state.activeFile?.name,
                         fileText = { state.activeFile?.let { viewModel.currentText(it) } },
                         projectRoot = project,
-                        onWorkspaceChanged = {
-                            state.tabs.forEach(viewModel::reloadFromDisk)
+                        onWorkspaceChanged = { relativePath ->
+                            project?.let { root -> viewModel.reloadFromDisk(File(root, relativePath)) }
                             viewModel.refreshTree()
                         },
                         onBuildProject = { variant -> viewModel.buildForAgent(variant) },
