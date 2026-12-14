@@ -3,12 +3,8 @@ package com.qtcreatormobile.app.ai
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -92,10 +87,7 @@ import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.aiclient.ProviderPresets
 import com.qtcreatormobile.app.ide.copyToClipboard
 import com.qtcreatormobile.app.ide.IdeIcons
-import java.util.UUID
-import java.util.Locale
 import java.io.File
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,67 +107,6 @@ fun AiChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var voiceConversation by remember { mutableStateOf(false) }
-    var voiceResponsePending by remember { mutableStateOf(false) }
-    val restartVoiceInput = remember { AtomicReference<(() -> Unit)?>(null) }
-    var ttsReady by remember { mutableStateOf(false) }
-    var speaking by remember { mutableStateOf(false) }
-    val speechOutput = remember(context) {
-        TextToSpeech(context) { status ->
-            Handler(Looper.getMainLooper()).post {
-                ttsReady = status == TextToSpeech.SUCCESS
-            }
-        }
-    }
-    LaunchedEffect(ttsReady) {
-        if (ttsReady) {
-            val languageStatus = speechOutput.setLanguage(Locale("pt", "PT"))
-            if (languageStatus < TextToSpeech.LANG_AVAILABLE) ttsReady = false
-        }
-    }
-    DisposableEffect(speechOutput) {
-        speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post { speaking = true }
-            }
-            override fun onDone(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-            override fun onError(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-        })
-        onDispose {
-            speechOutput.stop()
-            speechOutput.shutdown()
-        }
-    }
-    val speakResponse: (String) -> Unit = { raw ->
-        if (speechOutput.isSpeaking) {
-            speechOutput.stop()
-            speaking = false
-        } else if (ttsReady) {
-            val spoken = AiUiPayloadParser.parse(raw).text
-                .replace(Regex("(?s)```.*?```"), " bloco de código omitido ")
-                .replace(Regex("[*_#]"), " ")
-                .take(4_000)
-            if (spoken.isNotBlank()) {
-                speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-${UUID.randomUUID()}")
-            }
-        } else {
-            Toast.makeText(context, "A síntese de voz em português ainda não está pronta neste aparelho.", Toast.LENGTH_SHORT).show()
-        }
-    }
     var showProviders by remember { mutableStateOf(false) }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -184,7 +115,7 @@ fun AiChatScreen(
     var input by remember { mutableStateOf("") }
     var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
     var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
-    var liveSpeechBase by remember { mutableStateOf("") }
+    var addMenuExpanded by remember { mutableStateOf(false) }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -235,28 +166,22 @@ fun AiChatScreen(
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             startRecording()
         } else {
-            liveSpeechBase = input.trim()
             val session = LiveSpeechInput(
                 context = context,
-                onPartial = { partial ->
-                    input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
-                },
+                onPartial = { partial -> input = partial },
                 onResult = { finalText ->
                     liveSpeech?.close()
                     liveSpeech = null
-                    if (voiceConversation) {
-                        voiceResponsePending = true
-                        viewModel.send(
-                            finalText,
-                            documentAttachment?.name ?: fileName,
-                            documentAttachment?.text ?: fileText(),
-                            projectRoot,
-                            onBuildProject,
-                            orchestratorEnabled = orchestratorEnabled,
-                        )
-                    } else {
-                        input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
-                    }
+                    input = finalText.trim()
+                    viewModel.send(
+                        finalText.trim(),
+                        documentAttachment?.name ?: fileName,
+                        documentAttachment?.text ?: fileText(),
+                        projectRoot,
+                        onBuildProject,
+                        orchestratorEnabled = orchestratorEnabled,
+                    )
+                    input = ""
                 },
                 onError = { message ->
                     liveSpeech?.close()
@@ -272,38 +197,13 @@ fun AiChatScreen(
             }
         }
     }
-    restartVoiceInput.set(startVoiceInput)
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput()
         else {
-            voiceConversation = false
             Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
         }
     }
     val listState = rememberLazyListState()
-    var previousSendState by remember { mutableStateOf(false) }
-    LaunchedEffect(state.sending) {
-        if (previousSendState && !state.sending) {
-            onWorkspaceChanged()
-            if (voiceResponsePending && voiceConversation) {
-                voiceResponsePending = false
-                val response = state.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.text.orEmpty()
-                val spoken = AiUiPayloadParser.parse(response).text
-                    .replace(Regex("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60"), " bloco de código omitido ")
-                    .replace(Regex("[*_#]"), " ")
-                    .take(4_000)
-                if (state.error == null && spoken.isNotBlank() && ttsReady) {
-                    speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-live-${UUID.randomUUID()}")
-                } else {
-                    if (state.error != null) {
-                        Toast.makeText(context, "A resposta por voz foi interrompida: ${state.error}", Toast.LENGTH_LONG).show()
-                    }
-                    startVoiceInput()
-                }
-            }
-        }
-        previousSendState = state.sending
-    }
 
     DisposableEffect(Unit) {
         onDispose { recorder?.cancel(); liveSpeech?.close() }
@@ -332,31 +232,7 @@ fun AiChatScreen(
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = Color(0xFF202124)) }
-                Text("Qt Creator Mobile", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                FilterChip(
-                    selected = voiceConversation,
-                    onClick = {
-                        if (voiceConversation) {
-                            voiceConversation = false
-                            voiceResponsePending = false
-                            liveSpeech?.close()
-                            liveSpeech = null
-                            recorder?.cancel()
-                            recorder = null
-                            speechOutput.stop()
-                        } else if (state.providers.isNotEmpty()) {
-                            voiceConversation = true
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                startVoiceInput()
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text(if (voiceConversation) "Terminar voz" else "Voz ao vivo") },
-                )
+                Text("AMATCH AI", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 FilterChip(
                     selected = orchestratorEnabled,
                     onClick = {
@@ -404,7 +280,7 @@ fun AiChatScreen(
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
-                            MessageBubble(message, onInsert, onReplaceFile, fileName != null, speakResponse, ttsReady, speaking)
+                            MessageBubble(message, onInsert, onReplaceFile, fileName != null)
                         }
                     }
                 }
@@ -502,25 +378,33 @@ fun AiChatScreen(
                 color = Color(0xFFF1F1F1),
             ) {
                 Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    IconButton(onClick = { viewModel.clearChat(); input = "" }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = Color(0xFF333333))
-                    }
-                    IconButton(
-                        onClick = { documentPicker.launch(arrayOf("*/*")) },
-                        enabled = !documentLoading && !state.sending,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Anexar documento", tint = Color(0xFF333333))
+                    Box {
+                        IconButton(onClick = { addMenuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Adicionar", tint = Color(0xFF333333))
+                        }
+                        DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Anexar ficheiro") },
+                                enabled = !documentLoading && !state.sending,
+                                onClick = { addMenuExpanded = false; documentPicker.launch(arrayOf("*/*")) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Nova conversa") },
+                                onClick = { addMenuExpanded = false; viewModel.clearChat(); input = "" },
+                            )
+                        }
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
                         onValueChange = { input = it },
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp),
+                        maxLines = 6,
+                        minLines = 1,
                         textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFF171717), fontSize = 16.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF444444)),
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Perguntar ao Qt Creator Mobile", color = Color(0xFF777777), fontSize = 15.sp)
+                                if (input.isEmpty()) Text("Mensagem para AMATCH AI", color = Color(0xFF777777), fontSize = 15.sp)
                                 inner()
                             }
                         },
@@ -538,19 +422,14 @@ fun AiChatScreen(
                                         Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
                                     } else {
                                         viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                            if (voiceConversation) {
-                                                voiceResponsePending = true
-                                                viewModel.send(
-                                                    transcript,
-                                                    documentAttachment?.name ?: fileName,
-                                                    documentAttachment?.text ?: fileText(),
-                                                    projectRoot,
-                                                    onBuildProject,
-                                                    orchestratorEnabled = orchestratorEnabled,
-                                                )
-                                            } else {
-                                                input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                                            }
+                                            viewModel.send(
+                                                transcript.trim(),
+                                                documentAttachment?.name ?: fileName,
+                                                documentAttachment?.text ?: fileText(),
+                                                projectRoot,
+                                                onBuildProject,
+                                                orchestratorEnabled = orchestratorEnabled,
+                                            )
                                         }
                                     }
                                 }
@@ -606,7 +485,7 @@ fun AiChatScreen(
                 shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
             ) {
                 Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Qt Creator Mobile", color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("AMATCH AI", color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = Color(0xFFEAEAEA), shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF333333))
@@ -682,9 +561,6 @@ private fun MessageBubble(
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     hasFile: Boolean,
-    onSpeak: (String) -> Unit,
-    speechReady: Boolean,
-    speaking: Boolean,
 ) {
     val mine = message.role == ChatMessage.USER
     val context = LocalContext.current
@@ -692,56 +568,58 @@ private fun MessageBubble(
         if (mine) ParsedAssistantMessage(message.text, emptyList()) else AiUiPayloadParser.parse(message.text)
     }
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(if (mine) 22.dp else 0.dp),
-            color = if (mine) Color(0xFFF0F0F0) else Color.Transparent,
-            modifier = Modifier.fillMaxWidth(if (mine) 0.88f else 1f),
-        ) {
-            Column(modifier = Modifier.padding(if (mine) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (mine) {
-                    SelectionContainer { Text(parsed.text, color = Color(0xFF171717), fontSize = 15.sp, lineHeight = 23.sp) }
-                } else {
-                    val blocks = MarkdownBlocks.split(parsed.text)
-                    if (blocks.isEmpty()) Text("…", color = Color(0xFF666666))
-                    blocks.forEach { block ->
-                        when (block) {
-                            is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
-                            is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
-                        }
-                    }
-                    if (parsed.components.isNotEmpty()) {
-                        AiStructuredContent(
-                            components = parsed.components,
-                            onInsert = onInsert,
-                            onCopy = { value -> copyToClipboard(context, "conteúdo", value) },
-                        )
-                    }
+        Text(
+            if (mine) "Tu" else "AMATCH AI",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (mine) {
+            SelectionContainer {
+                Text(parsed.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
+            }
+        } else {
+            val blocks = MarkdownBlocks.split(parsed.text)
+            if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            blocks.forEach { block ->
+                when (block) {
+                    is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
+                    is MessageBlock.Code -> CodeBlock(
+                        block,
+                        hasFile,
+                        onCopy = { copyToClipboard(context, "código", block.code) },
+                        onInsert = onInsert,
+                        onReplace = onReplaceFile,
+                    )
                 }
             }
-        }
-        if (!mine && message.text.isNotBlank()) {
-            var feedback by remember(message.id) { mutableIntStateOf(0) }
-            Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
-                }
-                IconButton(onClick = { onSpeak(message.text) }, enabled = speechReady || speaking, modifier = Modifier.size(34.dp)) {
-                    Text(if (speaking) "■" else "▶", color = if (speaking) MaterialTheme.colorScheme.primary else Color(0xFF777777), style = MaterialTheme.typography.labelMedium)
-                }
-                IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) Color(0xFF2563EB) else Color(0xFF777777), modifier = Modifier.size(17.dp))
-                }
-                IconButton(onClick = { feedback = if (feedback == -1) 0 else -1 }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.thumbDown, contentDescription = "Marcar como não útil", tint = if (feedback == -1) Color(0xFF2563EB) else Color(0xFF777777), modifier = Modifier.size(17.dp))
-                }
-                IconButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
-                    context.startActivity(Intent.createChooser(send, "Partilhar resposta"))
-                }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "Partilhar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
+            if (parsed.components.isNotEmpty()) {
+                AiStructuredContent(
+                    components = parsed.components,
+                    onInsert = onInsert,
+                    onCopy = { value -> copyToClipboard(context, "conteúdo", value) },
+                )
+            }
+            if (message.text.isNotBlank()) {
+                Row(
+                    modifier = Modifier.padding(top = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
+                        Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, message.text)
+                        }
+                        context.startActivity(Intent.createChooser(send, "Partilhar resposta"))
+                    }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.Share, contentDescription = "Partilhar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
         }
