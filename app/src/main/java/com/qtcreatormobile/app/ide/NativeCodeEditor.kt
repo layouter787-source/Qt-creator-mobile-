@@ -716,9 +716,18 @@ internal class NativeCodeEditorController(
         val col = safe - lineStart + 1
         val lang = languageLabel(fileName)
         status.text = "Ln $line, Col $col  ·  UTF-8  ·  $lang"
+        updateCurrentLine(lineStart, source)
         scheduleBracketHighlight()
     }
 
+    private fun updateCurrentLine(lineStart: Int, source: String) {
+        val editable = editText.text ?: return
+        editable.getSpans(0, editable.length, NativeCurrentLineSpan::class.java).forEach(editable::removeSpan)
+        val end = source.indexOf('\\n', lineStart).let { if (it < 0) source.length else it }
+        if (end > lineStart) {
+            editable.setSpan(NativeCurrentLineSpan(0x0BFFFFFF), lineStart, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
     private fun scheduleHighlight() {
         pendingHighlight?.let(handler::removeCallbacks)
         val task = Runnable { applyHighlight() }
@@ -976,3 +985,4 @@ private object SyntaxPalette {
 
 private class NativeSyntaxSpan(color: Int) : ForegroundColorSpan(color)
 private class NativeBracketSpan(color: Int) : BackgroundColorSpan(color)
+private class NativeCurrentLineSpan(color: Int) : BackgroundColorSpan(color)
