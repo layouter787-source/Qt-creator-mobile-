@@ -49,6 +49,7 @@ data class AiUiState(
     val transcribing: Boolean = false,
     val agentPlan: List<String> = emptyList(),
     val agentStatus: String? = null,
+    val routingStatus: String? = null,
 ) {
     val active: ProviderConfig? get() = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 }
@@ -157,6 +158,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 pendingWrite = null,
                 agentPlan = emptyList(),
                 agentStatus = null,
+                routingStatus = null,
             )
         }
     }
@@ -175,15 +177,26 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         fileText: String?,
         workspaceRoot: File? = null,
         buildProject: suspend (String) -> String = { "A execução de build não está ligada a esta interface." },
+        orchestratorEnabled: Boolean = false,
     ) {
         val snapshot = _state.value
-        val provider = snapshot.active
+        val clean = text.trim()
+        if (clean.isEmpty() || snapshot.sending) return
+
+        val routeDecision = if (orchestratorEnabled) {
+            ApiModelOrchestrator.choose(snapshot.providers, clean, workspaceRoot != null)
+        } else null
+        if (orchestratorEnabled && routeDecision == null) {
+            _state.update {
+                it.copy(error = "O Orquestrador precisa de um provedor OpenRouter configurado com chave API válida. Adiciona-o em Provedores de IA.")
+            }
+            return
+        }
+        val provider = routeDecision?.provider ?: snapshot.active
         if (provider == null) {
             _state.update { it.copy(error = "Configure um provedor de IA primeiro.") }
             return
         }
-        val clean = text.trim()
-        if (clean.isEmpty() || snapshot.sending) return
         val continuityTaskId = workspaceRoot?.let { root ->
             runCatching { continuityStore.beginOrContinue(root, clean, "api:" + provider.id) }.getOrNull()
         }
@@ -199,6 +212,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 error = null,
                 agentPlan = emptyList(),
                 agentStatus = "A preparar a tarefa…",
+                routingStatus = routeDecision?.let { it.routeLabel + " · " + it.model },
             )
         }
 
@@ -335,7 +349,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     agentStatus = when {
                         failure != null -> "A tarefa encontrou um erro"
                         s.pendingWrite != null -> "A aguardar aprovação"
-                        else -> "Tarefa concluída"
+                        else -> if (routeDecision != null) "Tarefa concluída · " + routeDecision.routeLabel else "Tarefa concluída"
                     },
                 )
             }
