@@ -44,6 +44,7 @@ class QBuildEngine(
         compilation: QBuildCompilationResult,
         ndkConfig: NdkConfig,
         outputDirectory: File,
+        moduleDependencies: Map<String, List<String>> = emptyMap(),
     ): QBuildNativeCompilationResult {
         if (!compilation.succeeded) {
             throw BuildEngineException("A compilação JVM falhou; as bibliotecas nativas não podem avançar.")
@@ -52,6 +53,7 @@ class QBuildEngine(
             compilation.moduleOutputs,
             ndkConfig,
             outputDirectory,
+            moduleDependencies,
         )
     }
 
