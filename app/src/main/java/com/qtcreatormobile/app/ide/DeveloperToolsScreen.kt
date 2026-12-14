@@ -111,6 +111,8 @@ fun DeveloperToolsScreen(
                 runCatching { action(root) }
             }
             result.onSuccess { command ->
+                val refreshed = withContext(Dispatchers.IO) { git.inspect(root) }
+                refreshed.onSuccess { snapshot = it }
                 gitOutput = command.output.ifBlank {
                     if (command.successful) "Operação concluída." else "Git terminou com código ${command.exitCode}."
                 }
@@ -120,7 +122,6 @@ fun DeveloperToolsScreen(
                 gitStatus = "$label falhou"
             }
             gitActionPending = false
-            refreshGit()
         }
     }
 
@@ -334,15 +335,22 @@ fun DeveloperToolsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Atual: ${snapshot?.branch ?: "—"}")
                     Text((snapshot?.branches ?: emptyList()).joinToString("\n").ifBlank { "Sem branches locais." }, fontFamily = FontFamily.Monospace)
-                    OutlinedTextField(value = branchName, onValueChange = { branchName = it }, label = { Text("Nome da nova branch") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = branchName, onValueChange = { branchName = it }, label = { Text("Nome da branch") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val name = branchName
-                    showBranchDialog = false
-                    runGitAction("Criar branch") { git.createBranch(it, name) }
-                }, enabled = branchName.isNotBlank() && !gitActionPending) { Text("Criar e mudar") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val name = branchName
+                        showBranchDialog = false
+                        runGitAction("Criar branch") { git.createBranch(it, name) }
+                    }, enabled = branchName.isNotBlank() && !gitActionPending) { Text("Criar") }
+                    TextButton(onClick = {
+                        val name = branchName
+                        showBranchDialog = false
+                        runGitAction("Mudar branch") { git.switchBranch(it, name) }
+                    }, enabled = branchName.isNotBlank() && !gitActionPending) { Text("Mudar") }
+                }
             },
             dismissButton = { TextButton(onClick = { showBranchDialog = false }) { Text("Fechar") } },
         )
