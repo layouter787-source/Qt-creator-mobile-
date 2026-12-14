@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Process
+import com.qtcreatormobile.app.CrashLog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,9 @@ class TerminalShellSession private constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: Throwable) {
+                CrashLog.event(appContext, "terminal: input worker failed: ${error.javaClass.simpleName}: ${error.message}")
+                _status.update { it.copy(running = false, error = error.message ?: error.javaClass.simpleName) }
             }
         }
 
@@ -165,7 +169,8 @@ class TerminalShellSession private constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
+                CrashLog.event(appContext, "terminal: output worker failed: ${error.javaClass.simpleName}: ${error.message}")
                 _status.update {
                     it.copy(
                         running = false,
@@ -203,14 +208,21 @@ class TerminalShellSession private constructor(
             require(root.isDirectory) { "O diretório de trabalho não existe." }
 
             val environment = buildEnvironment(appContext, root, extraEnvironment)
-            val handle = withContext(Dispatchers.IO) {
-                TerminalPtyBridge.spawn(
-                    root.absolutePath,
-                    environment,
-                    30,
-                    96,
-                )
+            CrashLog.event(appContext, "terminal: before native PTY spawn")
+            val handle = try {
+                withContext(Dispatchers.IO) {
+                    TerminalPtyBridge.spawn(
+                        root.absolutePath,
+                        environment,
+                        30,
+                        96,
+                    )
+                }
+            } catch (error: Throwable) {
+                CrashLog.event(appContext, "terminal: PTY spawn failed: ${error.javaClass.simpleName}: ${error.message}")
+                throw IllegalStateException("Falha ao iniciar o terminal nativo: ${error.message ?: error.javaClass.simpleName}", error)
             }
+            CrashLog.event(appContext, if (handle != 0L) "terminal: PTY created" else "terminal: PTY spawn returned zero")
             check(handle != 0L) {
                 "Não foi possível criar uma sessão PTY. Confirma as permissões e o suporte de PTY deste Android."
             }
@@ -224,11 +236,15 @@ class TerminalShellSession private constructor(
             )
             try {
                 withContext(Dispatchers.Main.immediate) {
+                    CrashLog.event(appContext, "terminal: installing emulator")
                     session.installEmulator()
+                    CrashLog.event(appContext, "terminal: emulator ready")
                     session.startWorkers()
                 }
+                CrashLog.event(appContext, "terminal: session ready")
                 return session
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
+                CrashLog.event(appContext, "terminal: session setup failed: ${error.javaClass.simpleName}: ${error.message}")
                 session.close()
                 throw error
             }
