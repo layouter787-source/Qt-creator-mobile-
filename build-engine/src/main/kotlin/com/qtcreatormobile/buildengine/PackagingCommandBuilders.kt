@@ -9,11 +9,13 @@ object Aapt2LinkCommandBuilder {
         config: Aapt2Config,
         compiledResourcesZipPath: String? = null,
         javaOutputDirectory: String? = null,
+        customPackage: String? = null,
     ): List<String> = buildList {
         add(config.aapt2Path)
         add("link")
         addAll(listOf("-I", config.androidJarPath, "--manifest", manifestPath))
         javaOutputDirectory?.let { addAll(listOf("--java", it)) }
+        customPackage?.let { addAll(listOf("--custom-package", it)) }
         compiledResourcesZipPath?.let { addAll(listOf("-R", it)) }
         addAll(listOf("-o", outputApkPath))
     }
