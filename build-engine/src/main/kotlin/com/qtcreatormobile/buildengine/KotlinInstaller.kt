@@ -10,6 +10,7 @@ object ComposeMaterial3Artifacts {
     private const val ANDROIDX_ANNOTATION_VERSION = "1.9.1"
     private const val ANDROIDX_COLLECTION_VERSION = "1.5.0"
     const val KOTLIN_VERSION = "2.5.0"
+    const val COMPILER_ZIP_SHA256 = "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
 
     /** (coordenada, "aar" ou "jar", repositorio) */
     val artifacts: List<Triple<MavenCoordinate, String, String>> = listOf(
@@ -46,6 +47,7 @@ class KotlinInstaller(
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
+    private val expectedCompilerSha256: String = ComposeMaterial3Artifacts.COMPILER_ZIP_SHA256,
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: java.io.File) {
@@ -57,9 +59,34 @@ class KotlinInstaller(
             tag = "v$kotlinVersion",
             exactAssetName = "kotlin-compiler-$kotlinVersion.zip",
         )
+        require(expectedCompilerSha256.matches(Regex("^[a-fA-F0-9]{64}$"))) {
+            "O SHA-256 esperado do compilador Kotlin é inválido."
+        }
+        val verifiedDownloader = object : Downloader {
+            override fun download(url: String, destination: java.io.File, listener: DownloadProgressListener) {
+                downloader.download(url, destination, listener)
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                destination.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedCompilerSha256, ignoreCase = true)) {
+                    destination.delete()
+                    java.io.File(destination.parentFile, destination.name + ".source").delete()
+                    throw BuildEngineException(
+                        "O ZIP do compilador Kotlin falhou na validação SHA-256. O ficheiro foi descartado; tenta novamente."
+                    )
+                }
+            }
+        }
         RemoteToolchainInstaller(
             downloadUrl = kotlincUrl,
-            downloader = downloader,
+            downloader = verifiedDownloader,
             extractor = ArchiveExtractors.forUrl(kotlincUrl),
             flattenAfterExtract = true,
             progressListener = progressListener,

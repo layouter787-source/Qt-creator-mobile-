@@ -67,6 +67,10 @@ class PublicImageSearch(
                     .replace(Regex("<[^>]*>"), "")
                     .take(100)
                 val title = page.optString("title").removePrefix("File:").take(140)
+                val attribution = metadata?.optJSONObject("Artist")?.optString("value").orEmpty()
+                    .replace(Regex("<[^>]*>"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .take(180)
                 val description = metadata?.optJSONObject("ImageDescription")?.optString("value").orEmpty()
                     .replace(Regex("<[^>]*>"), " ")
                     .replace(Regex("\\s+"), " ")
@@ -77,7 +81,8 @@ class PublicImageSearch(
                         .put("title", title)
                         .put("description", description)
                         .put("source_url", source)
-                        .put("license", license.ifBlank { "Consultar a página de origem" }),
+                        .put("license", license.ifBlank { "Consultar a página de origem" })
+                        .put("attribution", attribution),
                 )
             }
             if (items.length() == 0) return "Não encontrei imagens públicas utilizáveis para: $clean."

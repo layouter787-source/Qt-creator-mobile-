@@ -60,6 +60,11 @@ class KotlinInstallerTest {
         return bytes
     }
 
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
     private val fakeKotlinRelease = """
         { "assets": [ { "name": "kotlin-compiler-2.5.0.zip", "browser_download_url": "https://example.com/kotlin-compiler-2.5.0.zip" } ] }
     """.trimIndent()
@@ -95,6 +100,7 @@ class KotlinInstallerTest {
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
+            expectedCompilerSha256 = sha256(compilerZip),
         )
         val installRoot = File(tempDir, "kotlin")
         installer.install(installRoot)
@@ -193,6 +199,25 @@ class KotlinInstallerTest {
         assertTrue(androidIconsRequested)
         assertTrue(iconsJar.isFile && iconsJar.length() > 0L)
         ZipFile(iconsJar).use { jar -> assertTrue(jar.getEntry("dummy.class") != null) }
+    }
+
+    @Test
+    fun `rejects a Kotlin compiler archive with an unexpected SHA-256`() {
+        val compilerZip = zipBytes(mapOf("kotlinc/bin/kotlinc" to "fake archive"))
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                destination.writeBytes(compilerZip)
+            }
+        }
+        val installer = KotlinInstaller(
+            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            downloader = downloader,
+            expectedCompilerSha256 = "0".repeat(64),
+        )
+        val error = kotlin.test.assertFailsWith<BuildEngineException> {
+            installer.install(File(tempDir, "wrong-checksum"))
+        }
+        assertTrue(error.message.orEmpty().contains("SHA-256"))
     }
 
     @Test

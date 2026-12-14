@@ -67,6 +67,7 @@ data class AiUiImage(
     val description: String,
     val sourceUrl: String,
     val license: String,
+    val attribution: String = "",
 )
 
 data class ParsedAssistantMessage(val text: String, val components: List<AiUiComponent>)
@@ -164,7 +165,7 @@ object AiUiPayloadParser {
                 val images = (0 until minOf(array.length(), 8)).mapNotNull { index ->
                     when (val raw = array.opt(index)) {
                         is JSONObject -> parseImage(raw)
-                        is String -> safeImageUrl(raw)?.let { AiUiImage(it, "Imagem ${index + 1}", "", it, "") }
+                        is String -> safeImageUrl(raw)?.let { AiUiImage(it, "Imagem ${index + 1}", "", it, "", "") }
                         else -> null
                     }
                 }
@@ -202,6 +203,7 @@ object AiUiPayloadParser {
             description = json.optString("description", json.optString("alt")).take(500),
             sourceUrl = source,
             license = json.optString("license").take(120),
+            attribution = json.optString("attribution").take(180),
         )
     }
 
@@ -270,6 +272,7 @@ private fun ImageUi(item: AiUiImage) {
                 },
         )
         if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
+        if (item.attribution.isNotBlank()) Text("Crédito: ${item.attribution}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (item.license.isNotBlank()) {
             Text("Licença: ${item.license}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -308,6 +311,7 @@ private fun GalleryUi(component: AiUiComponent.Gallery) {
                         if (item.description.isNotBlank()) {
                             Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 3)
                         }
+                        if (item.attribution.isNotBlank()) Text("Crédito: ${item.attribution}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (item.license.isNotBlank()) {
                             Text("Licença: ${item.license}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -82,7 +82,7 @@ private const val SYSTEM_PROMPT =
         "Depois de escrever um ficheiro aprovado, chama verify_file para confirmar existência/tamanho; antes de concluir tarefas de código, chama git_status e build_project quando fizer sentido. " +
         "git_status nunca altera o repositório. " +
         "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
-        "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
+        "ou usa create_pdf com path, title e content. Respeita sempre a política de aprovação ativa: Perguntar exige confirmação; Automático grava no projeto; Plano nunca altera ficheiros. " +
         "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
         "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.qtcm.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
