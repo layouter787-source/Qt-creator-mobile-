@@ -104,8 +104,8 @@ internal class NativeCodeEditorView(
                 command && keyCode == android.view.KeyEvent.KEYCODE_Y -> { controller.redo(); true }
                 command && keyCode == android.view.KeyEvent.KEYCODE_A -> { controller.selectAll(); true }
                 command && keyCode == android.view.KeyEvent.KEYCODE_D -> { controller.duplicateLine(); true }
-                command && keyCode == android.view.KeyEvent.KEYCODE_SLASH -> { controller.toggleLineComment(); true }
                 command && shift && keyCode == android.view.KeyEvent.KEYCODE_SLASH -> { controller.toggleBlockComment(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_SLASH -> { controller.toggleLineComment(); true }
                 command && keyCode == android.view.KeyEvent.KEYCODE_F -> { onFind(); true }
                 command && keyCode == android.view.KeyEvent.KEYCODE_S -> { onSave(); true }
                 keyCode == android.view.KeyEvent.KEYCODE_TAB && shift -> { controller.indentSelection(outdent = true); true }
