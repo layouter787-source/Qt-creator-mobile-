@@ -243,7 +243,17 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             loaderFile.isFile && loaderFile.canExecute() &&
             libcFile.isFile && libcFile.canRead() &&
             launcherFile.isFile && launcherFile.canExecute() &&
+            toolchainBinariesAvailable() &&
             versionFile.isFile && runCatching { versionFile.readText().isNotBlank() }.getOrDefault(false)
+
+    private fun toolchainBinariesAvailable(): Boolean {
+        val bin = File(runtimeRoot, "termux/usr/bin")
+        val required = listOf(
+            "patchelf", "bash", "git", "ls", "find", "grep", "pkill",
+            "rg", "curl", "npm", "node", "ssh", "make", "python", "pkg-config",
+        )
+        return required.all { name -> File(bin, name).let { it.isFile && it.canExecute() } }
+    }
 
     fun installedVersion(): String? =
         versionFile.takeIf { it.isFile }?.let { runCatching { it.readText().trim() }.getOrNull() }
@@ -293,15 +303,41 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 require(isAarch64Elf(stagedLoader)) { "O interpretador musl não é um ELF ARM64 válido." }
                 require(isAarch64Elf(stagedLibc)) { "A libc musl não é um ELF ARM64 válido." }
 
-                onProgress("A preparar patchelf no ambiente privado do QTCM…")
-                val patchRoot = File(runtimeRoot, "patchelf")
-                val alias = "/data/data/${context.packageName}/files/cc"
-                require(alias.length <= 31) { "O caminho privado para patchelf excede o limite de compatibilidade." }
-                val patchelf = File(patchRoot, "usr/bin/patchelf")
-                if (!patchelf.isFile || !patchelf.canExecute()) {
-                    TermuxToolchainInstaller(rootPackage = "patchelf", prefixAlias = alias).install(patchRoot)
+                val patchRoot = File(runtimeRoot, "termux")
+                val alias = "/data/data/" + context.packageName + "/files/cc"
+                require(alias.length <= 31) { "O caminho privado do ambiente Termux excede o limite de compatibilidade." }
+                val requiredPackages = listOf(
+                    "patchelf" to "patchelf",
+                    "bash" to "bash",
+                    "git" to "git",
+                    "coreutils" to "ls",
+                    "findutils" to "find",
+                    "grep" to "grep",
+                    "procps" to "pkill",
+                    "ripgrep" to "rg",
+                    "curl" to "curl",
+                    "npm" to "npm",
+                    "openssh" to "ssh",
+                    "make" to "make",
+                    "python" to "python",
+                    "pkg-config" to "pkg-config",
+                )
+                for ((packageName, executableName) in requiredPackages) {
+                    val executable = File(patchRoot, "usr/bin/" + executableName)
+                    if (!executable.isFile || !executable.canExecute()) {
+                        onProgress("A instalar " + packageName + " no ambiente privado do Claude…")
+                        TermuxToolchainInstaller(rootPackage = packageName, prefixAlias = alias).install(patchRoot)
+                    }
+                    require(executable.isFile && executable.canExecute()) {
+                        "O pacote " + packageName + " não disponibilizou o executável " + executableName + "."
+                    }
                 }
-                require(patchelf.isFile && patchelf.canExecute()) { "Não foi possível instalar o executável patchelf." }
+                val patchelf = File(patchRoot, "usr/bin/patchelf")
+                val termuxLibraryPath = File(patchRoot, "usr/lib").absolutePath
+                val toolEnvironment = mapOf(
+                    "LD_LIBRARY_PATH" to termuxLibraryPath,
+                    "PATH" to (File(patchRoot, "usr/bin").absolutePath + ":/system/bin:/system/xbin"),
+                )
 
                 onProgress("A descarregar o binário oficial e a verificar SHA-512…")
                 val packageFile = File(stage, "claude-code.tgz")
@@ -327,9 +363,17 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 if (libcFile.exists() && !libcFile.delete()) throw IOException("Não foi possível substituir a libc musl.")
                 if (!libcTemp.renameTo(libcFile)) throw IOException("Não foi possível ativar a libc musl.")
 
-                runProcess(listOf(patchelf.absolutePath, "--set-interpreter", loaderFile.absolutePath, stagedClaude.absolutePath), patchRoot, 30)
+                runProcess(
+                    listOf(patchelf.absolutePath, "--set-interpreter", loaderFile.absolutePath, stagedClaude.absolutePath),
+                    patchRoot,
+                    30,
+                    toolEnvironment,
+                )
                 val actualInterpreter = runProcess(
-                    listOf(patchelf.absolutePath, "--print-interpreter", stagedClaude.absolutePath), patchRoot, 15,
+                    listOf(patchelf.absolutePath, "--print-interpreter", stagedClaude.absolutePath),
+                    patchRoot,
+                    15,
+                    toolEnvironment,
                 ).trim()
                 require(actualInterpreter == loaderFile.absolutePath) { "O interpretador ELF não aponta para o carregador musl validado." }
                 stagedClaude.setExecutable(true, false)
@@ -337,7 +381,13 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 val certs = exportAndroidCertificates()
                 val actualVersion = runProcess(
                     listOf(stagedClaude.absolutePath, "--version"), stage, 60,
-                    mapOf("DISABLE_AUTOUPDATER" to "1", "SSL_CERT_FILE" to certs.absolutePath),
+                    mapOf(
+                        "DISABLE_AUTOUPDATER" to "1",
+                        "SSL_CERT_FILE" to certs.absolutePath,
+                        "LD_LIBRARY_PATH" to termuxLibraryPath,
+                        "PATH" to (File(patchRoot, "usr/bin").absolutePath + ":/system/bin:/system/xbin"),
+                        "SHELL" to File(patchRoot, "usr/bin/bash").absolutePath,
+                    ),
                 )
                 require(actualVersion.contains(version)) {
                     "O executável iniciou, mas a versão não corresponde ao pacote verificado: ${actualVersion.take(300)}"
@@ -374,10 +424,17 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
         val script = buildString {
             appendLine("#!/system/bin/sh")
             appendLine(MARKER)
-            appendLine("RUNTIME=\"${claudeBinary.absolutePath}\"")
-            appendLine("CERTS=\"${File(runtimeRoot, "certs.pem").absolutePath}\"")
+            appendLine("RUNTIME=\"\${claudeBinary.absolutePath}\"")
+            appendLine("CERTS=\"\${File(runtimeRoot, "certs.pem").absolutePath}\"")
+            appendLine("PREFIX=\"\${File(runtimeRoot, "termux/usr").absolutePath}\"")
             appendLine("unset LD_PRELOAD")
-            appendLine("unset LD_LIBRARY_PATH")
+            appendLine("export PREFIX")
+            appendLine("export TERMUX_PREFIX=\"\$PREFIX\"")
+            appendLine("export PATH=\"\$HOME/.npm-global/bin:\$PREFIX/bin:/system/bin:/system/xbin:\$PATH\"")
+            appendLine("export SHELL=\"\$PREFIX/bin/bash\"")
+            appendLine("export npm_config_prefix=\"\$HOME/.npm-global\"")
+            appendLine("export npm_config_cache=\"\$HOME/.npm\"")
+            appendLine("if [ -n \"\$LD_LIBRARY_PATH\" ]; then export LD_LIBRARY_PATH=\"\$PREFIX/lib:\$LD_LIBRARY_PATH\"; else export LD_LIBRARY_PATH=\"\$PREFIX/lib\"; fi")
             appendLine("export DISABLE_AUTOUPDATER=1")
             appendLine("export SSL_CERT_FILE=\"\$CERTS\"")
             appendLine("exec \"\$RUNTIME\" \"\$@\"")
