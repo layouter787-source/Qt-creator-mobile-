@@ -2,59 +2,62 @@
 
 Este documento é o registo de implementação. Uma funcionalidade só passa a concluída depois de existir implementação utilizável e validação no Android; uma tela ou deteção de binário não contam como implementação completa.
 
-## Fase 4 — Ferramentas de desenvolvimento
+## Fase 4 — Debugging, Logcat, Git, SDKs e ferramentas
 
-### Entregue nesta iteração
-- Novo ecrã Ferramentas de desenvolvimento ligado às Configurações.
-- Painel Git inicial: deteta o executável Git nas localizações privadas conhecidas e consulta `git status --short --branch` no projeto aberto.
-- Painel Logcat ligado ao fluxo já existente da IDE. O filtro atual limita-se ao PID do próprio AMATCH Studio Code, conforme as restrições normais do Android.
-- Diagnóstico inicial de LLDB e acesso direto ao gestor de SDKs/toolchains já existente.
-- Operações Git mutáveis não são executadas automaticamente; commits, reset e checkout exigem implementação explícita e confirmação do utilizador.
+### Implementado
+- Painel de desenvolvimento integrado nas Configurações.
+- Git local: estado/branch, histórico recente, resumo e diff, staging por ficheiro e global, unstage, commit e criação/mudança de branches.
+- Push e Pull --ff-only para origin, com confirmação antes da operação, timeout e prompts interativos desativados.
+- Proteções para caminhos fora do workspace e ficheiros tipicamente sensíveis (.env, local.properties, keystores, certificados, tokens e credenciais). É possível retirar um ficheiro sensível do staging para recuperar de uma adição acidental; o commit continua bloqueado.
+- Redação de credenciais embutidas em URLs de remotos apresentados na UI.
+- Logcat do próprio processo Android, com filtro de texto/nível, limpar, parar e exportar.
+- Diagnóstico de SDKs/ferramentas instaladas, versões executáveis e caminhos reais: Clang, JDK, javac, Git, LLDB, lldb-server, CMake, AAPT2, D8, apksigner e android.jar.
+- Sessão LLDB interativa em PTY para um binário dentro do workspace, após validar o caminho e o executável. O utilizador pode usar comandos LLDB para breakpoints, execução, stepping, variáveis e stack trace.
 
-### Ainda por concluir
-- Instalação/atualização do Git e gestão de credenciais.
-- Histórico, diff por ficheiro, staging, commit, branches, merge, push e pull.
-- Logcat com filtros configuráveis, níveis, tags e exportação.
-- Debugger funcional com LLDB, breakpoints, stepping, variáveis, símbolos e attach.
-- Gestão de SDKs por versão, licenças, componentes e validação de integridade.
+### Limites explícitos
+- O Logcat está filtrado para o PID do próprio AMATCH Studio Code. Android normalmente restringe a leitura de logs de outras aplicações.
+- Attach a processos externos não é garantido: depende de debuggable, permissões e regras ptrace do Android. A sessão LLDB implementada é para binários do workspace, não um depurador universal de qualquer processo.
+- A gestão instalada verifica a plataforma Android atualmente empacotada (API 36) e as toolchains privadas. Não há ainda um gestor multi-versão de plataformas Android, licenças SDK e side-by-side NDK.
+- Git Merge/Rebase e um gestor próprio de credenciais/SSH ainda não foram implementados. Push/Pull usam os helpers e credenciais Git já configurados no aparelho.
 
 ## Fase 5 — Agentes e orquestração avançada
 
-### Entregue nesta iteração
-- O plano do agente apresenta estados por etapa: pendente, em execução, executada, falhada ou à espera de aprovação.
-- Nova ferramenta `verify_file`: valida existência, tamanho e SHA-256 de um caminho do workspace, recusando ficheiros protegidos.
-- Nova ferramenta `git_status`: consulta estado do repositório e `git diff --check`, sem executar alterações Git.
-- Delegação opcional `delegate_analysis` para outro provedor/modelo já configurado, disponível apenas com Auto ativo. A subtarefa é estritamente de leitura/análise e devolve resultados ao agente principal; não altera ficheiros.
-- O agente principal continua responsável por implementar, rever e validar as conclusões da subanálise.
-- A continuidade de tarefas, histórico, fallback sequencial de agentes CLI e fallback de provedores API antes de receber output já existiam; foram ligados a checkpoints e indicadores de etapa.
+### Implementado
+- Planeamento apresentado por etapas com estados pendente, em execução, concluída, falhada e à espera de aprovação.
+- Ferramentas verify_file (existência, tamanho e SHA-256) e git_status/git diff --check (leitura).
+- Delegação delegate_analysis e delegate_analyses: 2–3 subanálises independentes, concorrência máxima de duas chamadas, usando provedores API já configurados. Delegados recebem contexto de leitura limitado e não podem gravar ficheiros.
+- Agente principal continua responsável pela síntese, alterações e validação.
+- Fallback sequencial entre provedores API antes de receber output e entre CLIs externos autenticados quando são detetados limites/indisponibilidade recuperáveis.
+- Continuidade e histórico de tarefas, checkpoints Git e eventos de delegação/execução.
+- Escritas do agente continuam sujeitas a aprovação. Antes de substituir ficheiro existente é criada uma cópia de recuperação privada; após gravar é verificado o conteúdo ou reaberto o PDF, e calcula-se SHA-256. Falhas tentam restaurar a versão anterior.
 
-### Ainda por concluir
-- Distribuição paralela de múltiplas subtarefas com dependências explícitas. A delegação adicionada nesta iteração é uma subanálise individual, não um executor paralelo geral.
-- DAG de tarefas, limites de concorrência, cancelamento por subtarefa e agregação de resultados.
-- Validação automática pós-alteração por testes, build, diff e critérios de aceitação.
-- Recuperação de falhas com retry por classe de erro, checkpoints restauráveis e rollback seguro.
-- Relatório final estruturado que distinga alterações aplicadas, verificadas e pendentes.
+### Limites explícitos
+- A delegação paralela atual é para análise/revisão de leitura, não para múltiplos agentes alterarem ficheiros simultaneamente.
+- Ainda não existe um DAG geral de tarefas com dependências arbitrárias, concorrência configurável por utilizador, rollback transacional de múltiplos ficheiros ou recuperação de toda e qualquer classe de falha.
+- O build, git diff --check e hash de ficheiro são verificações reais, mas não substituem testes semânticos e critérios de aceitação específicos de cada projeto.
+- Aprovações interrompem o ciclo da chamada atual; a continuação de uma tarefa multi-etapa depois de várias aprovações ainda necessita de um executor durável.
 
-## Fase 6 — Experiência completa
+## Fase 6 — Voz, documentos, Intelligent UI e acabamento
 
-### Entregue nesta iteração
-- Anexos de documentos diretamente no chat por seletor Android.
-- Extração local de PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, XML, HTML e ficheiros de código suportados. O documento original não é enviado a um serviço de extração; o texto extraído é incluído no contexto do pedido quando o utilizador envia a mensagem.
-- Limites de segurança/recursos: documento de entrada até 15 MB; PDF até 80 páginas; texto extraído até 72.000 caracteres; extração ZIP Office até 24 MB descomprimidos.
-- Entrada de voz por reconhecimento Android com resultados parciais em português (pt-PT), preferindo modo offline quando o serviço do dispositivo o suporta. Se o reconhecimento Android não estiver disponível, mantém-se o gravador local e a transcrição pelo provedor configurado.
-- Leitura em voz alta das respostas com TextToSpeech do dispositivo, com ação para iniciar/parar.
-- Novo componente Intelligent UI `progress`, com valor limitado entre 0 e 100; permanecem disponíveis callout, cards, table, checklist e chart.
+### Implementado
+- Anexar documentos no chat. Extração local de PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, XML, HTML e ficheiros de código suportados. O ficheiro original é lido localmente; o texto extraído é incluído no contexto quando a mensagem é enviada ao provedor escolhido.
+- Limites de recursos: entrada até 15 MB, PDF até 80 páginas, texto até 72.000 caracteres, ZIP Office até 24 MB descomprimidos e 500 entradas. Os parsers XML desativam processamento de document type declarations. PDF mantém marcadores de página; PPTX mantém marcadores de slide.
+- Ditado em português com resultados parciais do serviço de reconhecimento Android; modo offline é preferência, se o serviço instalado suportar. Se não houver recognizer, existe fallback para gravação local e transcrição pelo provedor configurado.
+- Modo de conversa por voz com envio automático do turno reconhecido, leitura da resposta e reabertura do microfone após a síntese. Existe controlo para terminar o modo.
+- Leitura individual de respostas com TextToSpeech.
+- Intelligent UI: callout, cards, table, checklist, chart, progress, métricas, timeline e estado. Payloads são limitados e as ações de cards só permitem inserir ou copiar.
+- Testes unitários para parsing de métricas/timeline/status/progresso e testes Git para staging, commits, branches, path traversal e proteção de segredos.
 
-### Ainda por concluir
-- Conversa full-duplex em tempo real, com streaming contínuo de áudio de entrada/saída, deteção de fim de fala, interrupções e cancelamento coordenado. A entrada parcial e o TTS atual são componentes separados, não uma sessão de voz em tempo real completa.
-- OCR para PDFs digitalizados e imagens; extração de tabelas/layouts complexos e conteúdos incorporados em documentos.
-- Análise estruturada de documentos com referências a página/slide/folha e preservação de tabelas/formatação.
-- Intelligent UI com mais tipos de componentes, acessibilidade completa, ações mais ricas e fallback consistente.
-- Polimento de navegação, estados vazios, adaptação a ecrãs pequenos e testes de acessibilidade.
+### Limites explícitos
+- O modo de voz atual é turn-taking (reconhecer → enviar → ouvir resposta → reconhecer). Não é full-duplex com streaming contínuo de áudio em simultâneo.
+- OCR para PDFs digitalizados/imagens ainda não está integrado. PDFs com texto embutido funcionam; PDF protegido por palavra-passe é recusado.
+- XLSX/PPTX/DOCX são extraídos como texto. Não se preservam integralmente fórmulas, gráficos, layout, tabelas complexas, imagens, notas do apresentador ou formatação.
+- O reconhecimento e a síntese de voz dependem dos serviços/idiomas instalados no Android e precisam de validação no dispositivo físico.
+- Acessibilidade e polimento visual abrangentes ainda precisam de uma ronda de testes em ecrãs e configurações Android diferentes.
 
 ## Critérios de aceitação globais
 1. Compilar Debug, Release assinado e AAB.
 2. Executar testes unitários e instrumentados relevantes.
 3. Validar no Android real; CI não substitui teste de dispositivo.
 4. Não apresentar como concluída uma função que apenas tenha interface, deteção ou placeholder.
-5. Preservar `applicationId=com.qtcm` até existir um plano de migração de dados e assinatura.
+5. Preservar applicationId=com.qtcm até existir um plano de migração de dados e assinatura.
