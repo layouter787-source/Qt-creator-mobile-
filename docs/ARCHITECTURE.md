@@ -1,4 +1,4 @@
-# Arquitetura - QT Creator Mobile
+# Arquitetura - AMATCH Studio Code
 
 ## Principio de engenharia (importante)
 
