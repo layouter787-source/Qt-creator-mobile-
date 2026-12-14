@@ -28,8 +28,8 @@ import java.util.ArrayDeque
 internal class NativeCodeEditorView(
     context: Context,
     onChanged: () -> Unit,
-    private val onSave: () -> Unit,
-    private val onFind: () -> Unit,
+    private var onSave: () -> Unit,
+    private var onFind: () -> Unit,
 ) : LinearLayout(context) {
     val code = CursorAwareEditText(context)
     private val gutter = TextView(context)
@@ -116,6 +116,11 @@ internal class NativeCodeEditorView(
         code.setOnScrollChangeListener { _, _, scrollY, _, _ -> gutter.scrollTo(0, scrollY) }
         controller.updateGutter()
         controller.updateCursor(0)
+    }
+
+    fun setActions(save: () -> Unit, find: () -> Unit) {
+        onSave = save
+        onFind = find
     }
 
     fun applySettings(settings: EditorSettings) {
