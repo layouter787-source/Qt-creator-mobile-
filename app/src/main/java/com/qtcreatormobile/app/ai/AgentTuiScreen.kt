@@ -18,12 +18,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +63,7 @@ fun AgentTuiScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    var historyExpanded by remember(workspace.absolutePath) { mutableStateOf(false) }
     var nativeSession by remember(workspace.absolutePath) { mutableStateOf<TerminalShellSession?>(null) }
     var nativeLaunch by remember(workspace.absolutePath) { mutableStateOf<AgentInteractiveLaunch?>(null) }
     var nativeOpening by remember(workspace.absolutePath) { mutableStateOf(false) }
@@ -207,7 +211,10 @@ fun AgentTuiScreen(
             Text("A iniciar a TUI nativa…", style = MaterialTheme.typography.bodySmall)
         }
     } else {
-    LaunchedEffect(workspace.absolutePath) { viewModel.refreshProviders() }
+    LaunchedEffect(workspace.absolutePath) {
+        viewModel.refreshProviders()
+        viewModel.refreshTaskHistory(workspace)
+    }
     LaunchedEffect(state.lines.lastOrNull()?.id) {
         if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
     }
@@ -318,10 +325,58 @@ fun AgentTuiScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Sessão de trabalho", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            Text(state.taskId?.take(8)?.let { "#" + it } ?: "Nova tarefa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (state.startNewTask) "Nova preparada"
+                else state.taskId?.take(8)?.let { "#" + it } ?: "Nova tarefa",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = viewModel::toggleNewTask,
+                enabled = !state.running,
+            ) {
+                Text(if (state.startNewTask) "Cancelar" else "Nova tarefa")
+            }
+            Box {
+                TextButton(
+                    onClick = { historyExpanded = true },
+                    enabled = !state.running && state.taskHistory.isNotEmpty(),
+                ) { Text("Histórico (" + state.taskHistory.size + ")") }
+                DropdownMenu(
+                    expanded = historyExpanded,
+                    onDismissRequest = { historyExpanded = false },
+                ) {
+                    state.taskHistory.forEach { task ->
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(task.title, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        task.activeAgent.ifBlank { "Agente não registado" } + " · " + task.status,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                historyExpanded = false
+                                viewModel.restoreTask(workspace, task.id)
+                            },
+                        )
+                    }
+                }
+            }
         }
-        state.taskTitle?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        if (state.startNewTask) {
+            Text(
+                "A próxima instrução vai iniciar uma tarefa independente. As tarefas anteriores ficam guardadas no histórico.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            state.taskTitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            }
         }
 
         Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF101318), shape = RoundedCornerShape(10.dp)) {
