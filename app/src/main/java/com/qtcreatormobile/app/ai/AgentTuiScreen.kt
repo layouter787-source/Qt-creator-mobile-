@@ -245,7 +245,13 @@ fun AgentTuiScreen(
                         else state.selectedExecutable?.available == true
                     ),
                     onClick = {
-                        val launch = viewModel.createInteractiveLaunch(workspace) ?: return@OutlinedButton
+                        val needsLogin = !state.autoMode &&
+                            state.selectedExecutable?.authenticated != true
+                        val launch = if (needsLogin) {
+                            viewModel.createLoginLaunch(workspace)
+                        } else {
+                            viewModel.createInteractiveLaunch(workspace)
+                        } ?: return@OutlinedButton
                         nativeLaunch = launch
                         nativeFinished = false
                         nativeOpening = true
