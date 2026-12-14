@@ -85,6 +85,7 @@ class AgentContinuityStore(context: Context) {
             put("events", JSONArray())
             put("status", "PAUSED")
         }
+        task.put("previousAgent", task.optString("activeAgent", ""))
         task.put("updatedAt", System.currentTimeMillis())
         task.put("status", "ACTIVE")
         task.put("activeAgent", agentId)
@@ -133,9 +134,24 @@ class AgentContinuityStore(context: Context) {
     fun currentTask(root: File): JSONObject? = read(fileFor(root))
 
     @Synchronized
+    fun previousAgent(root: File, taskId: String): String? {
+        val task = read(fileFor(root)) ?: return null
+        if (task.optString("id") != taskId) return null
+        return task.optString("previousAgent").takeIf { it.isNotBlank() }
+    }
+
+    @Synchronized
+    fun sessionId(root: File, taskId: String, agentId: String): String? {
+        val task = read(fileFor(root)) ?: return null
+        if (task.optString("id") != taskId) return null
+        return task.optJSONObject("sessions")?.optString(agentId)?.takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    @Synchronized
     fun handoffPrompt(root: File, taskId: String, nextAgentId: String): String {
         val task = read(fileFor(root)) ?: return ""
         if (task.optString("id") != taskId) return ""
+        if (task.optString("previousAgent") == nextAgentId) return ""
         val prompts = task.optJSONArray("prompts") ?: JSONArray()
         val events = task.optJSONArray("events") ?: JSONArray()
         val sessions = task.optJSONObject("sessions") ?: JSONObject()
@@ -215,26 +231,43 @@ object AgentCliLocator {
 }
 
 object AgentInvocationFactory {
-    fun create(agent: ExternalAgent, executable: File, workspace: File, prompt: String): AgentInvocation {
+    fun create(
+        agent: ExternalAgent,
+        executable: File,
+        workspace: File,
+        prompt: String,
+        sessionId: String? = null,
+        resumeLatest: Boolean = false,
+    ): AgentInvocation {
         val root = workspace.canonicalFile
         require(root.isDirectory) { "O diretório de trabalho não existe." }
         return when (agent) {
-            ExternalAgent.CODEX -> AgentInvocation(
-                listOf(
-                    executable.absolutePath, "exec", "--json",
-                    "--cd", root.absolutePath,
-                    "--sandbox", "workspace-write",
-                    "--ask-for-approval", "on-request",
-                    "-",
-                ),
-                stdin = prompt,
-            )
-            ExternalAgent.CLAUDE_CODE -> AgentInvocation(
-                listOf(executable.absolutePath, "-p", prompt, "--output-format", "stream-json", "--verbose"),
-            )
-            ExternalAgent.ANTIGRAVITY -> AgentInvocation(
-                listOf(executable.absolutePath, "-p", prompt),
-            )
+            ExternalAgent.CODEX -> {
+                val prefix = if (sessionId != null) {
+                    listOf(executable.absolutePath, "exec", "resume", sessionId)
+                } else {
+                    listOf(executable.absolutePath, "exec")
+                }
+                AgentInvocation(
+                    prefix + listOf(
+                        "--json", "--cd", root.absolutePath,
+                        "--sandbox", "workspace-write",
+                        "--ask-for-approval", "on-request", "-",
+                    ),
+                    stdin = prompt,
+                )
+            }
+            ExternalAgent.CLAUDE_CODE -> {
+                val resumeArgs = if (sessionId != null) listOf("--resume", sessionId) else emptyList()
+                AgentInvocation(
+                    listOf(executable.absolutePath) + resumeArgs +
+                        listOf("-p", prompt, "--output-format", "stream-json", "--verbose"),
+                )
+            }
+            ExternalAgent.ANTIGRAVITY -> {
+                val continueArgs = if (resumeLatest) listOf("-c") else emptyList()
+                AgentInvocation(listOf(executable.absolutePath) + continueArgs + listOf("-p", prompt))
+            }
         }
     }
 }
@@ -343,9 +376,14 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             _state.update { it.copy(error = it.message ?: "Não foi possível guardar a tarefa.") }
             return
         }
-        val handoff = continuity.handoffPrompt(root, taskId, agent.id)
+        val sameAgent = continuity.previousAgent(root, taskId) == agent.id
+        val nativeSessionId = if (sameAgent) continuity.sessionId(root, taskId, agent.id) else null
+        val resumeLatest = sameAgent && agent == ExternalAgent.ANTIGRAVITY
+        val handoff = if (sameAgent && (nativeSessionId != null || resumeLatest)) "" else continuity.handoffPrompt(root, taskId, agent.id)
         val fullPrompt = if (handoff.isBlank()) prompt else handoff + "\n\nNOVA INSTRUÇÃO DO UTILIZADOR:\n" + prompt
-        val invocation = runCatching { AgentInvocationFactory.create(agent, executable, root, fullPrompt) }.getOrElse {
+        val invocation = runCatching {
+            AgentInvocationFactory.create(agent, executable, root, fullPrompt, nativeSessionId, resumeLatest)
+        }.getOrElse {
             _state.update { it.copy(error = it.message ?: "Não foi possível preparar o agente.") }
             return
         }
