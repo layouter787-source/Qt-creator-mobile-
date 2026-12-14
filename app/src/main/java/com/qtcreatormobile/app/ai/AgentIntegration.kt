@@ -1,0 +1,411 @@
+package com.qtcreatormobile.app.ai
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class ExternalAgent(val id: String, val label: String, val executable: String) {
+    CODEX("codex", "Codex", "codex"),
+    CLAUDE_CODE("claude-code", "Claude Code", "claude"),
+    ANTIGRAVITY("antigravity", "Antigravity", "agy");
+
+    companion object {
+        fun fromId(id: String): ExternalAgent? = entries.firstOrNull { it.id == id }
+    }
+}
+
+data class AgentExecutableState(
+    val agent: ExternalAgent,
+    val executable: File? = null,
+    val available: Boolean = false,
+    val detail: String = "A verificar…",
+)
+
+data class AgentInvocation(val command: List<String>, val stdin: String? = null)
+data class AgentConsoleLine(val id: Long, val stream: String, val text: String)
+
+data class AgentTuiState(
+    val providers: List<AgentExecutableState> = ExternalAgent.entries.map { AgentExecutableState(it) },
+    val selectedAgentId: String = ExternalAgent.CODEX.id,
+    val input: String = "",
+    val lines: List<AgentConsoleLine> = emptyList(),
+    val running: Boolean = false,
+    val status: String = "Pronto",
+    val error: String? = null,
+    val taskId: String? = null,
+    val taskTitle: String? = null,
+    val lastExitCode: Int? = null,
+) {
+    val selectedAgent: ExternalAgent
+        get() = ExternalAgent.fromId(selectedAgentId) ?: ExternalAgent.CODEX
+    val selectedExecutable: AgentExecutableState?
+        get() = providers.firstOrNull { it.agent.id == selectedAgentId }
+}
+
+/** Estado operacional neutro para transferir trabalho entre fornecedores, sem copiar memória privada. */
+class AgentContinuityStore(context: Context) {
+    private val directory = File(context.filesDir, "agent-continuity").apply { mkdirs() }
+
+    private fun fileFor(root: File): File {
+        val canonical = root.canonicalFile.absolutePath
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(directory, "$digest.json")
+    }
+
+    @Synchronized
+    fun beginOrContinue(root: File, prompt: String, agentId: String): String {
+        require(root.isDirectory) { "O diretório de trabalho não existe." }
+        val file = fileFor(root)
+        val task = read(file) ?: JSONObject().apply {
+            put("id", UUID.randomUUID().toString())
+            put("root", root.canonicalPath)
+            put("title", prompt.trim().take(120))
+            put("createdAt", System.currentTimeMillis())
+            put("prompts", JSONArray())
+            put("events", JSONArray())
+            put("status", "PAUSED")
+        }
+        task.put("updatedAt", System.currentTimeMillis())
+        task.put("status", "ACTIVE")
+        task.put("activeAgent", agentId)
+        task.getJSONArray("prompts").put(prompt.trim().take(12_000))
+        addEvent(task, agentId, "user_prompt", prompt.trim().take(1_000))
+        write(file, task)
+        return task.getString("id")
+    }
+
+    @Synchronized
+    fun recordEvent(root: File, taskId: String, agentId: String, type: String, detail: String) {
+        val file = fileFor(root)
+        val task = read(file) ?: return
+        if (task.optString("id") != taskId) return
+        addEvent(task, agentId, type, detail.take(4_000))
+        task.put("updatedAt", System.currentTimeMillis())
+        write(file, task)
+    }
+
+    @Synchronized
+    fun recordSession(root: File, taskId: String, agentId: String, sessionId: String) {
+        val file = fileFor(root)
+        val task = read(file) ?: return
+        if (task.optString("id") != taskId) return
+        val sessions = task.optJSONObject("sessions") ?: JSONObject()
+        sessions.put(agentId, sessionId)
+        task.put("sessions", sessions)
+        task.put("updatedAt", System.currentTimeMillis())
+        write(file, task)
+    }
+
+    @Synchronized
+    fun finish(root: File, taskId: String, agentId: String, summary: String, exitCode: Int?) {
+        val file = fileFor(root)
+        val task = read(file) ?: return
+        if (task.optString("id") != taskId) return
+        task.put("lastSummary", summary.take(8_000))
+        task.put("lastExitCode", exitCode ?: JSONObject.NULL)
+        task.put("status", if (exitCode == 0) "PAUSED" else "NEEDS_ATTENTION")
+        task.put("updatedAt", System.currentTimeMillis())
+        addEvent(task, agentId, "agent_finished", summary.take(1_000))
+        write(file, task)
+    }
+
+    @Synchronized
+    fun currentTask(root: File): JSONObject? = read(fileFor(root))
+
+    @Synchronized
+    fun handoffPrompt(root: File, taskId: String, nextAgentId: String): String {
+        val task = read(fileFor(root)) ?: return ""
+        if (task.optString("id") != taskId) return ""
+        val prompts = task.optJSONArray("prompts") ?: JSONArray()
+        val events = task.optJSONArray("events") ?: JSONArray()
+        val sessions = task.optJSONObject("sessions") ?: JSONObject()
+        return buildString {
+            appendLine("CONTEXTO DE CONTINUIDADE DO QT CREATOR MOBILE")
+            appendLine("Este pacote transfere o trabalho entre agentes; não contém a memória privada do agente anterior.")
+            appendLine("Tarefa: " + task.optString("title"))
+            appendLine("Estado: " + task.optString("status"))
+            appendLine("Agente anterior: " + task.optString("activeAgent", "desconhecido"))
+            appendLine("Agente atual: " + nextAgentId)
+            appendLine("IDs de sessão conhecidos: " + sessions)
+            appendLine()
+            appendLine("Pedidos do utilizador:")
+            for (i in 0 until prompts.length()) appendLine("- " + prompts.optString(i))
+            appendLine()
+            appendLine("Eventos recentes:")
+            val start = (events.length() - 60).coerceAtLeast(0)
+            for (i in start until events.length()) {
+                val event = events.optJSONObject(i) ?: continue
+                appendLine("- [" + event.optString("agent") + "/" + event.optString("type") + "] " + event.optString("detail"))
+            }
+            appendLine()
+            appendLine("Último resumo: " + task.optString("lastSummary", "Ainda não existe resumo."))
+            appendLine("Retoma com segurança: inspeciona o workspace e o Git; o disco é a fonte da verdade; não repitas trabalho concluído; não apagues alterações não confirmadas; verifica o resultado.")
+        }
+    }
+
+    private fun addEvent(task: JSONObject, agent: String, type: String, detail: String) {
+        val events = task.optJSONArray("events") ?: JSONArray().also { task.put("events", it) }
+        events.put(JSONObject()
+            .put("at", System.currentTimeMillis())
+            .put("agent", agent)
+            .put("type", type)
+            .put("detail", detail))
+        if (events.length() > 160) {
+            val trimmed = JSONArray()
+            for (i in (events.length() - 160) until events.length()) trimmed.put(events.get(i))
+            task.put("events", trimmed)
+        }
+    }
+
+    private fun read(file: File): JSONObject? =
+        runCatching { if (file.isFile) JSONObject(file.readText()) else null }.getOrNull()
+
+    private fun write(file: File, task: JSONObject) {
+        val temporary = File(file.parentFile, "." + file.name + "." + System.nanoTime() + ".tmp")
+        temporary.writeText(task.toString())
+        if (!temporary.renameTo(file)) {
+            file.writeText(temporary.readText())
+            temporary.delete()
+        }
+    }
+}
+
+/** Só deteta binários existentes. Encontrar o ficheiro não prova ABI compatível nem autenticação. */
+object AgentCliLocator {
+    fun find(context: Context, agent: ExternalAgent): AgentExecutableState {
+        val privateBin = File(context.filesDir, "agents/bin")
+        val pathDirs = System.getenv("PATH").orEmpty()
+            .split(File.pathSeparator).filter { it.isNotBlank() }.map(::File)
+        val executable = (listOf(privateBin) + pathDirs).distinct()
+            .map { File(it, agent.executable) }
+            .firstOrNull { it.isFile && it.canExecute() }
+
+        return if (executable != null) {
+            AgentExecutableState(
+                agent, executable, true,
+                "Executável encontrado. Compatibilidade da ABI e autenticação ainda não verificadas.",
+            )
+        } else {
+            AgentExecutableState(
+                agent, null, false,
+                "Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível. O QTCM não instala nem autentica CLIs externos automaticamente.",
+            )
+        }
+    }
+}
+
+object AgentInvocationFactory {
+    fun create(agent: ExternalAgent, executable: File, workspace: File, prompt: String): AgentInvocation {
+        val root = workspace.canonicalFile
+        require(root.isDirectory) { "O diretório de trabalho não existe." }
+        return when (agent) {
+            ExternalAgent.CODEX -> AgentInvocation(
+                listOf(
+                    executable.absolutePath, "exec", "--json",
+                    "--cd", root.absolutePath,
+                    "--sandbox", "workspace-write",
+                    "--ask-for-approval", "on-request",
+                    "-",
+                ),
+                stdin = prompt,
+            )
+            ExternalAgent.CLAUDE_CODE -> AgentInvocation(
+                listOf(executable.absolutePath, "-p", prompt, "--output-format", "stream-json", "--verbose"),
+            )
+            ExternalAgent.ANTIGRAVITY -> AgentInvocation(
+                listOf(executable.absolutePath, "-p", prompt),
+            )
+        }
+    }
+}
+
+class AgentProcessRunner {
+    private val activeProcess = AtomicReference<Process?>(null)
+
+    fun stop() {
+        activeProcess.getAndSet(null)?.let { process ->
+            runCatching { process.destroy() }
+            runCatching {
+                if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+            }
+        }
+    }
+
+    suspend fun run(
+        invocation: AgentInvocation,
+        workspace: File,
+        onLine: (String, String) -> Unit,
+    ): Int = withContext(Dispatchers.IO) {
+        val builder = ProcessBuilder(invocation.command).directory(workspace.canonicalFile)
+        val process = builder.start()
+        activeProcess.set(process)
+        try {
+            if (invocation.stdin != null) {
+                process.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    writer.write(invocation.stdin)
+                    writer.newLine()
+                    writer.flush()
+                }
+            } else {
+                runCatching { process.outputStream.close() }
+            }
+            coroutineScope {
+                val stdout = async(Dispatchers.IO) { drain(process.inputStream, "OUT", onLine) }
+                val stderr = async(Dispatchers.IO) { drain(process.errorStream, "ERR", onLine) }
+                val code = process.waitFor()
+                stdout.await()
+                stderr.await()
+                code
+            }
+        } catch (cancelled: CancellationException) {
+            runCatching { process.destroy() }
+            runCatching {
+                if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+            }
+            throw cancelled
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+    }
+
+    private fun drain(stream: java.io.InputStream, channel: String, onLine: (String, String) -> Unit) {
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line -> onLine(channel, line.take(8_000)) }
+        }
+    }
+}
+
+class AgentTuiViewModel(application: Application) : AndroidViewModel(application) {
+    private val continuity = AgentContinuityStore(application)
+    private val runner = AgentProcessRunner()
+    private val _state = MutableStateFlow(AgentTuiState())
+    val state: StateFlow<AgentTuiState> = _state.asStateFlow()
+    private var runningJob: Job? = null
+    private var nextLineId = 1L
+
+    init { refreshProviders() }
+
+    fun refreshProviders() {
+        val app = getApplication<Application>()
+        _state.update { it.copy(providers = ExternalAgent.entries.map { agent -> AgentCliLocator.find(app, agent) }) }
+    }
+
+    fun selectAgent(id: String) {
+        if (ExternalAgent.fromId(id) != null) _state.update { it.copy(selectedAgentId = id, error = null) }
+    }
+
+    fun setInput(value: String) { _state.update { it.copy(input = value) } }
+
+    fun stop() {
+        runner.stop()
+        runningJob?.cancel()
+        _state.update { it.copy(running = false, status = "Interrompido pelo utilizador") }
+    }
+
+    fun send(workspace: File) {
+        val current = _state.value
+        val prompt = current.input.trim()
+        if (prompt.isEmpty() || current.running) return
+        val executableState = current.selectedExecutable
+        val executable = executableState?.executable
+        if (executableState?.available != true || executable == null) {
+            _state.update { it.copy(error = executableState?.detail ?: "Agente não disponível neste ambiente.") }
+            return
+        }
+        val root = runCatching { workspace.canonicalFile }.getOrNull()
+        if (root == null || !root.isDirectory) {
+            _state.update { it.copy(error = "O diretório de trabalho não existe.") }
+            return
+        }
+
+        val agent = current.selectedAgent
+        val taskId = runCatching { continuity.beginOrContinue(root, prompt, agent.id) }.getOrElse {
+            _state.update { it.copy(error = it.message ?: "Não foi possível guardar a tarefa.") }
+            return
+        }
+        val handoff = continuity.handoffPrompt(root, taskId, agent.id)
+        val fullPrompt = if (handoff.isBlank()) prompt else handoff + "\n\nNOVA INSTRUÇÃO DO UTILIZADOR:\n" + prompt
+        val invocation = runCatching { AgentInvocationFactory.create(agent, executable, root, fullPrompt) }.getOrElse {
+            _state.update { it.copy(error = it.message ?: "Não foi possível preparar o agente.") }
+            return
+        }
+
+        _state.update {
+            it.copy(
+                input = "", running = true, status = "A iniciar " + agent.label + "…",
+                error = null, taskId = taskId,
+                taskTitle = continuity.currentTask(root)?.optString("title"),
+                lastExitCode = null,
+            ).appendLine("USER", prompt)
+        }
+
+        runningJob = viewModelScope.launch {
+            var exitCode: Int? = null
+            val captured = StringBuilder()
+            continuity.recordEvent(root, taskId, agent.id, "agent_started", "Execução iniciada em " + root.absolutePath)
+            try {
+                _state.update { it.copy(status = agent.label + " está a trabalhar…") }
+                exitCode = runner.run(invocation, root) { stream, line ->
+                    synchronized(captured) { if (captured.length < 48_000) captured.append(line).append('\n') }
+                    val sessionId = extractSessionId(line)
+                    if (sessionId != null) continuity.recordSession(root, taskId, agent.id, sessionId)
+                    continuity.recordEvent(root, taskId, agent.id, if (stream == "ERR") "stderr" else "output", line)
+                    _state.update { it.appendLine(stream, line) }
+                }
+                val summary = synchronized(captured) { captured.toString().takeLast(8_000) }
+                continuity.finish(root, taskId, agent.id, summary, exitCode)
+                _state.update {
+                    it.copy(
+                        running = false,
+                        status = if (exitCode == 0) "Execução terminada · verifica o resultado" else "O agente terminou com erro",
+                        lastExitCode = exitCode,
+                    ).appendLine("SYSTEM", "Processo terminou com código " + exitCode + ". O resultado precisa de revisão.")
+                }
+            } catch (cancelled: CancellationException) {
+                continuity.recordEvent(root, taskId, agent.id, "cancelled", "Execução cancelada.")
+                throw cancelled
+            } catch (error: Exception) {
+                continuity.recordEvent(root, taskId, agent.id, "launch_error", error.message ?: error.javaClass.simpleName)
+                _state.update {
+                    it.copy(running = false, status = "Falha ao executar o agente", error = error.message ?: error.javaClass.simpleName)
+                        .appendLine("ERR", error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
+    private fun extractSessionId(line: String): String? = runCatching {
+        val json = JSONObject(line)
+        listOf("thread_id", "session_id", "sessionId", "threadId").firstNotNullOfOrNull { key ->
+            json.optString(key).takeIf { it.isNotBlank() && it != "null" }
+        }
+    }.getOrNull()
+
+    private fun AgentTuiState.appendLine(stream: String, text: String): AgentTuiState =
+        copy(lines = (lines + AgentConsoleLine(nextLineId++, stream, text)).takeLast(900))
+
+    override fun onCleared() {
+        runner.stop()
+        super.onCleared()
+    }
+}
