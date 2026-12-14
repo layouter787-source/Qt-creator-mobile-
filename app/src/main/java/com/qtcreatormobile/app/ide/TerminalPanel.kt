@@ -68,7 +68,9 @@ internal fun TerminalPanel(
 
     LaunchedEffect(workspaceKey) {
         startupError = null
+        CrashLog.event(appContext, "terminal: screen opened")
         runCatching {
+            CrashLog.event(appContext, "terminal: requesting default session")
             withContext(Dispatchers.IO) {
                 TerminalSessionRegistry.ensureDefault(
                     appContext,
@@ -77,7 +79,9 @@ internal fun TerminalPanel(
                     latestWorkspaceChanged()
                 }
             }
+            CrashLog.event(appContext, "terminal: default session available")
         }.onFailure { error ->
+            CrashLog.event(appContext, "terminal: screen startup failed: ${error.javaClass.simpleName}: ${error.message}")
             startupError = error.message ?: error.javaClass.simpleName
         }
     }
