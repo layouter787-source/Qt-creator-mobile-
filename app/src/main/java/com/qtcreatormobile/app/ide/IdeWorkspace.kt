@@ -494,6 +494,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         },
                         onAi = { panel = Panel.NONE; aiOpen = !aiOpen },
                         onBuild = { aiOpen = false; panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
+                        onTerminal = { aiOpen = false; panel = Panel.TERMINAL },
                         onSettings = onSettings,
                         buildRunning = state.build is BuildPanelState.Running,
                         buildSucceeded = (state.build as? BuildPanelState.Done)?.outcome?.succeeded == true,
@@ -1151,6 +1152,7 @@ private fun WorkspaceBottomBar(
     onSearch: () -> Unit,
     onAi: () -> Unit,
     onBuild: () -> Unit,
+    onTerminal: () -> Unit,
     onSettings: () -> Unit,
     buildRunning: Boolean,
     buildSucceeded: Boolean,
@@ -1204,6 +1206,11 @@ private fun WorkspaceBottomBar(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     WorkspaceBottomItem(IdeIcons.more, "More", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth(), statusColor = buildStatus.takeIf { it != Color.Transparent })
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Terminal") },
+                            leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) },
+                            onClick = { moreOpen = false; onTerminal() },
+                        )
                         DropdownMenuItem(
                             text = { Text("Build console") },
                             leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) },
