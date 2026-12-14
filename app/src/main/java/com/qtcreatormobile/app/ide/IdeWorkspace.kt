@@ -1838,16 +1838,16 @@ private data class OutlineEntry(
 
 private fun parseLocalOutline(source: String): List<OutlineEntry> {
     val typePattern = Regex(
-        """^\\s*(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|annotation|static|export|default|partial)\\s+)*(?:enum\\s+class|annotation\\s+class|fun\\s+interface|class|interface|object|enum|struct|record|union|namespace|typealias)\\s+([A-Za-z_$][\\w$]*)"""
+        """^\s*(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|annotation|static|export|default|partial)\s+)*(?:enum\s+class|annotation\s+class|fun\s+interface|class|interface|object|enum|struct|record|union|namespace|typealias)\s+([A-Za-z_$][\w$]*)"""
     )
     val kotlinPattern = Regex(
-        """^\\s*(?:(?:public|private|protected|internal|open|override|suspend|inline|operator|infix|tailrec|external)\\s+)*fun\\s+(?:<[^>]+>\\s*)?(?:[A-Za-z_$][\\w$<>?.]*\\.)?([A-Za-z_$][\\w$]*)"""
+        """^\s*(?:(?:public|private|protected|internal|open|override|suspend|inline|operator|infix|tailrec|external)\s+)*fun\s+(?:<[^>]+>\s*)?(?:[A-Za-z_$][\w$<>?.]*\.)?([A-Za-z_$][\w$]*)"""
     )
     val scriptPattern = Regex(
-        """^\\s*(?:(?:export|default|async)\\s+)*(?:function\\*?|def|fn|func)\\s+([A-Za-z_$][\\w$]*)"""
+        """^\s*(?:(?:export|default|async)\s+)*(?:function\*?|def|fn|func)\s+([A-Za-z_$][\w$]*)"""
     )
     val methodPattern = Regex(
-        """^\\s*(?:(?:public|private|protected|internal|static|final|abstract|virtual|inline|extern|constexpr|synchronized|native|default|override|async)\\s+)*(?:[A-Za-z_$][\\w$:<>,.?*\\[\\]&]*\\s+)+([A-Za-z_$][\\w$]*)\\s*\\("""
+        """^\s*(?:(?:public|private|protected|internal|static|final|abstract|virtual|inline|extern|constexpr|synchronized|native|default|override|async)\s+)*(?:[A-Za-z_$][\w$:<>,.?*\[\]&]*\s+)+([A-Za-z_$][\w$]*)\s*\("""
     )
     val controlWords = setOf("if", "for", "while", "switch", "catch", "when", "return", "throw", "new", "synchronized")
     val result = mutableListOf<OutlineEntry>()
