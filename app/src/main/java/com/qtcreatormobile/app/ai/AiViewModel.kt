@@ -77,7 +77,7 @@ private const val SYSTEM_PROMPT =
         "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
         "Tipos suportados: callout com title/body/tone; cards com items [{title,description,action_label,action_type,action_value}], " +
-        "table com columns e rows; checklist com items; chart com items [{label,value}]. " +
+        "table com columns e rows; checklist com items; chart com items [{label,value}]; progress com value (0 a 100), label e detail. " +
         "Action type só pode ser insert ou copy. Usa componentes apenas quando ajudarem a tarefa; não envies JSON nem tags na conversa normal. " +
         "Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
