@@ -1,7 +1,15 @@
 package com.qtcreatormobile.app.ai
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +40,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -84,7 +100,13 @@ fun AiChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showProviders by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) input = listOf(input.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
+    }
     val listState = rememberLazyListState()
 
     if (showProviders) {
@@ -98,28 +120,19 @@ fun AiChatScreen(
         if (state.messages.isNotEmpty()) listState.scrollToItem(state.messages.lastIndex)
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFFFFFFF)) {
+        Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
-                Icon(
-                    IdeIcons.aiAssistant,
-                    contentDescription = "Assistente IA",
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Column(modifier = Modifier.weight(1f).clickable { showProviders = true }) {
-                    Text("Assistente IA", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        state.active?.let { "${it.name} · ${it.model.ifBlank { "sem modelo" }}" } ?: "Nenhum provedor — toque para configurar",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color(0xFF202124)) }
+                Text("Qt Creator Mobile", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Box {
+                    IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = Color(0xFF202124)) }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { moreMenu = false; showProviders = true })
+                        DropdownMenuItem(text = { Text("Limpar conversa") }, enabled = state.messages.isNotEmpty(), onClick = { moreMenu = false; viewModel.clearChat() })
+                    }
                 }
-                TextButton(onClick = { showProviders = true }) { Text("Provedores") }
-                TextButton(onClick = viewModel::clearChat, enabled = state.messages.isNotEmpty()) { Text("Limpar") }
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -146,7 +159,7 @@ fun AiChatScreen(
                         )
                     }
                 } else {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
                             MessageBubble(message, onInsert, onReplaceFile, fileName != null)
                         }
@@ -162,7 +175,7 @@ fun AiChatScreen(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -179,28 +192,76 @@ fun AiChatScreen(
                     label = { Text(if (fileName != null) "Ficheiro: $fileName" else "Sem ficheiro aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Mensagem") },
-                    maxLines = 5,
-                )
-                Spacer(Modifier.width(8.dp))
-                if (state.sending) {
-                    OutlinedButton(onClick = viewModel::stop) { Text("Parar") }
-                } else {
-                    Button(
-                        onClick = {
-                            val text = input
-                            input = ""
-                            viewModel.send(text, fileName, fileText(), projectRoot)
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(30.dp),
+                color = Color(0xFFF1F1F1),
+            ) {
+                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    IconButton(onClick = { showHistory = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = "Anexar", tint = Color(0xFF333333))
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 10.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFF171717), fontSize = 16.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF444444)),
+                        decorationBox = { inner ->
+                            Box {
+                                if (input.isEmpty()) Text("Perguntar ao Qt Creator Mobile", color = Color(0xFF777777), fontSize = 15.sp)
+                                inner()
+                            }
                         },
-                        enabled = input.isNotBlank() && state.providers.isNotEmpty(),
-                    ) { Icon(Icons.Default.Send, contentDescription = "Enviar") }
+                    )
+                    IconButton(onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Fala a tua mensagem")
+                        }
+                        runCatching { speechLauncher.launch(intent) }.onFailure {
+                            Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
+                        }
+                    }, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Mic, contentDescription = "Ditado", tint = Color(0xFF333333)) }
+                    if (state.sending) {
+                        IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF333333))) {
+                            Icon(Icons.Default.Close, contentDescription = "Parar", tint = Color.White)
+                        }
+                    } else if (input.isNotBlank()) {
+                        IconButton(
+                            onClick = { val text = input; input = ""; viewModel.send(text, fileName, fileText(), projectRoot) },
+                            enabled = state.providers.isNotEmpty(),
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF202124)),
+                        ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = Color.White) }
+                    }
                 }
             }
+        }
+        if (showHistory) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable { showHistory = false })
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart).fillMaxHeight().width(292.dp).statusBarsPadding().navigationBarsPadding(),
+                color = Color(0xFFF7F7F7),
+                shadowElevation = 12.dp,
+                shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+            ) {
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Qt Creator Mobile", color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = Color(0xFFEAEAEA), shape = RoundedCornerShape(14.dp)) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF333333))
+                            Spacer(Modifier.width(10.dp)); Text("Nova conversa", color = Color(0xFF222222))
+                        }
+                    }
+                    Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showProviders = true }, color = Color(0xFFEAEAEA), shape = RoundedCornerShape(14.dp)) {
+                        Text("Modelos e provedores", Modifier.padding(14.dp), color = Color(0xFF222222))
+                    }
+                    Text("Conversa atual", color = Color(0xFF777777), style = MaterialTheme.typography.labelMedium)
+                    Text(if (state.messages.isEmpty()) "Ainda sem mensagens" else "${state.messages.size} mensagens nesta conversa", color = Color(0xFF333333), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         }
     }
 
@@ -249,22 +310,35 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(if (mine) 0.85f else 1f),
+            shape = RoundedCornerShape(if (mine) 22.dp else 0.dp),
+            color = if (mine) Color(0xFFF0F0F0) else Color.Transparent,
+            modifier = Modifier.fillMaxWidth(if (mine) 0.88f else 1f),
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(if (mine) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (mine) {
-                    SelectionContainer { Text(message.text) }
+                    SelectionContainer { Text(message.text, color = Color(0xFF171717), fontSize = 15.sp, lineHeight = 23.sp) }
                 } else {
                     val blocks = MarkdownBlocks.split(message.text)
-                    if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (blocks.isEmpty()) Text("…", color = Color(0xFF666666))
                     blocks.forEach { block ->
                         when (block) {
-                            is MessageBlock.Text -> SelectionContainer { Text(block.text) }
+                            is MessageBlock.Text -> SelectionContainer { Text(block.text, color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 24.sp) }
                             is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
                         }
                     }
+                }
+            }
+        }
+        if (!mine && message.text.isNotBlank()) {
+            Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
+                    context.startActivity(Intent.createChooser(send, "Partilhar resposta"))
+                }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "Partilhar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
                 }
             }
         }
