@@ -113,6 +113,12 @@ object DocumentTextExtractor {
         }
     }
 
+    private fun secureXmlParser(): XmlPullParser =
+        Xml.newPullParser().apply {
+            runCatching { setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+            runCatching { setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false) }
+        }
+
     private fun extractXlsx(file: File): String {
         val all = readZipTextEntries(
             file,
@@ -127,7 +133,7 @@ object DocumentTextExtractor {
         return buildString {
             sheets.forEach { (name, xml) ->
                 append("[").append(name.substringAfterLast('/').removeSuffix(".xml")).appendLine("]")
-                val parser = Xml.newPullParser()
+                val parser = secureXmlParser()
                 parser.setInput(StringReader(xml))
                 var event = parser.eventType
                 var cellType = ""
