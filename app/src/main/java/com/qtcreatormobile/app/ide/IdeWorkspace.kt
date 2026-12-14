@@ -61,6 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1363,14 +1366,28 @@ private fun FileTreePanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IdeUiMetrics.Layout.fileRowMinimum)
-                            .padding(horizontal = 5.dp, vertical = 0.5.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .drawBehind {
+                                // CodeAssist tree guides: one 1 dp guide per ancestor, aligned with the
+                                // 18 dp disclosure slot instead of relying on blank indentation alone.
+                                val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                for (level in 0 until entry.depth) {
+                                    val x = (6.dp + 12.dp * level + 7.dp).toPx()
+                                    drawLine(
+                                        color = guideColor,
+                                        start = Offset(x, 0f),
+                                        end = Offset(x, size.height),
+                                        strokeWidth = 1.dp.toPx(),
+                                    )
+                                }
+                            }
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
                                     active -> MaterialTheme.colorScheme.secondaryContainer
                                     focused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                     else -> Color.Transparent
                                 },
-                                RoundedCornerShape(8.dp),
                             )
                             .combinedClickable(
                                 onClick = {
@@ -1382,31 +1399,36 @@ private fun FileTreePanel(
                                     menu = true
                                 },
                             )
-                            .padding(start = (5 + entry.depth * 12).dp, end = 6.dp),
+                            .padding(start = (6 + entry.depth * 12).dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (entry.isDirectory) {
-                            Icon(
-                                IdeIcons.caretRight,
-                                contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta",
-                                modifier = Modifier.size(14.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
-                                tint = MaterialTheme.colorScheme.outline,
-                            )
+                            Box(
+                                modifier = Modifier.size(width = 18.dp, height = 14.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Icon(
+                                    IdeIcons.caretRight,
+                                    contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta",
+                                    modifier = Modifier.size(14.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
+                                    tint = MaterialTheme.colorScheme.outline,
+                                )
+                            }
                         } else {
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(18.dp))
                         }
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(8.dp))
                         when {
                             module != null -> Icon(
                                 IdeIcons.app,
                                 contentDescription = null,
-                                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                                modifier = Modifier.size(17.dp),
                                 tint = if (module.type.isAndroid) IdeColors.Android else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             entry.isDirectory && entry.displayName != entry.file.name -> Icon(
                                 IdeIcons.packageBox,
                                 contentDescription = null,
-                                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                                modifier = Modifier.size(17.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             else -> ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
@@ -1416,7 +1438,7 @@ private fun FileTreePanel(
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
