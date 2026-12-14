@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -338,8 +341,43 @@ internal fun TerminalPanel(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedTextField(
                 value = command,
-                onValueChange = { command = it },
-                modifier = Modifier.weight(1f),
+                onValueChange = { command = it; historyIndex = -1 },
+                modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyUp) {
+                        false
+                    } else {
+                        when (event.key) {
+                            Key.Tab -> {
+                                if (suggestions.isEmpty()) false
+                                else { command = suggestions.first(); true }
+                            }
+                            Key.DirectionUp -> {
+                                if (history.isEmpty()) false
+                                else {
+                                    historyIndex = if (historyIndex < 0) history.lastIndex
+                                        else (historyIndex - 1).coerceAtLeast(0)
+                                    command = history[historyIndex]
+                                    true
+                                }
+                            }
+                            Key.DirectionDown -> {
+                                if (historyIndex < 0) false
+                                else {
+                                    val next = historyIndex + 1
+                                    if (next >= history.size) {
+                                        historyIndex = -1
+                                        command = ""
+                                    } else {
+                                        historyIndex = next
+                                        command = history[next]
+                                    }
+                                    true
+                                }
+                            }
+                            else -> false
+                        }
+                    }
+                },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 placeholder = { Text("Comando…", style = MaterialTheme.typography.bodySmall) },
@@ -372,7 +410,7 @@ private fun terminalCompletions(value: String, directory: File, executableDirs: 
     val separator = value.lastIndexOf(' ')
     val commandPrefix = if (separator >= 0) value.substring(0, separator + 1) else ""
     val token = if (separator >= 0) value.substring(separator + 1).trim() else value.trim()
-    if (token.isBlank()) return emptyList()
+    if (token.isBlank() && separator < 0) return emptyList()
     val suffixes = linkedSetOf<String>()
     val hasPath = token.contains('/')
     val parent = if (hasPath) {
