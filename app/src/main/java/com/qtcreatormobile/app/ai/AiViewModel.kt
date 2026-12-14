@@ -184,11 +184,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty() || snapshot.sending) return
 
         val routeDecision = if (orchestratorEnabled) {
-            ApiModelOrchestrator.choose(snapshot.providers, clean, workspaceRoot != null)
+            LocalAgentOrchestrator.chooseApi(snapshot.providers, clean, workspaceRoot != null, snapshot.activeId)
         } else null
         if (orchestratorEnabled && routeDecision == null) {
             _state.update {
-                it.copy(error = "O Orquestrador precisa de um provedor OpenRouter configurado com chave API válida. Adiciona-o em Provedores de IA.")
+                it.copy(error = "O Orquestrador precisa de pelo menos um provedor/modelo API já configurado e com chave guardada. Não é necessária uma API de routing adicional.")
             }
             return
         }
