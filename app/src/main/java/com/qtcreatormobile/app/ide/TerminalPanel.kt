@@ -94,6 +94,7 @@ internal fun TerminalPanel(
         activeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
     }
     val activeStatus by activeStatusFlow.collectAsStateWithLifecycle()
+    val modifierState = remember(activeSession?.id) { TerminalModifierState() }
     val projectManifestExists = remember(workspaceKey) {
         File(workspaceKey, "qtcm.project.yaml").isFile
     }
@@ -253,6 +254,7 @@ internal fun TerminalPanel(
                     foregroundColor = Color(0xFFD7DCE5),
                     keyboardEnabled = true,
                     showSoftKeyboard = true,
+                    modifierManager = modifierState,
                 )
                 startupError != null -> Box(
                     modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -298,6 +300,28 @@ internal fun TerminalPanel(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                FilterChip(
+                    selected = modifierState.ctrlActive,
+                    onClick = modifierState::toggleCtrl,
+                    label = { Text("CTRL") },
+                )
+                FilterChip(
+                    selected = modifierState.altActive,
+                    onClick = modifierState::toggleAlt,
+                    label = { Text("ALT") },
+                )
+                FilterChip(
+                    selected = modifierState.shiftActive,
+                    onClick = modifierState::toggleShift,
+                    label = { Text("SHIFT") },
+                )
+                TextButton(onClick = modifierState::clear) { Text("Limpar") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 val quickKeys = listOf(
                     "ESC" to byteArrayOf(27),
                     "TAB" to byteArrayOf(9),
@@ -308,6 +332,18 @@ internal fun TerminalPanel(
                     "↓" to "\u001B[B".toByteArray(),
                     "←" to "\u001B[D".toByteArray(),
                     "→" to "\u001B[C".toByteArray(),
+                    "HOME" to "\u001B[H".toByteArray(),
+                    "END" to "\u001B[F".toByteArray(),
+                    "PGUP" to "\u001B[5~".toByteArray(),
+                    "PGDN" to "\u001B[6~".toByteArray(),
+                    "INS" to "\u001B[2~".toByteArray(),
+                    "DEL" to "\u001B[3~".toByteArray(),
+                    "F1" to "\u001BOP".toByteArray(),
+                    "F2" to "\u001BOQ".toByteArray(),
+                    "F3" to "\u001BOR".toByteArray(),
+                    "F4" to "\u001BOS".toByteArray(),
+                    "F5" to "\u001B[15~".toByteArray(),
+                    "F6" to "\u001B[17~".toByteArray(),
                 )
                 quickKeys.forEach { (label, bytes) ->
                     OutlinedButton(
