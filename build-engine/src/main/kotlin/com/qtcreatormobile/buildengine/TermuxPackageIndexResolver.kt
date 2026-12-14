@@ -4,6 +4,10 @@ package com.qtcreatormobile.buildengine
 class TermuxPackageIndexResolver(
     private val textFetcher: TextFetcher = HttpTextFetcher(),
 ) {
+    // A Claude runtime installation resolves several root packages from the same
+    // repository. Keep one verified index snapshot per repository/ABI instead of
+    // downloading and parsing the complete Packages file for every package.
+    private val indexCache = mutableMapOf<String, Map<String, AptPackage>>()
     fun resolveDownloadUrl(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): String {
         val index = fetchIndex(repoBaseUrl, arch)
         val pkg = index[packageName]?.takeIf { supportsArchitecture(it, arch) }
@@ -100,11 +104,15 @@ class TermuxPackageIndexResolver(
         else -> value.lowercase()
     }
 
+    @Synchronized
     private fun fetchIndex(repoBaseUrl: String, arch: String): Map<String, AptPackage> {
         val normalizedArch = normalizeArchitecture(arch)
         require(normalizedArch in setOf("aarch64", "arm")) { "ABI APT não suportada: '$arch'." }
+        val cacheKey = "$repoBaseUrl|$normalizedArch"
+        indexCache[cacheKey]?.let { return it }
         val index = AptIndexParser.parse(textFetcher.fetch("$repoBaseUrl/dists/stable/main/binary-$normalizedArch/Packages"))
         if (index.isEmpty()) throw BuildEngineException("O índice APT de '$normalizedArch' veio vazio ou inválido.")
+        indexCache[cacheKey] = index
         return index
     }
 }
