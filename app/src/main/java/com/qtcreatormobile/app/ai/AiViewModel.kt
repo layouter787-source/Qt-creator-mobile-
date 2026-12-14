@@ -59,9 +59,10 @@ private const val SYSTEM_PROMPT =
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
-        "write_file (path e content), create_pdf (path .pdf, title, content) e web_search (query). " +
+        "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release) e web_search (query). " +
         "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
+        "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
         "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
         "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
@@ -152,7 +153,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(error = null) }
     }
 
-    fun send(text: String, fileName: String?, fileText: String?, workspaceRoot: File? = null) {
+    fun send(
+        text: String,
+        fileName: String?,
+        fileText: String?,
+        workspaceRoot: File? = null,
+        buildProject: suspend (String) -> String = { "A execução de build não está ligada a esta interface." },
+    ) {
         val snapshot = _state.value
         val provider = snapshot.active
         if (provider == null) {
@@ -232,9 +239,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
-                    val needsWorkspace = call.name != "web_search"
+                    val needsWorkspace = call.name !in setOf("web_search", "build_project")
                     val result = if (!needsWorkspace || snapshot.includeWorkspace) {
-                        executeWorkspaceTool(workspaceRoot, call, provider)
+                        executeWorkspaceTool(workspaceRoot, call, provider, buildProject)
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
                     }
@@ -253,6 +260,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         s.copy(
                             agentStatus = when (call.name) {
                                 "web_search" -> "A pesquisar na Web…"
+                                "build_project" -> "A compilar o projeto…"
                                 "create_pdf", "write_file" -> "A aguardar aprovação…"
                                 else -> "A executar ${call.name}: $detail"
                             },
@@ -289,6 +297,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val query: String = "",
         val content: String = "",
         val title: String = "",
+        val variant: String = "debug",
     )
 
     private fun parseWorkspaceToolCall(response: String): WorkspaceToolCall? {
@@ -306,9 +315,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 query = json.optString("query"),
                 content = json.optString("content"),
                 title = json.optString("title"),
+                variant = json.optString("variant", "debug"),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search")
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project")
         }
     }
 
@@ -328,7 +338,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }.getOrDefault(emptyList())
     }
 
-    private fun executeWorkspaceTool(root: File?, call: WorkspaceToolCall, provider: ProviderConfig): String {
+    private suspend fun executeWorkspaceTool(
+        root: File?,
+        call: WorkspaceToolCall,
+        provider: ProviderConfig,
+        buildProject: suspend (String) -> String,
+    ): String {
+        if (call.name == "build_project") return buildProject(call.variant)
         if (call.name == "web_search") {
             val result = OpenAiResponsesWebSearch().search(provider, call.query)
             return buildString {
