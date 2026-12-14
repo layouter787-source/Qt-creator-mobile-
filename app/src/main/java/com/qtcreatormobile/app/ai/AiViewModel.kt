@@ -54,15 +54,15 @@ data class AiUiState(
 private const val SYSTEM_PROMPT =
     "És o agente de programação integrado no QT Creator Mobile. Trabalha em português salvo pedido contrário. " +
         "Para tarefas com várias etapas, começa com um plano conciso neste formato: " +
-        "<qt_agent_plan>{\\"steps\\":[\\"Inspecionar\\",\\"Implementar\\",\\"Verificar\\"]}</qt_agent_plan>. " +
+        "<qt_agent_plan>{\"steps\":[\"Inspecionar\",\"Implementar\",\"Verificar\"]}</qt_agent_plan>. " +
         "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
         "write_file (path e content), create_pdf (path .pdf, title, content) e web_search (query). " +
-        "Para qualquer escrita, emite <qt_workspace_tool>{\\"name\\":\\"write_file\\",\\"path\\":\\"src/Main.kt\\",\\"content\\":\\"...\\"}</qt_workspace_tool> " +
+        "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
-        "Para pesquisar usa <qt_workspace_tool>{\\"name\\":\\"web_search\\",\\"query\\":\\"...\\"}</qt_workspace_tool>. " +
+        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
         "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
         "Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
@@ -330,9 +330,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             return buildString {
                 append(result.text)
                 if (result.citations.isNotEmpty()) {
-                    append("\\n\\nFontes consultadas:")
+                    append("\n\nFontes consultadas:")
                     result.citations.forEach { citation ->
-                        append("\\n- [${citation.title}](${citation.url})")
+                        append("\n- [${citation.title}](${citation.url})")
                     }
                 }
             }
