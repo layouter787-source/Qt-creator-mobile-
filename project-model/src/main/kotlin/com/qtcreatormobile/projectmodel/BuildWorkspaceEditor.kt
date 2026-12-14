@@ -17,7 +17,11 @@ object BuildWorkspaceEditor {
         workspace.modules.forEach { module ->
             ensureInside(root, File(root, module.path), "módulo '${module.id}'")
             module.dependencies.filter { it.kind == BuildDependencyKind.FILE }.forEach { dependency ->
-                ensureInside(root, File(root, dependency.notation), "dependência local")
+                ensureInside(
+                    root,
+                    File(File(root, module.path), dependency.notation),
+                    "dependência local do módulo '${module.id}'",
+                )
             }
         }
 
