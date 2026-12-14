@@ -303,6 +303,31 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(projects = scanProjects()) }
     }
 
+    /** Importa um ZIP Android Gradle sem executar scripts do projeto. */
+    fun importGradleZip(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    GradleZipProjectImporter(getApplication<Application>()).importProject(uri)
+                }
+            }
+            result.fold(
+                { imported ->
+                    openProject(imported)
+                    refreshProjects()
+                    _state.update {
+                        it.copy(notice = "Projeto Gradle '" + imported.name + "' importado. Revê as limitações de compatibilidade antes do primeiro build.")
+                    }
+                },
+                { error ->
+                    _state.update {
+                        it.copy(notice = "Não foi possível importar o projeto Gradle: " + (error.message ?: error.javaClass.simpleName))
+                    }
+                },
+            )
+        }
+    }
+
     /** Cria o projeto e o abre. Devolve a mensagem de erro, ou null se deu certo. */
     fun createProject(
         templateId: String,
