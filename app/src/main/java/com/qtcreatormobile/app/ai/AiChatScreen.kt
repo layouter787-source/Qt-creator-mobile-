@@ -205,6 +205,35 @@ fun AiChatScreen(
             Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
         }
     }
+    val toggleVoiceInput: () -> Unit = {
+    val live = liveSpeech
+    val activeRecorder = recorder
+    when {
+        live != null -> live.stop()
+        activeRecorder != null -> {
+            recorder = null
+            val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
+            if (audioFile == null) {
+                Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
+            } else {
+                viewModel.transcribeVoiceRecording(audioFile) { transcript ->
+                    viewModel.send(
+                        transcript.trim(),
+                        documentAttachment?.name ?: fileName,
+                        documentAttachment?.text ?: fileText(),
+                        projectRoot,
+                        onBuildProject,
+                        orchestratorEnabled = orchestratorEnabled,
+                        onWorkspaceChanged = onWorkspaceChanged,
+                    )
+                }
+            }
+        }
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
+        else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+}
+
     val listState = rememberLazyListState()
 
     DisposableEffect(Unit) {
@@ -318,6 +347,20 @@ fun AiChatScreen(
                         }
                         DropdownMenu(expanded = addMenuExpanded, onDismissRequest = { addMenuExpanded = false }) {
                             DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when {
+                                            state.transcribing -> "A transcrever áudio…"
+                                            liveSpeech != null -> "Terminar ditado"
+                                            recorder != null -> "Parar gravação"
+                                            else -> "Ditado por voz"
+                                        },
+                                    )
+                                },
+                                enabled = !state.transcribing && !state.sending,
+                                onClick = { addMenuExpanded = false; toggleVoiceInput() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Anexar ficheiro") },
                                 enabled = !documentLoading && !state.sending,
                                 onClick = { addMenuExpanded = false; documentPicker.launch(arrayOf("*/*")) },
@@ -397,53 +440,6 @@ fun AiChatScreen(
                             }
                         },
                     )
-                    IconButton(
-                        onClick = {
-                            val live = liveSpeech
-                            val activeRecorder = recorder
-                            when {
-                                live != null -> live.stop()
-                                activeRecorder != null -> {
-                                    recorder = null
-                                    val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
-                                    if (audioFile == null) {
-                                        Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                            viewModel.send(
-                                                transcript.trim(),
-                                                documentAttachment?.name ?: fileName,
-                                                documentAttachment?.text ?: fileText(),
-                                                projectRoot,
-                                                onBuildProject,
-                                                orchestratorEnabled = orchestratorEnabled,
-                                                onWorkspaceChanged = onWorkspaceChanged,
-                                            )
-                                        }
-                                    }
-                                }
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
-                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = !state.transcribing,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(
-                            if (recorder != null || liveSpeech != null) Color(0xFFB42318) else Color.Transparent,
-                        ),
-                    ) {
-                        Icon(
-                            if (recorder != null || liveSpeech != null) Icons.Default.Close else IdeIcons.mic,
-                            contentDescription = when {
-                                liveSpeech != null -> "Terminar ditado"
-                                recorder != null -> "Parar gravação"
-                                else -> "Ditado por voz"
-                            },
-                            tint = if (recorder != null || liveSpeech != null) Color.White else Color(0xFF333333),
-                        )
-                    }
-                    if (state.transcribing) {
-                        Text("A transcrever…", color = Color(0xFF555555), fontSize = 11.sp)
-                    }
                     if (state.sending) {
                         IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF333333))) {
                             Icon(Icons.Default.Close, contentDescription = "Parar", tint = Color.White)
