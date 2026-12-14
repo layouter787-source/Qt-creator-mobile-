@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Process
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
+import org.connectbot.terminal.ModifierManager
 
 data class TerminalSessionStatus(
     val running: Boolean = true,
@@ -342,4 +346,32 @@ object TerminalSessionRegistry {
             withContext(Dispatchers.IO) { old.forEach(TerminalShellSession::close) }
         }
     }
+}
+
+
+/** Persistent modifier buttons for touch keyboards. */
+class TerminalModifierState : ModifierManager {
+    var ctrlActive by mutableStateOf(false)
+        private set
+    var altActive by mutableStateOf(false)
+        private set
+    var shiftActive by mutableStateOf(false)
+        private set
+
+    fun toggleCtrl() { ctrlActive = !ctrlActive }
+    fun toggleAlt() { altActive = !altActive }
+    fun toggleShift() { shiftActive = !shiftActive }
+
+    fun clear() {
+        ctrlActive = false
+        altActive = false
+        shiftActive = false
+    }
+
+    override fun isCtrlActive(): Boolean = ctrlActive
+    override fun isAltActive(): Boolean = altActive
+    override fun isShiftActive(): Boolean = shiftActive
+
+    // These are locked modifiers, intentionally kept until the user toggles them off.
+    override fun clearTransients() = Unit
 }
