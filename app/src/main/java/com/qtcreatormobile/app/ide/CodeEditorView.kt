@@ -40,6 +40,8 @@ internal class EditorHandle {
     fun selectAll() { editor?.selectAll() }
     fun goToLine(line: Int) { editor?.jumpToLine(line) }
     fun insertTab() { editor?.insertTab() }
+    fun completionSuggestions(): List<String> = editor?.completionSuggestions().orEmpty()
+    fun applyCompletion(value: String) { editor?.applyCompletion(value) }
 }
 
 /** Editor próprio do QT Creator Mobile, com motor de edição nativo e ferramentas do aplicativo. */
@@ -53,13 +55,15 @@ internal fun CodeEditorView(
     settings: EditorSettings,
     onChanged: () -> Unit,
     onJumped: () -> Unit,
+    onSave: () -> Unit = {},
+    onFind: () -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
-            NativeCodeEditorView(context, onChanged).also { view ->
+            NativeCodeEditorView(context, onChanged, onSave, onFind).also { view ->
                 handle.editor = view.controller
                 view.applySettings(settings)
             }
