@@ -943,14 +943,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val updatedMessages = current.messages.map { message ->
                     if (message.id == messageId) {
                         val result = if (failure == null) {
-                            "
-
-Ficheiro ${pending.path} gravado e validado após aprovação. ${verification.orEmpty()}" +
+                            "\n\nFicheiro ${pending.path} gravado e validado após aprovação. ${verification.orEmpty()}" +
                                 if (backupFile != null) " Cópia de recuperação anterior preservada em armazenamento privado." else ""
                         } else {
-                            "
-
-Falha ao gravar ${pending.path}: $failure" +
+                            "\n\nFalha ao gravar ${pending.path}: $failure" +
                                 if (backupFile?.isFile == true) " A versão anterior foi restaurada." else ""
                         }
                         message.copy(text = message.text + result)
