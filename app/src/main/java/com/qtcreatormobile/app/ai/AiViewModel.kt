@@ -81,8 +81,8 @@ private const val SYSTEM_PROMPT =
         "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.qtcm.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
         "Esta ferramenta só funciona na raiz global Projects; nunca tentes criar um projeto dentro de outro projeto. " +
-        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
-        "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
+        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>; para abrir uma fonte usa <qt_workspace_tool>{\"name\":\"open_url\",\"query\":\"https://...\"}</qt_workspace_tool>. " +
+        "A pesquisa Web funciona independentemente do provedor de IA, usando pesquisa pública na Web; usa open_url para ler uma página pública e confirma sempre as fontes. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
         "Tipos suportados: callout com title/body/tone; cards com items [{title,description,action_label,action_type,action_value}], " +
         "table com columns e rows; checklist com items; chart com items [{label,value}]; progress com value (0 a 100), label e detail; " +
@@ -509,7 +509,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses", "open_url")
         }
     }
 
@@ -538,7 +538,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     ): String {
         if (call.name == "build_project") return buildProject(call.variant)
         if (call.name == "web_search") {
-            val result = OpenAiResponsesWebSearch().search(provider, call.query)
+            val result = PublicWebSearch().search(call.query)
             return buildString {
                 append(result.text)
                 if (result.citations.isNotEmpty()) {
@@ -548,6 +548,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
+        }
+        if (call.name == "open_url") {
+            val pageText = PublicWebSearch().openPage(call.query)
+            return "Conteúdo extraído da página ${call.query}:\n\n$pageText"
         }
         if (call.name == "delegate_analyses") {
             if (!allowDelegation) return "Delegação paralela desativada. Ativa o modo Auto para usar modelos API já configurados."
