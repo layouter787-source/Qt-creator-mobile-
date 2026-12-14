@@ -131,7 +131,7 @@ class WorkspaceGitManagerTest {
             manager.stageAll(repo)
         }
         assertTrue(failure.message.orEmpty().contains("potencialmente sensível"))
-        assertFalse(commandStatus(repo).contains(".env"))
+        assertTrue(commandStatus(repo).contains("?? .env"))
     }
 
     @Test
