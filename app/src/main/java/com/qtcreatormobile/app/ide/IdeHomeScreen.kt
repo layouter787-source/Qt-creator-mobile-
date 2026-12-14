@@ -179,9 +179,8 @@ fun IdeHomeScreen(
                         ),
                         contentPadding = PaddingValues(0.dp),
                     ) {
-                        Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        
+                        Icon(IdeIcons.add, contentDescription = "New project", modifier = Modifier.size(22.dp))
+
                     }
                     Box {
                         Surface(
