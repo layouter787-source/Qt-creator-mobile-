@@ -1019,7 +1019,6 @@ private fun FileTreePanel(
             "src/main/java", "src/main/kotlin", "src/main/cpp", "src/main/c", "src/main/native",
             "src/test/java", "src/test/kotlin", "src/test/cpp", "src/test/c",
             "src/androidTest/java", "src/androidTest/kotlin",
-            "src/main/resources",
             "app/src/main/java", "app/src/main/kotlin", "app/src/main/cpp", "app/src/main/c",
             "app/src/test/java", "app/src/test/kotlin", "app/src/test/cpp",
             "app/src/androidTest/java", "app/src/androidTest/kotlin",
@@ -1366,9 +1365,25 @@ private fun compactSourcePackageEntries(
     if (entries.isEmpty() || sourceRoots.isEmpty()) {
         return entries.map { CompactProjectTreeEntry(it.file, it.depth, it.isDirectory, it.file.name) }
     }
-    val roots = sourceRoots.mapNotNull { root ->
+    // Java/Kotlin folders are package roots. C/C++ roots are labelled but never compacted as packages.
+    val packageRoots = sourceRoots.filter {
+        it.name.equals("java", ignoreCase = true) || it.name.equals("kotlin", ignoreCase = true)
+    }
+    val roots = packageRoots.mapNotNull { root ->
         runCatching { root.canonicalFile.toPath() }.getOrNull()
     }
+    val sourceRootLabels = sourceRoots.mapNotNull { root ->
+        val path = runCatching { root.canonicalFile.path }.getOrNull() ?: return@mapNotNull null
+        val label = when (root.name.lowercase()) {
+            "java" -> "Java Sources"
+            "kotlin" -> "Kotlin Sources"
+            "cpp" -> "C++ Sources"
+            "native" -> "Native Sources"
+            "c" -> "C Sources"
+            else -> return@mapNotNull null
+        }
+        path to label
+    }.toMap()
     fun isPackageDirectory(file: File): Boolean {
         if (!file.isDirectory) return false
         val path = runCatching { file.canonicalFile.toPath() }.getOrNull() ?: return false
@@ -1431,7 +1446,7 @@ private fun compactSourcePackageEntries(
             file = entry.file,
             depth = (entry.depth - depthOffset).coerceAtLeast(0),
             isDirectory = entry.isDirectory,
-            displayName = labels[path] ?: entry.file.name,
+            displayName = labels[path] ?: sourceRootLabels[runCatching { entry.file.canonicalFile.path }.getOrDefault(path)] ?: entry.file.name,
         )
     }
 }
