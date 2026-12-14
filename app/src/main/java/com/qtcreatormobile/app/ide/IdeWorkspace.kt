@@ -698,7 +698,7 @@ private fun SymbolBar(handle: EditorHandle, tabSize: Int) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .height(46.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -746,7 +746,7 @@ private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = fals
     Box(
         modifier = Modifier.size(width = 38.dp, height = 36.dp)
             .background(
-                if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                MaterialTheme.colorScheme.surfaceContainerHighest,
                 RoundedCornerShape(8.dp),
             )
             .clickable(onClick = onClick),
@@ -754,7 +754,7 @@ private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = fals
     ) {
         Text(
             label,
-            color = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontFamily = FontFamily.Monospace,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
