@@ -42,8 +42,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -225,7 +223,7 @@ fun AiChatScreen(
                         runCatching { speechLauncher.launch(intent) }.onFailure {
                             Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
                         }
-                    }, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Mic, contentDescription = "Ditado", tint = Color(0xFF333333)) }
+                    }, modifier = Modifier.size(40.dp)) { Icon(IdeIcons.mic, contentDescription = "Ditado", tint = Color(0xFF333333)) }
                     if (state.sending) {
                         IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF333333))) {
                             Icon(Icons.Default.Close, contentDescription = "Parar", tint = Color.White)
@@ -334,7 +332,7 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
         if (!mine && message.text.isNotBlank()) {
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
+                    Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
