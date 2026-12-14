@@ -108,7 +108,7 @@ object ClaudeCodeAndroidProxyManager {
                 val expected = "Basic " + Base64.getEncoder()
                     .encodeToString(("qtcm:$token").toByteArray(Charsets.UTF_8))
                 if (!MessageDigest.isEqual(auth.toByteArray(), expected.toByteArray())) {
-                    respond(client, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\\"QTCM Claude\\"\r\nConnection: close\r\n\r\n")
+                    respond(client, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"QTCM Claude\"\r\nConnection: close\r\n\r\n")
                     return
                 }
 
@@ -297,7 +297,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 } else {
                     onProgress("A obter o carregador e a libc musl ARM64 do Alpine…")
                     val listing = readText(ALPINE_DIRECTORY, MAX_META)
-                    val apkName = Regex("href=\\"(musl-[0-9][^/\\"]*\\.apk)\\"")
+                    val apkName = Regex("href=\"(musl-[0-9][^/\\"]*\\.apk)\"")
                         .findAll(listing).map { it.groupValues[1] }.lastOrNull()
                         ?: throw IOException("O índice Alpine não apresentou um pacote musl ARM64.")
                     val apk = File(stage, apkName)
