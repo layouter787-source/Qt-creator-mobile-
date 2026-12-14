@@ -213,23 +213,34 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             ) {
                 // ----- barra superior -----
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    WorkspaceToolbarButton(IdeIcons.arrowBack, "Fechar projeto", onClick = viewModel::closeProject)
+                    WorkspaceToolbarButton(IdeIcons.arrowBack, "Fechar projeto", onClick = viewModel::closeProject, boxSize = 34.dp, iconSize = 18.dp)
                     WorkspaceToolbarButton(
                         IdeIcons.panelLeft,
                         "Mostrar ou ocultar navegador",
                         selected = drawerVisible,
                         onClick = { panel = if (drawerVisible) Panel.NONE else Panel.FILES },
+                        boxSize = 34.dp,
+                        iconSize = 18.dp,
                     )
                     Text(
                         project.name,
                         modifier = Modifier.weight(1f).padding(start = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
+                    )
+                    WorkspaceToolbarButton(
+                        IdeIcons.save,
+                        "Guardar",
+                        enabled = state.dirty.isNotEmpty(),
+                        selected = state.dirty.isNotEmpty(),
+                        onClick = viewModel::save,
+                        boxSize = 34.dp,
+                        iconSize = 18.dp,
                     )
                     if (state.activeFile != null) {
                         WorkspaceToolbarButton(
@@ -238,7 +249,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             enabled = handle.canUndo(),
                             onClick = { viewModel.activeFileUndo(handle); historyTick++ },
                             boxSize = 34.dp,
-                            iconSize = 17.dp,
+                            iconSize = 18.dp,
                         )
                         WorkspaceToolbarButton(
                             IdeIcons.redo,
@@ -246,45 +257,42 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             enabled = handle.canRedo(),
                             onClick = { handle.redo(); historyTick++ },
                             boxSize = 34.dp,
-                            iconSize = 17.dp,
+                            iconSize = 18.dp,
                         )
                     }
-                    WorkspaceToolbarButton(
-                        IdeIcons.save,
-                        "Guardar",
-                        enabled = state.dirty.isNotEmpty(),
-                        onClick = viewModel::save,
-                        boxSize = 34.dp,
-                        iconSize = 17.dp,
-                    )
-                    WorkspaceToolbarButton(
-                        IdeIcons.terminal,
-                        "Painel de Build",
-                        selected = panel == Panel.BUILD,
-                        onClick = {
-                            aiOpen = false
-                            panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD
-                        },
-                        boxSize = 34.dp,
-                        iconSize = 17.dp,
-                    )
                     WorkspaceToolbarButton(
                         IdeIcons.play,
                         "Executar",
                         enabled = state.build !is BuildPanelState.Running,
                         onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) },
-                        boxSize = 36.dp,
-                        iconSize = 20.dp,
-                        tint = IdeColors.Accent,
+                        boxSize = 34.dp,
+                        iconSize = 18.dp,
+                        tint = IdeColors.Success,
                     )
                     Box {
-                        WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true })
+                        WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true }, boxSize = 34.dp, iconSize = 18.dp)
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (state.activeFile != null) {
+                                DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = { Icon(IdeIcons.search, contentDescription = null) }, onClick = { menuOpen = false; findOpen = true })
+                                DropdownMenuItem(text = { Text("Ir para linha…") }, leadingIcon = { Icon(IdeIcons.code, contentDescription = null) }, onClick = { menuOpen = false; dialog = TreeDialog.GoToLine })
+                                DropdownMenuItem(text = { Text("Selecionar tudo") }, onClick = { menuOpen = false; handle.selectAll() })
+                                DropdownMenuItem(text = { Text("Selecionar linha") }, onClick = { menuOpen = false; handle.selectLine() })
+                                DropdownMenuItem(text = { Text("Selecionar palavra") }, onClick = { menuOpen = false; handle.selectWord() })
+                                DropdownMenuItem(text = { Text("Indentar seleção") }, onClick = { menuOpen = false; handle.indentSelection(false) })
+                                DropdownMenuItem(text = { Text("Desindentar seleção") }, onClick = { menuOpen = false; handle.indentSelection(true) })
+                                DropdownMenuItem(text = { Text("Comentar linha") }, onClick = { menuOpen = false; handle.toggleLineComment() })
+                                DropdownMenuItem(text = { Text("Comentar bloco") }, onClick = { menuOpen = false; handle.toggleBlockComment() })
+                                DropdownMenuItem(text = { Text("Duplicar linha") }, onClick = { menuOpen = false; handle.duplicateLine() })
+                                DropdownMenuItem(text = { Text("Eliminar linha") }, onClick = { menuOpen = false; handle.deleteLine() })
+                                DropdownMenuItem(text = { Text("Mover linha para cima") }, onClick = { menuOpen = false; handle.moveLine(-1) })
+                                DropdownMenuItem(text = { Text("Mover linha para baixo") }, onClick = { menuOpen = false; handle.moveLine(1) })
+                                DropdownMenuItem(text = { Text("Juntar à linha seguinte") }, onClick = { menuOpen = false; handle.joinLine() })
+                            }
+                            DropdownMenuItem(text = { Text("Console de compilação") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Guardar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
-                            DropdownMenuItem(text = { Text("Buscar no arquivo") }, onClick = { menuOpen = false; findOpen = true })
-                            DropdownMenuItem(text = { Text("Configurações") }, onClick = { menuOpen = false; onSettings() })
+                            DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) }, onClick = { menuOpen = false; onSettings() })
                         }
                     }
                 }
