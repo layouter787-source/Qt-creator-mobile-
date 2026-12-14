@@ -1115,6 +1115,64 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Build chamado pelo agente sem instalação automática. Devolve o resultado real e o log
+     * limitado para que o modelo possa diagnosticar falhas e continuar a tarefa.
+     */
+    suspend fun buildForAgent(variantName: String): String {
+        val variant = when (variantName.trim().lowercase()) {
+            "release" -> BuildVariant.RELEASE
+            "debug", "" -> BuildVariant.DEBUG
+            else -> return "Erro: variante inválida. Usa debug ou release."
+        }
+        val project = _state.value.project ?: return "Erro: nenhum projeto está aberto."
+        if (_state.value.build is BuildPanelState.Running) return "Erro: já existe uma compilação em execução."
+        saveAll()
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Running("Preparando", variant),
+                buildSteps = emptyList(),
+                buildLogPath = buildLogFile.absolutePath,
+            )
+        }
+        appendBuildLog("INFO", "===== \${variant.title} build iniciado pelo agente: \${project.name} =====")
+        val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
+        val outcome = withContext(Dispatchers.IO) {
+            builder.build(
+                projectDir = project,
+                variant = variant,
+                signing = signing,
+                onOutput = ::onBuildOutput,
+                onStage = { stage ->
+                    appendBuildLog("STAGE", stage)
+                    _state.update { current ->
+                        val build = current.build
+                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
+                    }
+                },
+            )
+        }
+        appendBuildLog(
+            if (outcome.succeeded) "SUCCESS" else "ERROR",
+            outcome.summary + " (\${outcome.durationMs} ms)",
+        )
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Done(outcome, variant, false),
+                lastApk = outcome.apk ?: it.lastApk,
+            )
+        }
+        return buildString {
+            append(if (outcome.succeeded) "BUILD CONCLUÍDO: " else "BUILD FALHOU: ")
+            append(outcome.summary)
+            outcome.apk?.let { append("\\nAPK gerado: ").append(it.absolutePath) }
+            if (outcome.fullLog.isNotBlank()) {
+                append("\\n\\nLOG DO BUILD:\\n")
+                append(outcome.fullLog.takeLast(12_000))
+            }
+        }
+    }
+
     fun consumeInstall() {
         _state.update {
             val current = it.build
