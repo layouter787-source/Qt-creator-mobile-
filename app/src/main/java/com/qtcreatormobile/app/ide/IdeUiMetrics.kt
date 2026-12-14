@@ -55,6 +55,6 @@ object IdeUiMetrics {
         val fileRowMinimum = 40.dp
         val homeNavigation = 60.dp
         val buttonHeight = 40.dp
-        val cardRadius = 20.dp
+        val cardRadius = 18.dp
     }
 }
