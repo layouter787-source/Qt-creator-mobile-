@@ -103,6 +103,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
     var aiOpen by remember { mutableStateOf(false) }
+    var localSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showLocalCompletion by remember { mutableStateOf(false) }
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -274,6 +276,15 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (state.activeFile != null) {
                                 DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = { Icon(IdeIcons.search, contentDescription = null) }, onClick = { menuOpen = false; findOpen = true })
+                                DropdownMenuItem(
+                                    text = { Text("Sugestões locais") },
+                                    leadingIcon = { Icon(IdeIcons.code, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        localSuggestions = handle.editor?.completionSuggestions().orEmpty()
+                                        showLocalCompletion = true
+                                    },
+                                )
                                 DropdownMenuItem(text = { Text("Ir para linha…") }, leadingIcon = { Icon(IdeIcons.code, contentDescription = null) }, onClick = { menuOpen = false; dialog = TreeDialog.GoToLine })
                                 DropdownMenuItem(text = { Text("Selecionar tudo") }, onClick = { menuOpen = false; handle.selectAll() })
                                 DropdownMenuItem(text = { Text("Selecionar linha") }, onClick = { menuOpen = false; handle.selectLine() })
@@ -359,6 +370,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             settings = settings,
                             onChanged = { viewModel.markDirty(); historyTick++ },
                             onJumped = viewModel::consumeJump,
+                            onSave = viewModel::save,
+                            onFind = { findOpen = true },
                         )
                     }
                 }
