@@ -53,6 +53,8 @@ object ClaudeCodeAndroidProxyManager {
                 "HTTP_PROXY" to url,
                 "HTTPS_PROXY" to url,
                 "ALL_PROXY" to url,
+                "NO_PROXY" to "localhost,127.0.0.1,::1",
+                "no_proxy" to "localhost,127.0.0.1,::1",
                 "CLAUDE_CODE_PROXY_RESOLVES_HOSTS" to "true",
             ),
         )
@@ -245,6 +247,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             libcFile.isFile && libcFile.canRead() &&
             launcherFile.isFile && launcherFile.canExecute() &&
             toolchainBinariesAvailable() &&
+            File(runtimeRoot, "termux/usr/bin/xdg-open").let { it.isFile && it.canExecute() } &&
             versionFile.isFile && runCatching { versionFile.readText().isNotBlank() }.getOrDefault(false)
 
     private fun toolchainBinariesAvailable(): Boolean {
@@ -334,6 +337,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                         "O pacote " + packageName + " não disponibilizou o executável " + executableName + "."
                     }
                 }
+                installAndroidUrlBridge(patchRoot)
                 val patchelf = File(patchRoot, "usr/bin/patchelf")
                 val termuxLibraryPath = File(patchRoot, "usr/lib").absolutePath
                 val toolEnvironment = mapOf(
@@ -450,6 +454,22 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             }
         }
 
+    private fun installAndroidUrlBridge(patchRoot: File) {
+        val bin = File(patchRoot, "usr/bin")
+        val script = listOf(
+            "#!/system/bin/sh",
+            "# QTCM_ANDROID_URL_BRIDGE",
+            "url=\"\$1\"",
+            "case \"\$url\" in http://*|https://*) ;; *) echo \"xdg-open: expected an HTTP(S) URL\" >&2; exit 2 ;; esac",
+            "exec /system/bin/am start -a android.intent.action.VIEW -d \"\$url\"",
+        ).joinToString("\n", postfix = "\n")
+        for (name in listOf("xdg-open", "termux-open-url")) {
+            val target = File(bin, name)
+            if (target.exists() && !runCatching { target.readText().contains("# QTCM_ANDROID_URL_BRIDGE") }.getOrDefault(false)) continue
+            target.writeText(script)
+            target.setExecutable(true, false)
+        }
+    }
     private fun writeLauncher() {
         val script = buildString {
             appendLine("#!/system/bin/sh")
@@ -464,6 +484,9 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             appendLine("export SHELL=\"\$PREFIX/bin/bash\"")
             appendLine("export npm_config_prefix=\"\$HOME/.npm-global\"")
             appendLine("export npm_config_cache=\"\$HOME/.npm\"")
+            appendLine("export BROWSER=\"\$PREFIX/bin/xdg-open\"")
+            appendLine("export NO_PROXY=\"localhost,127.0.0.1,::1\"")
+            appendLine("export no_proxy=\"\$NO_PROXY\"")
             appendLine("export NODE_EXTRA_CA_CERTS=\"\$CERTS\"")
             appendLine("export CURL_CA_BUNDLE=\"\$CERTS\"")
             appendLine("export GIT_SSL_CAINFO=\"\$CERTS\"")
