@@ -69,15 +69,15 @@ import java.util.Date
 
 private object HomePalette {
     // QT Creator Mobile keeps its own dark navy surfaces and teal accent.
-    val Background = Color(0xFF0E1424)
-    val Surface = Color(0xFF151B2C)
-    val SurfaceRaised = Color(0xFF232A3C)
-    val Text = Color(0xFFDFE3F0)
-    val Muted = Color(0xFFBFC6DA)
-    val Mint = Color(0xFF6FE0C8)
-    val MintDark = Color(0xFF005045)
+    val Background = Color(0xFF161719)
+    val Surface = Color(0xFF232428)
+    val SurfaceRaised = Color(0xFF2B2C31)
+    val Text = Color(0xFFE9E9EC)
+    val Muted = Color(0xFFA0A1AA)
+    val Mint = Color(0xFFCDF14A)
+    val MintDark = Color(0xFF394A0C)
     val Green = Color(0xFF34D058)
-    val Purple = Color(0xFF413284)
+    val Purple = Color(0xFF2B2C31)
 }
 
 @Composable
@@ -154,7 +154,7 @@ fun IdeHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Your projects",
+                        "Projects",
                         modifier = Modifier.weight(1f),
                         color = HomePalette.Text,
                         fontSize = 23.sp,
@@ -171,17 +171,17 @@ fun IdeHomeScreen(
                 ) {
                     Button(
                         onClick = { creating = true; selectedTemplate = null },
-                        modifier = Modifier.weight(1f).height(IdeUiMetrics.Layout.buttonHeight),
+                        modifier = Modifier.size(48.dp),
                         shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = HomePalette.Mint,
                             contentColor = Color(0xFF052B2B),
                         ),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("New project", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        
                     }
                     Box {
                         Surface(
