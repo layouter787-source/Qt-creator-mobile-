@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QTCreatorMobile"
+rootProject.name = "AMATCHStudioCode"
 include(":app")
 include(":project-model")
 include(":build-engine")
