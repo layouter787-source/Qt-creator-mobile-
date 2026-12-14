@@ -139,3 +139,4 @@ class KotlinInstaller(
             java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}-aar").deleteRecursively()
         }
     }
+}
