@@ -40,10 +40,15 @@ class MavenArtifactDownloader(
 object AarClassesJarExtractor {
     fun extractClassesJar(aarFile: File, destinationJar: File) {
         val extractionDir = File(destinationJar.parentFile ?: File("."), destinationJar.nameWithoutExtension + "-aar")
-        val contents = AarArtifactExtractor.extract(aarFile, extractionDir)
-        val classesJar = contents.classJars.firstOrNull()
-            ?: throw BuildEngineException("AAR sem classes.jar ou libs/*.jar: " + aarFile.name)
-        destinationJar.parentFile?.mkdirs()
-        classesJar.copyTo(destinationJar, overwrite = true)
+        extractionDir.deleteRecursively()
+        try {
+            val contents = AarArtifactExtractor.extract(aarFile, extractionDir)
+            val classesJar = contents.classJars.firstOrNull()
+                ?: throw BuildEngineException("AAR sem classes.jar ou libs/*.jar: " + aarFile.name)
+            destinationJar.parentFile?.mkdirs()
+            classesJar.copyTo(destinationJar, overwrite = true)
+        } finally {
+            extractionDir.deleteRecursively()
+        }
     }
 }
