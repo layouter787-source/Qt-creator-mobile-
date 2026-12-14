@@ -28,12 +28,12 @@ object ProjectNames {
     fun isValidPackage(packageName: String): Boolean =
         PACKAGE.matches(packageName) && packageName.split('.').none { it in RESERVED }
 
-    /** Sugere um pacote a partir do nome do projeto (ex.: "Meu-App" -> "com.qtcm.meuapp"). */
+    /** Sugere um pacote a partir do nome do projeto (ex.: "Meu-App" -> "com.amatch.meuapp"). */
     fun suggestPackage(projectName: String): String {
         val tail = projectName.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.ifEmpty { "app" }
         val segment = if (tail.first().isDigit()) "app$tail" else tail
-        val candidate = "com.qtcm.$segment"
-        return if (isValidPackage(candidate)) candidate else "com.qtcm.app"
+        val candidate = "com.amatch.$segment"
+        return if (isValidPackage(candidate)) candidate else "com.amatch.app"
     }
 }
 
@@ -49,7 +49,7 @@ object ProjectTemplates {
     const val JAVA = "java"
     const val KOTLIN = "kotlin"
 
-    /** Níveis oferecidos pelo formulário e aceitos pelo compilador atual do QT Creator Mobile. */
+    /** Níveis oferecidos pelo formulário e aceitos pelo compilador atual do AMATCH Studio Code. */
     val supportedMinSdkLevels = (AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK).toList()
     val supportedTargetSdkLevels = (AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK).toList()
 
@@ -209,7 +209,7 @@ object ProjectTemplates {
     private fun nativeHeader(): String = """
         #pragma once
 
-        // Header base do codigo nativo do QT Creator Mobile.
+        // Header base do codigo nativo do AMATCH Studio Code.
         // Coloca aqui as declaracoes partilhadas entre os ficheiros C/C++ do projeto.
     """.trimIndent() + "\n"
 
