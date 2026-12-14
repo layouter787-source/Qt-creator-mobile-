@@ -66,10 +66,14 @@ class BuildWorkspaceEditorTest {
             },
         )
         workspace.validate()
-        val parsed = BuildWorkspaceLoader.loadFromStream(
-            BuildWorkspaceEditor.serialize(workspace).byteInputStream(),
-        )
-        assertEquals(".", parsed.modules.first { it.id == "app" }.path)
+        val root = Files.createTempDirectory("qbuild-root-module").toFile()
+        try {
+            BuildWorkspaceEditor.save(root, workspace)
+            val parsed = BuildWorkspaceLoader.loadFromFile(File(root, BuildWorkspaceLoader.FILE_NAME))
+            assertEquals(".", parsed.modules.first { it.id == "app" }.path)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
