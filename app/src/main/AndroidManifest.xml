@@ -16,7 +16,7 @@
         android:name=".QtcmApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="QT Creator Mobile"
+        android:label="AMATCH Studio Code"
         android:allowBackup="true"
         android:allowNativeHeapPointerTagging="false"
         android:supportsRtl="true"
