@@ -147,6 +147,7 @@ class KotlinInstallerTest {
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
+            expectedCompilerSha256 = sha256(compilerZip),
         )
         val installRoot = File(tempDir, "kotlin-android-variant")
         installer.install(installRoot)
@@ -191,6 +192,7 @@ class KotlinInstallerTest {
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
+            expectedCompilerSha256 = sha256(compilerZip),
         )
         val installRoot = File(tempDir, "kotlin-androidx-fallback")
         installer.install(installRoot)
@@ -231,6 +233,7 @@ class KotlinInstallerTest {
         val installer = KotlinInstaller(
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             downloader = downloader,
+            expectedCompilerSha256 = sha256(compilerZip),
         )
 
         kotlin.test.assertFailsWith<BuildEngineException> { installer.install(File(tempDir, "broken")) }
