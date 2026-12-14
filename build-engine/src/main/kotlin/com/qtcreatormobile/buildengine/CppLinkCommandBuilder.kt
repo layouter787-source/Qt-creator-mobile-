@@ -8,7 +8,12 @@ import java.io.File
  */
 object CppLinkCommandBuilder {
 
-    fun build(linkTask: LinkTask, objectFilePaths: List<String>, config: NdkConfig): List<String> {
+    fun build(
+        linkTask: LinkTask,
+        objectFilePaths: List<String>,
+        config: NdkConfig,
+        sharedLibraryPaths: List<String> = emptyList(),
+    ): List<String> {
         require(objectFilePaths.isNotEmpty()) {
             "LinkTask '${linkTask.id}' nao tem nenhum arquivo objeto para linkar."
         }
@@ -28,6 +33,7 @@ object CppLinkCommandBuilder {
             add("-o")
             add(linkTask.outputPath)
             addAll(objectFilePaths)
+            addAll(sharedLibraryPaths)
             add("-landroid")
             add("-llog")
             add("-lc++_shared")
