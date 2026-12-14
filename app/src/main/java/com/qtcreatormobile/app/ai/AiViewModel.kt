@@ -564,9 +564,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     shouldStop = { stopRequested },
                 ) { delta ->
                     synchronized(delegatedOutput) {
-                        if (delegatedOutput.length < 12_000) {
-                            delegatedOutput.append(delta).takeIf { it.length <= 12_000 }
-                        }
+                        val remaining = 12_000 - delegatedOutput.length
+                        if (remaining > 0) delegatedOutput.append(delta.take(remaining))
                     }
                 }
             } catch (error: Exception) {
