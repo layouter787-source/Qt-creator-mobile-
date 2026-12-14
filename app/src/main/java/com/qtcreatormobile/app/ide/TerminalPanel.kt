@@ -1,5 +1,6 @@
 package com.qtcreatormobile.app.ide
 
+import com.qtcreatormobile.app.CrashLog
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
