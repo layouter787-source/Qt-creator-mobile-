@@ -1931,6 +1931,27 @@ private fun StructurePanel(
     }
 }
 
+private fun findBuildProblemLocation(project: File?, text: String): Pair<File, Int>? {
+    project ?: return null
+    val root = runCatching { project.canonicalFile.toPath() }.getOrNull() ?: return null
+    val pattern = Regex(
+        """(?:file://)?((?:[A-Za-z]:)?[/\\A-Za-z0-9_.-]+\\.(?:kt|java|kts|cpp|c|h|hpp|xml)):(\\d+)(?::\\d+)?"""
+    )
+    for (match in pattern.findAll(text)) {
+        val rawPath = match.groupValues[1]
+        val line = match.groupValues[2].toIntOrNull() ?: continue
+        if (line < 1) continue
+        val candidate = runCatching {
+            val parsed = File(rawPath)
+            (if (parsed.isAbsolute) parsed else File(project, rawPath)).canonicalFile
+        }.getOrNull() ?: continue
+        val canonical = runCatching { candidate.toPath() }.getOrNull() ?: continue
+        if (!canonical.startsWith(root) || !candidate.isFile) continue
+        return candidate to line
+    }
+    return null
+}
+
 @Composable
 private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -2062,10 +2083,55 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         items(problems, key = { it.id }) { problem ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                Text("✕  ${problem.name}", color = IdeColors.Error)
+                            val location = remember(state.project, problem.name, problem.detail) {
+                                findBuildProblemLocation(
+                                    state.project,
+                                    listOf(problem.name, problem.detail).joinToString(" "),
+                                )
+                            }
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .then(
+                                        if (location != null) Modifier.clickable {
+                                            viewModel.openFile(location.first, location.second)
+                                            onClose()
+                                        } else Modifier
+                                    )
+                                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✕", color = IdeColors.Error)
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        problem.name,
+                                        modifier = Modifier.weight(1f),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (location != null) {
+                                        Text(
+                                            "Ln ${location.second}",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
                                 if (problem.detail.isNotBlank()) {
-                                    Text(problem.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        problem.detail,
+                                        modifier = Modifier.padding(start = 19.dp, top = 2.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (location != null) {
+                                    Text(
+                                        "Abrir ficheiro",
+                                        modifier = Modifier.padding(start = 19.dp, top = 3.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 }
                             }
                         }
