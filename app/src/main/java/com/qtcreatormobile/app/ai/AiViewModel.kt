@@ -17,6 +17,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.json.JSONObject
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -112,6 +113,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingWriteRoot: File? = null
     private var pendingWriteMessageId: Long? = null
     @Volatile private var approveWritesForSession = false
+    @Volatile private var pendingWriteContinuation: CancellableContinuation<Unit>? = null
+    @Volatile private var pendingWriteResult: String? = null
 
     // ---------- provedores ----------
 
@@ -176,6 +179,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         stopRequested = true
         pendingWriteRoot = null
         pendingWriteMessageId = null
+        pendingWriteContinuation?.cancel()
+        pendingWriteContinuation = null
+        pendingWriteResult = null
         approveWritesForSession = false
         _state.update {
             it.copy(
@@ -194,6 +200,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stop() {
         stopRequested = true
+        pendingWriteContinuation?.cancel()
+        pendingWriteContinuation = null
+        pendingWriteResult = "Execução interrompida pelo utilizador; nenhuma escrita pendente foi aplicada."
+        pendingWriteRoot = null
+        pendingWriteMessageId = null
+        _state.update { it.copy(pendingWrite = null, writingAutomatically = false) }
     }
 
     fun dismissError() {
@@ -858,24 +870,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory || path.lowercase().endsWith(".pdf")) return@runCatching "Erro: usa create_pdf para documentos PDF."
                     val pending = PendingWorkspaceWrite(path, call.content, target.exists())
-                    if (_state.value.approvalMode == "PLAN") {
-                        return@runCatching "Modo Plano ativo: nenhuma alteração foi aplicada. Proposta: ${if (target.exists()) "substituir" else "criar"} $path. Conteúdo proposto: ${call.content.take(4000)}"
-                    }
-                    pendingWriteRoot = root
-                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    val automaticApproval = _state.value.approvalMode == "AUTO" || approveWritesForSession
-                    _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
-                    if (automaticApproval) {
-                        suspendCancellableCoroutine<Unit> { continuation ->
-                            approveWorkspaceWrite {
-                                onWorkspaceChanged()
-                                if (continuation.isActive) continuation.resume(Unit)
-                            }
-                        }
-                        "Alteração aplicada automaticamente e verificada. Consulta o resultado e o hash apresentados na conversa."
-                    } else {
-                        "Proposta preparada. Aguarda aprovação explícita do utilizador antes da escrita."
-                    }
+                    awaitWorkspaceWrite(root, pending, onWorkspaceChanged)
                 }
                 "create_pdf" -> {
                     val path = call.path.trim()
@@ -884,24 +879,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
                     val pending = PendingWorkspaceWrite(path, call.content, target.exists(), kind = "pdf", title = call.title)
-                    if (_state.value.approvalMode == "PLAN") {
-                        return@runCatching "Modo Plano ativo: nenhum PDF foi criado. Proposta: criar/substituir $path. Conteúdo preparado para revisão."
-                    }
-                    pendingWriteRoot = root
-                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    val automaticApproval = _state.value.approvalMode == "AUTO" || approveWritesForSession
-                    _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
-                    if (automaticApproval) {
-                        suspendCancellableCoroutine<Unit> { continuation ->
-                            approveWorkspaceWrite {
-                                onWorkspaceChanged()
-                                if (continuation.isActive) continuation.resume(Unit)
-                            }
-                        }
-                        "PDF criado automaticamente e verificado."
-                    } else {
-                        "Proposta de PDF preparada. Aguarda a aprovação humana antes de criar o documento."
-                    }
+                    awaitWorkspaceWrite(root, pending, onWorkspaceChanged)
                 }
                 else -> "Erro: ferramenta não reconhecida."
             }
@@ -937,10 +915,32 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun awaitWorkspaceWrite(
+        root: File?,
+        pending: PendingWorkspaceWrite,
+        onWorkspaceChanged: () -> Unit,
+    ): String {
+        val workspace = root ?: return "Erro: não existe um projeto aberto para receber a alteração."
+        pendingWriteRoot = workspace
+        pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+        pendingWriteResult = null
+        val automaticApproval = _state.value.approvalMode == "AUTO" || approveWritesForSession
+        _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
+        suspendCancellableCoroutine<Unit> { continuation ->
+            pendingWriteContinuation = continuation
+            if (automaticApproval) approveWorkspaceWrite(onWorkspaceChanged)
+        }
+        return pendingWriteResult.also { pendingWriteResult = null }
+            ?: "A proposta de alteração foi processada."
+    }
+
     fun rejectWorkspaceWrite() {
         val messageId = pendingWriteMessageId
         pendingWriteRoot = null
         pendingWriteMessageId = null
+        pendingWriteResult = "A alteração foi negada; nenhum ficheiro foi criado ou substituído."
+        val continuation = pendingWriteContinuation
+        pendingWriteContinuation = null
         _state.update { current ->
             current.copy(
                 pendingWrite = null,
@@ -951,6 +951,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
+        if (continuation?.isActive == true) continuation.resume(Unit)
     }
 
     fun approveWorkspaceWriteForSession(onComplete: () -> Unit = {}) {
@@ -1072,7 +1073,18 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     agentStatus = if (failure == null) "Escrita aprovada, verificada e checkpoint concluído" else "Falha na escrita aprovada",
                 )
             }
-            withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
+            pendingWriteResult = if (failure == null) {
+                "Alteração ${pending.path} gravada e verificada. ${verification.orEmpty()}"
+            } else {
+                "Falha ao gravar ${pending.path}: $failure" +
+                    if (backupFile?.isFile == true) " A versão anterior foi restaurada." else ""
+            }
+            val continuation = pendingWriteContinuation
+            pendingWriteContinuation = null
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete()
+                if (continuation?.isActive == true) continuation.resume(Unit)
+            }
         }
     }
 
