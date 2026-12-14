@@ -234,12 +234,14 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
     private val agentBin = File(context.filesDir, "agents/bin")
     private val claudeBinary = File(runtimeRoot, "claude")
     private val loaderFile = File(runtimeRoot, "loader/ld-musl-aarch64.so.1")
+    private val libcFile = File(runtimeRoot, "loader/libc.musl-aarch64.so.1")
     private val versionFile = File(runtimeRoot, "version")
     private val launcherFile = File(agentBin, "claude")
 
     fun isInstalled(): Boolean =
         claudeBinary.isFile && claudeBinary.canExecute() &&
             loaderFile.isFile && loaderFile.canExecute() &&
+            libcFile.isFile && libcFile.canRead() &&
             launcherFile.isFile && launcherFile.canExecute() &&
             versionFile.isFile && runCatching { versionFile.readText().isNotBlank() }.getOrDefault(false)
 
@@ -273,19 +275,23 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 require(integrity.startsWith("sha512-")) { "O npm não forneceu integridade SHA-512 para o pacote." }
 
                 val stagedLoader = File(stage, "ld-musl-aarch64.so.1")
+                val stagedLibc = File(stage, "libc.musl-aarch64.so.1")
                 if (loaderFile.isFile && isAarch64Elf(loaderFile)) {
                     loaderFile.copyTo(stagedLoader, overwrite = true)
+                    (libcFile.takeIf { it.isFile && isAarch64Elf(it) } ?: loaderFile)
+                        .copyTo(stagedLibc, overwrite = true)
                 } else {
-                    onProgress("A obter o carregador musl ARM64 do Alpine…")
+                    onProgress("A obter o carregador e a libc musl ARM64 do Alpine…")
                     val listing = readText(ALPINE_DIRECTORY, MAX_META)
                     val apkName = Regex("href=\\"(musl-[0-9][^/\\"]*\\.apk)\\"")
                         .findAll(listing).map { it.groupValues[1] }.lastOrNull()
                         ?: throw IOException("O índice Alpine não apresentou um pacote musl ARM64.")
                     val apk = File(stage, apkName)
                     download(ALPINE_DIRECTORY + apkName, apk, MAX_ALPINE_PACKAGE)
-                    extractMuslLoader(apk, stagedLoader)
+                    extractMuslLibraries(apk, stagedLoader, stagedLibc)
                 }
-                require(isAarch64Elf(stagedLoader)) { "O carregador musl não é um ELF ARM64 válido." }
+                require(isAarch64Elf(stagedLoader)) { "O interpretador musl não é um ELF ARM64 válido." }
+                require(isAarch64Elf(stagedLibc)) { "A libc musl não é um ELF ARM64 válido." }
 
                 onProgress("A preparar patchelf no ambiente privado do QTCM…")
                 val patchRoot = File(runtimeRoot, "patchelf")
@@ -315,6 +321,11 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 loaderTemp.setExecutable(true, false)
                 if (loaderFile.exists() && !loaderFile.delete()) throw IOException("Não foi possível substituir o carregador musl.")
                 if (!loaderTemp.renameTo(loaderFile)) throw IOException("Não foi possível ativar o carregador musl.")
+
+                val libcTemp = File(loaderDir, "libc.musl-aarch64.so.1.new")
+                stagedLibc.copyTo(libcTemp, overwrite = true)
+                if (libcFile.exists() && !libcFile.delete()) throw IOException("Não foi possível substituir a libc musl.")
+                if (!libcTemp.renameTo(libcFile)) throw IOException("Não foi possível ativar a libc musl.")
 
                 runProcess(listOf(patchelf.absolutePath, "--set-interpreter", loaderFile.absolutePath, stagedClaude.absolutePath), patchRoot, 30)
                 val actualInterpreter = runProcess(
@@ -514,34 +525,46 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
         if (!found || !output.isFile || output.length() == 0L) throw IOException("O pacote npm não contém package/claude.")
     }
 
-    private fun extractMuslLoader(apk: File, output: File) {
-        var found = false
+    private fun extractMuslLibraries(apk: File, loaderOutput: File, libcOutput: File) {
+        var loaderFound = false
+        var libcFound = false
         GzipCompressorInputStream(apk.inputStream().buffered(), true).use { gzip ->
             TarArchiveInputStream(gzip).use { tar ->
                 var entry = tar.nextEntry
                 while (entry != null) {
                     val name = entry.name.removePrefix("./").trimStart('/')
-                    if (name == "lib/ld-musl-aarch64.so.1") {
-                        require(entry.isFile && !entry.isSymbolicLink) { "O loader musl não é um ficheiro regular." }
-                        output.outputStream().buffered().use { out ->
+                    val isMuslLoader = name == "lib/ld-musl-aarch64.so.1"
+                    val isMuslLibc = name == "lib/libc.musl-aarch64.so.1"
+                    if ((isMuslLoader || isMuslLibc) && entry.isFile &&
+                        !entry.isSymbolicLink && !entry.isLink
+                    ) {
+                        val output = if (isMuslLoader) loaderOutput else libcOutput
+                        output.outputStream().buffered().use { target ->
                             val buffer = ByteArray(16 * 1024)
                             var total = 0L
                             while (true) {
                                 val count = tar.read(buffer)
                                 if (count < 0) break
                                 total += count
-                                if (total > MAX_ALPINE_PACKAGE) throw IOException("Loader musl excedeu o limite.")
-                                out.write(buffer, 0, count)
+                                if (total > MAX_ALPINE_PACKAGE) throw IOException("Ficheiro musl excedeu o limite.")
+                                target.write(buffer, 0, count)
                             }
                         }
-                        found = true
-                        break
+                        if (isMuslLoader) loaderFound = true else libcFound = true
                     }
                     entry = tar.nextEntry
                 }
             }
         }
-        if (!found || !output.isFile || output.length() == 0L) throw IOException("O pacote Alpine não contém o loader musl ARM64.")
+        // Some Alpine builds expose the loader and libc as hard links. If the
+        // archive only yielded one regular payload, keep both SONAME paths present.
+        if (!loaderFound && libcFound) libcOutput.copyTo(loaderOutput, overwrite = true)
+        if (!libcFound && loaderFound) loaderOutput.copyTo(libcOutput, overwrite = true)
+        if (!loaderOutput.isFile || loaderOutput.length() == 0L ||
+            !libcOutput.isFile || libcOutput.length() == 0L
+        ) {
+            throw IOException("O pacote Alpine não contém os dois ficheiros musl ARM64 necessários.")
+        }
     }
 
     private fun isAarch64Elf(file: File): Boolean {
