@@ -559,6 +559,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         fileText = { state.activeFile?.let { viewModel.currentText(it) } },
                         projectRoot = project,
                         onWorkspaceChanged = viewModel::refreshTree,
+                        onBuildProject = { variant -> viewModel.buildForAgent(variant) },
                         onInsert = { handle.insert(it) },
                         onReplaceFile = { code -> handle.editor?.setText(code) },
                         onClose = { aiOpen = false },
