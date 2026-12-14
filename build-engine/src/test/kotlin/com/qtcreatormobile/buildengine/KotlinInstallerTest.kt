@@ -114,6 +114,46 @@ class KotlinInstallerTest {
         assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").exists())
     }
 
+
+    @Test
+    fun `falls back to Android variant when Compose metadata AAR has no classes jar`() {
+        val compilerZip = zipBytes(
+            mapOf(
+                "kotlinc/bin/kotlinc" to "fake launcher",
+                "kotlinc/lib/kotlin-preloader.jar" to "preloader bytes",
+                "kotlinc/lib/kotlin-compiler.jar" to "compiler bytes",
+            )
+        )
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                val bytes = when {
+                    url.endsWith("kotlin-compiler-2.5.0.zip") -> compilerZip
+                    url.endsWith("/runtime/1.12.0/runtime-1.12.0.aar") -> zipBytes(emptyMap())
+                    url.endsWith("/runtime-android/1.12.0/runtime-android-1.12.0.aar") -> aarBytes("android runtime bytecode")
+                    url.endsWith(".aar") -> aarBytes("class bytes for ${url.substringAfterLast('/')}")
+                    else -> "jar bytes for ${url.substringAfterLast('/')}".toByteArray()
+                }
+                destination.writeBytes(bytes)
+                listener.onProgress(DownloadProgress(bytes.size.toLong(), bytes.size.toLong()))
+            }
+        }
+        val installer = KotlinInstaller(
+            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            mavenDownloader = MavenArtifactDownloader(downloader),
+            downloader = downloader,
+        )
+        val installRoot = File(tempDir, "kotlin-android-variant")
+        installer.install(installRoot)
+
+        val runtimeJar = File(installRoot, "compose-libs/runtime-1.12.0.jar")
+        assertTrue(runtimeJar.isFile && runtimeJar.length() > 0L)
+        ZipFile(runtimeJar).use { jar ->
+            assertTrue(jar.getEntry("dummy.class") != null)
+        }
+        assertTrue(!File(installRoot, "compose-libs/runtime-1.12.0.aar.tmp").exists())
+        assertTrue(!File(installRoot, "compose-libs/runtime-1.12.0-aar").exists())
+    }
+
     @Test
     fun `rejects a Kotlin distribution without compiler runtime jars`() {
         val compilerZip = zipBytes(mapOf("kotlinc/bin/kotlinc" to "launcher only"))
