@@ -575,6 +575,19 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 },
                 onDismiss = { dialog = null },
             )
+            TreeDialog.GoToLine -> NameDialog(
+                title = "Ir para linha",
+                initial = "",
+                confirmLabel = "Ir",
+                fieldLabel = "Número da linha",
+                helper = "Introduz um número de linha maior que zero.",
+                onConfirm = { raw ->
+                    val line = raw.trim().toIntOrNull()
+                    if (line == null || line < 1) "Número de linha inválido."
+                    else { handle.goToLine(line); null }
+                },
+                onDismiss = { dialog = null },
+            )
             is TreeDialog.Delete -> AlertDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text("Excluir ${current.file.name}?") },
