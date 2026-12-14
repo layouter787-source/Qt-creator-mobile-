@@ -1,5 +1,7 @@
 package com.qtcreatormobile.app.ide
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Process
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,7 @@ data class TerminalSessionStatus(
 class TerminalShellSession private constructor(
     val id: String,
     val workspace: File,
+    private val appContext: Context,
     private val onCommandSubmitted: () -> Unit,
     private var ptyHandle: Long,
 ) {
@@ -63,6 +66,8 @@ class TerminalShellSession private constructor(
             },
             onClipboardCopy = { copiedText ->
                 lastCopiedSelection = copiedText
+                val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Terminal", copiedText))
             },
         )
     }
@@ -208,6 +213,7 @@ class TerminalShellSession private constructor(
             val session = TerminalShellSession(
                 id = UUID.randomUUID().toString(),
                 workspace = root,
+                appContext = appContext,
                 onCommandSubmitted = onCommandSubmitted,
                 ptyHandle = handle,
             )
