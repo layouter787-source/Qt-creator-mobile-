@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -89,6 +91,7 @@ import com.qtcreatormobile.aiclient.ProviderPresets
 import com.qtcreatormobile.app.ide.copyToClipboard
 import com.qtcreatormobile.app.ide.IdeIcons
 import java.util.UUID
+import java.util.Locale
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,6 +112,46 @@ fun AiChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var ttsReady by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+    val speechOutput = remember(context) {
+        TextToSpeech(context) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            val languageStatus = speechOutput.setLanguage(Locale("pt", "PT"))
+            if (languageStatus < TextToSpeech.LANG_AVAILABLE) ttsReady = false
+        }
+    }
+    DisposableEffect(speechOutput) {
+        speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { speaking = true }
+            override fun onDone(utteranceId: String?) { speaking = false }
+            override fun onError(utteranceId: String?) { speaking = false }
+        })
+        onDispose {
+            speechOutput.stop()
+            speechOutput.shutdown()
+        }
+    }
+    val speakResponse: (String) -> Unit = { raw ->
+        if (speechOutput.isSpeaking) {
+            speechOutput.stop()
+            speaking = false
+        } else if (ttsReady) {
+            val spoken = AiUiPayloadParser.parse(raw).text
+                .replace(Regex("(?s)```.*?```"), " bloco de código omitido ")
+                .replace(Regex("[*_#]"), " ")
+                .take(4_000)
+            if (spoken.isNotBlank()) {
+                speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-${UUID.randomUUID()}")
+            }
+        } else {
+            Toast.makeText(context, "A síntese de voz em português ainda não está pronta neste aparelho.", Toast.LENGTH_SHORT).show()
+        }
+    }
     var showProviders by remember { mutableStateOf(false) }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -279,7 +322,7 @@ fun AiChatScreen(
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
-                            MessageBubble(message, onInsert, onReplaceFile, fileName != null)
+                            MessageBubble(message, onInsert, onReplaceFile, fileName != null, speakResponse, ttsReady, speaking)
                         }
                     }
                 }
@@ -540,7 +583,15 @@ fun AiChatScreen(
 }
 
 @Composable
-private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onReplaceFile: (String) -> Unit, hasFile: Boolean) {
+private fun MessageBubble(
+    message: UiMessage,
+    onInsert: (String) -> Unit,
+    onReplaceFile: (String) -> Unit,
+    hasFile: Boolean,
+    onSpeak: (String) -> Unit,
+    speechReady: Boolean,
+    speaking: Boolean,
+) {
     val mine = message.role == ChatMessage.USER
     val context = LocalContext.current
     val parsed = remember(message.id, message.text, mine) {
@@ -582,6 +633,9 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = { onSpeak(message.text) }, enabled = speechReady || speaking, modifier = Modifier.size(34.dp)) {
+                    Text(if (speaking) "■" else "▶", color = if (speaking) MaterialTheme.colorScheme.primary else Color(0xFF777777), style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) Color(0xFF2563EB) else Color(0xFF777777), modifier = Modifier.size(17.dp))
