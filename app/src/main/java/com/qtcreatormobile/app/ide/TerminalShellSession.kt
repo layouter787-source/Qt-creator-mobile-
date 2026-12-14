@@ -8,9 +8,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,19 +39,39 @@ data class TerminalSessionStatus(
     val startedAt: Long = System.currentTimeMillis(),
 )
 
+/**
+ * Sessao de shell sobre um PTY nativo (C++: app/src/main/cpp/pty_core.cpp).
+ *
+ * Por que o terminal anterior travava e fechava o app (ANR):
+ *  1. um `synchronized(ioLock)` era segurado DURANTE leitura e escrita nativas. Se o filho parava de
+ *     ler a entrada (ex.: colar texto grande), a escrita bloqueava com o lock; o filho, por sua vez,
+ *     bloqueava escrevendo a saida porque ninguem lia (o leitor esperava o mesmo lock): deadlock;
+ *  2. o `resize` — chamado pela thread principal durante o layout — pedia esse mesmo lock, entao a
+ *     UI congelava e o Android matava o app;
+ *  3. cada bloco de saida era entregue ao emulador na thread principal sem pausa, o que sufocava a
+ *     UI com saida volumosa.
+ *
+ * Agora: nenhuma chamada nativa bloqueia alem de um limite curto, nao ha lock durante E/S, o
+ * `resize` e instantaneo e a saida chega ao emulador em lotes, com pausa entre eles e contrapressao
+ * (se o emulador estiver lento, o PTY enche e o proprio filho espera).
+ */
 class TerminalShellSession private constructor(
     val id: String,
     val workspace: File,
     private val appContext: Context,
     private val onCommandSubmitted: () -> Unit,
-    private var ptyHandle: Long,
+    initialHandle: Long,
 ) {
     private val closed = AtomicBoolean(false)
-    private val ioLock = Any()
+    private val handle = AtomicLong(initialHandle)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inputQueue = Channel<ByteArray>(Channel.UNLIMITED)
+    private val outputQueue = Channel<ByteArray>(OUTPUT_QUEUE_CAPACITY)
     private val _status = MutableStateFlow(TerminalSessionStatus())
     val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
+
+    @Volatile private var lastRows = 0
+    @Volatile private var lastColumns = 0
 
     lateinit var emulator: TerminalEmulator
         private set
@@ -94,71 +116,49 @@ class TerminalShellSession private constructor(
         enqueueInput(byteArrayOf(3))
     }
 
+    /** Instantaneo (ioctl): seguro de chamar da thread principal durante o layout. */
     fun resize(rows: Int, columns: Int) {
         val safeRows = rows.coerceIn(2, 200)
         val safeColumns = columns.coerceIn(2, 400)
-        synchronized(ioLock) {
-            val handle = ptyHandle
-            if (handle != 0L && !closed.get()) {
-                runCatching { TerminalPtyBridge.resize(handle, safeRows, safeColumns) }
-            }
+        if (safeRows == lastRows && safeColumns == lastColumns) return
+        val current = handle.get()
+        if (current != 0L && !closed.get()) {
+            lastRows = safeRows
+            lastColumns = safeColumns
+            runCatching { TerminalPtyBridge.resize(current, safeRows, safeColumns) }
         }
     }
 
     private fun startWorkers() {
+        // Entrada: escreve no PTY; cada chamada nativa espera ate ~250 ms e devolve o que coube.
         scope.launch {
-            try {
-                for (bytes in inputQueue) {
-                    synchronized(ioLock) {
-                        val handle = ptyHandle
-                        if (handle != 0L && !closed.get()) {
-                            TerminalPtyBridge.write(handle, bytes, 0, bytes.size)
-                        }
-                    }
+            for (bytes in inputQueue) {
+                var offset = 0
+                while (offset < bytes.size && !closed.get()) {
+                    val current = handle.get()
+                    if (current == 0L) break
+                    val written = TerminalPtyBridge.write(current, bytes, offset, bytes.size - offset)
+                    if (written < 0) break
+                    offset += written
+                    if (written == 0) delay(5) // o filho nao esta lendo agora; nao gira em falso
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             }
         }
 
+        // Saida (1/2): le do PTY e entrega a uma fila limitada. Se a fila encher, esta coroutine
+        // suspende, o PTY enche e o proprio programa filho espera: contrapressao natural.
         scope.launch {
-            val buffer = ByteArray(16 * 1024)
+            val buffer = ByteArray(READ_BUFFER_BYTES)
             try {
                 while (!closed.get()) {
-                    val count = synchronized(ioLock) {
-                        val handle = ptyHandle
-                        if (handle == 0L || closed.get()) -1
-                        else TerminalPtyBridge.read(handle, buffer, 150)
-                    }
+                    val current = handle.get()
+                    if (current == 0L) break
+                    val count = TerminalPtyBridge.read(current, buffer, READ_POLL_MILLIS)
                     when {
-                        count > 0 -> {
-                            val chunk = buffer.copyOf(count)
-                            withContext(Dispatchers.Main.immediate) {
-                                if (!closed.get()) emulator.writeInput(chunk, 0, chunk.size)
-                            }
-                        }
+                        count > 0 -> outputQueue.send(buffer.copyOf(count))
                         count == 0 -> Unit
                         else -> {
-                            var exitCode = -1
-                            repeat(20) {
-                                if (exitCode < 0) {
-                                    exitCode = synchronized(ioLock) {
-                                        val handle = ptyHandle
-                                        if (handle == 0L) 127
-                                        else TerminalPtyBridge.waitForExit(handle, 100)
-                                    }
-                                    if (exitCode < 0) delay(50)
-                                }
-                            }
-                            _status.update {
-                                it.copy(
-                                    running = false,
-                                    exitCode = exitCode.takeIf { value -> value >= 0 },
-                                    error = if (exitCode < 0) {
-                                        "O shell fechou, mas o código de saída não foi disponibilizado."
-                                    } else null,
-                                )
-                            }
+                            if (!closed.get()) reportExit(current)
                             break
                         }
                     }
@@ -167,31 +167,72 @@ class TerminalShellSession private constructor(
                 throw cancelled
             } catch (error: Exception) {
                 _status.update {
-                    it.copy(
-                        running = false,
-                        error = error.message ?: error.javaClass.simpleName,
-                    )
+                    it.copy(running = false, error = error.message ?: error.javaClass.simpleName)
                 }
+            } finally {
+                outputQueue.close()
+            }
+        }
+
+        // Saida (2/2): junta blocos e entrega ao emulador na thread principal, com uma pausa curta
+        // entre lotes para a UI desenhar quadros mesmo com saida continua.
+        scope.launch {
+            val batch = ByteArrayOutputStream(MAX_BATCH_BYTES)
+            for (first in outputQueue) {
+                batch.reset()
+                batch.write(first)
+                while (batch.size() < MAX_BATCH_BYTES) {
+                    val next = outputQueue.tryReceive().getOrNull() ?: break
+                    batch.write(next)
+                }
+                val bytes = batch.toByteArray()
+                withContext(Dispatchers.Main.immediate) {
+                    if (!closed.get()) emulator.writeInput(bytes, 0, bytes.size)
+                }
+                delay(BATCH_PAUSE_MILLIS)
             }
         }
     }
 
+    private suspend fun reportExit(current: Long) {
+        var exitCode = -1
+        repeat(20) {
+            if (exitCode < 0) {
+                exitCode = TerminalPtyBridge.waitForExit(current, 100)
+                if (exitCode < 0) delay(50)
+            }
+        }
+        _status.update {
+            it.copy(
+                running = false,
+                exitCode = exitCode.takeIf { value -> value >= 0 },
+                error = if (exitCode < 0) {
+                    "O shell fechou, mas o código de saída não foi disponibilizado."
+                } else null,
+            )
+        }
+    }
+
+    /** Nao bloqueante: o encerramento do shell (SIGHUP -> SIGTERM -> SIGKILL) corre em segundo plano no C++. */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         inputQueue.close()
-        val handle = synchronized(ioLock) {
-            val current = ptyHandle
-            ptyHandle = 0L
-            current
-        }
-        if (handle != 0L) {
-            runCatching { TerminalPtyBridge.close(handle) }
+        outputQueue.close()
+        val current = handle.getAndSet(0L)
+        if (current != 0L) {
+            runCatching { TerminalPtyBridge.close(current) }
         }
         _status.update { it.copy(running = false) }
         scope.cancel()
     }
 
     companion object {
+        private const val READ_BUFFER_BYTES = 32 * 1024
+        private const val READ_POLL_MILLIS = 100
+        private const val OUTPUT_QUEUE_CAPACITY = 32
+        private const val MAX_BATCH_BYTES = 64 * 1024
+        private const val BATCH_PAUSE_MILLIS = 2L
+
         suspend fun create(
             context: Context,
             workspace: File,
@@ -203,16 +244,19 @@ class TerminalShellSession private constructor(
             require(root.isDirectory) { "O diretório de trabalho não existe." }
 
             val environment = buildEnvironment(appContext, root, extraEnvironment)
-            val handle = withContext(Dispatchers.IO) {
-                TerminalPtyBridge.spawn(
+            val (spawned, failure) = withContext(Dispatchers.IO) {
+                val value = TerminalPtyBridge.spawn(
                     root.absolutePath,
                     environment,
                     30,
                     96,
                 )
+                value to (if (value == 0L) TerminalPtyBridge.lastSpawnError() else "")
             }
-            check(handle != 0L) {
-                "Não foi possível criar uma sessão PTY. Confirma as permissões e o suporte de PTY deste Android."
+            check(spawned != 0L) {
+                "Não foi possível criar uma sessão PTY" +
+                    (if (failure.isNotBlank()) " ($failure)" else "") +
+                    ". Confirma as permissões e o suporte de PTY deste Android."
             }
 
             val session = TerminalShellSession(
@@ -220,7 +264,7 @@ class TerminalShellSession private constructor(
                 workspace = root,
                 appContext = appContext,
                 onCommandSubmitted = onCommandSubmitted,
-                ptyHandle = handle,
+                initialHandle = spawned,
             )
             try {
                 withContext(Dispatchers.Main.immediate) {
