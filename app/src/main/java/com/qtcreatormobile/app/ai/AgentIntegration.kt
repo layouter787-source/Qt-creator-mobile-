@@ -55,6 +55,7 @@ data class AgentInteractiveLaunch(
     val invocation: AgentInvocation,
     val taskId: String,
     val workspace: File,
+    val loginOnly: Boolean = false,
 )
 data class AgentConsoleLine(val id: Long, val stream: String, val text: String)
 
@@ -689,6 +690,43 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
      * Prepara o lançamento da TUI original do fornecedor numa sessão PTY independente.
      * Retorna null se o executável/autenticação ainda não estiverem confirmados.
      */
+    /**
+     * Abre o onboarding/login oficial do CLI, sem criar uma tarefa de programação.
+     * A autenticação continua a ser gerida pelo fornecedor.
+     */
+    fun createLoginLaunch(workspace: File): AgentInteractiveLaunch? {
+        val root = runCatching { workspace.canonicalFile }.getOrNull()
+        if (root == null || !root.isDirectory) {
+            _state.update { it.copy(error = "O diretório de trabalho não existe.") }
+            return null
+        }
+        val selected = _state.value.selectedExecutable
+        val executable = selected?.executable
+        if (selected == null || !selected.available || executable == null) {
+            _state.update { it.copy(error = "O CLI deste agente não está instalado neste ambiente.") }
+            return null
+        }
+        val invocation = when (selected.agent) {
+            ExternalAgent.CODEX -> AgentInvocation(listOf(executable.absolutePath, "login"))
+            ExternalAgent.CLAUDE_CODE,
+            ExternalAgent.ANTIGRAVITY -> AgentInvocation(listOf(executable.absolutePath))
+        }
+        _state.update {
+            it.copy(
+                status = "A abrir autenticação oficial · " + selected.agent.label,
+                error = null,
+                lastExitCode = null,
+            )
+        }
+        return AgentInteractiveLaunch(
+            agent = selected.agent,
+            invocation = invocation,
+            taskId = "",
+            workspace = root,
+            loginOnly = true,
+        )
+    }
+
     fun createInteractiveLaunch(workspace: File): AgentInteractiveLaunch? {
         val current = _state.value
         if (current.running) {
@@ -780,6 +818,16 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun finishInteractiveLaunch(launch: AgentInteractiveLaunch, exitCode: Int?) {
+        if (launch.loginOnly) {
+            _state.update {
+                it.copy(
+                    status = "Fluxo de autenticação encerrado",
+                    lastExitCode = exitCode,
+                )
+            }
+            refreshProviders()
+            return
+        }
         val summary = if (exitCode == null) {
             "Sessão TUI encerrada ou interrompida pelo utilizador."
         } else {
