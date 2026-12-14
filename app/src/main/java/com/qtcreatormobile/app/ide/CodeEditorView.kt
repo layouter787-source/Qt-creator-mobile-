@@ -68,7 +68,7 @@ internal fun CodeEditorView(
                 view.applySettings(settings)
             }
         },
-        update = { view -> view.applySettings(settings) },
+        update = { view -> view.setActions(onSave, onFind); view.applySettings(settings) },
         onRelease = { view ->
             view.dispose()
             handle.editor = null
