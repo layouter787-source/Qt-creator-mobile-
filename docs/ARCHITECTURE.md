@@ -36,10 +36,30 @@ progresso de cada setup; URLs e versoes sao mantidas no codigo.
 
 O motor executa compiladores locais e produz APKs simples para um target por projeto. Ele nao executa Gradle de projetos importados, nao resolve dependencias Maven arbitrarias, nao mescla manifestos/recursos/assets do projeto, nao aplica flavors/plugins e nao oferece depuracao. O C++ NativeActivity inicial e um esqueleto sem tela. Os templates Java e Kotlin usam Activities com Views.
 
+## Terminal integrado
+
+O painel Terminal e uma consola de comandos do projeto que executa cada linha com
+`/system/bin/sh -c`, usando a pasta do projeto como diretório inicial. A saída
+de stdout/stderr é apresentada enquanto o processo corre; o diretório de trabalho
+é recuperado entre comandos. Há interrupção de processo e sugestões simples de
+comandos/nomes de ficheiros.
+
+Limites intencionais da primeira implementação:
+- Não é ainda um emulador PTY/TTY completo; aplicações de ecrã inteiro como
+  editores de terminal e ferramentas que dependem de um terminal real não são
+  suportadas.
+- Cada comando é executado num processo shell separado. O diretório atual é
+  preservado, mas variáveis/exportações, aliases, funções e outros estados de
+  shell não persistem entre comandos.
+- O ambiente herda o PATH do processo Android; as toolchains privadas do IDE
+  ainda não são automaticamente acrescentadas ao PATH da consola.
+- O shell corre com o UID e as permissões da aplicação Android. Não é root nem
+  tem acesso irrestrito aos dados de outras aplicações.
+
 ## Modulos
 
 1. UI/Editor (:app) - Jetpack Compose.
-2. Realce de sintaxe: Sora + TextMate para C/C++, Java, Kotlin, XML e JSON; LSP/diagnosticos ainda nao integrados.
+2. Editor nativo (`NativeCodeEditor`): realce lexical com cores e suporte aos grupos Kotlin/Java, C/C++, JavaScript/TypeScript, Python, Rust, Go, Swift, C#, PHP, Ruby, Dart, SQL, Lua, Shell, XML/HTML, JSON, YAML, TOML, CSS e CMake. A conclusao atual e local (palavras-chave + identificadores do ficheiro); LSP, resolucao de tipos e diagnosticos semanticos ainda nao estao integrados.
 3. Toolchains nativas on-device (dentro de :build-engine) - binarios reais rodando no ARM64 do aparelho.
 4. Build Engine (:build-engine) - `BuildPlanner` + `BuildPipeline` orquestrando tudo fim-a-fim.
 5. Packaging (dentro de :build-engine) - aapt2, D8, apksigner.
