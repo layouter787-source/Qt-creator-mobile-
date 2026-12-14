@@ -3,6 +3,8 @@ package com.qtcreatormobile.app.ai
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -93,6 +95,7 @@ import com.qtcreatormobile.app.ide.IdeIcons
 import java.util.UUID
 import java.util.Locale
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,6 +115,9 @@ fun AiChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var voiceConversation by remember { mutableStateOf(false) }
+    var voiceResponsePending by remember { mutableStateOf(false) }
+    val restartVoiceInput = remember { AtomicReference<(() -> Unit)?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
     val speechOutput = remember(context) {
@@ -128,8 +134,22 @@ fun AiChatScreen(
     DisposableEffect(speechOutput) {
         speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { speaking = true }
-            override fun onDone(utteranceId: String?) { speaking = false }
-            override fun onError(utteranceId: String?) { speaking = false }
+            override fun onDone(utteranceId: String?) {
+                speaking = false
+                if (utteranceId?.startsWith("amatch-live-") == true) {
+                    Handler(Looper.getMainLooper()).post {
+                        if (voiceConversation) restartVoiceInput.get()?.invoke()
+                    }
+                }
+            }
+            override fun onError(utteranceId: String?) {
+                speaking = false
+                if (utteranceId?.startsWith("amatch-live-") == true) {
+                    Handler(Looper.getMainLooper()).post {
+                        if (voiceConversation) restartVoiceInput.get()?.invoke()
+                    }
+                }
+            }
         })
         onDispose {
             speechOutput.stop()
@@ -218,9 +238,21 @@ fun AiChatScreen(
                     input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
                 },
                 onResult = { finalText ->
-                    input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
                     liveSpeech?.close()
                     liveSpeech = null
+                    if (voiceConversation) {
+                        voiceResponsePending = true
+                        viewModel.send(
+                            finalText,
+                            documentAttachment?.name ?: fileName,
+                            documentAttachment?.text ?: fileText(),
+                            projectRoot,
+                            onBuildProject,
+                            orchestratorEnabled = orchestratorEnabled,
+                        )
+                    } else {
+                        input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
+                    }
                 },
                 onError = { message ->
                     liveSpeech?.close()
@@ -236,14 +268,36 @@ fun AiChatScreen(
             }
         }
     }
+    restartVoiceInput.set(startVoiceInput)
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput()
-        else Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
+        else {
+            voiceConversation = false
+            Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
+        }
     }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
     LaunchedEffect(state.sending) {
-        if (previousSendState && !state.sending) onWorkspaceChanged()
+        if (previousSendState && !state.sending) {
+            onWorkspaceChanged()
+            if (voiceResponsePending && voiceConversation) {
+                voiceResponsePending = false
+                val response = state.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.text.orEmpty()
+                val spoken = AiUiPayloadParser.parse(response).text
+                    .replace(Regex("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60"), " bloco de código omitido ")
+                    .replace(Regex("[*_#]"), " ")
+                    .take(4_000)
+                if (state.error == null && spoken.isNotBlank() && ttsReady) {
+                    speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-live-${UUID.randomUUID()}")
+                } else {
+                    if (state.error != null) {
+                        Toast.makeText(context, "A resposta por voz foi interrompida: ${state.error}", Toast.LENGTH_LONG).show()
+                    }
+                    startVoiceInput()
+                }
+            }
+        }
         previousSendState = state.sending
     }
 
@@ -275,6 +329,28 @@ fun AiChatScreen(
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = Color(0xFF202124)) }
                 Text("Qt Creator Mobile", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                FilterChip(
+                    selected = voiceConversation,
+                    onClick = {
+                        if (voiceConversation) {
+                            voiceConversation = false
+                            voiceResponsePending = false
+                            liveSpeech?.close()
+                            liveSpeech = null
+                            speechOutput.stop()
+                        } else if (state.providers.isNotEmpty()) {
+                            voiceConversation = true
+                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                startVoiceInput()
+                            } else {
+                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        } else {
+                            showProviders = true
+                        }
+                    },
+                    label = { Text(if (voiceConversation) "Terminar voz" else "Voz ao vivo") },
+                )
                 FilterChip(
                     selected = orchestratorEnabled,
                     onClick = {
@@ -456,7 +532,19 @@ fun AiChatScreen(
                                         Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
                                     } else {
                                         viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                            input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                                            if (voiceConversation) {
+                                                voiceResponsePending = true
+                                                viewModel.send(
+                                                    transcript,
+                                                    documentAttachment?.name ?: fileName,
+                                                    documentAttachment?.text ?: fileText(),
+                                                    projectRoot,
+                                                    onBuildProject,
+                                                    orchestratorEnabled = orchestratorEnabled,
+                                                )
+                                            } else {
+                                                input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                                            }
                                         }
                                     }
                                 }
