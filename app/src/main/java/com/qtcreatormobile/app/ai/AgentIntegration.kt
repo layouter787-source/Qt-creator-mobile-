@@ -219,15 +219,33 @@ object AgentAuthProbe {
         }
         return try {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            // Descartar a saída em paralelo impede que o buffer do processo bloqueie o probe.
+            val outputDrainer = Thread {
+                runCatching {
+                    process.inputStream.use { input ->
+                        val buffer = ByteArray(2_048)
+                        while (input.read(buffer) >= 0) Unit
+                    }
+                }
+            }.apply {
+                name = "qtcm-agent-auth-probe"
+                isDaemon = true
+                start()
+            }
             val completed = process.waitFor(7, java.util.concurrent.TimeUnit.SECONDS)
             if (!completed) {
                 process.destroy()
-                runCatching { process.destroyForcibly() }
+                if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly()
+                    process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                runCatching { outputDrainer.join(300) }
                 state.copy(
                     authenticated = null,
                     detail = "CLI encontrado; não foi possível confirmar a autenticação dentro do limite de tempo.",
                 )
             } else {
+                runCatching { outputDrainer.join(300) }
                 val authenticated = process.exitValue() == 0
                 state.copy(
                     authenticated = authenticated,
