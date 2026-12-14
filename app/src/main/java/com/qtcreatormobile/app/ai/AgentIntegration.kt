@@ -467,8 +467,10 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         }
 
         val agent = selectedAgent
-        val taskId = runCatching { continuity.beginOrContinue(root, prompt, agent.id) }.getOrElse {
-            _state.update { it.copy(error = it.message ?: "Não foi possível guardar a tarefa.") }
+        val taskId = runCatching { continuity.beginOrContinue(root, prompt, agent.id) }.getOrElse { failure ->
+            _state.update { currentState ->
+                currentState.copy(error = failure.message ?: "Não foi possível guardar a tarefa.")
+            }
             return
         }
         val sameAgent = continuity.previousAgent(root, taskId) == agent.id
@@ -478,8 +480,10 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val fullPrompt = if (handoff.isBlank()) prompt else handoff + "\n\nNOVA INSTRUÇÃO DO UTILIZADOR:\n" + prompt
         val invocation = runCatching {
             AgentInvocationFactory.create(agent, executable, root, fullPrompt, nativeSessionId, resumeLatest)
-        }.getOrElse {
-            _state.update { it.copy(error = it.message ?: "Não foi possível preparar o agente.") }
+        }.getOrElse { failure ->
+            _state.update { currentState ->
+                currentState.copy(error = failure.message ?: "Não foi possível preparar o agente.")
+            }
             return
         }
 
