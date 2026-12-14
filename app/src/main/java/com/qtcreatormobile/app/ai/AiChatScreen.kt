@@ -100,6 +100,7 @@ fun AiChatScreen(
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showProviders by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
@@ -351,7 +352,7 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
                 IconButton(onClick = {
                     runCatching {
                         speech.language = java.util.Locale.getDefault()
-                        speech.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id)
+                        speech.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id.toString())
                     }
                 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.volume, contentDescription = "Ler resposta em voz alta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
