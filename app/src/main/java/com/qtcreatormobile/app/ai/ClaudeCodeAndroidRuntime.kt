@@ -392,6 +392,34 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 require(actualVersion.contains(version)) {
                     "O executável iniciou, mas a versão não corresponde ao pacote verificado: ${actualVersion.take(300)}"
                 }
+                val packageBin = File(patchRoot, "usr/bin")
+                val validationEnvironment = mapOf(
+                    "LD_LIBRARY_PATH" to termuxLibraryPath,
+                    "PATH" to (packageBin.absolutePath + ":/system/bin:/system/xbin"),
+                    "HOME" to File(context.filesDir, "home").absolutePath,
+                    "SHELL" to File(packageBin, "bash").absolutePath,
+                    "SSL_CERT_FILE" to certs.absolutePath,
+                    "NODE_EXTRA_CA_CERTS" to certs.absolutePath,
+                )
+                val smokeChecks = listOf(
+                    "bash" to listOf("--version"),
+                    "git" to listOf("--version"),
+                    "node" to listOf("--version"),
+                    "npm" to listOf("--version"),
+                    "rg" to listOf("--version"),
+                    "curl" to listOf("--version"),
+                    "python" to listOf("--version"),
+                    "make" to listOf("--version"),
+                )
+                for ((binary, arguments) in smokeChecks) {
+                    onProgress("A validar " + binary + " no ambiente Android…")
+                    runProcess(
+                        listOf(File(packageBin, binary).absolutePath) + arguments,
+                        stage,
+                        25,
+                        validationEnvironment,
+                    )
+                }
 
                 onProgress("A ativar a versão testada…")
                 val binaryTemp = File(runtimeRoot, "claude.new")
@@ -434,6 +462,10 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             appendLine("export SHELL=\"\$PREFIX/bin/bash\"")
             appendLine("export npm_config_prefix=\"\$HOME/.npm-global\"")
             appendLine("export npm_config_cache=\"\$HOME/.npm\"")
+            appendLine("export NODE_EXTRA_CA_CERTS=\"\$CERTS\"")
+            appendLine("export CURL_CA_BUNDLE=\"\$CERTS\"")
+            appendLine("export GIT_SSL_CAINFO=\"\$CERTS\"")
+            appendLine("export REQUESTS_CA_BUNDLE=\"\$CERTS\"")
             appendLine("if [ -n \"\$LD_LIBRARY_PATH\" ]; then export LD_LIBRARY_PATH=\"\$PREFIX/lib:\$LD_LIBRARY_PATH\"; else export LD_LIBRARY_PATH=\"\$PREFIX/lib\"; fi")
             appendLine("export DISABLE_AUTOUPDATER=1")
             appendLine("export SSL_CERT_FILE=\"\$CERTS\"")
