@@ -193,12 +193,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val initialProvider = routeDecision?.provider ?: snapshot.active
-        if (initialProvider == null) {
+        val selectedProvider: ProviderConfig = initialProvider ?: run {
             _state.update { it.copy(error = "Configure um provedor de IA primeiro.") }
             return
         }
-        var provider = initialProvider
-        val apiCandidates = routeDecision?.rankedCandidates?.takeIf { it.isNotEmpty() } ?: listOf(initialProvider)
+        var provider: ProviderConfig = selectedProvider
+        val apiCandidates: List<ProviderConfig> =
+            routeDecision?.rankedCandidates?.takeIf { it.isNotEmpty() } ?: listOf(selectedProvider)
         val continuityTaskId = workspaceRoot?.let { root ->
             runCatching { continuityStore.beginOrContinue(root, clean, "api:" + provider.id) }.getOrNull()
         }
@@ -301,7 +302,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         provider = successfulProvider
                         _state.update { current ->
                             current.copy(
-                                routingStatus = routeDecision?.profile?.name?.plus(" · Fallback: ") +
+                                routingStatus = (routeDecision?.profile?.name?.plus(" · Fallback: ") ?: "Fallback: ") +
                                     provider.name + " · " + provider.model,
                             )
                         }
