@@ -33,3 +33,9 @@ O APK debug fica em `app/build/outputs/apk/debug/app-debug.apk`.
 O app é uma IDE móvel em desenvolvimento, com editor Sora, explorador, busca/substituição e pipeline próprio para gerar APKs simples a partir dos modelos C++ NativeActivity, Kotlin Android Views e Java Android Views. O modelo também aceita fontes C, Java e Kotlin.
 
 Esse pipeline não executa Gradle de projetos arbitrários: ainda não resolve dependências Maven/Gradle, manifests e recursos XML do projeto, assets, múltiplos targets, plugins, flavors ou depuração. O modelo C++ NativeActivity é um esqueleto sem interface gráfica. Kotlin/Compose tem compilador e bibliotecas locais, mas o pipeline não processa o sistema de recursos do Android. Portanto, o app ainda não equivale ao Qt Creator ou ao VS Code.
+
+## Agente de IA
+
+O painel de IA inclui planeamento de tarefas, skills em `SKILL.md`, leitura/pesquisa do workspace, propostas de escrita com aprovação, compilação Debug/Release pelo motor da IDE, pesquisa Web pela OpenAI Responses API, transcrição de voz gravada no próprio app e renderização de componentes Intelligent UI (cartões, tabelas, checklists, gráficos e avisos).
+
+A pesquisa Web e a transcrição exigem uma chave OpenAI válida. A voz atual é gravação e transcrição, não conversa Realtime contínua. A geração de PDF é local e exige aprovação antes de criar/substituir o ficheiro. Consulte `docs/AI_AGENT_AND_INTELLIGENT_UI.md` para o funcionamento, ferramentas e limitações.
