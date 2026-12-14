@@ -20,7 +20,7 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    // O codigo continua nos pacotes com.qtcreatormobile.app.*; so o applicationId e curto.
+    // Pacotes internos e applicationId sao mantidos para preservar dados e compatibilidade de atualizacao.
     namespace = "com.qtcreatormobile.app"
     compileSdk = 36
 
@@ -121,7 +121,7 @@ dependencies {
     implementation(project(":build-engine"))
     implementation(project(":ai-client"))
 
-    // Editor de código nativo do QT Creator Mobile; sem dependência de editor de terceiros.
+    // Editor de código integrado do AMATCH Studio Code; sem dependência de editor de terceiros.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     implementation(platform("androidx.compose:compose-bom:2025.12.01"))
