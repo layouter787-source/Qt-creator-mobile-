@@ -149,7 +149,7 @@ class AgentContinuityStore(context: Context) {
             appendLine("IDs de sessão conhecidos: " + sessions)
             appendLine()
             appendLine("Pedidos do utilizador:")
-            for (i in 0 until prompts.length()) appendLine("- " + prompts.optString(i))
+            for (i in 0 until (prompts.length() - 1).coerceAtLeast(0)) appendLine("- " + prompts.optString(i))
             appendLine()
             appendLine("Eventos recentes:")
             val start = (events.length() - 60).coerceAtLeast(0)
