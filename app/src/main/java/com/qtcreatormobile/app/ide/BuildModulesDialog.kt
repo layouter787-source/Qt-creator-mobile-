@@ -417,7 +417,7 @@ private fun ModuleEditorDialog(
                     path = path.trim().replace('\\', '/'),
                     type = type,
                     namespace = namespace.trim().takeIf { it.isNotEmpty() },
-                    minSdk = sdk,
+                    minSdk = if (type.isAndroid) sdk else null,
                 )
                 val message = when {
                     minSdk.isNotBlank() && sdk == null -> "minSdk precisa de ser um número."
