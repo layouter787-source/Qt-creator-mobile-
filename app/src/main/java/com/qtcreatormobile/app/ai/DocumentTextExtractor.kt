@@ -96,7 +96,7 @@ object DocumentTextExtractor {
     private fun extractPptx(file: File): String {
         val parts = readZipTextEntries(file, emptySet(), prefix = "ppt/slides/slide", suffix = ".xml")
         return parts.entries.sortedBy { slideNumber(it.key) }.joinToString("\n\n") { (name, xml) ->
-            "[\${name.substringAfterLast('/').removeSuffix(".xml")}]\n" +
+            "[${name.substringAfterLast('/').removeSuffix(".xml")}]\n" +
                 extractXmlText(xml, paragraphTags = setOf("p"))
         }
     }
