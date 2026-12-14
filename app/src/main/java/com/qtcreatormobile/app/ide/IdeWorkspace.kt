@@ -100,6 +100,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
+    var moduleManagerOpen by remember { mutableStateOf(false) }
     var aiOpen by remember { mutableStateOf(false) }
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
@@ -411,6 +412,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     onModeChange = viewModel::setTreeMode,
                                     onSortChange = viewModel::setTreeSort,
                                     onSetAllExpanded = viewModel::setAllFoldersExpanded,
+                                    onManageModules = { moduleManagerOpen = true },
+                                    onRevealModule = viewModel::revealDirectory,
                                 )
                             } else {
                                 SearchPanel(viewModel, state, onClose = { panel = Panel.NONE })
@@ -579,6 +582,16 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } },
             )
         }
+    }
+    if (moduleManagerOpen) {
+        BuildModulesDialog(
+            project = project,
+            onDismiss = { moduleManagerOpen = false },
+            onSaved = {
+                viewModel.refreshTree()
+                viewModel.notify("Configuração de módulos guardada.")
+            },
+        )
     }
 }
 
@@ -905,7 +918,7 @@ private fun WorkspaceBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
-                WorkspaceBottomItem(IdeIcons.code, "IA", aiOpen, onAi, Modifier.weight(1f))
+                WorkspaceBottomItem(IdeIcons.aiAssistant, "IA", aiOpen, onAi, Modifier.weight(1f))
                 WorkspaceBottomItem(
                     IdeIcons.terminal,
                     "Build",
@@ -988,6 +1001,8 @@ private fun FileTreePanel(
     onModeChange: (ProjectFiles.TreeMode) -> Unit,
     onSortChange: (ProjectFiles.TreeSort) -> Unit,
     onSetAllExpanded: (Boolean) -> Unit,
+    onManageModules: () -> Unit,
+    onRevealModule: (File) -> Unit,
 ) {
     var headerMenu by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
@@ -1000,11 +1015,14 @@ private fun FileTreePanel(
     }
     val sourceRoots = remember(project, declaredModules, state.tree) {
         val candidates = listOf(
-            "src/java", "src/kotlin", "src/native", "src/cpp",
-            "src/main/java", "src/main/kotlin", "src/main/cpp",
-            "src/test/java", "src/test/kotlin",
-            "app/src/main/java", "app/src/main/kotlin", "app/src/main/cpp",
-            "app/src/test/java", "app/src/test/kotlin",
+            "src/java", "src/kotlin", "src/native", "src/cpp", "src/c",
+            "src/main/java", "src/main/kotlin", "src/main/cpp", "src/main/c", "src/main/native",
+            "src/test/java", "src/test/kotlin", "src/test/cpp", "src/test/c",
+            "src/androidTest/java", "src/androidTest/kotlin",
+            "src/main/resources",
+            "app/src/main/java", "app/src/main/kotlin", "app/src/main/cpp", "app/src/main/c",
+            "app/src/test/java", "app/src/test/kotlin", "app/src/test/cpp",
+            "app/src/androidTest/java", "app/src/androidTest/kotlin",
         )
         val moduleRoots = (listOf(project) + declaredModules.map { File(project, it.path) })
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
@@ -1089,6 +1107,9 @@ private fun FileTreePanel(
                     DropdownMenuItem(text = { Text("Nova pasta na raiz") }, onClick = {
                         headerMenu = false; onDialog(TreeDialog.NewFolder(project))
                     })
+                    DropdownMenuItem(text = { Text("Módulos e dependências") }, onClick = {
+                        headerMenu = false; onManageModules()
+                    })
                     DropdownMenuItem(text = { Text("Atualizar árvore") }, onClick = {
                         headerMenu = false; onRefresh()
                     })
@@ -1108,6 +1129,89 @@ private fun FileTreePanel(
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)))
+
+        if (declaredModules.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "MÓDULOS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        declaredModules.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    declaredModules.forEach { module ->
+                        val moduleDirectory = File(project, module.path)
+                        val isSelected = selectedPath == moduleDirectory.absolutePath
+                        Surface(
+                            modifier = Modifier.clickable {
+                                selectedPath = moduleDirectory.absolutePath
+                                onRevealModule(moduleDirectory)
+                            },
+                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                            shape = RoundedCornerShape(9.dp),
+                        ) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(
+                                    module.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    module.type.yamlValue,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (sourceRoots.isNotEmpty()) {
+                    Text(
+                        "SOURCE ROOTS",
+                        modifier = Modifier.padding(top = 5.dp, bottom = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        sourceRoots.forEach { (relative, _) ->
+                            val label = when {
+                                relative.endsWith("/java") -> "Java"
+                                relative.endsWith("/kotlin") -> "Kotlin"
+                                relative.endsWith("/cpp") -> "C++"
+                                relative.endsWith("/native") -> "Native"
+                                relative.endsWith("/c") -> "C"
+                                else -> relative.substringAfterLast('/')
+                            }
+                            Text(
+                                label,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(7.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         if (visibleEntries.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
