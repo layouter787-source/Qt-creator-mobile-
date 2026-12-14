@@ -36,6 +36,7 @@ sealed class AiUiComponent {
     data class Table(val title: String, val columns: List<String>, val rows: List<List<String>>) : AiUiComponent()
     data class Checklist(val title: String, val items: List<String>) : AiUiComponent()
     data class Chart(val title: String, val items: List<ChartItem>) : AiUiComponent()
+    data class Progress(val title: String, val label: String, val value: Float, val detail: String) : AiUiComponent()
 }
 
 data class CardItem(
@@ -100,6 +101,15 @@ object AiUiPayloadParser {
                 val items = strings(json.optJSONArray("items") ?: JSONArray(), 20, 180)
                 if (items.isEmpty()) null else AiUiComponent.Checklist(title, items)
             }
+            "progress" -> {
+                val raw = json.optDouble("value", Double.NaN)
+                if (!raw.isFinite()) null else AiUiComponent.Progress(
+                    title = title,
+                    label = json.optString("label").take(80),
+                    value = raw.toFloat().coerceIn(0f, 100f),
+                    detail = json.optString("detail").take(240),
+                )
+            }
             "chart" -> {
                 val data = json.optJSONArray("items") ?: return null
                 val values = (0 until minOf(data.length(), 12)).mapNotNull { index ->
@@ -133,6 +143,7 @@ fun AiStructuredContent(
                 is AiUiComponent.Table -> TableUi(component)
                 is AiUiComponent.Checklist -> ChecklistUi(component)
                 is AiUiComponent.Chart -> ChartUi(component)
+                is AiUiComponent.Progress -> ProgressUi(component)
             }
         }
     }
@@ -258,6 +269,31 @@ private fun ChartUi(component: AiUiComponent.Chart) {
                 }
                 Text(item.value.toString(), style = MaterialTheme.typography.labelSmall)
             }
+        }
+    }
+}
+
+@Composable
+private fun ProgressUi(component: AiUiComponent.Progress) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+        if (component.title.isNotBlank()) {
+            Text(component.title, style = MaterialTheme.typography.titleMedium)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(component.label.ifBlank { "Progresso" }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Text("${component.value.toInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(10.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(component.value / 100f).height(10.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+            )
+        }
+        if (component.detail.isNotBlank()) {
+            Text(component.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
