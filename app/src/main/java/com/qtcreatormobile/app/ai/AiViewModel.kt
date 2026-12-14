@@ -219,7 +219,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val conversation = mutableListOf<ChatMessage>()
                 val activatedSkills = skillStore.contextForPrompt(clean)
-                val continuityContext = if (workspaceRoot != null && continuityTaskId != null) {
+                val continuityContext = if (snapshot.includeWorkspace && workspaceRoot != null && continuityTaskId != null) {
                     continuityStore.handoffPrompt(workspaceRoot, continuityTaskId, "api:" + provider.id)
                 } else ""
                 conversation += ChatMessage(
