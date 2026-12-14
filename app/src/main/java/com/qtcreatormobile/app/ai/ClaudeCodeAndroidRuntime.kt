@@ -452,9 +452,9 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
         val script = buildString {
             appendLine("#!/system/bin/sh")
             appendLine(MARKER)
-            appendLine("RUNTIME=\"\${claudeBinary.absolutePath}\"")
-            appendLine("CERTS=\"\${File(runtimeRoot, "certs.pem").absolutePath}\"")
-            appendLine("PREFIX=\"\${File(runtimeRoot, "termux/usr").absolutePath}\"")
+            appendLine("RUNTIME=\"${claudeBinary.absolutePath}\"")
+            appendLine("CERTS=\"${File(runtimeRoot, "certs.pem").absolutePath}\"")
+            appendLine("PREFIX=\"${File(runtimeRoot, "termux/usr").absolutePath}\"")
             appendLine("unset LD_PRELOAD")
             appendLine("export PREFIX")
             appendLine("export TERMUX_PREFIX=\"\$PREFIX\"")
