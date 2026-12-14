@@ -242,33 +242,55 @@ private fun CardsUi(component: AiUiComponent.Cards, onInsert: (String) -> Unit, 
 
 @Composable
 private fun TableUi(component: AiUiComponent.Table) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (component.title.isNotBlank()) Text(component.title, style = MaterialTheme.typography.titleMedium)
-        Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                component.columns.forEach { cell ->
-                    Text(
-                        cell,
-                        modifier = Modifier.width(120.dp).background(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(6.dp),
-                        ).padding(8.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-            component.rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    component.columns.indices.forEach { index ->
+    val cellWidth = 148.dp
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (component.title.isNotBlank()) {
+            Text(component.title, style = MaterialTheme.typography.titleMedium)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp),
+            ) {
+                Row {
+                    component.columns.forEach { heading ->
                         Text(
-                            row.getOrElse(index) { "—" },
-                            modifier = Modifier.width(120.dp).padding(8.dp),
-                            style = MaterialTheme.typography.bodySmall,
+                            heading,
+                            modifier = Modifier.width(cellWidth).padding(horizontal = 11.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
             }
+            component.rows.forEachIndexed { rowIndex, row ->
+                Surface(
+                    color = if (rowIndex % 2 == 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                ) {
+                    Row {
+                        component.columns.indices.forEach { columnIndex ->
+                            Text(
+                                row.getOrElse(columnIndex) { "—" },
+                                modifier = Modifier.width(cellWidth).padding(horizontal = 11.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
         }
+        Text(
+            "Desliza horizontalmente para ver todas as colunas.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
