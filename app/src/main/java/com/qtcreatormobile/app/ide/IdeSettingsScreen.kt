@@ -70,6 +70,7 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         SectionTitle("SDK e compiladores")
         SettingsGroup {
             SettingsRow(Icons.Default.Build, "SDK e Toolchains", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
+            SettingsRow(Icons.Default.Build, "Ferramentas de desenvolvimento", "Git, Logcat e diagnóstico do depurador") { onNavigate("devtools") }
         }
         SectionTitle("Extensões")
         SettingsGroup {
