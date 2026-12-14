@@ -56,6 +56,21 @@ class GitHubReleaseResolver(
     fun resolveLatestAssetUrl(owner: String, repo: String, assetNameContains: String): String =
         resolveLatestAssetUrlAny(owner, repo, listOf(assetNameContains))
 
+    /** Resolve um asset no release exato da versão pedida, sem depender do que for "latest". */
+    fun resolveAssetUrl(owner: String, repo: String, tag: String, exactAssetName: String): String {
+        require(tag.matches(Regex("v?[A-Za-z0-9._-]+"))) { "Tag de release inválida." }
+        require(exactAssetName.matches(Regex("[A-Za-z0-9._-]+"))) { "Nome de asset inválido." }
+        val release = org.json.JSONObject(
+            textFetcher.fetch("https://api.github.com/repos/$owner/$repo/releases/tags/$tag")
+        )
+        val assets = release.getJSONArray("assets")
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            if (asset.getString("name") == exactAssetName) return asset.getString("browser_download_url")
+        }
+        throw BuildEngineException("O release $owner/$repo@$tag não contém o asset $exactAssetName.")
+    }
+
     /**
      * Tenta varios trechos de nome em ordem de preferencia (ex.: "aarch64" e,
      * se nao houver, "arm64"). Retorna o primeiro asset que casar com o
