@@ -122,7 +122,9 @@ fun AiChatScreen(
     var speaking by remember { mutableStateOf(false) }
     val speechOutput = remember(context) {
         TextToSpeech(context) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
+            Handler(Looper.getMainLooper()).post {
+                ttsReady = status == TextToSpeech.SUCCESS
+            }
         }
     }
     LaunchedEffect(ttsReady) {
@@ -133,20 +135,22 @@ fun AiChatScreen(
     }
     DisposableEffect(speechOutput) {
         speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) { speaking = true }
+            override fun onStart(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post { speaking = true }
+            }
             override fun onDone(utteranceId: String?) {
-                speaking = false
-                if (utteranceId?.startsWith("amatch-live-") == true) {
-                    Handler(Looper.getMainLooper()).post {
-                        if (voiceConversation) restartVoiceInput.get()?.invoke()
+                Handler(Looper.getMainLooper()).post {
+                    speaking = false
+                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
+                        restartVoiceInput.get()?.invoke()
                     }
                 }
             }
             override fun onError(utteranceId: String?) {
-                speaking = false
-                if (utteranceId?.startsWith("amatch-live-") == true) {
-                    Handler(Looper.getMainLooper()).post {
-                        if (voiceConversation) restartVoiceInput.get()?.invoke()
+                Handler(Looper.getMainLooper()).post {
+                    speaking = false
+                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
+                        restartVoiceInput.get()?.invoke()
                     }
                 }
             }
@@ -337,6 +341,8 @@ fun AiChatScreen(
                             voiceResponsePending = false
                             liveSpeech?.close()
                             liveSpeech = null
+                            recorder?.cancel()
+                            recorder = null
                             speechOutput.stop()
                         } else if (state.providers.isNotEmpty()) {
                             voiceConversation = true
