@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -377,6 +378,73 @@ object AgentInvocationFactory {
                 )
             }
         }
+    }
+}
+
+/**
+ * Captura estado Git sem ler conteúdo de ficheiros. O checkpoint ajuda outro fornecedor
+ * a perceber o que já foi alterado antes de receber uma transferência de tarefa.
+ */
+object WorkspaceCheckpointInspector {
+    fun capture(workspace: File): String {
+        val root = runCatching { workspace.canonicalFile }.getOrNull()
+            ?: return "Workspace indisponível."
+        if (!root.isDirectory) return "Workspace indisponível."
+
+        val topLevel = runGit(root, listOf("rev-parse", "--show-toplevel"))
+            ?: return "Git não disponível neste ambiente; inspeciona os ficheiros diretamente."
+        if (topLevel.first != 0) {
+            return "Workspace sem repositório Git detetável; inspeciona os ficheiros diretamente."
+        }
+
+        val status = runGit(root, listOf("status", "--short", "--branch"))
+        val diff = runGit(root, listOf("diff", "--stat", "HEAD"))
+        val staged = runGit(root, listOf("diff", "--cached", "--stat"))
+        return buildString {
+            appendLine("Raiz Git: " + topLevel.second.trim().take(500))
+            appendLine("git status --short --branch:")
+            appendLine(status?.second?.ifBlank { "(sem alterações reportadas)" } ?: "(estado indisponível)")
+            appendLine("git diff --stat HEAD:")
+            appendLine(diff?.second?.ifBlank { "(sem diff não confirmado)" } ?: "(diff indisponível)")
+            appendLine("git diff --cached --stat:")
+            appendLine(staged?.second?.ifBlank { "(sem alterações staged)" } ?: "(diff staged indisponível)")
+        }.take(3_800)
+    }
+
+    private fun runGit(workspace: File, arguments: List<String>): Pair<Int, String>? {
+        return runCatching {
+            val process = ProcessBuilder(
+                listOf("git", "-C", workspace.absolutePath) + arguments,
+            ).redirectErrorStream(true).start()
+            val output = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            synchronized(output) {
+                                if (output.length < 4_000) output.append(line.take(500)).append('\n')
+                            }
+                        }
+                    }
+                }
+            }.apply {
+                name = "qtcm-workspace-checkpoint"
+                isDaemon = true
+                start()
+            }
+            val finished = process.waitFor(2_500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroy()
+                if (!process.waitFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly()
+                    process.waitFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+            }
+            runCatching { reader.join(350) }
+            val code = if (finished) process.exitValue() else 124
+            val text = synchronized(output) { output.toString() }.take(4_000)
+            code to text
+        }.getOrNull()
     }
 }
 
@@ -771,6 +839,16 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     val attemptText = synchronized(attemptOutput) { attemptOutput.toString() }
+                    val workspaceCheckpoint = withContext(Dispatchers.IO) {
+                        WorkspaceCheckpointInspector.capture(root)
+                    }
+                    continuity.recordEvent(
+                        root,
+                        taskId,
+                        candidate.id,
+                        "workspace_checkpoint",
+                        workspaceCheckpoint,
+                    )
                     if (lastExitCode == 0) break
 
                     val recoverable = current.autoMode &&
@@ -809,16 +887,36 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             } catch (cancelled: CancellationException) {
-                continuity.recordEvent(root, taskId, activeAgent.id, "cancelled", "Execução cancelada.")
+                val summary = synchronized(allCaptured) { allCaptured.toString().takeLast(8_000) }
+                withContext(NonCancellable + Dispatchers.IO) {
+                    continuity.recordEvent(root, taskId, activeAgent.id, "cancelled", "Execução cancelada pelo utilizador.")
+                    continuity.finish(
+                        root,
+                        taskId,
+                        activeAgent.id,
+                        summary.ifBlank { "Execução interrompida antes de produzir saída." },
+                        null,
+                    )
+                }
+                _state.update { it.copy(running = false, status = "Interrompido pelo utilizador") }
                 throw cancelled
             } catch (failure: Exception) {
-                continuity.recordEvent(
-                    root,
-                    taskId,
-                    activeAgent.id,
-                    "launch_error",
-                    failure.message ?: failure.javaClass.simpleName,
-                )
+                withContext(NonCancellable + Dispatchers.IO) {
+                    continuity.recordEvent(
+                        root,
+                        taskId,
+                        activeAgent.id,
+                        "launch_error",
+                        failure.message ?: failure.javaClass.simpleName,
+                    )
+                    continuity.finish(
+                        root,
+                        taskId,
+                        activeAgent.id,
+                        failure.message ?: failure.javaClass.simpleName,
+                        1,
+                    )
+                }
                 _state.update { state ->
                     state.copy(
                         running = false,
