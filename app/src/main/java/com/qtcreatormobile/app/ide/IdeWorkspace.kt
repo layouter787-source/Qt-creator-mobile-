@@ -676,31 +676,51 @@ private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = fals
 private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
-    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var caseSensitive by remember { mutableStateOf(false) }
+    var wholeWord by remember { mutableStateOf(false) }
+    var regex by remember { mutableStateOf(false) }
+    fun refreshSearch() = handle.find(query, ignoreCase = !caseSensitive, regex = regex, wholeWord = wholeWord)
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it; handle.find(it) },
-                placeholder = { Text("Buscar", style = MaterialTheme.typography.bodySmall) },
+                onValueChange = { query = it; refreshSearch() },
+                placeholder = { Text("Localizar", style = MaterialTheme.typography.bodySmall) },
                 textStyle = MaterialTheme.typography.bodySmall,
                 singleLine = true,
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f).height(42.dp),
             )
-            TextButton(onClick = { handle.findPrevious() }) { Text("▲") }
-            TextButton(onClick = { handle.findNext() }) { Text("▼") }
-            WorkspaceToolbarButton(IdeIcons.close, "Fechar busca", onClick = onClose, boxSize = 32.dp, iconSize = 16.dp)
+            WorkspaceToolbarButton(IdeIcons.caretRight, "Correspondência anterior", onClick = { handle.findPrevious() }, boxSize = 30.dp, iconSize = 16.dp)
+            WorkspaceToolbarButton(IdeIcons.caretRight, "Correspondência seguinte", onClick = { handle.findNext() }, boxSize = 30.dp, iconSize = 16.dp)
+            WorkspaceToolbarButton(IdeIcons.close, "Fechar pesquisa", onClick = onClose, boxSize = 30.dp, iconSize = 16.dp)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(selected = caseSensitive, onClick = { caseSensitive = !caseSensitive; refreshSearch() }, label = { Text("Aa") })
+            FilterChip(selected = wholeWord, onClick = { wholeWord = !wholeWord; refreshSearch() }, label = { Text("Palavra inteira") })
+            FilterChip(selected = regex, onClick = { regex = !regex; refreshSearch() }, label = { Text(".*") })
+            Text("${handle.findMatchCount()} resultados", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
                 value = replacement,
                 onValueChange = { replacement = it },
-                placeholder = { Text("Substituir por", style = MaterialTheme.typography.bodySmall) },
+                placeholder = { Text("Substituir", style = MaterialTheme.typography.bodySmall) },
                 textStyle = MaterialTheme.typography.bodySmall,
                 singleLine = true,
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f).height(42.dp),
             )
-            TextButton(onClick = { handle.replaceCurrent(replacement) }) { Text("Uma") }
-            TextButton(onClick = { handle.replaceAll(replacement) }) { Text("Todas") }
+            TextButton(onClick = { handle.replaceCurrent(replacement) }, enabled = query.isNotEmpty()) { Text("Uma") }
+            TextButton(onClick = { handle.replaceAll(replacement) }, enabled = query.isNotEmpty()) { Text("Todas") }
         }
     }
 }
