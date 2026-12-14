@@ -80,6 +80,11 @@ fun AgentTuiScreen(
         val session = nativeSession
         onDispose {
             if (session != null) {
+                // Navegar para fora do painel também encerra a PTY e fecha a tarefa,
+                // evitando deixar um registo ACTIVE depois de o processo ser terminado.
+                if (session.status.value.running) {
+                    nativeLaunch?.let { viewModel.finishInteractiveLaunch(it, null) }
+                }
                 scope.launch(Dispatchers.IO) { session.close() }
             }
         }
