@@ -138,6 +138,8 @@ internal class NativeCodeEditorController(
     private var changeStart = 0
     private var replacedCount = 0
     private var insertedCount = 0
+    private var beforeSelectionStart = 0
+    private var beforeSelectionEnd = 0
     private var suppress = false
     private var fileName = ""
     private var searchQuery = ""
@@ -152,6 +154,8 @@ internal class NativeCodeEditorController(
 
     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
         before = s?.toString().orEmpty()
+        beforeSelectionStart = selectionStart
+        beforeSelectionEnd = selectionEnd
     }
 
     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -174,50 +178,109 @@ internal class NativeCodeEditorController(
     }
 
     private fun applyTypingAssist(editable: Editable) {
-        if (replacedCount != 0 || insertedCount != 1) return
         val index = changeStart.coerceIn(0, editable.length)
-        if (index >= editable.length) return
-        val typed = editable[index]
-        val closing = when (typed) {
-            '(' -> ")"
-            '[' -> "]"
-            '{' -> "}"
-            '"' -> "\""
-            '\'' -> "'"
-            else -> null
+
+        // Backspace over an empty auto-pair removes both characters as one edit.
+        if (insertedCount == 0 && replacedCount == 1 && changeStart < before.length) {
+            val deleted = before[changeStart]
+            val partner = when (deleted) {
+                '(' -> ')'; '[' -> ']'; '{' -> '}'; '"' -> '"'; '\'' -> '\''
+                else -> null
+            }
+            if (partner != null && editable.getOrNull(index) == partner) {
+                suppress = true
+                try {
+                    editable.delete(index, index + 1)
+                    editText.setSelection(index)
+                } finally {
+                    suppress = false
+                }
+            }
+            return
         }
-        if (closing != null) {
-            if (index + 1 < editable.length && editable[index + 1].toString() == closing) return
+
+        if (insertedCount != 1 || index >= editable.length) return
+        val typed = editable[index]
+
+        // Wrap an existing selection instead of replacing it when an opener is typed.
+        val oldStart = minOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(0, before.length)
+        val oldEnd = maxOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(oldStart, before.length)
+        if (replacedCount > 0 && oldEnd > oldStart) {
+            val pair = when (typed) {
+                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> "\\""; '\'' -> "'"
+                else -> null
+            }
+            if (pair != null) {
+                val selected = before.substring(oldStart, oldEnd)
+                suppress = true
+                try {
+                    editable.replace(index, index + 1, typed.toString() + selected + pair)
+                    editText.setSelection(index + 1, index + 1 + selected.length)
+                } finally {
+                    suppress = false
+                }
+                return
+            }
+        }
+
+        // Type the existing closer to move over it, not to create a duplicate.
+        val closingChars = setOf(')', '}', ']', '"', '\'')
+        if (replacedCount == 0 && typed in closingChars && editable.getOrNull(index + 1) == typed) {
             suppress = true
             try {
-                editable.insert(index + 1, closing)
-                editText.setSelection(index + 1)
+                editable.delete(index, index + 1)
+                editText.setSelection((index + 1).coerceAtMost(editable.length))
             } finally {
                 suppress = false
             }
             return
         }
-        if (typed == '\n') {
-            val lineStart = if (index <= 0) 0 else before.lastIndexOf('\n', index - 1) + 1
-            val linePrefix = before.substring(lineStart, index.coerceAtMost(before.length))
-            val baseIndent = linePrefix.takeWhile { it == ' ' || it == '\t' }
-            val trimmed = linePrefix.trimEnd()
-            val extraIndent = if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")) {
-                " ".repeat(settings.tabSize)
-            } else ""
-            val indent = baseIndent + extraIndent
-            if (indent.isNotEmpty()) {
+
+        if (replacedCount == 0) {
+            val closing = when (typed) {
+                '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> "\\""; '\'' -> "'"
+                else -> null
+            }
+            val next = editable.getOrNull(index + 1)
+            val shouldPair = next == null || next.isWhitespace() || next in setOf(')', ']', '}', ',', ';')
+            val extension = fileName.substringAfterLast('.', "").lowercase()
+            val quoteAllowed = extension !in setOf("txt", "md", "markdown")
+            if (closing != null && shouldPair && (typed !in setOf('"', '\'') || quoteAllowed)) {
                 suppress = true
                 try {
-                    editable.insert(index + 1, indent)
-                    editText.setSelection(index + 1 + indent.length)
+                    editable.insert(index + 1, closing)
+                    editText.setSelection(index + 1)
                 } finally {
                     suppress = false
                 }
+                return
+            }
+        }
+
+        if (typed == '\n') {
+            val lineStart = if (index <= 0) 0 else before.lastIndexOf('\n', (index - 1).coerceAtMost(before.lastIndex)) + 1
+            val linePrefix = before.substring(lineStart, index.coerceAtMost(before.length))
+            val baseIndent = linePrefix.takeWhile { it == ' ' || it == '\t' }
+            val trimmed = linePrefix.trimEnd()
+            val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
+            val nextChar = before.getOrNull(index)
+            val matchingClose = (trimmed.endsWith("{") && nextChar == '}') ||
+                (trimmed.endsWith("(") && nextChar == ')') ||
+                (trimmed.endsWith("[") && nextChar == ']')
+            val unit = " ".repeat(settings.tabSize)
+            val innerIndent = if (opensBlock) baseIndent + unit else baseIndent
+            val insert = if (matchingClose) innerIndent + "\n" + baseIndent
+                else if (nextChar in setOf('}', ')', ']')) baseIndent else innerIndent
+            suppress = true
+            try {
+                if (insert.isNotEmpty()) editable.insert(index + 1, insert)
+                val cursor = index + 1 + if (matchingClose) innerIndent.length else insert.length
+                editText.setSelection(cursor.coerceIn(0, editable.length))
+            } finally {
+                suppress = false
             }
         }
     }
-
     fun load(name: String, value: String) {
         fileName = name
         suppress = true
