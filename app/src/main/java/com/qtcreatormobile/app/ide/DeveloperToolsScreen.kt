@@ -91,7 +91,7 @@ fun DeveloperToolsScreen(
             result.onSuccess { data ->
                 snapshot = data
                 gitOutput = data.status
-                gitStatus = "Branch: \${data.branch}"
+                gitStatus = "Branch: ${data.branch}"
             }.onFailure { error ->
                 snapshot = null
                 gitOutput = error.message ?: "Não foi possível consultar Git."
@@ -112,9 +112,9 @@ fun DeveloperToolsScreen(
             }
             result.onSuccess { command ->
                 gitOutput = command.output.ifBlank {
-                    if (command.successful) "Operação concluída." else "Git terminou com código \${command.exitCode}."
+                    if (command.successful) "Operação concluída." else "Git terminou com código ${command.exitCode}."
                 }
-                gitStatus = if (command.successful) "$label concluído" else "$label falhou · código \${command.exitCode}"
+                gitStatus = if (command.successful) "$label concluído" else "$label falhou · código ${command.exitCode}"
             }.onFailure { error ->
                 gitOutput = error.message ?: "Operação Git falhou."
                 gitStatus = "$label falhou"
@@ -127,7 +127,7 @@ fun DeveloperToolsScreen(
     LaunchedEffect(project?.absolutePath) {
         snapshot = null
         gitOutput = if (project == null) "Abre um projeto para consultar o repositório."
-            else "Projeto: \${project.name}\nA consultar estado Git…"
+            else "Projeto: ${project.name}\nA consultar estado Git…"
         gitStatus = if (project == null) "Sem projeto aberto" else "A consultar…"
         if (project != null) refreshGit()
     }
@@ -157,11 +157,11 @@ fun DeveloperToolsScreen(
                         val version = outFile.takeIf { it.isFile }?.readText().take(4_000)
                         outFile.delete()
                         if (!finished) "LLDB encontrado, mas --version excedeu o limite de 5 segundos."
-                        else "LLDB encontrado: \${lldb.absolutePath}\n\${version}\n" +
-                            (if (server == null) "lldb-server não encontrado." else "Servidor: \${server.absolutePath}") +
+                        else "LLDB encontrado: ${lldb.absolutePath}\n${version}\n" +
+                            (if (server == null) "lldb-server não encontrado." else "Servidor: ${server.absolutePath}") +
                             "\nEsta verificação confirma a execução do binário, não attach a processos Android, breakpoints nem inspeção de variáveis."
                     } catch (error: Exception) {
-                        "O executável LLDB existe, mas não arrancou: \${error.message ?: error.javaClass.simpleName}"
+                        "O executável LLDB existe, mas não arrancou: ${error.message ?: error.javaClass.simpleName}"
                     }
                 }
             }
@@ -286,7 +286,7 @@ fun DeveloperToolsScreen(
                             FilterChip(selected = logcatLevel == level, onClick = { logcatLevel = level }, label = { Text(level) })
                         }
                     }
-                    Text("PID da própria aplicação · \${visibleLogcat.size} entradas visíveis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("PID da própria aplicação · ${visibleLogcat.size} entradas visíveis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (visibleLogcat.isEmpty()) Text("Sem entradas para este filtro.")
                         visibleLogcat.forEach { entry ->
@@ -332,7 +332,7 @@ fun DeveloperToolsScreen(
             title = { Text("Branches locais") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Atual: \${snapshot?.branch ?: "—"}")
+                    Text("Atual: ${snapshot?.branch ?: "—"}")
                     Text((snapshot?.branches ?: emptyList()).joinToString("\n").ifBlank { "Sem branches locais." }, fontFamily = FontFamily.Monospace)
                     OutlinedTextField(value = branchName, onValueChange = { branchName = it }, label = { Text("Nome da nova branch") }, modifier = Modifier.fillMaxWidth())
                 }
