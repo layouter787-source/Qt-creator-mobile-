@@ -19,6 +19,12 @@ object GradleAndroidProjectImporter {
         val script: String, val type: BuildModuleType, val namespace: String?, val minSdk: Int?,
     )
 
+    private data class VersionCatalog(
+        val versions: Map<String, String>,
+        val plugins: Map<String, String>,
+        val libraries: Map<String, String>,
+    )
+
     private val coordinate = Regex("""^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9][A-Za-z0-9._-]*$""")
 
     fun importInto(directory: File): GradleAndroidImportReport {
@@ -31,6 +37,7 @@ object GradleAndroidProjectImporter {
             .map { File(root, it) }.firstOrNull { it.isFile }
             ?: throw ProjectModelException("Não encontrei settings.gradle ou settings.gradle.kts.")
         val settings = stripComments(settingsFile.readText())
+        val catalog = loadVersionCatalog(root)
         val paths = Regex("""["'](:?[A-Za-z0-9_.:-]+)["']""")
             .findAll(settings.substringAfter("include", ""))
             .map { match -> match.groupValues[1].let { if (it.startsWith(":")) it else ":$it" } }
@@ -52,7 +59,13 @@ object GradleAndroidProjectImporter {
                 throw ProjectModelException("O módulo $gradlePath usa sourceSets, flavors, CMake ou geração de código não suportados.")
             }
             val plugins = Regex("""\bid\s*\(?\s*["']([^"']+)["']""")
-                .findAll(script).map { it.groupValues[1] }.toSet()
+                .findAll(script).map { it.groupValues[1] }.toMutableSet()
+            val pluginAliases = Regex("""\balias\s*\(\s*libs\.plugins\.([A-Za-z0-9_.-]+)\s*\)""")
+                .findAll(script).map { it.groupValues[1].replace('.', '-') }
+            pluginAliases.forEach { alias ->
+                plugins += catalog.plugins[alias]
+                    ?: throw ProjectModelException("Plugin alias libs.plugins.$alias não encontrado em gradle/libs.versions.toml.")
+            }
             val type = when {
                 "com.android.application" in plugins -> BuildModuleType.ANDROID_APP
                 "com.android.library" in plugins -> BuildModuleType.ANDROID_LIBRARY
@@ -103,6 +116,14 @@ object GradleAndroidProjectImporter {
                 }
                 dependencies[dependency.kind.name + ":" + dependency.notation + ":" + dependency.scope.name] = dependency
             }
+            val aliases = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(?\s*libs\.([A-Za-z0-9_.-]+)\s*\)?""")
+            aliases.findAll(module.script).forEach { match ->
+                val alias = match.groupValues[2].replace('.', '-')
+                val notation = catalog.libraries[alias]
+                    ?: throw ProjectModelException("Dependência libs.$alias não resolvida no Version Catalog.")
+                val dependency = BuildDependency(BuildDependencyKind.MAVEN, notation, scope(match.groupValues[1]))
+                dependencies["MAVEN:" + notation + ":" + dependency.scope.name] = dependency
+            }
             val projectPattern = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(?\s*project\s*\(\s*["'](:[^"']+)["']\s*\)\s*\)?""")
             projectPattern.findAll(module.script).forEach { match ->
                 val target = byPath[match.groupValues[2]]
@@ -122,7 +143,8 @@ object GradleAndroidProjectImporter {
             }
             val declarationCount = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(""").findAll(module.script).count()
             val parsedCount = direct.findAll(module.script).count() +
-                projectPattern.findAll(module.script).count() + localFilesPattern.findAll(module.script).count()
+                aliases.findAll(module.script).count() + projectPattern.findAll(module.script).count() +
+                localFilesPattern.findAll(module.script).count()
             if (declarationCount > parsedCount) {
                 throw ProjectModelException("O módulo " + module.gradlePath + " usa uma forma de dependência Gradle que o importador não reconhece. Usa coordenadas Maven, project() ou files() literais.")
             }
@@ -209,15 +231,23 @@ object GradleAndroidProjectImporter {
 
     private fun sourceLanguages(directory: File): List<Pair<Language, String>> {
         val roots = listOf(
-            Triple(Language.JAVA, "src/main/java", "**/*.java"),
-            Triple(Language.KOTLIN, "src/main/kotlin", "**/*.kt"),
-            Triple(Language.C, "src/main/c", "**/*.c"),
-            Triple(Language.CPP, "src/main/cpp", "**/*.cpp"),
+            Triple(Language.JAVA, "src/main/java", listOf("java")),
+            Triple(Language.KOTLIN, "src/main/kotlin", listOf("kt")),
+            Triple(Language.C, "src/main/c", listOf("c")),
+            Triple(Language.CPP, "src/main/cpp", listOf("cpp", "cc", "cxx")),
         )
-        return roots.filter { (_, path, _) ->
-            val folder = File(directory, path)
-            folder.isDirectory && folder.walkTopDown().any { it.isFile }
-        }.map { (language, path, pattern) -> language to (path + "/" + pattern) }
+        return buildList {
+            roots.forEach { (language, path, extensions) ->
+                val folder = File(directory, path)
+                if (!folder.isDirectory) return@forEach
+                extensions.forEach { extension ->
+                    val containsSources = folder.walkTopDown().any {
+                        it.isFile && it.extension.equals(extension, ignoreCase = true)
+                    }
+                    if (containsSources) add(language to (path + "/**/*." + extension))
+                }
+            }
+        }
     }
 
     private fun intProperty(script: String, key: String): Int? =
@@ -231,6 +261,48 @@ object GradleAndroidProjectImporter {
     private fun manifestPackage(file: File): String? =
         if (!file.isFile) null else Regex("""<manifest\b[^>]*\bpackage\s*=\s*["']([^"']+)["']""")
             .find(file.readText())?.groupValues?.get(1)
+
+    private fun loadVersionCatalog(root: File): VersionCatalog {
+        val file = File(root, "gradle/libs.versions.toml")
+        if (!file.isFile) return VersionCatalog(emptyMap(), emptyMap(), emptyMap())
+        val versions = linkedMapOf<String, String>()
+        val plugins = linkedMapOf<String, String>()
+        val libraries = linkedMapOf<String, String>()
+        var section = ""
+        file.readLines().forEach { raw ->
+            val line = raw.substringBefore('#').trim()
+            if (line.isEmpty()) return@forEach
+            if (line.startsWith("[") && line.endsWith("]")) {
+                section = line.removePrefix("[").removeSuffix("]")
+                return@forEach
+            }
+            val key = line.substringBefore('=', "").trim()
+            val value = line.substringAfter('=', "").trim()
+            if (key.isBlank()) return@forEach
+            when (section) {
+                "versions" -> {
+                    Regex("""^["']([^"']+)["']$""").find(value)?.groupValues?.get(1)?.let { versions[key] = it }
+                }
+                "plugins" -> {
+                    Regex("""\bid\s*=\s*["']([^"']+)["']""").find(value)
+                        ?.groupValues?.get(1)?.let { plugins[key] = it }
+                }
+                "libraries" -> {
+                    val module = Regex("""\bmodule\s*=\s*["']([^"']+)["']""").find(value)?.groupValues?.get(1)
+                    val group = Regex("""\bgroup\s*=\s*["']([^"']+)["']""").find(value)?.groupValues?.get(1)
+                    val artifact = Regex("""\bname\s*=\s*["']([^"']+)["']""").find(value)?.groupValues?.get(1)
+                    val version = Regex("""\bversion\s*=\s*["']([^"']+)["']""").find(value)?.groupValues?.get(1)
+                    val versionRef = Regex("""\bversion\.ref\s*=\s*["']([^"']+)["']""").find(value)?.groupValues?.get(1)
+                    val coordinateBase = module ?: if (group != null && artifact != null) "$group:$artifact" else null
+                    val selectedVersion = version ?: versionRef?.let { versions[it] }
+                    if (coordinateBase != null && selectedVersion != null && coordinateBase.count { it == ':' } == 1) {
+                        libraries[key] = "$coordinateBase:$selectedVersion"
+                    }
+                }
+            }
+        }
+        return VersionCatalog(versions, plugins, libraries)
+    }
 
     private fun scope(configuration: String): BuildDependencyScope = when (configuration) {
         "api" -> BuildDependencyScope.API
