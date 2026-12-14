@@ -372,8 +372,10 @@ object AgentCliLocator {
         val executable = (listOf(privateBin) + pathDirs).distinct()
             .map { File(it, agent.executable) }
             .firstOrNull { it.isFile && it.canExecute() }
+        val claudeRuntimeReady = agent != ExternalAgent.CLAUDE_CODE ||
+            ClaudeCodeAndroidInstaller(context).isInstalled()
 
-        return if (executable != null) {
+        return if (executable != null && claudeRuntimeReady) {
             AgentExecutableState(
                 agent = agent,
                 executable = executable,
@@ -387,7 +389,11 @@ object AgentCliLocator {
                 executable = null,
                 available = false,
                 authenticated = false,
-                detail = "Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível. O QTCM não instala nem autentica CLIs externos automaticamente.",
+                detail = if (agent == ExternalAgent.CLAUDE_CODE) {
+                    "Runtime Claude Code para Android ainda não instalado ou incompleto. Usa Instalar Claude Code."
+                } else {
+                    "Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível."
+                },
             )
         }
     }
