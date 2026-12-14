@@ -75,6 +75,8 @@ private data class TerminalEntry(
 internal fun TerminalPanel(
     projectRoot: File,
     onClose: () -> Unit,
+    onOpenProject: (File) -> Unit = {},
+    onCommandFinished: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
@@ -214,6 +216,7 @@ internal fun TerminalPanel(
                 processRef.set(null)
                 running = false
                 commandJob = null
+                onCommandFinished()
             }
         }
     }
@@ -260,6 +263,12 @@ internal fun TerminalPanel(
             if (running) {
                 Spacer(Modifier.width(8.dp))
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
+            IconButton(
+                onClick = { onOpenProject(directory) },
+                enabled = File(directory, "qtcm.project.yaml").isFile,
+            ) {
+                Icon(IdeIcons.folder, contentDescription = "Abrir pasta atual como projeto")
             }
             IconButton(onClick = { entries.clear() }) {
                 Icon(IdeIcons.delete, contentDescription = "Limpar terminal")
