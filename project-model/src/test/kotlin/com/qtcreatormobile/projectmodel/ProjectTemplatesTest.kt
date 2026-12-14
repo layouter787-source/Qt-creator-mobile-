@@ -215,6 +215,6 @@ class ProjectTemplatesTest {
         for (name in listOf("Meu-App", "HelloNative", "A", "x_y")) {
             assertTrue(ProjectNames.isValidPackage(ProjectNames.suggestPackage(name)), name)
         }
-        assertEquals("com.qtcm.meuapp", ProjectNames.suggestPackage("Meu-App"))
+        assertEquals("com.amatch.meuapp", ProjectNames.suggestPackage("Meu-App"))
     }
 }
