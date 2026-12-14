@@ -1431,7 +1431,15 @@ private fun compactSourcePackageEntries(
         index++
     }
     if (collapsedPaths.isEmpty()) {
-        return entries.map { CompactProjectTreeEntry(it.file, it.depth, it.isDirectory, it.file.name) }
+        return entries.map { entry ->
+            val path = runCatching { entry.file.canonicalFile.path }.getOrDefault(entry.file.absolutePath)
+            CompactProjectTreeEntry(
+                entry.file,
+                entry.depth,
+                entry.isDirectory,
+                sourceRootLabels[path] ?: entry.file.name,
+            )
+        }
     }
     return entries.mapNotNull { entry ->
         val path = entry.file.absolutePath
