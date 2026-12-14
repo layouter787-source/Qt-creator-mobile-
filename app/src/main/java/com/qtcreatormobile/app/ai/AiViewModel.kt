@@ -776,7 +776,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         message.copy(text = message.text + if (failure == null) "\n\nFicheiro ${pending.path} gravado após aprovação." else "\n\nFalha ao gravar ${pending.path}: $failure")
                     } else message
                 }
-                current.copy(messages = updatedMessages, pendingWrite = null, error = failure)
+                val statuses = current.agentPlanStates.toMutableList()
+                val waitingIndex = statuses.indexOfFirst { it == "WAITING_APPROVAL" }
+                if (waitingIndex >= 0) statuses[waitingIndex] = if (failure == null) "DONE" else "FAILED"
+                current.copy(
+                    messages = updatedMessages,
+                    pendingWrite = null,
+                    error = failure,
+                    agentPlanStates = statuses,
+                    agentStatus = if (failure == null) "Escrita aprovada e confirmada" else "Falha na escrita aprovada",
+                )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
         }
