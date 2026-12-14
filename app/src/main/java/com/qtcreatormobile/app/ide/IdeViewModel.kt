@@ -15,6 +15,10 @@ import com.qtcreatormobile.projectmodel.ProjectFiles
 import com.qtcreatormobile.projectmodel.ProjectModelLoader
 import com.qtcreatormobile.projectmodel.ProjectNames
 import com.qtcreatormobile.projectmodel.ProjectTemplates
+import com.qtcreatormobile.projectmodel.BuildDependencyKind
+import com.qtcreatormobile.projectmodel.BuildWorkspace
+import com.qtcreatormobile.projectmodel.BuildWorkspaceEditor
+import com.qtcreatormobile.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -818,6 +822,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         syncActive()
         saveAll()
         if (!file.renameTo(target)) return "Não foi possível renomear."
+        val manifestError = remapBuildWorkspacePaths(file, target)
+        if (manifestError != null) {
+            target.renameTo(file)
+            return "Renomeação cancelada: $manifestError"
+        }
         val from = file.absolutePath
         val to = target.absolutePath
         val s = _state.value
@@ -853,6 +862,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         syncActive()
         saveAll()
         if (!from.renameTo(target)) return "Não foi possível mover o item para o destino."
+        val manifestError = remapBuildWorkspacePaths(from, target)
+        if (manifestError != null) {
+            target.renameTo(from)
+            return "Movimentação cancelada: $manifestError"
+        }
         remapWorkspaceReferences(from, target)
         refreshTree()
         return null
@@ -917,6 +931,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun delete(file: File) {
+        if (isReferencedByBuildWorkspace(file)) {
+            notify("Este item é usado por um módulo ou dependência QBuild. Remove primeiro a referência em Módulos e dependências.")
+            return
+        }
         syncActive()
         val path = file.absolutePath
         val s = _state.value
