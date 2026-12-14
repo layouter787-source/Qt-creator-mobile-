@@ -1,6 +1,7 @@
 package com.qtcreatormobile.app.ide
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
@@ -409,16 +410,16 @@ private fun HomeWideSidebar(
                 .width(IdeUiMetrics.Layout.homeSidebarWidth)
                 .fillMaxHeight()
                 .background(HomePalette.SurfaceRaised)
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box(
-                Modifier.padding(top = 4.dp, bottom = 12.dp).size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(IdeIcons.app, contentDescription = "QT Creator Mobile", tint = HomePalette.Mint, modifier = Modifier.size(27.dp))
-            }
+            Text(
+                "QT Creator Mobile",
+                color = HomePalette.Text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 16.dp),
+            )
             HomeSidebarItem("Projects", IdeIcons.folder, selected = true, onClick = onProjects)
             HomeSidebarItem("Build logs", IdeIcons.terminal, selected = false, onClick = onLogs)
             HomeSidebarItem("Settings", IdeIcons.settings, selected = false, onClick = onSettings)
@@ -437,24 +438,37 @@ private fun HomeSidebarItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Box(
+    Row(
         modifier = Modifier
-            .size(width = 44.dp, height = IdeUiMetrics.Layout.homeSidebarItemHeight)
+            .fillMaxWidth()
+            .height(IdeUiMetrics.Layout.homeSidebarItemHeight)
             .background(
                 if (selected) HomePalette.MintDark else Color.Transparent,
                 RoundedCornerShape(12.dp),
             )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
             icon,
-            contentDescription = label,
+            contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = if (selected) HomePalette.Mint else HomePalette.Muted,
         )
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            color = if (selected) HomePalette.Text else HomePalette.Muted,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
+
 @Composable
 private fun HomeIconButton(
     icon: ImageVector,
@@ -477,15 +491,21 @@ private fun HomeNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    val pillWidth by animateDpAsState(
+        targetValue = if (selected) 76.dp else 52.dp,
+        label = "homeNavPill",
+    )
+    Column(
         modifier = modifier
-            .height(48.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .clickable(onClick = onClick)
+            .padding(top = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(width = if (selected) 48.dp else 40.dp, height = 34.dp)
+                .width(pillWidth)
+                .height(34.dp)
                 .background(
                     color = if (selected) HomePalette.MintDark else Color.Transparent,
                     shape = RoundedCornerShape(IdeUiMetrics.Radius.pill),
@@ -494,11 +514,18 @@ private fun HomeNavItem(
         ) {
             Icon(
                 icon,
-                contentDescription = label,
-                modifier = Modifier.size(21.dp),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
                 tint = if (selected) HomePalette.Mint else HomePalette.Muted,
             )
         }
+        Text(
+            label,
+            color = if (selected) HomePalette.Text else HomePalette.Muted,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
