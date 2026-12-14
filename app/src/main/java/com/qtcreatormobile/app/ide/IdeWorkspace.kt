@@ -618,6 +618,46 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             )
         }
     }
+
+    if (showLocalCompletion) {
+        AlertDialog(
+            onDismissRequest = { showLocalCompletion = false },
+            title = { Text("Sugestões locais") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (localSuggestions.isEmpty()) {
+                        Text(
+                            "Escreve pelo menos dois caracteres de um identificador. As sugestões vêm deste ficheiro e das palavras-chave da linguagem.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        localSuggestions.forEach { suggestion ->
+                            TextButton(
+                                onClick = {
+                                    handle.editor?.applyCompletion(suggestion)
+                                    showLocalCompletion = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    suggestion,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    fontFamily = FontFamily.Monospace,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLocalCompletion = false }) { Text("Fechar") } },
+        )
+    }
+
     if (moduleManagerOpen) {
         BuildModulesDialog(
             project = project,
