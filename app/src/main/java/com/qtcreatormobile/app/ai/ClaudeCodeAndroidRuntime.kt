@@ -306,11 +306,21 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 require(isAarch64Elf(stagedClaude)) { "O pacote npm não contém um executável ELF ARM64 válido." }
 
                 onProgress("A corrigir o interpretador ELF e a testar Claude Code…")
-                runProcess(listOf(patchelf.absolutePath, "--set-interpreter", stagedLoader.absolutePath, stagedClaude.absolutePath), patchRoot, 30)
+                // PT_INTERP must reference the permanent app-private path, never the
+                // temporary staging directory (which is deleted after installation).
+                val loaderDir = loaderFile.parentFile ?: throw IOException("Diretório do carregador inválido.")
+                loaderDir.mkdirs()
+                val loaderTemp = File(loaderDir, "ld-musl-aarch64.so.1.new")
+                stagedLoader.copyTo(loaderTemp, overwrite = true)
+                loaderTemp.setExecutable(true, false)
+                if (loaderFile.exists() && !loaderFile.delete()) throw IOException("Não foi possível substituir o carregador musl.")
+                if (!loaderTemp.renameTo(loaderFile)) throw IOException("Não foi possível ativar o carregador musl.")
+
+                runProcess(listOf(patchelf.absolutePath, "--set-interpreter", loaderFile.absolutePath, stagedClaude.absolutePath), patchRoot, 30)
                 val actualInterpreter = runProcess(
                     listOf(patchelf.absolutePath, "--print-interpreter", stagedClaude.absolutePath), patchRoot, 15,
                 ).trim()
-                require(actualInterpreter == stagedLoader.absolutePath) { "O interpretador ELF não aponta para o carregador musl validado." }
+                require(actualInterpreter == loaderFile.absolutePath) { "O interpretador ELF não aponta para o carregador musl validado." }
                 stagedClaude.setExecutable(true, false)
 
                 val certs = exportAndroidCertificates()
@@ -323,14 +333,6 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 }
 
                 onProgress("A ativar a versão testada…")
-                val loaderDir = loaderFile.parentFile ?: throw IOException("Diretório do carregador inválido.")
-                loaderDir.mkdirs()
-                val loaderTemp = File(loaderDir, "ld-musl-aarch64.so.1.new")
-                stagedLoader.copyTo(loaderTemp, overwrite = true)
-                loaderTemp.setExecutable(true, false)
-                if (loaderFile.exists() && !loaderFile.delete()) throw IOException("Não foi possível atualizar o carregador musl.")
-                if (!loaderTemp.renameTo(loaderFile)) throw IOException("Não foi possível ativar o carregador musl.")
-
                 val binaryTemp = File(runtimeRoot, "claude.new")
                 stagedClaude.copyTo(binaryTemp, overwrite = true)
                 binaryTemp.setExecutable(true, false)
