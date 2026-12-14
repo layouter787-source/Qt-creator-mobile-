@@ -34,7 +34,7 @@ progresso de cada setup; URLs e versoes sao mantidas no codigo.
 
 ## Limites do pipeline atual
 
-O motor executa compiladores locais e produz APKs simples para um target por projeto. Ele nao executa Gradle de projetos importados, nao resolve dependencias Maven arbitrarias, nao mescla manifestos/recursos/assets do projeto, nao aplica flavors/plugins e nao oferece depuracao. O C++ NativeActivity inicial e um esqueleto sem tela. Os templates Java e Kotlin usam Activities com Views.
+O motor QBuild executa compiladores locais e constrói um APK por workspace com um único módulo Android application. Suporta módulos Android/Java, dependências de projeto, Maven com versões fixas e transitivas, JAR/AAR, compilação JVM e nativa, merge de manifestos, recursos, geração de R.java, assets, JNI, AAPT2, D8 e assinatura. Não executa scripts, plugins nem tarefas Gradle importadas. O importador de ZIP traduz apenas um subconjunto estático de settings/build scripts convencionais e preserva os ficheiros Gradle originais. Flavors, sourceSets personalizados, buildTypes personalizados, BOMs, versões dinâmicas, CMake/ExternalNativeBuild, KAPT/KSP, geração de código, múltiplos módulos app, depuração e tarefas Gradle arbitrárias continuam fora do suporte. O toolchain instalado utiliza Android Platform API 34 e minSdk mínimo 26.
 
 ## Terminal integrado
 
@@ -135,9 +135,10 @@ resolvedor transitivo de verdade existir.
 - [ ] Keystore de RELEASE nao existe - decisao do usuario, o app nao pode gerar isso sozinho com seguranca.
 - [x] Tela de projetos locais, criação por modelos C++ Native/Kotlin Android, explorador e editor com salvamento.
 - [x] Tela de toolchains com acionamento do setup opcional de Kotlin + Compose + Material3.
-- [x] Build UI ligada ao `BuildPipeline`: manifesto minimo, expansao de fontes por glob, compilacao, DEX, APK debug assinado e instalacao do artefato.
-- [ ] Recursos Android customizados e multiplos targets ainda nao sao empacotados pela UI.
-- [ ] Importacao/exportacao de projetos via armazenamento compartilhado.
+- [x] QBuild multi-módulo ligado ao `ProjectBuilder`: compilação JVM/nativa, dependências Maven/JAR/AAR, merge de manifestos/recursos/assets, AAPT2, D8, JNI, APK e assinatura.
+- [x] Importação de ZIP Android Gradle por Storage Access Framework, extração com limites e proteção contra path traversal, tradução estática e preservação dos scripts originais.
+- [ ] Execução completa do Gradle Wrapper, plugins, flavors, sourceSets personalizados, múltiplos módulos application e depuração.
+- [ ] Exportação de projetos para armazenamento partilhado.
 
 ## Aviso: CI
 
