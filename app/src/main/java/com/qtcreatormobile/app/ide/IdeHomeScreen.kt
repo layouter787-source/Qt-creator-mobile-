@@ -69,7 +69,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private object HomePalette {
-    // QT Creator Mobile keeps its own dark navy surfaces and teal accent.
+    // AMATCH Studio Code keeps its dark graphite surfaces and lime accent.
     val Background = Color(0xFF161719)
     val Surface = Color(0xFF232428)
     val SurfaceRaised = Color(0xFF2B2C31)
@@ -434,7 +434,7 @@ private fun HomeWideSidebar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "QT Creator Mobile",
+                "AMATCH Studio Code",
                 color = HomePalette.Text,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
