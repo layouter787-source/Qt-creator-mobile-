@@ -9,6 +9,7 @@ import com.qtcreatormobile.aiclient.ChatMessage
 import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.aiclient.OpenAiAudioTranscriber
 import com.qtcreatormobile.aiclient.OpenAiResponsesWebSearch
+import com.qtcreatormobile.aiclient.PublicWebSearch
 import com.qtcreatormobile.projectmodel.ProjectFiles
 import com.qtcreatormobile.projectmodel.ProjectNames
 import com.qtcreatormobile.projectmodel.ProjectTemplates
