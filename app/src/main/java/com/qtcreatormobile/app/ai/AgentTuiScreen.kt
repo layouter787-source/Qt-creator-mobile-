@@ -268,7 +268,7 @@ fun AgentTuiScreen(
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
-                                    TerminalShellSession.create(context, workspace)
+                                    TerminalShellSession.create(context, workspace, extraEnvironment = launch.environment)
                                 }
                             }.onSuccess { session ->
                                 nativeSession = session
@@ -341,6 +341,40 @@ fun AgentTuiScreen(
                 Text(selected?.detail ?: "Estado não disponível.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 selected?.executable?.let { Text(it.absolutePath, fontFamily = FontFamily.Monospace, fontSize = 9.sp) }
             }
+        }
+
+        if (state.selectedAgentId == ExternalAgent.CLAUDE_CODE.id && selected?.available != true) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                OutlinedButton(
+                    enabled = !state.claudeInstallInProgress,
+                    onClick = viewModel::installClaudeCodeRuntime,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (state.claudeInstallInProgress) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.width(16.dp).height(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (state.claudeInstallInProgress) "A instalar Claude Code…" else "Instalar Claude Code para Android · ARM64")
+                }
+                if (state.claudeInstallStatus.isNotBlank()) {
+                    Text(
+                        state.claudeInstallStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    "O instalador obtém o binário oficial ARM64 musl, valida a integridade SHA-512 e testa o CLI antes de o ativar. Requer ligação à Internet e espaço livre suficiente.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        state.error?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
