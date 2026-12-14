@@ -24,8 +24,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,8 +38,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qtcreatormobile.app.ide.TerminalShellSession
+import com.qtcreatormobile.app.ide.TerminalModifierState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.connectbot.terminal.Terminal
 import java.io.File
 
 @Composable
@@ -45,6 +57,149 @@ fun AgentTuiScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var nativeSession by remember(workspace.absolutePath) { mutableStateOf<TerminalShellSession?>(null) }
+    var nativeLaunch by remember(workspace.absolutePath) { mutableStateOf<AgentInteractiveLaunch?>(null) }
+    var nativeOpening by remember(workspace.absolutePath) { mutableStateOf(false) }
+    val nativeModifiers = remember(nativeSession?.id) { TerminalModifierState() }
+    val nativeStatusFlow = remember(nativeSession?.id) {
+        nativeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(
+            com.qtcreatormobile.app.ide.TerminalSessionStatus(running = false),
+        )
+    }
+    val nativeStatus by nativeStatusFlow.collectAsStateWithLifecycle()
+
+    DisposableEffect(nativeSession) {
+        val session = nativeSession
+        onDispose {
+            if (session != null) {
+                scope.launch(Dispatchers.IO) { session.close() }
+            }
+        }
+    }
+
+    LaunchedEffect(nativeSession?.id, nativeStatus.running, nativeStatus.exitCode) {
+        val launch = nativeLaunch
+        if (nativeSession != null && launch != null && !nativeStatus.running && nativeStatus.exitCode != null) {
+            viewModel.finishInteractiveLaunch(launch, nativeStatus.exitCode)
+            nativeSession = null
+            nativeLaunch = null
+        }
+    }
+
+    if (nativeSession != null) {
+        val session = nativeSession!!
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        nativeLaunch?.agent?.label ?: "Agente",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "TUI original · PTY · " + workspace.absolutePath,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val current = nativeSession
+                        val launch = nativeLaunch
+                        nativeSession = null
+                        nativeLaunch = null
+                        if (launch != null) viewModel.finishInteractiveLaunch(launch, null)
+                        if (current != null) scope.launch(Dispatchers.IO) { current.close() }
+                    },
+                ) { Text("Fechar") }
+            }
+
+            Surface(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                color = Color(0xFF111318),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Terminal(
+                    terminalEmulator = session.emulator,
+                    modifier = Modifier.fillMaxSize(),
+                    initialFontSize = 10.sp,
+                    minFontSize = 6.sp,
+                    maxFontSize = 20.sp,
+                    backgroundColor = Color(0xFF111318),
+                    foregroundColor = Color(0xFFD7DCE5),
+                    keyboardEnabled = true,
+                    showSoftKeyboard = true,
+                    modifierManager = nativeModifiers,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val quickKeys = listOf(
+                    "ESC" to byteArrayOf(27),
+                    "TAB" to byteArrayOf(9),
+                    "CTRL+C" to byteArrayOf(3),
+                    "CTRL+D" to byteArrayOf(4),
+                    "CTRL+L" to byteArrayOf(12),
+                    "↑" to "\u001B[A".toByteArray(),
+                    "↓" to "\u001B[B".toByteArray(),
+                    "←" to "\u001B[D".toByteArray(),
+                    "→" to "\u001B[C".toByteArray(),
+                    "PGUP" to "\u001B[5~".toByteArray(),
+                    "PGDN" to "\u001B[6~".toByteArray(),
+                )
+                quickKeys.forEach { (label, bytes) ->
+                    OutlinedButton(
+                        onClick = { session.sendControlBytes(bytes) },
+                        enabled = nativeStatus.running,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (nativeStatus.running) "PTY ativo · comandos e permissões geridos pelo agente"
+                    else "Processo terminado · código " + (nativeStatus.exitCode ?: "indisponível"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!nativeStatus.running) {
+                    OutlinedButton(onClick = {
+                        nativeSession = null
+                        nativeLaunch?.let { viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode) }
+                        nativeLaunch = null
+                    }) { Text("Voltar") }
+                }
+            }
+        }
+        return
+    }
+
+    if (nativeOpening) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CircularProgressIndicator()
+            Spacer(Modifier.height(10.dp))
+            Text("A iniciar a TUI nativa…", style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
 
     LaunchedEffect(workspace.absolutePath) { viewModel.refreshProviders() }
     LaunchedEffect(state.lines.lastOrNull()?.id) {
@@ -63,7 +218,40 @@ fun AgentTuiScreen(
                 Text("Agentes de programação", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(workspace.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            OutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
+                Spacer(Modifier.width(5.dp))
+                OutlinedButton(
+                    enabled = !state.running && state.selectedExecutable?.authenticated == true ||
+                        (!state.running && state.autoMode && state.providers.any { it.available && it.authenticated == true }),
+                    onClick = {
+                        val launch = viewModel.createInteractiveLaunch(workspace) ?: return@OutlinedButton
+                        nativeLaunch = launch
+                        nativeOpening = true
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    TerminalShellSession.create(context, workspace)
+                                }
+                            }.onSuccess { session ->
+                                nativeSession = session
+                                val command = launch.invocation.command.joinToString(" ") { value ->
+                                    "'" + value.replace("'", "'\\''") + "'"
+                                }
+                                session.sendControlBytes(("exec " + command + "\n").toByteArray(Charsets.UTF_8))
+                                nativeOpening = false
+                            }.onFailure { error ->
+                                viewModel.finishInteractiveLaunch(launch, null)
+                                nativeLaunch = null
+                                nativeOpening = false
+                                viewModel.reportInteractiveLaunchError(
+                                    error.message ?: error.javaClass.simpleName,
+                                )
+                            }
+                        }
+                    },
+                ) { Text("TUI nativa") }
+            }
         }
 
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
