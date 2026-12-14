@@ -123,7 +123,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             )
 
             stage("A preparar manifesto, recursos e R.java")
-            val scanned = workspace.modules.associate { module ->
+            val appDependencyPlan = com.qtcreatormobile.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
+            val scanned = appDependencyPlan.orderedModules.associate { module ->
                 module.id to com.qtcreatormobile.buildengine.QBuildModuleSourceScanner.scan(root, module)
             }
             val appSources = scanned.getValue(appModule.id)
@@ -132,7 +133,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     model.packageName, model.name, appMinSdk, target.targetSdk, target.entryPoint, target.id,
                 ))
             }
-            val appDependencyPlan = com.qtcreatormobile.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
             val resolver = com.qtcreatormobile.buildengine.QBuildDependencyResolver()
             val resolved = resolver.resolve(root, appDependencyPlan, File(root, ".qbuild/cache"))
             val appResolved = resolved.firstOrNull { it.moduleId == appModule.id }
