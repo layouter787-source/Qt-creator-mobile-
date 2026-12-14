@@ -182,6 +182,17 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
                 "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
                 "keystore" -> KeystoreScreen(keystoreViewModel, back)
                 "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back)
+                "devtools" -> DeveloperToolsScreen(
+                    project = state.project,
+                    logcatEntries = state.logcatEntries,
+                    logcatStatus = state.logcatStatus,
+                    logcatRunning = state.logcatRunning,
+                    onStartLogcat = viewModel::startLogcat,
+                    onStopLogcat = viewModel::stopLogcat,
+                    onClearLogcat = viewModel::clearLogcat,
+                    onOpenSdkManager = { route = "toolchains" },
+                    onBack = back,
+                )
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
                 "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
                 "about" -> AboutScreen(back)
