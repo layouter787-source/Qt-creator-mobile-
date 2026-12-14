@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import java.util.UUID
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
