@@ -89,6 +89,7 @@ private sealed interface TreeDialog {
     data class Rename(val file: File) : TreeDialog
     data class Delete(val file: File) : TreeDialog
     data class Transfer(val file: File, val copy: Boolean) : TreeDialog
+    data object GoToLine : TreeDialog
 }
 
 @Composable
@@ -290,7 +291,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
                 // ----- abas -----
                 if (state.tabs.isNotEmpty()) {
-                    Row(modifier = Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.fillMaxWidth().height(40.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         state.tabs.forEachIndexed { index, file ->
                             val active = index == state.activeIndex
                             val dirty = file.absolutePath in state.dirty
