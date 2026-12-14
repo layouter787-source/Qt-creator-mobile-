@@ -7,6 +7,8 @@ import com.qtcreatormobile.aiclient.AiClient
 import com.qtcreatormobile.aiclient.AiException
 import com.qtcreatormobile.aiclient.ChatMessage
 import com.qtcreatormobile.aiclient.ProviderConfig
+import com.qtcreatormobile.aiclient.OpenAiAudioTranscriber
+import com.qtcreatormobile.aiclient.OpenAiResponsesWebSearch
 import com.qtcreatormobile.projectmodel.ProjectFiles
 import java.io.File
 import java.nio.file.Files
@@ -22,7 +24,13 @@ import kotlinx.coroutines.withContext
 
 data class UiMessage(val id: Long, val role: String, val text: String)
 
-data class PendingWorkspaceWrite(val path: String, val content: String, val replacing: Boolean)
+data class PendingWorkspaceWrite(
+    val path: String,
+    val content: String,
+    val replacing: Boolean,
+    val kind: String = "text",
+    val title: String = "",
+)
 
 data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
@@ -36,26 +44,31 @@ data class AiUiState(
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
+    val transcribing: Boolean = false,
+    val agentPlan: List<String> = emptyList(),
+    val agentStatus: String? = null,
 ) {
     val active: ProviderConfig? get() = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 }
 
 private const val SYSTEM_PROMPT =
-    "Você é um assistente de programação dentro de uma IDE Android (QT Creator Mobile). " +
-        "O usuário desenvolve apps Android em C++, Java e Kotlin e compila no próprio aparelho " +
-        "(clang/NDK, javac, kotlinc, d8, aapt2). Responda no idioma do usuário, de forma objetiva, " +
-        "e coloque todo código em blocos cercados por ``` com a linguagem indicada. " +
-        "Quando receber CONTEXTO DO WORKSPACE, use os caminhos relativos e os conteúdos incluídos para analisar o projeto. " +
-        "Não afirme que leu ficheiros omitidos e nunca solicite nem exponha credenciais, tokens ou chaves privadas. " +
-        "Se precisares de consultar outros ficheiros do workspace, emite um único pedido neste formato exato: " +
-        "<qt_workspace_tool>{\"name\":\"read_file\",\"path\":\"src/Main.kt\"}</qt_workspace_tool>. " +
-        "Ferramentas disponíveis: list_files (path opcional), read_file (path obrigatório), search_files (query obrigatório), " +
-        "write_file (path e content obrigatórios). write_file apenas prepara uma proposta: a aplicação pede aprovação humana " +
-        "antes de criar ou substituir qualquer ficheiro. Nunca uses caminhos absolutos nem tentes sair da pasta do projeto. " +
-        "Aguarda sempre o resultado da ferramenta antes de responder."
+    "És o agente de programação integrado no QT Creator Mobile. Trabalha em português salvo pedido contrário. " +
+        "Para tarefas com várias etapas, começa com um plano conciso neste formato: " +
+        "<qt_agent_plan>{\\"steps\\":[\\"Inspecionar\\",\\"Implementar\\",\\"Verificar\\"]}</qt_agent_plan>. " +
+        "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
+        "Não digas que executaste um passo sem o resultado da ferramenta. " +
+        "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
+        "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
+        "write_file (path e content), create_pdf (path .pdf, title, content) e web_search (query). " +
+        "Para qualquer escrita, emite <qt_workspace_tool>{\\"name\\":\\"write_file\\",\\"path\\":\\"src/Main.kt\\",\\"content\\":\\"...\\"}</qt_workspace_tool> " +
+        "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
+        "Para pesquisar usa <qt_workspace_tool>{\\"name\\":\\"web_search\\",\\"query\\":\\"...\\"}</qt_workspace_tool>. " +
+        "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
+        "Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
+    private val skillStore = AgentSkillStore(application)
     private val _state = MutableStateFlow(
         store.load().let { list -> AiUiState(providers = list, activeId = store.activeId ?: list.firstOrNull()?.id) },
     )
@@ -150,7 +163,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val replyId = nextId++
         stopRequested = false
         _state.update {
-            it.copy(messages = it.messages + userMessage + UiMessage(replyId, ChatMessage.ASSISTANT, ""), sending = true, error = null)
+            it.copy(
+                messages = it.messages + userMessage + UiMessage(replyId, ChatMessage.ASSISTANT, ""),
+                sending = true,
+                error = null,
+                agentPlan = emptyList(),
+                agentStatus = "A preparar a tarefa…",
+            )
         }
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -169,7 +188,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     append(clean)
                 }
                 val conversation = mutableListOf<ChatMessage>()
-                conversation += ChatMessage(ChatMessage.SYSTEM, SYSTEM_PROMPT)
+                val activatedSkills = skillStore.contextForPrompt(clean)
+                conversation += ChatMessage(
+                    ChatMessage.SYSTEM,
+                    SYSTEM_PROMPT + if (activatedSkills.isBlank()) "" else "\\n\\n$activatedSkills",
+                )
                 conversation += history
                 conversation += ChatMessage(ChatMessage.USER, prompt)
 
@@ -184,6 +207,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     if (stopRequested) break
+                    val plan = parseAgentPlan(response)
+                    if (plan.isNotEmpty()) {
+                        val visible = response.replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "").trim()
+                        _state.update { current ->
+                            current.copy(
+                                agentPlan = plan,
+                                agentStatus = "Plano definido",
+                                messages = current.messages.map { if (it.id == replyId) it.copy(text = visible) else it },
+                            )
+                        }
+                    }
                     val call = parseWorkspaceToolCall(response) ?: break
                     if (toolTurns == 6) {
                         _state.update { s ->
@@ -194,8 +228,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
-                    val result = if (snapshot.includeWorkspace) executeWorkspaceTool(workspaceRoot, call) else "Acesso ao workspace está desligado no controlo Workspace."
-                    if (call.name == "write_file" && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
+                    val needsWorkspace = call.name != "web_search"
+                    val result = if (!needsWorkspace || snapshot.includeWorkspace) {
+                        executeWorkspaceTool(workspaceRoot, call, provider)
+                    } else {
+                        "Acesso ao workspace está desligado no controlo Workspace."
+                    }
+                    if (call.name in setOf("write_file", "create_pdf") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
                         _state.update { s ->
                             s.copy(messages = s.messages.map {
                                 if (it.id == replyId) it.copy(text = "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
@@ -206,10 +245,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     conversation += ChatMessage(ChatMessage.USER, "Resultado da ferramenta ${call.name}:\n$result\n\nContinua a tarefa com base neste resultado.")
                     _state.update { s ->
-                        s.copy(messages = s.messages.map {
-                            if (it.id == replyId) it.copy(text = "A consultar ${call.name}: ${call.path.ifBlank { call.query.ifBlank { "workspace" } }}…")
-                            else it
-                        })
+                        val detail = call.path.ifBlank { call.query.ifBlank { "workspace" } }
+                        s.copy(
+                            agentStatus = when (call.name) {
+                                "web_search" -> "A pesquisar na Web…"
+                                "create_pdf", "write_file" -> "A aguardar aprovação…"
+                                else -> "A executar ${call.name}: $detail"
+                            },
+                            messages = s.messages.map { if (it.id == replyId) it.copy(text = "") else it },
+                        )
                     }
                     toolTurns++
                 }
@@ -221,12 +265,27 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { s ->
                 val reply = s.messages.firstOrNull { it.id == replyId }
                 val messages = if (reply != null && reply.text.isEmpty()) s.messages.filterNot { it.id == replyId } else s.messages
-                s.copy(messages = messages, sending = false, error = failure)
+                s.copy(
+                    messages = messages,
+                    sending = false,
+                    error = failure,
+                    agentStatus = when {
+                        failure != null -> "A tarefa encontrou um erro"
+                        s.pendingWrite != null -> "A aguardar aprovação"
+                        else -> "Tarefa concluída"
+                    },
+                )
             }
         }
     }
 
-    private data class WorkspaceToolCall(val name: String, val path: String = "", val query: String = "", val content: String = "")
+    private data class WorkspaceToolCall(
+        val name: String,
+        val path: String = "",
+        val query: String = "",
+        val content: String = "",
+        val title: String = "",
+    )
 
     private fun parseWorkspaceToolCall(response: String): WorkspaceToolCall? {
         val open = "<qt_workspace_tool>"
@@ -242,11 +301,42 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 path = json.optString("path"),
                 query = json.optString("query"),
                 content = json.optString("content"),
+                title = json.optString("title"),
             )
-        }.getOrNull()?.takeIf { it.name in setOf("list_files", "read_file", "search_files", "write_file") }
+        }.getOrNull()?.takeIf {
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search")
+        }
     }
 
-    private fun executeWorkspaceTool(root: File?, call: WorkspaceToolCall): String {
+    private fun parseAgentPlan(response: String): List<String> {
+        val open = "<qt_agent_plan>"
+        val close = "</qt_agent_plan>"
+        val start = response.indexOf(open)
+        if (start < 0) return emptyList()
+        val end = response.indexOf(close, start + open.length)
+        if (end < 0) return emptyList()
+        return runCatching {
+            val json = JSONObject(response.substring(start + open.length, end).trim())
+            val steps = json.optJSONArray("steps") ?: return emptyList()
+            (0 until steps.length()).map { steps.optString(it).trim() }
+                .filter { it.isNotBlank() }
+                .take(8)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun executeWorkspaceTool(root: File?, call: WorkspaceToolCall, provider: ProviderConfig): String {
+        if (call.name == "web_search") {
+            val result = OpenAiResponsesWebSearch().search(provider, call.query)
+            return buildString {
+                append(result.text)
+                if (result.citations.isNotEmpty()) {
+                    append("\\n\\nFontes consultadas:")
+                    result.citations.forEach { citation ->
+                        append("\\n- [${citation.title}](${citation.url})")
+                    }
+                }
+            }
+        }
         if (root == null || !root.isDirectory) return "Erro: nenhum projeto está aberto."
         return runCatching {
             when (call.name) {
@@ -304,15 +394,57 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (path.isBlank()) return@runCatching "Erro: path vazio."
                     if (call.content.length > 200_000) return@runCatching "Erro: proposta excede 200 KB."
                     val target = resolveWorkspacePath(root, path)
-                    if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
+                    if (target.isDirectory || path.lowercase().endsWith(".pdf")) return@runCatching "Erro: usa create_pdf para documentos PDF."
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
                     _state.update { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
                     "Proposta preparada. É necessária aprovação do utilizador antes da escrita."
                 }
+                "create_pdf" -> {
+                    val path = call.path.trim()
+                    if (path.isBlank() || !path.lowercase().endsWith(".pdf")) return@runCatching "Erro: o caminho do PDF deve terminar em .pdf."
+                    if (call.content.isBlank() || call.content.length > 500_000) return@runCatching "Erro: conteúdo vazio ou acima de 500 KB."
+                    val target = resolveWorkspacePath(root, path)
+                    if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
+                    pendingWriteRoot = root
+                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                    _state.update {
+                        it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists(), kind = "pdf", title = call.title))
+                    }
+                    "Proposta de PDF preparada. Aguarda a aprovação humana antes de criar o documento."
+                }
                 else -> "Erro: ferramenta não reconhecida."
             }
         }.getOrElse { error -> "Erro ao consultar workspace: ${error.message ?: error.javaClass.simpleName}" }
+    }
+
+    fun transcribeVoiceRecording(recording: File, onTranscript: (String) -> Unit) {
+        val provider = _state.value.active
+        if (provider == null) {
+            _state.update { it.copy(error = "Configura primeiro um provedor OpenAI para transcrever voz.") }
+            recording.delete()
+            return
+        }
+        _state.update { it.copy(transcribing = true, error = null, agentStatus = "A transcrever áudio…") }
+        viewModelScope.launch(Dispatchers.IO) {
+            var transcript: String? = null
+            var failure: String? = null
+            try {
+                transcript = OpenAiAudioTranscriber().transcribe(provider, recording.readBytes(), recording.name)
+            } catch (error: Exception) {
+                failure = error.message ?: error.javaClass.simpleName
+            } finally {
+                recording.delete()
+            }
+            _state.update {
+                it.copy(
+                    transcribing = false,
+                    error = failure,
+                    agentStatus = if (failure == null) "Transcrição concluída" else "Falha na transcrição",
+                )
+            }
+            if (transcript != null) withContext(Dispatchers.Main) { onTranscript(transcript!!) }
+        }
     }
 
     fun rejectWorkspaceWrite() {
@@ -340,12 +472,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
                 target.parentFile?.mkdirs()
                 if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
-                val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.qtcm-tmp")
-                temp.writeText(pending.content)
-                try {
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: Exception) {
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                if (pending.kind == "pdf") {
+                    LocalPdfWriter.write(target, pending.title, pending.content)
+                } else {
+                    val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.qtcm-tmp")
+                    temp.writeText(pending.content)
+                    try {
+                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: Exception) {
+                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
                 }
             } catch (error: Exception) {
                 failure = error.message ?: error.javaClass.simpleName
