@@ -174,7 +174,7 @@ class QBuildJvmModuleCompiler(
             }
 
             cache.markSuccessful(module.id, fingerprint)
-            outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources)
+            outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources, moduleRoot)
         }
 
         return QBuildCompilationResult(steps, outputs)
