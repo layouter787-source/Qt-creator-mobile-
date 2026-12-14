@@ -64,6 +64,10 @@ private const val SYSTEM_PROMPT =
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
         "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
         "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
+        "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
+        "Tipos suportados: callout com title/body/tone; cards com items [{title,description,action_label,action_type,action_value}], " +
+        "table com columns e rows; checklist com items; chart com items [{label,value}]. " +
+        "Action type só pode ser insert ou copy. Usa componentes apenas quando ajudarem a tarefa; não envies JSON nem tags na conversa normal. " +
         "Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
