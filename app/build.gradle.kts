@@ -87,11 +87,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-        }
-    }
 
     // A API 28 e uma restricao intencional do modelo atual de execucao das toolchains.
     // Desativamos apenas este aviso do Lint para permitir gerar builds Release para instalacao
@@ -113,6 +108,12 @@ android {
                 "META-INF/versions/**",
             )
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
