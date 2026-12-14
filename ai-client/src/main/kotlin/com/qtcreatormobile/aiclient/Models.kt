@@ -41,11 +41,11 @@ object ProviderPresets {
     val OPENAI = ProviderPreset("openai", "OpenAI", "https://api.openai.com/v1", ApiFormat.OPENAI_COMPATIBLE, "gpt-4o-mini", "sk-...")
     val ANTHROPIC = ProviderPreset("anthropic", "Anthropic", "https://api.anthropic.com/v1", ApiFormat.ANTHROPIC, "claude-sonnet-4-5", "sk-ant-...")
     val OPENROUTER = ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", ApiFormat.OPENAI_COMPATIBLE, "openrouter/auto-code", "sk-or-...")
-    val NOVITA = ProviderPreset("novita", "Novita AI", "https://api.novita.ai/openai/v1", ApiFormat.OPENAI_COMPATIBLE, "", "chave da API Novita")
+    val NINE_ROUTER = ProviderPreset("9router", "9Router", "https://9router.com/v1", ApiFormat.OPENAI_COMPATIBLE, "", "chave de API do painel 9Router; modelo ou Combo configurado")
     val NVIDIA = ProviderPreset("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", ApiFormat.OPENAI_COMPATIBLE, "meta/llama-3.1-70b-instruct", "nvapi-...")
     val CUSTOM = ProviderPreset("custom", "Gateway personalizado", "", ApiFormat.OPENAI_COMPATIBLE, "", "chave da API")
 
-    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NOVITA, NVIDIA, CUSTOM)
+    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NINE_ROUTER, NVIDIA, CUSTOM)
 }
 
 /** Erro de rede, de protocolo ou devolvido pelo provedor, com mensagem pronta para mostrar. */
