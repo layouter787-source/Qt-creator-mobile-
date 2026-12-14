@@ -1435,7 +1435,7 @@ private fun FileTreePanel(
                         }
                         Text(
                             entry.displayName,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            modifier = Modifier.weight(1f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1629,11 +1629,11 @@ private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean)
         val tint = projectDirectoryTint(name, MaterialTheme.colorScheme.onSurfaceVariant)
         val isAndroidModule = name.equals("app", ignoreCase = true) ||
             name.equals("androidApp", ignoreCase = true) || name.equals("android-app", ignoreCase = true)
-        Box(Modifier.size(IdeUiMetrics.Icon.standard), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (expanded) IdeIcons.folderOpen else IdeIcons.folder,
                 contentDescription = null,
-                modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+                modifier = Modifier.size(17.dp),
                 tint = tint,
             )
             if (isAndroidModule) {
@@ -1665,7 +1665,7 @@ private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean)
         Icon(
             imageVector = if (codeFile) IdeIcons.code else IdeIcons.file,
             contentDescription = null,
-            modifier = Modifier.size(IdeUiMetrics.Icon.standard),
+            modifier = Modifier.size(17.dp),
             tint = tint,
         )
     }
