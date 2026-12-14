@@ -432,7 +432,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         buffers.clear()
         dir.setLastModified(System.currentTimeMillis())
         // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.
-        // Mantém o explorador útil tanto para os templates nativos do QT Creator como para projetos importados.
+        // Mantém o explorador útil tanto para os templates nativos do AMATCH Studio Code como para projetos importados.
         val treeMode = loadTreeMode(dir)
         val treeSort = loadTreeSort(dir, treeMode)
         val expanded = loadTreeExpansion(dir, treeMode) ?: defaultExpandedTree(dir)
@@ -814,11 +814,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             "xml" -> "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<root>\\n</root>\\n"
             "c" -> {
                 val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
-                "/* C source created by QT Creator Mobile. */\\nint ${symbol}_init(void) {\\n    return 0;\\n}\\n"
+                "/* C source created by AMATCH Studio Code. */\\nint ${symbol}_init(void) {\\n    return 0;\\n}\\n"
             }
             "cpp", "cc", "cxx" -> {
                 val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
-                "// C++ source created by QT Creator Mobile.\\nint ${symbol}_init() {\\n    return 0;\\n}\\n"
+                "// C++ source created by AMATCH Studio Code.\\nint ${symbol}_init() {\\n    return 0;\\n}\\n"
             }
             "h", "hpp" -> "#pragma once\\n\\n// Add shared declarations here.\\n"
             else -> ""
