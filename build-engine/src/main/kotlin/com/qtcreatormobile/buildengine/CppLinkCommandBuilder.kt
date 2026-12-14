@@ -30,6 +30,7 @@ object CppLinkCommandBuilder {
                 add("-L${prefixLibDir.absolutePath}")
             }
             add("-shared")
+            add("-Wl,-soname,lib${linkTask.targetId}.so")
             add("-o")
             add(linkTask.outputPath)
             addAll(objectFilePaths)
