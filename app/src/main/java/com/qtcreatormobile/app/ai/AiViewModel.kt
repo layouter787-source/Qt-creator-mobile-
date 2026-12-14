@@ -356,9 +356,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         val visible = response.replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "").trim()
                         if (snapshot.approvalMode == "PLAN" && plan.isNotEmpty()) {
                             val planReply = buildString {
-                                if (visible.isNotBlank()) append(visible).append("\\n\\n")
-                                append("Plano proposto:\\n")
-                                plan.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\\n") }
+                                if (visible.isNotBlank()) append(visible).append("\n\n")
+                                append("Plano proposto:\n")
+                                plan.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\n") }
                             }.trim()
                             _state.update { current ->
                                 current.copy(messages = current.messages.map {
@@ -368,7 +368,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             break
                         }
                         if (plan.isNotEmpty() && visible.isBlank() && toolTurns < 6) {
-                            val planReply = "Vou seguir este plano:\\n" + plan.mapIndexed { index, step -> "${index + 1}. $step" }.joinToString("\\n")
+                            val planReply = "Vou seguir este plano:\n" + plan.mapIndexed { index, step -> "${index + 1}. $step" }.joinToString("\n")
                             _state.update { current ->
                                 current.copy(messages = current.messages.map {
                                     if (it.id == replyId) it.copy(text = planReply) else it
