@@ -10,12 +10,14 @@ data class QBuildJvmToolchain(
     val androidJarPath: String? = null,
     val kotlinHome: String? = null,
     val composeCompilerPluginJar: String? = null,
+    val kotlinRuntimeClasspath: List<File> = emptyList(),
 )
 
 data class QBuildModuleOutput(
     val moduleId: String,
     val classesDirectory: File,
     val sources: QBuildModuleSources,
+    val moduleRoot: File? = null,
 )
 
 data class QBuildCompilationResult(
@@ -42,6 +44,7 @@ class QBuildJvmModuleCompiler(
         dependencies: List<QBuildResolvedModuleDependencies>,
         toolchain: QBuildJvmToolchain,
         outputRoot: File,
+        generatedJavaSources: Map<String, List<File>> = emptyMap(),
     ): QBuildCompilationResult {
         val dependencyByModule = dependencies.associateBy { it.moduleId }
         val moduleById = plan.orderedModules.associateBy { it.id }
@@ -50,7 +53,17 @@ class QBuildJvmModuleCompiler(
         val root = workspaceRoot.canonicalFile
 
         plan.orderedModules.forEach { module ->
-            val sources = QBuildModuleSourceScanner.scan(root, module)
+            val scannedSources = QBuildModuleSourceScanner.scan(root, module)
+            val generatedJava = generatedJavaSources[module.id].orEmpty().map { generated ->
+                val canonical = generated.canonicalFile
+                if (!canonical.toPath().startsWith(outputRoot.canonicalFile.toPath())) {
+                    throw BuildEngineException("Fonte Java gerada fora da pasta QBuild: ${generated.path}")
+                }
+                if (!canonical.isFile) throw BuildEngineException("Fonte Java gerada não encontrada: ${canonical.path}")
+                canonical
+            }
+            val sources = scannedSources.copy(java = (scannedSources.java + generatedJava).distinctBy { it.canonicalPath })
+            val moduleRoot = File(root, module.path).canonicalFile
             val classesDirectory = File(outputRoot, module.id + "/classes").canonicalFile
             val canonicalOutputRoot = outputRoot.canonicalFile
             if (!classesDirectory.toPath().startsWith(canonicalOutputRoot.toPath())) {
@@ -60,7 +73,8 @@ class QBuildJvmModuleCompiler(
                 ?: QBuildResolvedModuleDependencies(module.id, emptyList(), emptyList(), emptyList(), emptyList())
             val projectClasspath = collectProjectClasspath(module, moduleById, outputs, outputRoot)
             val externalClasspath = moduleDependencies.compileClasspath.map { it.absolutePath }
-            val compileClasspath = (externalClasspath + projectClasspath.map { it.absolutePath }).distinct()
+            val kotlinRuntimeClasspath = toolchain.kotlinRuntimeClasspath.map { it.absolutePath }
+            val compileClasspath = (externalClasspath + projectClasspath.map { it.absolutePath } + kotlinRuntimeClasspath).distinct()
 
             val cache = QBuildCompileCache(outputRoot)
             val toolchainFiles = buildList {
@@ -82,10 +96,11 @@ class QBuildJvmModuleCompiler(
                     toolchain.javaPath,
                     toolchain.kotlinHome.orEmpty(),
                     toolchain.composeCompilerPluginJar.orEmpty(),
+                    toolchain.kotlinRuntimeClasspath.joinToString(File.pathSeparator),
                     compileClasspath.joinToString(File.pathSeparator),
                 ),
                 inputFiles = sources.java + sources.kotlin + sources.c + sources.cpp +
-                    compileClasspath.map(::File) + toolchainFiles,
+                    compileClasspath.map(::File) + toolchain.kotlinRuntimeClasspath + generatedJava + toolchainFiles,
             )
             if (cache.isUpToDate(module.id, fingerprint, classesDirectory)) {
                 steps += PipelineStepResult(
@@ -93,7 +108,7 @@ class QBuildJvmModuleCompiler(
                     true,
                     "Fontes, classpaths e toolchain não mudaram; compilação JVM reutilizada.",
                 )
-                outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources)
+                outputs[module.id] = QBuildModuleOutput(module.id, classesDirectory, sources, moduleRoot)
                 return@forEach
             }
 
