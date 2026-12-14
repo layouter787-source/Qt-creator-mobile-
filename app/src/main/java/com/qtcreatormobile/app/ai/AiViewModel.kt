@@ -66,8 +66,9 @@ data class AiUiState(
 
 private const val SYSTEM_PROMPT =
     "És o agente de programação integrado no QT Creator Mobile. Trabalha em português salvo pedido contrário. " +
-        "Para tarefas com várias etapas, começa com um plano conciso neste formato: " +
-        "<qt_agent_plan>{\"steps\":[\"Inspecionar\",\"Implementar\",\"Verificar\"]}</qt_agent_plan>. " +
+        "Conversa normalmente e responde diretamente a perguntas comuns, sem inventar etapas nem iniciar tarefas automaticamente. " +
+        "Quando o utilizador pedir para criar, implementar, modificar ou construir algo no projeto, faz primeiro um plano curto e visível no chat, neste formato: " +
+        "<qt_agent_plan>{\"steps\":[\"Inspecionar\",\"Implementar\",\"Verificar\"]}</qt_agent_plan>. Depois executa o trabalho no workspace com as ferramentas reais, sem despejar ficheiros inteiros no chat. " +
         "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
@@ -239,7 +240,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 error = null,
                 agentPlan = emptyList(),
                 agentPlanStates = emptyList(),
-                agentStatus = "A preparar a tarefa…",
+                agentStatus = null,
                 routingStatus = routeDecision?.let { it.profile.name + " · " + it.routeLabel },
             )
         }
@@ -261,9 +262,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val conversation = mutableListOf<ChatMessage>()
                 val approvalInstructions = when (snapshot.approvalMode) {
-                    "AUTO" -> "Modo de aprovação AUTOMÁTICO: podes gravar apenas ficheiros dentro do workspace, respeitando todos os caminhos protegidos e limites. Não peças aprovação para cada escrita."
-                    "PLAN" -> "Modo PLANO: não alteres ficheiros nem cries PDFs. Analisa, propõe o plano e descreve os diffs sem executar escritas."
-                    else -> "Modo PERGUNTAR: antes de cada escrita, apresenta a proposta e aguarda aprovação explícita do utilizador."
+                    "AUTO" -> "Modo AUTOMÁTICO: podes gravar apenas ficheiros dentro do workspace, respeitando todos os caminhos protegidos e limites. Não peças aprovação para cada escrita."
+                    "PLAN" -> "Modo PLANO EXPLÍCITO: apenas analisa o pedido e apresenta um plano claro como resposta normal no chat. Não alteres ficheiros, não cries PDFs e não executes builds."
+                    else -> "Modo NORMAL: conversa e responde normalmente. Quando o utilizador pedir alterações no projeto, trabalha diretamente nos ficheiros do workspace. Antes de cada escrita, apresenta a proposta e aguarda aprovação explícita."
                 }
                 val activatedSkills = skillStore.contextForPrompt(clean)
                 val continuityContext = if (snapshot.includeWorkspace && workspaceRoot != null && continuityTaskId != null) {
@@ -353,11 +354,30 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     val call = parseWorkspaceToolCall(response)
                     if (call == null) {
                         val visible = response.replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "").trim()
+                        if (snapshot.approvalMode == "PLAN" && plan.isNotEmpty()) {
+                            val planReply = buildString {
+                                if (visible.isNotBlank()) append(visible).append("\\n\\n")
+                                append("Plano proposto:\\n")
+                                plan.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\\n") }
+                            }.trim()
+                            _state.update { current ->
+                                current.copy(messages = current.messages.map {
+                                    if (it.id == replyId) it.copy(text = planReply) else it
+                                })
+                            }
+                            break
+                        }
                         if (plan.isNotEmpty() && visible.isBlank() && toolTurns < 6) {
+                            val planReply = "Vou seguir este plano:\\n" + plan.mapIndexed { index, step -> "${index + 1}. $step" }.joinToString("\\n")
+                            _state.update { current ->
+                                current.copy(messages = current.messages.map {
+                                    if (it.id == replyId) it.copy(text = planReply) else it
+                                })
+                            }
                             conversation += ChatMessage(ChatMessage.ASSISTANT, "Plano proposto: ${plan.joinToString("; ")}")
                             conversation += ChatMessage(
                                 ChatMessage.USER,
-                                "Agora executa as etapas do plano usando as ferramentas disponíveis. Consulta os ficheiros necessários, compila quando fizer sentido e verifica os resultados. Não repitas apenas o plano.",
+                                "Executa agora as etapas do plano no workspace. Altera diretamente os ficheiros necessários, compila quando fizer sentido e verifica os resultados. Não coloques o conteúdo integral dos ficheiros no chat.",
                             )
                             toolTurns++
                             continue
