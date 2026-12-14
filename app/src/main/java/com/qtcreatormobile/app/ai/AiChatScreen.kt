@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -65,6 +66,7 @@ import com.qtcreatormobile.aiclient.MessageBlock
 import com.qtcreatormobile.aiclient.ProviderConfig
 import com.qtcreatormobile.aiclient.ProviderPresets
 import com.qtcreatormobile.app.ide.copyToClipboard
+import com.qtcreatormobile.app.ide.IdeIcons
 import java.util.UUID
 import java.io.File
 
@@ -100,6 +102,12 @@ fun AiChatScreen(
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                Icon(
+                    IdeIcons.aiAssistant,
+                    contentDescription = "Assistente IA",
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
                 Column(modifier = Modifier.weight(1f).clickable { showProviders = true }) {
                     Text("Assistente IA", style = MaterialTheme.typography.titleMedium)
                     Text(
