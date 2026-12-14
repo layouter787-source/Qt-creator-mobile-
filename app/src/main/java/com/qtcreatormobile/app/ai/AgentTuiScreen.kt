@@ -63,6 +63,7 @@ fun AgentTuiScreen(
     var nativeSession by remember(workspace.absolutePath) { mutableStateOf<TerminalShellSession?>(null) }
     var nativeLaunch by remember(workspace.absolutePath) { mutableStateOf<AgentInteractiveLaunch?>(null) }
     var nativeOpening by remember(workspace.absolutePath) { mutableStateOf(false) }
+    var nativeFinished by remember(workspace.absolutePath) { mutableStateOf(false) }
     val nativeModifiers = remember(nativeSession?.id) { TerminalModifierState() }
     val nativeStatusFlow = remember(nativeSession?.id) {
         nativeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(
@@ -82,11 +83,12 @@ fun AgentTuiScreen(
 
     LaunchedEffect(nativeSession?.id, nativeStatus.running, nativeStatus.exitCode) {
         val launch = nativeLaunch
-        if (nativeSession != null && launch != null && !nativeStatus.running && nativeStatus.exitCode != null) {
+        if (nativeSession != null && launch != null && !nativeStatus.running &&
+            nativeStatus.exitCode != null && !nativeFinished
+        ) {
             viewModel.finishInteractiveLaunch(launch, nativeStatus.exitCode)
             onWorkspaceChanged()
-            nativeSession = null
-            nativeLaunch = null
+            nativeFinished = true
         }
     }
 
@@ -116,7 +118,8 @@ fun AgentTuiScreen(
                         val launch = nativeLaunch
                         nativeSession = null
                         nativeLaunch = null
-                        if (launch != null) viewModel.finishInteractiveLaunch(launch, null)
+                        if (launch != null && !nativeFinished) viewModel.finishInteractiveLaunch(launch, null)
+                        nativeFinished = false
                         onWorkspaceChanged()
                         if (current != null) scope.launch(Dispatchers.IO) { current.close() }
                     },
@@ -181,9 +184,14 @@ fun AgentTuiScreen(
                 )
                 if (!nativeStatus.running) {
                     OutlinedButton(onClick = {
+                        val current = nativeSession
+                        if (!nativeFinished) nativeLaunch?.let {
+                            viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode)
+                        }
                         nativeSession = null
-                        nativeLaunch?.let { viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode) }
                         nativeLaunch = null
+                        nativeFinished = false
+                        if (current != null) scope.launch(Dispatchers.IO) { current.close() }
                     }) { Text("Voltar") }
                 }
             }
@@ -225,6 +233,7 @@ fun AgentTuiScreen(
                     onClick = {
                         val launch = viewModel.createInteractiveLaunch(workspace) ?: return@OutlinedButton
                         nativeLaunch = launch
+                        nativeFinished = false
                         nativeOpening = true
                         scope.launch {
                             runCatching {
@@ -241,6 +250,7 @@ fun AgentTuiScreen(
                             }.onFailure { error ->
                                 viewModel.finishInteractiveLaunch(launch, null)
                                 nativeLaunch = null
+                                nativeFinished = false
                                 nativeOpening = false
                                 viewModel.reportInteractiveLaunchError(
                                     error.message ?: error.javaClass.simpleName,
