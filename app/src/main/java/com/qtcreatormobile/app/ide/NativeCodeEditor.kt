@@ -845,7 +845,7 @@ internal class NativeCodeEditorController(
     private fun updateCurrentLine(lineStart: Int, source: String) {
         val editable = editText.text ?: return
         editable.getSpans(0, editable.length, NativeCurrentLineSpan::class.java).forEach(editable::removeSpan)
-        val end = source.indexOf('\\n', lineStart).let { if (it < 0) source.length else it }
+        val end = source.indexOf('\n', lineStart).let { if (it < 0) source.length else it }
         if (end > lineStart) {
             editable.setSpan(NativeCurrentLineSpan(0x0BFFFFFF), lineStart, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
