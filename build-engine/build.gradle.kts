@@ -35,3 +35,33 @@ tasks.withType<Test>().configureEach {
         showStackTraces = true
     }
 }
+
+// Compila e executa, no host Linux, os testes do nucleo C++ do terminal (PTY) em app/src/main/cpp.
+// O nucleo nao depende de JNI, entao roda aqui e cobre: ida-e-volta de dados, codigo de saida, falha
+// de exec reportada, fechamento rapido e a regressao do deadlock (escrita que nunca bloqueia para
+// sempre). Fica ligado a ':build-engine:test' para a CI existente o executar sem mudar o workflow.
+// Sem g++ ou fora do Linux a tarefa e simplesmente ignorada.
+val ptyCoreHostTest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Compila e roda os testes do nucleo C++ do PTY no host Linux."
+    val cppDir = rootProject.file("app/src/main/cpp")
+    val outputDir = layout.buildDirectory.dir("pty-host-test").get().asFile
+    inputs.files(fileTree(cppDir) { include("pty_core.h", "pty_core.cpp", "pty_core_test.cpp") })
+    outputs.dir(outputDir)
+    workingDir = cppDir
+    commandLine(
+        "bash", "-c",
+        "set -euo pipefail; mkdir -p '${outputDir.absolutePath}'; " +
+            "g++ -std=c++17 -O1 -Wall -Wextra -pthread pty_core.cpp pty_core_test.cpp -o '${outputDir.absolutePath}/pty_core_test'; " +
+            "timeout 180 '${outputDir.absolutePath}/pty_core_test'",
+    )
+    onlyIf {
+        System.getProperty("os.name").lowercase().contains("linux") &&
+            runCatching { ProcessBuilder("sh", "-c", "command -v g++ >/dev/null 2>&1").start().waitFor() == 0 }
+                .getOrDefault(false)
+    }
+}
+
+tasks.named("test") {
+    dependsOn(ptyCoreHostTest)
+}
