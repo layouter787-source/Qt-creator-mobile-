@@ -65,6 +65,45 @@ class QBuildNativeModuleCompilerTest {
     }
 
     @Test
+    fun `links native module dependencies before the consuming application`() {
+        val root = Files.createTempDirectory("qbuild-native-dependencies").toFile()
+        val coreRoot = File(root, "core")
+        val coreCpp = File(coreRoot, "src/main/cpp").apply { mkdirs() }
+        val coreInclude = File(coreCpp, "include").apply { mkdirs() }
+        File(coreInclude, "core_api.h").writeText("#pragma once\nint core_value();")
+        File(coreCpp, "core.cpp").writeText("#include \"core_api.h\"\nint core_value() { return 7; }")
+
+        val appRoot = File(root, "app")
+        val appCpp = File(appRoot, "src/main/cpp").apply { mkdirs() }
+        File(appCpp, "main.cpp").writeText("#include \"core_api.h\"\nint app_value() { return core_value(); }")
+
+        val coreSources = QBuildModuleSourceScanner.scan(
+            root, BuildModule("core", "core", BuildModuleType.NATIVE_LIBRARY),
+        )
+        val appSources = QBuildModuleSourceScanner.scan(
+            root, BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        )
+        val outputs = linkedMapOf(
+            "core" to QBuildModuleOutput("core", File(root, ".qbuild/core/classes"), coreSources, coreRoot),
+            "app" to QBuildModuleOutput("app", File(root, ".qbuild/app/classes"), appSources, appRoot),
+        )
+        val runner = RecordingRunner()
+
+        val result = QBuildNativeModuleCompiler(runner).compile(
+            outputs,
+            NdkConfig("/ndk/bin/clang", "/ndk/sysroot", "arm64-v8a", 26),
+            File(root, ".qbuild-native"),
+            moduleDependencies = mapOf("app" to listOf("core")),
+        )
+
+        assertTrue(result.succeeded)
+        assertEquals(4, runner.commands.size)
+        assertTrue(runner.commands[2].contains(coreInclude.absolutePath))
+        assertTrue(runner.commands[3].contains(result.moduleOutputs.getValue("core").sharedLibrary.absolutePath))
+        assertTrue(result.moduleOutputs.getValue("app").sharedLibrary.isFile)
+    }
+
+    @Test
     fun `stops before linking when native compilation fails`() {
         val root = Files.createTempDirectory("qbuild-native-fail").toFile()
         File(root, "app/src/main/cpp").apply { mkdirs() }
