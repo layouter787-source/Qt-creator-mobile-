@@ -84,7 +84,7 @@ import com.qtcreatormobile.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
 import java.io.File
 
-private enum class Panel { NONE, FILES, SEARCH, BUILD }
+private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, BUILD }
 
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
@@ -118,7 +118,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     // CodeAssist's compact layout keeps a 56 dp strip of the editor visible when the
     // left project drawer is open; the drawer itself never exceeds 320 dp.
     val drawerWidth = (configuration.screenWidthDp - 56f).coerceAtLeast(0f).coerceAtMost(320f).dp
-    val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH
+    val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE
     val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
     val drawerOffset by animateDpAsState(if (drawerVisible) drawerWidth else 0.dp, label = "workspacePushDrawer")
@@ -176,7 +176,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     // by the editor. A horizontal swipe inside an open panel closes it.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH
+                        val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE
                         val canOpenLeft = !leftOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= drawerEdgeSwipePx
                         val canCloseLeft = leftOpen && down.position.x <= drawerWidthPx
                         val canOpenRight = !aiOpen && !leftOpen && panel != Panel.BUILD &&
@@ -490,8 +490,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onClose = { panel = Panel.NONE },
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            if (panel == Panel.FILES) {
-                                FileTreePanel(
+                            when (panel) {
+                                Panel.FILES -> FileTreePanel(
                                     state = state,
                                     project = project,
                                     listState = fileTreeListState,
@@ -505,8 +505,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     onManageModules = { moduleManagerOpen = true },
                                     onRevealModule = viewModel::revealDirectory,
                                 )
-                            } else {
-                                SearchPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                                Panel.SEARCH -> SearchPanel(viewModel, state, onClose = { panel = Panel.NONE })
+                                Panel.STRUCTURE -> StructurePanel(
+                                    handle = handle,
+                                    state = state,
+                                    editRevision = historyTick,
+                                    onNavigate = { panel = Panel.NONE },
+                                )
+                                else -> Unit
                             }
                         }
                     }
@@ -1053,6 +1059,7 @@ private fun WorkspaceSidebarHeader(
     ) {
         WorkspaceSidebarTab(IdeIcons.folder, "Ficheiros", selected == Panel.FILES) { onSelect(Panel.FILES) }
         WorkspaceSidebarTab(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH) { onSelect(Panel.SEARCH) }
+        WorkspaceSidebarTab(IdeIcons.code, "Estrutura", selected == Panel.STRUCTURE) { onSelect(Panel.STRUCTURE) }
         Spacer(Modifier.weight(1f))
         WorkspaceToolbarButton(
             IdeIcons.close,
@@ -1814,6 +1821,109 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(hit.file, hit.line); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
                         Text("${ProjectFiles.relativePath(project, hit.file)}:${hit.line}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(hit.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class OutlineKind { TYPE, FUNCTION }
+
+private data class OutlineEntry(
+    val name: String,
+    val kind: OutlineKind,
+    val line: Int,
+)
+
+private fun parseLocalOutline(source: String): List<OutlineEntry> {
+    val typePattern = Regex(
+        """^\\s*(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|annotation|static|export|default|partial)\\s+)*(?:enum\\s+class|annotation\\s+class|fun\\s+interface|class|interface|object|enum|struct|record|union|namespace|typealias)\\s+([A-Za-z_$][\\w$]*)"""
+    )
+    val kotlinPattern = Regex(
+        """^\\s*(?:(?:public|private|protected|internal|open|override|suspend|inline|operator|infix|tailrec|external)\\s+)*fun\\s+(?:<[^>]+>\\s*)?(?:[A-Za-z_$][\\w$<>?.]*\\.)?([A-Za-z_$][\\w$]*)"""
+    )
+    val scriptPattern = Regex(
+        """^\\s*(?:(?:export|default|async)\\s+)*(?:function\\*?|def|fn|func)\\s+([A-Za-z_$][\\w$]*)"""
+    )
+    val methodPattern = Regex(
+        """^\\s*(?:(?:public|private|protected|internal|static|final|abstract|virtual|inline|extern|constexpr|synchronized|native|default|override|async)\\s+)*(?:[A-Za-z_$][\\w$:<>,.?*\\[\\]&]*\\s+)+([A-Za-z_$][\\w$]*)\\s*\\("""
+    )
+    val controlWords = setOf("if", "for", "while", "switch", "catch", "when", "return", "throw", "new", "synchronized")
+    val result = mutableListOf<OutlineEntry>()
+    source.lineSequence().take(10_000).forEachIndexed { index, raw ->
+        val line = raw.substringBefore("//").trimEnd()
+        val matchType = typePattern.find(line)
+        when {
+            matchType != null -> result += OutlineEntry(matchType.groupValues[1], OutlineKind.TYPE, index + 1)
+            kotlinPattern.find(line) != null -> {
+                val name = kotlinPattern.find(line)!!.groupValues[1]
+                result += OutlineEntry(name, OutlineKind.FUNCTION, index + 1)
+            }
+            scriptPattern.find(line) != null -> {
+                val name = scriptPattern.find(line)!!.groupValues[1]
+                result += OutlineEntry(name, OutlineKind.FUNCTION, index + 1)
+            }
+            methodPattern.find(line) != null -> {
+                val name = methodPattern.find(line)!!.groupValues[1]
+                if (name !in controlWords) result += OutlineEntry(name, OutlineKind.FUNCTION, index + 1)
+            }
+        }
+    }
+    return result
+}
+
+@Composable
+private fun StructurePanel(
+    handle: EditorHandle,
+    state: IdeUiState,
+    editRevision: Int,
+    onNavigate: () -> Unit,
+) {
+    val file = state.activeFile
+    val source = file?.let { handle.currentText(it.absolutePath) } ?: state.activeText
+    val entries = remember(file?.absolutePath, source, editRevision) { parseLocalOutline(source) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("ESTRUTURA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text(entries.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        when {
+            file == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Abra um ficheiro para ver a estrutura.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            entries.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Nenhuma declaração reconhecida neste ficheiro.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(entries, key = { "${it.line}:${it.name}:${it.kind}" }) { entry ->
+                    Row(
+                        Modifier.fillMaxWidth().height(40.dp)
+                            .clickable { handle.goToLine(entry.line); onNavigate() }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (entry.kind == OutlineKind.TYPE) IdeIcons.packageBox else IdeIcons.code,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                            tint = if (entry.kind == OutlineKind.TYPE) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            entry.name,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(entry.line.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                     }
                 }
             }
