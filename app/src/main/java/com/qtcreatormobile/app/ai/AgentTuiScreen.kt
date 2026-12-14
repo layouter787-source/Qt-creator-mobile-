@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -273,7 +273,7 @@ fun AgentTuiScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor")
             }
             Column(Modifier.weight(1f)) {
-                Text("Agente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("AMATCH AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(workspace.name.ifBlank { "Workspace" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -530,27 +530,38 @@ fun AgentTuiScreen(
             }
         }
 
-        OutlinedTextField(
-            value = state.input,
-            onValueChange = viewModel::setInput,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            minLines = 1,
-            maxLines = 4,
-            placeholder = { Text("Escreve uma mensagem…") },
-            enabled = !state.running,
-            shape = RoundedCornerShape(24.dp),
-        )
         val agentReady = if (state.autoMode) {
             state.providers.any { it.available && it.authenticated == true }
         } else {
             selected?.available == true && selected.authenticated == true
         }
-        Button(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !state.running && state.input.isNotBlank() && agentReady,
-            onClick = { viewModel.send(workspace) },
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
         ) {
-            Text(if (state.running) "A executar…" else "Enviar tarefa ao agente")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                OutlinedTextField(
+                    value = state.input,
+                    onValueChange = viewModel::setInput,
+                    modifier = Modifier.weight(1f),
+                    minLines = 1,
+                    maxLines = 4,
+                    placeholder = { Text("Mensagem para o agente…") },
+                    enabled = !state.running,
+                    shape = RoundedCornerShape(24.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = { viewModel.send(workspace) },
+                    enabled = !state.running && state.input.isNotBlank() && agentReady,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar mensagem")
+                }
+            }
         }
     }
     }
