@@ -124,6 +124,43 @@ class WorkspaceGitManagerTest {
         assertTrue(failure.message.orEmpty().contains("alterações locais"))
     }
 
+    @Test
+    fun stageAllRefusesUntrackedEnvironmentSecrets() {
+        File(repo, ".env").writeText("API_TOKEN=do-not-commit\n")
+        val failure = assertFailsWith<IllegalArgumentException> {
+            manager.stageAll(repo)
+        }
+        assertTrue(failure.message.orEmpty().contains("potencialmente sensível"))
+        assertFalse(commandStatus(repo).contains(".env"))
+    }
+
+    @Test
+    fun commitRefusesSensitiveFilesAlreadyInStaging() {
+        File(repo, "release-signing.jks").writeText("not a real keystore")
+        command(repo, "add", "--", "release-signing.jks")
+        val failure = assertFailsWith<IllegalArgumentException> {
+            manager.commit(repo, "Do not commit secrets")
+        }
+        assertTrue(failure.message.orEmpty().contains("potencialmente sensível"))
+    }
+
+    @Test
+    fun displayedRemoteUrlsRedactEmbeddedCredentials() {
+        command(repo, "remote", "add", "origin", "https://user:secret-token@github.com/example/repo.git")
+        val remotes = manager.inspect(repo).getOrThrow().remotes.joinToString("\n")
+        assertTrue(remotes.contains("[credentials]@"))
+        assertFalse(remotes.contains("secret-token"))
+        assertFalse(remotes.contains("user:"))
+    }
+
+    private fun commandStatus(directory: File): String {
+        val process = ProcessBuilder("git", "-C", directory.absolutePath, "status", "--porcelain")
+            .redirectErrorStream(true).start()
+        val text = process.inputStream.bufferedReader().use { it.readText() }
+        check(process.waitFor() == 0)
+        return text
+    }
+
     private fun findSystemGit(): File {
         val paths = (System.getenv("PATH") ?: "").split(File.pathSeparator)
         return paths.asSequence().map { File(it, "git") }.firstOrNull { it.isFile && it.canExecute() }
