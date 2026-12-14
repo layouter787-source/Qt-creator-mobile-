@@ -403,25 +403,115 @@ internal class NativeCodeEditorController(
 
     fun replaceCurrent(value: String) {
         if (searchQuery.isBlank()) return
-        val start = selectionStart
-        val end = selectionEnd
-        val selected = text.substring(start.coerceAtMost(end), end.coerceAtLeast(start))
-        if (!selected.equals(searchQuery, ignoreCase = searchIgnoreCase)) {
+        val start = minOf(selectionStart, selectionEnd)
+        val end = maxOf(selectionStart, selectionEnd)
+        val selected = text.substring(start, end)
+        val isMatch = if (searchRegex) {
+            runCatching {
+                Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                    .matches(selected)
+            }.getOrDefault(false)
+        } else {
+            selected.equals(searchQuery, ignoreCase = searchIgnoreCase) &&
+                (!searchWholeWord || isWholeWord(text, start, end))
+        }
+        if (!isMatch) {
             findNext()
             return
         }
-        editText.text?.replace(start, end, value)
-        val next = (start + value.length).coerceAtMost(text.length)
+        val inserted = if (searchRegex) {
+            runCatching {
+                Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                    .replaceFirst(selected, value)
+            }.getOrDefault(value)
+        } else value
+        editText.text?.replace(start, end, inserted)
+        val next = (start + inserted.length).coerceAtMost(text.length)
         editText.setSelection(next)
+        findNext()
     }
 
     fun replaceAll(value: String) {
         if (searchQuery.isBlank()) return
         val source = text
-        val replaced = if (searchRegex) runCatching {
-            Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()).replace(source, value)
-        }.getOrElse { source } else source.replace(searchQuery, value, ignoreCase = searchIgnoreCase)
-        if (source != replaced) setText(replaced)
+        val ranges = if (searchRegex) {
+            runCatching {
+                Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                    .findAll(source)
+                    .map { it.range.first until (it.range.last + 1) }
+                    .filter { !searchWholeWord || isWholeWord(source, it.first, it.last + 1) }
+                    .toList()
+            }.getOrDefault(emptyList())
+        } else {
+            buildList {
+                var cursor = 0
+                while (cursor <= source.length - searchQuery.length) {
+                    val found = source.indexOf(searchQuery, cursor, ignoreCase = searchIgnoreCase)
+                    if (found < 0) break
+                    val end = found + searchQuery.length
+                    if (!searchWholeWord || isWholeWord(source, found, end)) add(found until end)
+                    cursor = found + maxOf(1, searchQuery.length)
+                }
+            }
+        }
+        if (ranges.isEmpty()) return
+        val builder = StringBuilder(source)
+        ranges.asReversed().forEach { range ->
+            val matched = source.substring(range.first, range.last + 1)
+            val inserted = if (searchRegex) {
+                runCatching {
+                    Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                        .replaceFirst(matched, value)
+                }.getOrDefault(value)
+            } else value
+            builder.replace(range.first, range.last + 1, inserted)
+        }
+        val next = builder.toString()
+        if (source != next) setText(next)
+    }
+
+    fun completionSuggestions(limit: Int = 18): List<String> {
+        val source = text
+        if (source.length > 500_000) return emptyList()
+        val cursor = selectionStart.coerceIn(0, source.length)
+        var prefixStart = cursor
+        while (prefixStart > 0) {
+            val c = source[prefixStart - 1]
+            if (!(c.isLetterOrDigit() || c == '_')) break
+            prefixStart--
+        }
+        if (prefixStart == cursor) return emptyList()
+        val prefix = source.substring(prefixStart, cursor)
+        if (prefix.length < 2) return emptyList()
+        val extension = if (fileName.equals("CMakeLists.txt", true)) "cmake"
+            else fileName.substringAfterLast('.', "").lowercase()
+        val words = LinkedHashSet<String>()
+        words.addAll(keywordsFor(extension))
+        val identifiers = Regex("[A-Za-z_][A-Za-z0-9_]*")
+        identifiers.findAll(source).take(20_000).forEach { match ->
+            val word = match.value
+            if (word != prefix && word.startsWith(prefix, ignoreCase = true)) words.add(word)
+        }
+        return words.asSequence()
+            .filter { it != prefix && it.startsWith(prefix, ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+            .sortedWith(compareBy<String>({ !it.startsWith(prefix) }, { it.length }, { it.lowercase() }))
+            .take(limit.coerceIn(1, 50))
+            .toList()
+    }
+
+    fun applyCompletion(completion: String) {
+        if (completion.isBlank()) return
+        val cursor = selectionStart.coerceIn(0, text.length)
+        val selectionEnd = selectionEnd.coerceIn(cursor, text.length)
+        var prefixStart = cursor
+        while (prefixStart > 0) {
+            val c = text[prefixStart - 1]
+            if (!(c.isLetterOrDigit() || c == '_')) break
+            prefixStart--
+        }
+        editText.text?.replace(prefixStart, selectionEnd, completion)
+        editText.setSelection((prefixStart + completion.length).coerceIn(0, text.length))
     }
 
     fun stopFind() {
