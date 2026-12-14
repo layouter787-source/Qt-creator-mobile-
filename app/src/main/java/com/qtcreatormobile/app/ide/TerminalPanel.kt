@@ -1,10 +1,10 @@
 package com.qtcreatormobile.app.ide
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,63 +13,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.File
-import java.io.InputStream
-import java.io.InputStreamReader
-import java.util.concurrent.atomic.AtomicReference
-
-private data class TerminalEntry(
-    val id: Long,
-    val channel: String,
-    val value: String,
-)
+import org.connectbot.terminal.Terminal
 
 @Composable
 internal fun TerminalPanel(
@@ -78,207 +52,125 @@ internal fun TerminalPanel(
     onOpenProject: ((File) -> Unit)? = null,
     onCommandFinished: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
-    val toolchainRoot = remember { File(appContext.filesDir, "toolchain") }
-    val toolchainBins = remember(toolchainRoot.absolutePath) {
-        listOf(
-            File(toolchainRoot, "cpp/usr/bin"),
-            File(toolchainRoot, "java/usr/lib/jvm/java-25-openjdk/bin"),
-            File(toolchainRoot, "kotlin/bin"),
-            File(toolchainRoot, "packaging/bin"),
-        ).filter { it.isDirectory }
+    val scope = rememberCoroutineScope()
+    val workspaceKey = remember(projectRoot.absolutePath) {
+        runCatching { projectRoot.canonicalPath }.getOrDefault(projectRoot.absolutePath)
     }
-    val entries = remember { mutableStateListOf<TerminalEntry>() }
-    val listState = rememberLazyListState()
-    val processRef = remember { AtomicReference<Process?>(null) }
-    var commandJob by remember { mutableStateOf<Job?>(null) }
-    var command by remember { mutableStateOf("") }
-    var directory by remember(projectRoot.absolutePath) {
-        mutableStateOf(runCatching { projectRoot.canonicalFile }.getOrDefault(projectRoot.absoluteFile))
+    val sessionsFlow = remember(workspaceKey) {
+        TerminalSessionRegistry.observe(File(workspaceKey))
     }
-    var running by remember { mutableStateOf(false) }
-    var lastExitCode by remember { mutableStateOf<Int?>(null) }
-    var nextId by remember { mutableStateOf(0L) }
-    val history = remember { mutableStateListOf<String>() }
-    var historyIndex by remember { mutableIntStateOf(-1) }
+    val sessions by sessionsFlow.collectAsStateWithLifecycle()
+    val latestWorkspaceChanged by rememberUpdatedState(onCommandFinished)
+    var activeSessionId by remember(workspaceKey) { mutableStateOf<String?>(null) }
+    var startupError by remember(workspaceKey) { mutableStateOf<String?>(null) }
+    var creatingSession by remember { mutableStateOf(false) }
 
-    fun append(channel: String, value: String) {
-        nextId += 1
-        entries.add(TerminalEntry(nextId, channel, value))
-        if (entries.size > 2500) entries.removeAt(0)
-    }
-
-    fun stopProcess() {
-        processRef.getAndSet(null)?.let { process ->
-            runCatching { process.destroy() }
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                        process.destroyForcibly()
-                    }
+    LaunchedEffect(workspaceKey) {
+        startupError = null
+        runCatching {
+            withContext(Dispatchers.IO) {
+                TerminalSessionRegistry.ensureDefault(
+                    appContext,
+                    File(workspaceKey),
+                ) {
+                    latestWorkspaceChanged()
                 }
             }
+        }.onFailure { error ->
+            startupError = error.message ?: error.javaClass.simpleName
         }
-        commandJob?.cancel()
-        commandJob = null
-        running = false
     }
 
-    fun execute(rawCommand: String = command) {
-        val requested = rawCommand.trim()
-        if (requested.isEmpty() || running) return
-        val startDirectory = directory
-        command = ""
-        history.add(requested)
-        if (history.size > 100) history.removeAt(0)
-        historyIndex = -1
-        append("COMMAND", "${startDirectory.absolutePath}  $ $requested")
-        running = true
-        lastExitCode = null
+    LaunchedEffect(sessions, activeSessionId) {
+        if (sessions.isNotEmpty() && sessions.none { it.id == activeSessionId }) {
+            activeSessionId = sessions.first().id
+        }
+    }
 
-        commandJob = scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    coroutineScope {
-                        val script = "cd \"\$1\" || exit 126; eval \"\$2\"; __qtcm_exit=\$?; printf '\\n__QTCM_CWD__%s\\n' \"\$PWD\"; exit \"\$__qtcm_exit\""
-                        val builder = ProcessBuilder(
-                            "/system/bin/sh",
-                            "-c",
-                            script,
-                            "qtcm",
-                            startDirectory.absolutePath,
-                            requested,
-                        ).directory(startDirectory)
-                        val environment = builder.environment()
-                        val inheritedPath = environment["PATH"].orEmpty()
-                        val mergedPath = (toolchainBins.map { it.absolutePath } + inheritedPath.split(File.pathSeparator))
-                            .filter { it.isNotBlank() }
-                            .distinct()
-                        environment["PATH"] = mergedPath.joinToString(File.pathSeparator)
-                        val javaHome = File(toolchainRoot, "java/usr/lib/jvm/java-25-openjdk")
-                        if (javaHome.isDirectory) environment["JAVA_HOME"] = javaHome.absolutePath
-                        val nativeLibraryDirs = listOf(
-                            File(toolchainRoot, "cpp/usr/lib"),
-                            File(javaHome, "lib"),
-                            File(javaHome, "lib/server"),
-                        ).filter { it.isDirectory }
-                        if (nativeLibraryDirs.isNotEmpty()) {
-                            val inheritedLibraries = environment["LD_LIBRARY_PATH"].orEmpty()
-                            environment["LD_LIBRARY_PATH"] =
-                                (nativeLibraryDirs.map { it.absolutePath } + inheritedLibraries.split(File.pathSeparator))
-                                    .filter { it.isNotBlank() }
-                                    .distinct()
-                                    .joinToString(File.pathSeparator)
-                        }
-                        environment["TERM"] = "dumb"
-                        environment["TMPDIR"] = appContext.cacheDir.absolutePath
-                        val process = builder.start()
-                        processRef.set(process)
-                        val detectedDirectory = AtomicReference<String?>(null)
+    val activeSession = sessions.firstOrNull { it.id == activeSessionId }
+        ?: sessions.firstOrNull()
+    val activeStatusFlow = remember(activeSession?.id) {
+        activeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
+    }
+    val activeStatus by activeStatusFlow.collectAsStateWithLifecycle()
+    val projectManifestExists = remember(workspaceKey) {
+        File(workspaceKey, "qtcm.project.yaml").isFile
+    }
 
-                        suspend fun collect(stream: InputStream, channel: String) {
-                            withContext(Dispatchers.IO) {
-                                BufferedReader(InputStreamReader(stream)).use { reader ->
-                                    while (true) {
-                                        val line = reader.readLine() ?: break
-                                        if (channel == "STDOUT" && line.startsWith("__QTCM_CWD__")) {
-                                            detectedDirectory.set(line.removePrefix("__QTCM_CWD__"))
-                                        } else {
-                                            withContext(Dispatchers.Main.immediate) { append(channel, line) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        val stdout = async(Dispatchers.IO) { collect(process.inputStream, "STDOUT") }
-                        val stderr = async(Dispatchers.IO) { collect(process.errorStream, "STDERR") }
-                        val exitCode = process.waitFor()
-                        stdout.await()
-                        stderr.await()
-                        val updatedDirectory = detectedDirectory.get()?.let { path ->
-                            runCatching { File(path).canonicalFile }.getOrNull()
-                        }?.takeIf { it.isDirectory }
-                        Triple(exitCode, updatedDirectory, process)
+    fun createNewSession() {
+        if (creatingSession || sessions.size >= TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE) return
+        creatingSession = true
+        startupError = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    TerminalSessionRegistry.createSession(
+                        appContext,
+                        File(workspaceKey),
+                    ) {
+                        latestWorkspaceChanged()
                     }
                 }
-                processRef.compareAndSet(result.third, null)
-                directory = result.second ?: directory
-                lastExitCode = result.first
-                append("EXIT", "Processo terminado com código ${result.first}.")
-            } catch (error: Exception) {
-                if (error !is kotlinx.coroutines.CancellationException) {
-                    append("STDERR", error.message ?: "Não foi possível iniciar o comando.")
-                    lastExitCode = 126
-                }
-            } finally {
-                processRef.set(null)
-                running = false
-                commandJob = null
-                onCommandFinished()
+            }.onSuccess { session ->
+                if (session != null) activeSessionId = session.id
+                else startupError = "Limite de sessões atingido."
+            }.onFailure { error ->
+                startupError = error.message ?: error.javaClass.simpleName
             }
+            creatingSession = false
         }
-    }
-
-    val suggestions = remember(command, directory, toolchainBins) {
-        terminalCompletions(command, directory, toolchainBins)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            commandJob?.cancel()
-            processRef.getAndSet(null)?.let { runCatching { it.destroy() } }
-        }
-    }
-
-    LaunchedEffect(entries.size) {
-        if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex)
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 5.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Terminal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Terminal", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
             Text(
                 when {
-                    running -> "A executar"
-                    lastExitCode == null -> "Pronto"
-                    lastExitCode == 0 -> "Concluído"
-                    else -> "Código $lastExitCode"
+                    creatingSession -> "A abrir sessão"
+                    activeStatus.running -> "Shell ativa"
+                    activeStatus.error != null -> "Erro"
+                    activeStatus.exitCode != null -> "Exit " + activeStatus.exitCode
+                    activeSession == null -> "A preparar"
+                    else -> "Pronta"
                 },
                 color = when {
-                    running -> MaterialTheme.colorScheme.primary
-                    lastExitCode == 0 -> Color(0xFF66C58B)
-                    lastExitCode != null -> Color(0xFFE58A8A)
+                    activeStatus.running -> MaterialTheme.colorScheme.primary
+                    activeStatus.error != null -> MaterialTheme.colorScheme.error
+                    activeStatus.exitCode == 0 -> MaterialTheme.colorScheme.tertiary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 style = MaterialTheme.typography.labelSmall,
             )
-            if (running) {
-                Spacer(Modifier.width(8.dp))
+            if (creatingSession || (activeSession == null && startupError == null)) {
+                Spacer(Modifier.width(7.dp))
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
             if (onOpenProject != null) {
                 IconButton(
-                    onClick = { onOpenProject.invoke(directory) },
-                    enabled = File(directory, "qtcm.project.yaml").isFile,
+                    onClick = { onOpenProject.invoke(File(workspaceKey)) },
+                    enabled = projectManifestExists,
                 ) {
-                    Icon(IdeIcons.folder, contentDescription = "Abrir pasta atual como projeto")
+                    Icon(IdeIcons.folder, contentDescription = "Abrir este projeto")
                 }
             }
-            IconButton(onClick = { entries.clear() }) {
-                Icon(IdeIcons.delete, contentDescription = "Limpar terminal")
+            IconButton(
+                onClick = { activeSession?.emulator?.clearScreen() },
+                enabled = activeSession != null,
+            ) {
+                Icon(IdeIcons.delete, contentDescription = "Limpar ecrã do terminal")
             }
-            if (running) {
-                IconButton(onClick = { stopProcess() }) {
-                    Icon(IdeIcons.stop, contentDescription = "Interromper processo", tint = MaterialTheme.colorScheme.error)
-                }
+            IconButton(
+                onClick = { activeSession?.interrupt() },
+                enabled = activeSession != null && activeStatus.running,
+            ) {
+                Icon(IdeIcons.stop, contentDescription = "Enviar Ctrl+C")
             }
             IconButton(onClick = onClose) {
                 Icon(IdeIcons.close, contentDescription = "Fechar terminal")
@@ -286,63 +178,145 @@ internal fun TerminalPanel(
         }
 
         Text(
-            directory.absolutePath,
+            workspaceKey,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth()
-                .background(Color(0xFF111318), RoundedCornerShape(10.dp))
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (entries.isEmpty()) {
-                Text(
-                    "Terminal do projeto. Escreve um comando abaixo. Exemplo: ls, pwd, find . -type f",
-                    color = Color(0xFF8993A4),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+            sessions.forEachIndexed { index, session ->
+                FilterChip(
+                    selected = session.id == activeSession?.id,
+                    onClick = { activeSessionId = session.id },
+                    label = {
+                        Text(
+                            "Shell " + (index + 1),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
                 )
-            } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(entries, key = { it.id }) { entry ->
-                        val color = when (entry.channel) {
-                            "COMMAND" -> Color(0xFF8FC7FF)
-                            "STDERR" -> Color(0xFFFF8D8D)
-                            "EXIT" -> if (entry.value.endsWith("0.")) Color(0xFF7ED69C) else Color(0xFFFFBE78)
-                            else -> Color(0xFFD4D9E2)
+            }
+            TextButton(
+                onClick = { createNewSession() },
+                enabled = !creatingSession && sessions.size < TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text("+ Sessão")
+            }
+            if (sessions.size > 1 && activeSession != null) {
+                TextButton(
+                    onClick = {
+                        val closingId = activeSession.id
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                TerminalSessionRegistry.closeSession(File(workspaceKey), closingId)
+                            }
                         }
-                        SelectionContainer {
-                            Text(
-                                entry.value,
-                                color = color,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                lineHeight = 15.sp,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                            )
-                        }
-                    }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text("Fechar sessão")
                 }
             }
         }
 
-        if (suggestions.isNotEmpty() && command.isNotBlank()) {
+        if (activeStatus.error != null) {
+            Text(
+                activeStatus.error.orEmpty(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        startupError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Surface(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            color = Color(0xFF111318),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            when {
+                activeSession != null -> Terminal(
+                    terminalEmulator = activeSession.emulator,
+                    modifier = Modifier.fillMaxSize(),
+                    initialFontSize = 11.sp,
+                    minFontSize = 7.sp,
+                    maxFontSize = 22.sp,
+                    backgroundColor = Color(0xFF111318),
+                    foregroundColor = Color(0xFFD7DCE5),
+                    keyboardEnabled = true,
+                    showSoftKeyboard = true,
+                )
+                startupError != null -> Box(
+                    modifier = Modifier.fillMaxSize().padding(18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "Não foi possível iniciar o terminal.",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            startupError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                startupError = null
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        TerminalSessionRegistry.ensureDefault(
+                                            appContext,
+                                            File(workspaceKey),
+                                        ) { latestWorkspaceChanged() }
+                                    }
+                                }.onFailure { startupError = it.message ?: it.javaClass.simpleName }
+                            }
+                        }) { Text("Tentar novamente") }
+                    }
+                }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("A preparar sessão PTY…", color = Color(0xFF9AA4B2))
+                }
+            }
+        }
+
+        if (activeSession != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                suggestions.forEach { candidate ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(7.dp),
-                        onClick = { command = candidate },
+                val quickKeys = listOf(
+                    "ESC" to byteArrayOf(27),
+                    "TAB" to byteArrayOf(9),
+                    "CTRL+C" to byteArrayOf(3),
+                    "CTRL+D" to byteArrayOf(4),
+                    "CTRL+L" to byteArrayOf(12),
+                    "↑" to "\u001B[A".toByteArray(),
+                    "↓" to "\u001B[B".toByteArray(),
+                    "←" to "\u001B[D".toByteArray(),
+                    "→" to "\u001B[C".toByteArray(),
+                )
+                quickKeys.forEach { (label, bytes) ->
+                    OutlinedButton(
+                        onClick = { activeSession.sendControlBytes(bytes) },
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                        enabled = activeStatus.running,
                     ) {
                         Text(
-                            candidate,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            label,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                         )
@@ -351,112 +325,15 @@ internal fun TerminalPanel(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            OutlinedTextField(
-                value = command,
-                onValueChange = { command = it; historyIndex = -1 },
-                modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyUp) {
-                        false
-                    } else {
-                        when (event.key) {
-                            Key.Tab -> {
-                                if (suggestions.isEmpty()) false
-                                else { command = suggestions.first(); true }
-                            }
-                            Key.DirectionUp -> {
-                                if (history.isEmpty()) false
-                                else {
-                                    historyIndex = if (historyIndex < 0) history.lastIndex
-                                        else (historyIndex - 1).coerceAtLeast(0)
-                                    command = history[historyIndex]
-                                    true
-                                }
-                            }
-                            Key.DirectionDown -> {
-                                if (historyIndex < 0) false
-                                else {
-                                    val next = historyIndex + 1
-                                    if (next >= history.size) {
-                                        historyIndex = -1
-                                        command = ""
-                                    } else {
-                                        historyIndex = next
-                                        command = history[next]
-                                    }
-                                    true
-                                }
-                            }
-                            else -> false
-                        }
-                    }
-                },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                placeholder = { Text("Comando…", style = MaterialTheme.typography.bodySmall) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { execute() }),
-                enabled = !running,
-            )
-            IconButton(
-                onClick = { execute() },
-                enabled = command.isNotBlank() && !running,
-            ) {
-                Icon(IdeIcons.play, contentDescription = "Executar comando")
-            }
-        }
-        TextButton(
-            onClick = {
-                if (history.isNotEmpty()) {
-                    historyIndex = if (historyIndex < 0) history.lastIndex else (historyIndex - 1).coerceAtLeast(0)
-                    command = history[historyIndex]
-                }
+        Text(
+            when {
+                activeStatus.running -> "PTY · shell interativa · TERM=xterm-256color"
+                activeStatus.exitCode != null -> "Processo terminou com código " + activeStatus.exitCode + ". Cria outra sessão para continuar."
+                activeSession == null -> "Sem sessão ativa"
+                else -> "Sessão terminada"
             },
-            enabled = history.isNotEmpty() && !running,
-        ) {
-            Text("Comando anterior", style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-private fun terminalCompletions(value: String, directory: File, executableDirs: List<File>): List<String> {
-    val separator = value.lastIndexOf(' ')
-    val commandPrefix = if (separator >= 0) value.substring(0, separator + 1) else ""
-    val token = if (separator >= 0) value.substring(separator + 1).trim() else value.trim()
-    if (token.isBlank() && separator < 0) return emptyList()
-    val suffixes = linkedSetOf<String>()
-    val hasPath = token.contains('/')
-    val parent = if (hasPath) {
-        val prefix = token.substringBeforeLast('/', "")
-        File(directory, prefix.ifBlank { "." })
-    } else directory
-    val filePrefix = token.substringAfterLast('/')
-    parent.listFiles()?.asSequence()
-        ?.filter { it.name.startsWith(filePrefix, ignoreCase = true) }
-        ?.sortedBy { it.name.lowercase() }
-        ?.take(30)
-        ?.forEach { file ->
-            val suffix = if (file.isDirectory) "/" else ""
-            suffixes += (if (hasPath) token.substringBeforeLast('/') + "/" else "") + file.name + suffix
-        }
-    if (!hasPath && separator < 0) {
-        val builtins = setOf(
-            "alias", "bg", "break", "cd", "command", "continue", "echo", "eval", "exec",
-            "exit", "export", "false", "fg", "getopts", "hash", "jobs", "kill", "pwd",
-            "read", "readonly", "return", "set", "shift", "test", "times", "trap", "true",
-            "type", "ulimit", "umask", "unalias", "unset", "wait",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
         )
-        builtins.filter { it.startsWith(token, ignoreCase = true) }.forEach(suffixes::add)
-        (executableDirs + System.getenv("PATH").orEmpty().split(File.pathSeparator).map(::File)).forEach { path ->
-            path.listFiles()?.asSequence()
-                ?.filter { it.isFile && it.canExecute() && it.name.startsWith(token, ignoreCase = true) }
-                ?.take(40)?.forEach { suffixes += it.name }
-        }
     }
-    return suffixes.asSequence()
-        .map { commandPrefix + it }
-        .filter { it != value && it.removePrefix(commandPrefix).startsWith(token, ignoreCase = true) }
-        .distinct()
-        .take(12)
-        .toList()
 }
