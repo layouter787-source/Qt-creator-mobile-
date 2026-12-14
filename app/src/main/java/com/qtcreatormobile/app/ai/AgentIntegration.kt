@@ -161,7 +161,7 @@ class AgentContinuityStore(context: Context) {
             appendLine("Este pacote transfere o trabalho entre agentes; não contém a memória privada do agente anterior.")
             appendLine("Tarefa: " + task.optString("title"))
             appendLine("Estado: " + task.optString("status"))
-            appendLine("Agente anterior: " + task.optString("activeAgent", "desconhecido"))
+            appendLine("Agente anterior: " + task.optString("previousAgent").ifBlank { "nenhum" })
             appendLine("Agente atual: " + nextAgentId)
             appendLine("IDs de sessão conhecidos: " + sessions)
             appendLine()
@@ -307,9 +307,13 @@ object AgentInvocationFactory {
                 )
             }
             ExternalAgent.ANTIGRAVITY -> {
-                val continueArgs = if (resumeLatest) listOf("-c") else emptyList()
+                val resumeArgs = when {
+                    !sessionId.isNullOrBlank() -> listOf("--conversation", sessionId)
+                    resumeLatest -> listOf("--continue")
+                    else -> emptyList()
+                }
                 AgentInvocation(
-                    listOf(executable.absolutePath) + continueArgs +
+                    listOf(executable.absolutePath) + resumeArgs +
                         listOf("-p", prompt, "--output-format", "stream-json"),
                 )
             }
@@ -338,19 +342,31 @@ class AgentProcessRunner {
         val process = builder.start()
         activeProcess.set(process)
         try {
-            if (invocation.stdin != null) {
-                process.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    writer.write(invocation.stdin)
-                    writer.newLine()
-                    writer.flush()
-                }
-            } else {
-                runCatching { process.outputStream.close() }
-            }
             coroutineScope {
+                // Consumir stdout/stderr em paralelo com o envio da instrução evita bloquear
+                // quando o agente produz muitos eventos enquanto ainda lê o prompt.
                 val stdout = async(Dispatchers.IO) { drain(process.inputStream, "OUT", onLine) }
                 val stderr = async(Dispatchers.IO) { drain(process.errorStream, "ERR", onLine) }
+                val input = launch(Dispatchers.IO) {
+                    try {
+                        if (invocation.stdin != null) {
+                            process.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                                writer.write(invocation.stdin)
+                                writer.newLine()
+                                writer.flush()
+                            }
+                        } else {
+                            process.outputStream.close()
+                        }
+                    } catch (error: Exception) {
+                        if (process.isAlive) {
+                            onLine("ERR", "Falha ao enviar a instrução ao agente: " +
+                                (error.message ?: error.javaClass.simpleName))
+                        }
+                    }
+                }
                 val code = process.waitFor()
+                input.join()
                 stdout.await()
                 stderr.await()
                 code
