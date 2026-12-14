@@ -155,7 +155,8 @@ class QBuildJvmModuleCompiler(
                     javaPath = toolchain.javaPath,
                     androidJarPath = toolchain.androidJarPath,
                     classOutputDir = classesDirectory.absolutePath,
-                    classpathJars = compileClasspath,
+                    // javac runs after kotlinc and must see Kotlin classes emitted for this module.
+                    classpathJars = compileClasspath + classesDirectory,
                 )
                 val task = CompileTask(
                     id = "qbuild:${module.id}:java",
