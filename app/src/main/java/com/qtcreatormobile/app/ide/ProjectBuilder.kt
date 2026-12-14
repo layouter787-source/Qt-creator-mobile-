@@ -106,6 +106,13 @@ class ProjectBuilder(private val app: Application) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
         }
 
+        if (File(projectDir, com.qtcreatormobile.projectmodel.BuildWorkspaceLoader.FILE_NAME).isFile) {
+            onStage("A iniciar o motor QBuild multi-módulo")
+            return QBuildProjectBuilder(app).build(
+                projectDir, variant, signing, onOutput, onStage, started,
+            )
+        }
+
         fun expand(patterns: List<String>): List<String> = patterns.flatMap { pattern ->
             if ('*' !in pattern && '?' !in pattern && '{' !in pattern) {
                 listOf(pattern)
