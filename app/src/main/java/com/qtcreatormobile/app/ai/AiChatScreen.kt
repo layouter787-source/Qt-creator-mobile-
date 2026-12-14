@@ -109,6 +109,8 @@ fun AiChatScreen(
     }
     val listState = rememberLazyListState()
 
+    BackHandler(enabled = showHistory) { showHistory = false }
+
     if (showProviders) {
         BackHandler { showProviders = false }
         AiProvidersScreen(state = state, viewModel = viewModel, onBack = { showProviders = false })
@@ -199,7 +201,7 @@ fun AiChatScreen(
             ) {
                 Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = { showHistory = true }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Anexar", tint = Color(0xFF333333))
+                        Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = Color(0xFF333333))
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
