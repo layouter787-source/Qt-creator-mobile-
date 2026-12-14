@@ -635,11 +635,40 @@ private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
 @Composable
 private fun SymbolBar(handle: EditorHandle, tabSize: Int) {
     val symbols = listOf("(", ")", "{", "}", "[", "]", ";", "\"", "'", "<", ">", "/", "=", "+", "-", "*", "&", "|", "!", ".", ",", ":", "_", "#")
-    Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).horizontalScroll(rememberScrollState())) {
-        TextButton(onClick = { handle.insert(" ".repeat(tabSize)) }) { Text("⇥", fontSize = 18.sp) }
-        symbols.forEach { s ->
-            TextButton(onClick = { handle.insert(s) }) { Text(s, fontFamily = FontFamily.Monospace, fontSize = 18.sp) }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .height(46.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SymbolKey("⇥", onClick = { handle.insert(" ".repeat(tabSize)) }, accent = true)
+        symbols.forEach { symbol ->
+            SymbolKey(symbol, onClick = { handle.insert(symbol) })
         }
+    }
+}
+
+@Composable
+private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = false) {
+    Box(
+        modifier = Modifier.size(width = 38.dp, height = 36.dp)
+            .background(
+                if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                RoundedCornerShape(8.dp),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
