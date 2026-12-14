@@ -604,7 +604,10 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val agent = agentId?.let(ExternalAgent::fromId)
         val executableState = agent?.let { selected ->
             current.providers.firstOrNull { it.agent == selected }
-        }?.takeIf { it.available && it.authenticated == true && it.executable != null }
+        }?.takeIf {
+            it.available && it.executable != null &&
+                (!current.autoMode || it.authenticated == true)
+        }
         val executable = executableState?.executable
         if (agent == null || executable == null) {
             _state.update {
