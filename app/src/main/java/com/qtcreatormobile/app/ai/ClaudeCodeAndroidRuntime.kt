@@ -321,7 +321,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                     "procps" to "pkill",
                     "ripgrep" to "rg",
                     "curl" to "curl",
-                    "nodejs-lts" to "node",
+                    "nodejs" to "node",
                     "npm" to "npm",
                     "openssh" to "ssh",
                     "make" to "make",
