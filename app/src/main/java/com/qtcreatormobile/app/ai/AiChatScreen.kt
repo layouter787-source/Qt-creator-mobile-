@@ -111,7 +111,6 @@ fun AiChatScreen(
     var showProviders by remember { mutableStateOf(false) }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var moreMenu by remember { mutableStateOf(false) }
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
@@ -234,35 +233,9 @@ fun AiChatScreen(
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = Color(0xFF202124)) }
                 Text("AMATCH AI", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                FilterChip(
-                    selected = orchestratorEnabled,
-                    onClick = {
-                        if (LocalAgentOrchestrator.isApiAvailable(state.providers)) {
-                            orchestratorEnabled = !orchestratorEnabled
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text("Orquestrador") },
-                )
-                Box {
-                    IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = Color(0xFF202124)) }
-                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                        DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { moreMenu = false; showProviders = true })
-                        DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { moreMenu = false; showSkills = true })
-                        DropdownMenuItem(text = { Text("Limpar conversa") }, enabled = state.messages.isNotEmpty(), onClick = { moreMenu = false; viewModel.clearChat() })
-                    }
+                IconButton(onClick = { showHistory = true }) {
+                    Icon(Icons.Default.Menu, contentDescription = "Histórico e conversas", tint = Color(0xFF202124))
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(selected = state.approvalMode == "ASK", onClick = { viewModel.setApprovalMode("ASK") }, label = { Text("Perguntar") })
-                FilterChip(selected = state.approvalMode == "AUTO", onClick = { viewModel.setApprovalMode("AUTO") }, label = { Text("Automático") })
-                FilterChip(selected = state.approvalMode == "PLAN", onClick = { viewModel.setApprovalMode("PLAN") }, label = { Text("Plano") })
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -304,42 +277,6 @@ fun AiChatScreen(
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall,
                 )
-            }
-
-            if (state.agentPlan.isNotEmpty() || state.agentStatus != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Plano do agente", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            state.agentStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
-                        }
-                        state.agentPlan.forEachIndexed { index, step ->
-                            val stepState = state.agentPlanStates.getOrNull(index) ?: "PENDING"
-                            val marker = when (stepState) {
-                                "WORKING" -> "…"
-                                "DONE" -> "✓"
-                                "FAILED" -> "!"
-                                "WAITING_APPROVAL" -> "◷"
-                                else -> "○"
-                            }
-                            val markerColor = when (stepState) {
-                                "FAILED" -> MaterialTheme.colorScheme.error
-                                "DONE" -> MaterialTheme.colorScheme.primary
-                                "WORKING", "WAITING_APPROVAL" -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(marker, style = MaterialTheme.typography.bodySmall, color = markerColor)
-                                Text("${index + 1}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                Text(step, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
             }
 
             state.error?.let { error ->
@@ -398,6 +335,34 @@ fun AiChatScreen(
                                 text = { Text("Anexar ficheiro") },
                                 enabled = !documentLoading && !state.sending,
                                 onClick = { addMenuExpanded = false; documentPicker.launch(arrayOf("*/*")) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text((if (state.approvalMode == "ASK") "✓ " else "") + "Perguntar") },
+                                onClick = { addMenuExpanded = false; viewModel.setApprovalMode("ASK") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text((if (state.approvalMode == "AUTO") "✓ " else "") + "Automático") },
+                                onClick = { addMenuExpanded = false; viewModel.setApprovalMode("AUTO") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text((if (state.approvalMode == "PLAN") "✓ " else "") + "Plano") },
+                                onClick = { addMenuExpanded = false; viewModel.setApprovalMode("PLAN") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (orchestratorEnabled) "Desativar orquestrador" else "Ativar orquestrador") },
+                                onClick = {
+                                    addMenuExpanded = false
+                                    if (LocalAgentOrchestrator.isApiAvailable(state.providers)) orchestratorEnabled = !orchestratorEnabled
+                                    else showProviders = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Provedores de IA") },
+                                onClick = { addMenuExpanded = false; showProviders = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Skills do agente") },
+                                onClick = { addMenuExpanded = false; showSkills = true },
                             )
                             DropdownMenuItem(
                                 text = { Text("Nova conversa") },
