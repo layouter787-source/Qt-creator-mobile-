@@ -206,7 +206,7 @@ object DocumentTextExtractor {
     }
 
     private fun extractXmlText(xml: String, paragraphTags: Set<String>): String {
-        val parser = Xml.newPullParser()
+        val parser = secureXmlParser()
         parser.setInput(StringReader(xml))
         val out = StringBuilder()
         var event = parser.eventType
