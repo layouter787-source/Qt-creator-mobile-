@@ -63,6 +63,7 @@ class QBuildEngine(
         toolchain: QBuildJvmToolchain,
         outputDirectory: File = File(workspaceRoot, "build/qbuild"),
         dependencyCacheDirectory: File = File(workspaceRoot, ".qbuild/cache"),
+        generatedJavaSources: Map<String, List<File>> = emptyMap(),
     ): QBuildWorkspaceBuildResult {
         val manifest = File(workspaceRoot, BuildWorkspaceLoader.FILE_NAME)
         val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
@@ -74,6 +75,7 @@ class QBuildEngine(
             dependencies,
             toolchain,
             outputDirectory,
+            generatedJavaSources,
         )
         return QBuildWorkspaceBuildResult(workspace, plan, dependencies, compilation)
     }
