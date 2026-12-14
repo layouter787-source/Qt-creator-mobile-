@@ -11,6 +11,8 @@ package com.qtcreatormobile.buildengine
 object ComposeMaterial3Artifacts {
     const val KOTLIN_VERSION = "2.5.0"
     const val COMPOSE_VERSION = "1.13.1"
+    // Material Icons has an independent release line; it does not follow Compose UI.
+    const val MATERIAL_ICONS_VERSION = "1.7.8"
     const val MATERIAL3_VERSION = "1.5.0"
     const val ACTIVITY_VERSION = "1.13.0"
     const val LIFECYCLE_VERSION = "2.11.1"
@@ -45,7 +47,7 @@ object ComposeMaterial3Artifacts {
         Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.animation", "animation", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.material", "material-ripple", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", COMPOSE_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", MATERIAL_ICONS_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.compose.material3", "material3", MATERIAL3_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
 
         Triple(MavenCoordinate("androidx.activity", "activity-compose", ACTIVITY_VERSION), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
