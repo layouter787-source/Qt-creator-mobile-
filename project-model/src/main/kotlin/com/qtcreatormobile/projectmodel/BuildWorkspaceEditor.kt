@@ -26,6 +26,9 @@ object BuildWorkspaceEditor {
             "O manifesto não pode apontar para fora do projeto."
         }
         val temporary = File(root, ".${BuildWorkspaceLoader.FILE_NAME}.tmp")
+        require(temporary.canonicalFile.toPath().startsWith(root.toPath())) {
+            "O ficheiro temporário do manifesto sai da pasta do projeto."
+        }
         try {
             temporary.writeText(serialize(workspace), Charsets.UTF_8)
             try {
