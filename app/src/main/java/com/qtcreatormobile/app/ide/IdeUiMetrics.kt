@@ -24,13 +24,13 @@ object IdeUiMetrics {
     }
 
     object Radius {
-        val extraSmall = 8.dp
-        val small = 10.dp
+        val extraSmall = 6.dp
+        val small = 9.dp
         val control = 12.dp
-        val medium = 20.dp
-        val large = 26.dp
-        val extraLarge = 32.dp
-        val sheet = 32.dp
+        val medium = 14.dp
+        val large = 18.dp
+        val extraLarge = 24.dp
+        val sheet = 26.dp
         val pill = 999.dp
     }
 
