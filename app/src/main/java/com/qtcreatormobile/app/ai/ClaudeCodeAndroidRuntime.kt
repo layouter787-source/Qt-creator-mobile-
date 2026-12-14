@@ -253,7 +253,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             }
             runtimeRoot.mkdirs()
             agentBin.mkdirs()
-            if (launcherFile.exists() && !runCatching { launcherFile.readText().startsWith("#!/system/bin/sh\\n$MARKER") }.getOrDefault(false)) {
+            if (launcherFile.exists() && !runCatching { launcherFile.readText().startsWith("#!/system/bin/sh\n$MARKER") }.getOrDefault(false)) {
                 throw IOException("Já existe um executável 'claude' em files/agents/bin. Foi preservado; renomeia-o antes de instalar.")
             }
 
