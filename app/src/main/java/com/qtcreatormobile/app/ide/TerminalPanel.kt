@@ -210,7 +210,7 @@ internal fun TerminalPanel(
             ) {
                 Text("+ Sessão")
             }
-            if (sessions.size > 1 && activeSession != null) {
+            if (activeSession != null) {
                 TextButton(
                     onClick = {
                         val closingId = activeSession.id
