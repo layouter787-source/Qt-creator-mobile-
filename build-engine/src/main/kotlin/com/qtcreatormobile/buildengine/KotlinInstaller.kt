@@ -109,28 +109,34 @@ class KotlinInstaller(
         }
 
         val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
+        val androidVariant = coordinate.copy(artifact = coordinate.artifact + "-android")
         try {
             aarFile.delete()
-            mavenDownloader.download(repo, coordinate, "aar", aarFile)
+            try {
+                mavenDownloader.download(repo, coordinate, "aar", aarFile)
+            } catch (baseError: Exception) {
+                // AndroidX multiplatform publica alguns módulos sem sufixo apenas como metadados.
+                // O artefacto binário Android correspondente usa o sufixo -android.
+                if (!baseError.message.orEmpty().contains("HTTP 404")) throw baseError
+                aarFile.delete()
+                mavenDownloader.download(repo, androidVariant, "aar", aarFile)
+            }
+
             try {
                 AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
             } catch (error: BuildEngineException) {
                 if (!error.message.orEmpty().startsWith("AAR sem classes.jar ou libs/*.jar:")) throw error
-
-                // Desde a publicacao multiplataforma do AndroidX, alguns artefactos
-                // sem sufixo sao apenas metadados. O bytecode Android vive em *-android.
-                val androidVariant = coordinate.copy(artifact = coordinate.artifact + "-android")
                 aarFile.delete()
                 mavenDownloader.download(repo, androidVariant, "aar", aarFile)
                 AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
             }
             if (!finalJar.isFile || finalJar.length() == 0L) {
                 finalJar.delete()
-                throw BuildEngineException("O AAR nao produziu um JAR valido: ${coordinate.group}:${coordinate.artifact}:${coordinate.version}.")
+                throw BuildEngineException("O AAR não produziu um JAR válido: ${coordinate.group}:${coordinate.artifact}:${coordinate.version}.")
             }
         } finally {
             aarFile.delete()
             java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}-aar").deleteRecursively()
         }
     }
-}
+}}
