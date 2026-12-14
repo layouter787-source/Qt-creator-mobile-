@@ -192,11 +192,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        val provider = routeDecision?.provider ?: snapshot.active
-        if (provider == null) {
+        val initialProvider = routeDecision?.provider ?: snapshot.active
+        if (initialProvider == null) {
             _state.update { it.copy(error = "Configure um provedor de IA primeiro.") }
             return
         }
+        var provider = initialProvider
+        val apiCandidates = routeDecision?.rankedCandidates?.takeIf { it.isNotEmpty() } ?: listOf(initialProvider)
         val continuityTaskId = workspaceRoot?.let { root ->
             runCatching { continuityStore.beginOrContinue(root, clean, "api:" + provider.id) }.getOrNull()
         }
@@ -247,12 +249,61 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
                 var toolTurns = 0
                 while (!stopRequested && toolTurns <= 6) {
-                    val response = AiClient(provider).chat(
-                        messages = conversation,
-                        shouldStop = { stopRequested },
-                    ) { delta ->
-                        _state.update { s ->
-                            s.copy(messages = s.messages.map { if (it.id == replyId) it.copy(text = it.text + delta) else it })
+                    var response = ""
+                    var successfulProvider: ProviderConfig? = null
+                    var lastProviderFailure: Exception? = null
+                    for ((candidateIndex, candidate) in apiCandidates.withIndex()) {
+                        var receivedOutput = false
+                        try {
+                            if (candidateIndex > 0) {
+                                _state.update { current ->
+                                    current.copy(
+                                        agentStatus = "A tentar o próximo modelo disponível…",
+                                        routingStatus = "Fallback: " + candidate.name + " · " + candidate.model,
+                                        messages = current.messages.map {
+                                            if (it.id == replyId) it.copy(text = "") else it
+                                        },
+                                    )
+                                }
+                                if (workspaceRoot != null && continuityTaskId != null) {
+                                    continuityStore.recordEvent(
+                                        workspaceRoot, continuityTaskId, "api:" + provider.id,
+                                        "provider_fallback", "A tentar " + candidate.name + " / " + candidate.model,
+                                    )
+                                }
+                            }
+                            response = AiClient(candidate).chat(
+                                messages = conversation,
+                                shouldStop = { stopRequested },
+                            ) { delta ->
+                                receivedOutput = true
+                                _state.update { current ->
+                                    current.copy(messages = current.messages.map {
+                                        if (it.id == replyId) it.copy(text = it.text + delta) else it
+                                    })
+                                }
+                            }
+                            successfulProvider = candidate
+                            lastProviderFailure = null
+                            break
+                        } catch (failure: Exception) {
+                            lastProviderFailure = failure
+                            val mayRetry = !receivedOutput && isRecoverableProviderFailure(failure)
+                            if (!mayRetry || candidateIndex == apiCandidates.lastIndex || stopRequested) {
+                                throw failure
+                            }
+                        }
+                    }
+                    if (successfulProvider == null) {
+                        throw lastProviderFailure ?: AiException("Nenhum modelo API disponível concluiu a solicitação.")
+                    }
+                    if (successfulProvider.id != provider.id) {
+                        provider = successfulProvider
+                        _state.update { current ->
+                            current.copy(
+                                routingStatus = routeDecision?.profile?.name?.plus(" · Fallback: ") +
+                                    provider.name + " · " + provider.model,
+                            )
                         }
                     }
                     if (stopRequested) break
@@ -354,6 +405,19 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    private fun isRecoverableProviderFailure(failure: Exception): Boolean {
+        if (failure is AiException) {
+            return when (failure.status) {
+                null, 408, 425, 429 -> true
+                in 500..599 -> true
+                else -> false
+            }
+        }
+        return failure is java.io.IOException ||
+            failure is java.net.SocketTimeoutException ||
+            failure is java.net.ConnectException
     }
 
     private data class WorkspaceToolCall(
