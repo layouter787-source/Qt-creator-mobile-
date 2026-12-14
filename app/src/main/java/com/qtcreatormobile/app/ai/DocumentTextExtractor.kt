@@ -82,7 +82,19 @@ object DocumentTextExtractor {
             require(document.numberOfPages <= MAX_PDF_PAGES) {
                 "O PDF tem ${document.numberOfPages} páginas. O limite atual é $MAX_PDF_PAGES."
             }
-            return PDFTextStripper().apply { sortByPosition = true }.getText(document)
+            val stripper = PDFTextStripper().apply { sortByPosition = true }
+            return buildString {
+                for (page in 1..document.numberOfPages) {
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    val pageText = stripper.getText(document).trim()
+                    if (pageText.isNotBlank()) {
+                        if (isNotEmpty()) appendLine().appendLine()
+                        append("[PDF page $page]").appendLine()
+                        append(pageText)
+                    }
+                }
+            }
         }
     }
 
