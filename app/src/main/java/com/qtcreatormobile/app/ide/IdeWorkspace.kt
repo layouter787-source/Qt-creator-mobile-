@@ -1356,6 +1356,7 @@ private fun FileTreePanel(
                     val expanded = entry.file.absolutePath in state.expanded
                     val active = state.activeFile?.absolutePath == entry.file.absolutePath
                     val focused = selectedPath == entry.file.absolutePath
+                    val treeGuideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                     val entryPath = remember(entry.file.absolutePath) {
                         runCatching { entry.file.canonicalFile.toPath() }.getOrNull()
                     }
@@ -1370,11 +1371,10 @@ private fun FileTreePanel(
                             .drawBehind {
                                 // CodeAssist tree guides: one 1 dp guide per ancestor, aligned with the
                                 // 18 dp disclosure slot instead of relying on blank indentation alone.
-                                val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                                 for (level in 0 until entry.depth) {
-                                    val x = (6.dp + 12.dp * level + 7.dp).toPx()
+                                    val x = (13 + level * 12).dp.toPx()
                                     drawLine(
-                                        color = guideColor,
+                                        color = treeGuideColor,
                                         start = Offset(x, 0f),
                                         end = Offset(x, size.height),
                                         strokeWidth = 1.dp.toPx(),
