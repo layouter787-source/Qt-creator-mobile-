@@ -19,10 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.qtcreatormobile.app.ai.AiChatScreen
-import com.qtcreatormobile.app.ai.AiViewModel
+import com.qtcreatormobile.app.ai.AgentTuiScreen
 import java.io.File
 
 /**
@@ -32,14 +30,12 @@ import java.io.File
 @Composable
 internal fun GlobalTerminalScreen(
     projectsRoot: File,
-    aiViewModel: AiViewModel,
     onProjects: () -> Unit,
     onSettings: () -> Unit,
     onWorkspaceChanged: () -> Unit,
     onOpenProject: (File) -> Unit,
 ) {
     var agentMode by remember { mutableStateOf(false) }
-    val context = LocalContext.current
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -68,18 +64,9 @@ internal fun GlobalTerminalScreen(
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (agentMode) {
-                    AiChatScreen(
-                        viewModel = aiViewModel,
-                        fileName = null,
-                        fileText = { null },
-                        projectRoot = projectsRoot,
+                    AgentTuiScreen(
+                        workspace = projectsRoot,
                         onWorkspaceChanged = onWorkspaceChanged,
-                        onBuildProject = {
-                            "Para compilar, abre primeiro o projeto criado na aba Projects. O agente poderá continuar a tarefa no workspace aberto."
-                        },
-                        onInsert = { copyToClipboard(context, "Agente", it) },
-                        onReplaceFile = { copyToClipboard(context, "Proposta do agente", it) },
-                        onClose = { agentMode = false },
                     )
                 } else {
                     TerminalPanel(
