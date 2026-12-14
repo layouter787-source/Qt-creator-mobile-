@@ -137,4 +137,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.connectbot:termlib:0.0.16")
+    // Extract the official Claude Code and Alpine musl archives in the app-private runtime.
+    implementation("org.apache.commons:commons-compress:1.26.2")
 }
