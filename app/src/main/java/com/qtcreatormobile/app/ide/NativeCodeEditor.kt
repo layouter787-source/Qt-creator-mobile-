@@ -37,7 +37,7 @@ internal class NativeCodeEditorView(
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(0xFF101727.toInt())
+        setBackgroundColor(0xFF1B1C1F.toInt())
 
         val editorRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -46,8 +46,8 @@ internal class NativeCodeEditorView(
         gutter.apply {
             gravity = Gravity.TOP or Gravity.END
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(0xFF77839A.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(0xFF5B5C64.toInt())
             setBackgroundColor(0xFF101727.toInt())
             setPadding(dp(10), dp(12), dp(10), dp(12))
             includeFontPadding = false
@@ -56,9 +56,9 @@ internal class NativeCodeEditorView(
         }
         code.apply {
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(0xFFE2E8F0.toInt())
-            setHintTextColor(0xFF667085.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(0xFFE9E9EC.toInt())
+            setHintTextColor(0xFF6F7079.toInt())
             setBackgroundColor(0xFF101727.toInt())
             background = ColorDrawable(0xFF101727.toInt())
             setPadding(dp(10), dp(12), dp(16), dp(12))
@@ -68,6 +68,10 @@ internal class NativeCodeEditorView(
             isSingleLine = false
             setLineSpacing(dp(2).toFloat(), 1.0f)
             includeFontPadding = false
+            isVerticalScrollBarEnabled = true
+            isHorizontalScrollBarEnabled = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            isScrollbarFadingEnabled = true
             textCursorDrawableCompat()
         }
         editorRow.addView(gutter, LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
@@ -75,13 +79,13 @@ internal class NativeCodeEditorView(
         addView(editorRow, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
         status.apply {
-            setTextColor(0xFF9AA7BC.toInt())
-            setBackgroundColor(0xFF151F31.toInt())
+            setTextColor(0xFFA0A1AA.toInt())
+            setBackgroundColor(0xFF232428.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setPadding(dp(12), dp(5), dp(12), dp(5))
             text = "Ln 1, Col 1  ·  UTF-8  ·  TEXTO"
         }
-        addView(status, LayoutParams(LayoutParams.MATCH_PARENT, dp(26)))
+        addView(status, LayoutParams(LayoutParams.MATCH_PARENT, dp(24)))
 
         code.addTextChangedListener(controller)
         code.setOnSelectionChangedListener { start, _ -> controller.updateCursor(start) }
@@ -678,6 +682,8 @@ internal class NativeCodeEditorController(
         settings = value
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
         editText.setHorizontallyScrolling(!value.wordWrap)
+        editText.isHorizontalScrollBarEnabled = !value.wordWrap
+        editText.isVerticalScrollBarEnabled = true
         gutter.visibility = if (value.lineNumbers) View.VISIBLE else View.GONE
         gutter.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
         gutter.setLineSpacing(editText.lineSpacingExtra, editText.lineSpacingMultiplier)
