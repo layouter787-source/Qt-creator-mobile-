@@ -201,7 +201,7 @@ fun AiChatScreen(
                 color = Color(0xFFF1F1F1),
             ) {
                 Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    IconButton(onClick = { showHistory = true }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { viewModel.clearChat(); input = "" }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = Color(0xFF333333))
                     }
                     androidx.compose.foundation.text.BasicTextField(
