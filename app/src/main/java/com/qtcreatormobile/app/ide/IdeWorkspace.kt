@@ -647,7 +647,11 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             )
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            TerminalPanel(projectRoot = project, onClose = { panel = Panel.NONE })
+                            WorkspaceTerminalPanel(
+                                projectRoot = project,
+                                onClose = { panel = Panel.NONE },
+                                onWorkspaceChanged = viewModel::refreshTree,
+                            )
                         }
                     }
                 }
