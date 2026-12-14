@@ -196,12 +196,13 @@ class TerminalShellSession private constructor(
             context: Context,
             workspace: File,
             onCommandSubmitted: () -> Unit = {},
+            extraEnvironment: Map<String, String> = emptyMap(),
         ): TerminalShellSession {
             val appContext = context.applicationContext
             val root = workspace.canonicalFile
             require(root.isDirectory) { "O diretório de trabalho não existe." }
 
-            val environment = buildEnvironment(appContext, root)
+            val environment = buildEnvironment(appContext, root, extraEnvironment)
             val handle = withContext(Dispatchers.IO) {
                 TerminalPtyBridge.spawn(
                     root.absolutePath,
@@ -233,7 +234,11 @@ class TerminalShellSession private constructor(
             }
         }
 
-        private fun buildEnvironment(context: Context, workspace: File): Array<String> {
+        private fun buildEnvironment(
+            context: Context,
+            workspace: File,
+            extraEnvironment: Map<String, String>,
+        ): Array<String> {
             val home = File(context.filesDir, "home").apply { mkdirs() }
             val temporary = File(context.cacheDir, "terminal-tmp").apply { mkdirs() }
             val toolchain = File(context.filesDir, "toolchain")
@@ -281,6 +286,9 @@ class TerminalShellSession private constructor(
             values["HISTFILE"] = File(home, ".sh_history").absolutePath
             if (javaHome.isDirectory) values["JAVA_HOME"] = javaHome.absolutePath
             if (ldPath.isNotBlank()) values["LD_LIBRARY_PATH"] = ldPath
+            // Agent-specific variables (for example Claude's local proxy) never leak
+            // into the global terminal or other providers' sessions.
+            values.putAll(extraEnvironment)
             return values.entries
                 .filter { it.key.isNotBlank() && !it.key.contains('=') && !it.value.contains('\u0000') }
                 .map { (key, value) -> "$key=$value" }
