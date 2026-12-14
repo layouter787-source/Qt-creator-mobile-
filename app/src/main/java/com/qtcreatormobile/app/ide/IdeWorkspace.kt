@@ -929,6 +929,12 @@ private fun WorkspaceBottomBar(
 ) {
     var moreOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
+    val buildStatus = when {
+        buildRunning -> IdeColors.Accent
+        buildSucceeded -> IdeColors.Success
+        buildFailed -> IdeColors.Error
+        else -> Color.Transparent
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
@@ -951,11 +957,7 @@ private fun WorkspaceBottomBar(
         },
     ) {
         Column(Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.bottomDock)) {
-            Box(
-                Modifier.fillMaxWidth().height(2.dp).background(
-                    if (buildRunning) IdeColors.Accent else Color.Transparent,
-                ),
-            )
+            Box(Modifier.fillMaxWidth().height(2.dp).background(buildStatus))
             Box(Modifier.fillMaxWidth().height(6.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.width(28.dp).height(4.dp).background(
@@ -968,28 +970,21 @@ private fun WorkspaceBottomBar(
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
-                WorkspaceBottomItem(IdeIcons.aiAssistant, "IA", aiOpen, onAi, Modifier.weight(1f))
-                WorkspaceBottomItem(
-                    IdeIcons.terminal,
-                    "Build",
-                    selected == Panel.BUILD,
-                    onBuild,
-                    Modifier.weight(1f),
-                    busy = buildRunning,
-                    statusColor = when {
-                        buildSucceeded -> IdeColors.Success
-                        buildFailed -> IdeColors.Error
-                        else -> null
-                    },
-                )
+                WorkspaceBottomItem(IdeIcons.search, "Search", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
+                WorkspaceBottomItem(IdeIcons.aiAssistant, "AI", aiOpen, onAi, Modifier.weight(1f))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    WorkspaceBottomItem(IdeIcons.more, "Mais", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth())
+                    WorkspaceBottomItem(IdeIcons.more, "More", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth(), statusColor = buildStatus.takeIf { it != Color.Transparent })
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                        DropdownMenuItem(text = { Text("Ajustes") }, onClick = {
-                            moreOpen = false
-                            onSettings()
-                        })
+                        DropdownMenuItem(
+                            text = { Text("Build console") },
+                            leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) },
+                            onClick = { moreOpen = false; onBuild() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Settings") },
+                            leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) },
+                            onClick = { moreOpen = false; onSettings() },
+                        )
                     }
                 }
             }
@@ -1007,12 +1002,13 @@ private fun WorkspaceBottomItem(
     busy: Boolean = false,
     statusColor: Color? = null,
 ) {
-    Box(
-        modifier.fillMaxHeight().clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Box(
-            Modifier.size(width = 40.dp, height = 36.dp).background(
+            Modifier.size(36.dp).background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                 RoundedCornerShape(12.dp),
             ),
@@ -1021,7 +1017,7 @@ private fun WorkspaceBottomItem(
             Icon(
                 icon,
                 contentDescription = description,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(22.dp),
                 tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when {
@@ -1036,10 +1032,16 @@ private fun WorkspaceBottomItem(
                 )
             }
         }
+        Text(
+            description,
+            fontSize = 10.5.sp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileTreePanel(
     state: IdeUiState,
