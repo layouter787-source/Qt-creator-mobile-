@@ -1,23 +1,23 @@
 package com.qtcreatormobile.app.ide
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.qtcreatormobile.app.ai.AgentTuiScreen
@@ -35,7 +35,6 @@ internal fun GlobalTerminalScreen(
     onWorkspaceChanged: () -> Unit,
     onOpenProject: (File) -> Unit,
 ) {
-    var agentMode by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -46,36 +45,13 @@ internal fun GlobalTerminalScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .imePadding(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = !agentMode,
-                    onClick = { agentMode = false },
-                    label = { Text("Terminal") },
-                )
-                FilterChip(
-                    selected = agentMode,
-                    onClick = { agentMode = true },
-                    label = { Text("Agente") },
-                )
-            }
-
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (agentMode) {
-                    AgentTuiScreen(
-                        workspace = projectsRoot,
-                        onWorkspaceChanged = onWorkspaceChanged,
-                    )
-                } else {
-                    TerminalPanel(
-                        projectRoot = projectsRoot,
-                        onClose = onProjects,
-                        onOpenProject = onOpenProject,
-                        onCommandFinished = onWorkspaceChanged,
-                    )
-                }
+                WorkspaceTerminalPanel(
+                    projectRoot = projectsRoot,
+                    onClose = onProjects,
+                    onOpenProject = onOpenProject,
+                    onWorkspaceChanged = onWorkspaceChanged,
+                )
             }
 
             HomePrimaryNavigation(
@@ -84,6 +60,47 @@ internal fun GlobalTerminalScreen(
                 onTerminal = onWorkspaceChanged,
                 onSettings = onSettings,
             )
+        }
+    }
+}
+
+
+/** Alterna entre o shell e os agentes externos no mesmo workspace. */
+@Composable
+internal fun WorkspaceTerminalPanel(
+    projectRoot: File,
+    onClose: () -> Unit,
+    onOpenProject: ((File) -> Unit)? = null,
+    onWorkspaceChanged: () -> Unit = {},
+) {
+    var agentMode by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = !agentMode,
+                onClick = { agentMode = false },
+                label = { Text("Terminal") },
+            )
+            FilterChip(
+                selected = agentMode,
+                onClick = { agentMode = true },
+                label = { Text("Agentes") },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (agentMode) {
+                AgentTuiScreen(workspace = projectRoot, onWorkspaceChanged = onWorkspaceChanged)
+            } else {
+                TerminalPanel(
+                    projectRoot = projectRoot,
+                    onClose = onClose,
+                    onOpenProject = onOpenProject,
+                    onCommandFinished = onWorkspaceChanged,
+                )
+            }
         }
     }
 }
