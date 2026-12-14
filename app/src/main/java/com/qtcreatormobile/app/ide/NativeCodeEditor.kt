@@ -425,6 +425,240 @@ internal class NativeCodeEditorController(
         searchIgnoreCase = true
     }
 
+
+    private fun lineBounds(offset: Int, source: String = text): Pair<Int, Int> {
+        val safe = offset.coerceIn(0, source.length)
+        val start = if (safe <= 0) 0 else source.lastIndexOf('\n', safe - 1) + 1
+        val end = source.indexOf('\n', safe).let { if (it < 0) source.length else it }
+        return start to end
+    }
+
+    private fun selectedLineRange(source: String = text): Pair<Int, Int> {
+        val low = minOf(selectionStart, selectionEnd).coerceIn(0, source.length)
+        val high = maxOf(selectionStart, selectionEnd).coerceIn(low, source.length)
+        val start = if (low == 0) 0 else source.lastIndexOf('\n', low - 1) + 1
+        val effectiveEnd = if (high > low && source.getOrNull(high - 1) == '\n') high - 1 else high
+        val endLine = source.indexOf('\n', effectiveEnd).let { if (it < 0) source.length else it }
+        val end = if (endLine < source.length) endLine + 1 else endLine
+        return start to end
+    }
+
+    private fun languageLineComment(): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "py", "sh", "bash", "yaml", "yml", "toml", "properties", "ini", "conf", "cmake", "pro" -> "#"
+        else -> "//"
+    }
+
+    private fun blockCommentMarkers(): Pair<String, String> = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "xml", "html", "htm", "svg" -> "<!--" to "-->"
+        "sql", "kt", "kts", "java", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
+        "js", "jsx", "ts", "tsx", "css", "scss", "gradle", "groovy", "go", "rs", "swift" -> "/*" to "*/"
+        else -> "" to ""
+    }
+
+    fun insertTab() = insert(" ".repeat(settings.tabSize))
+
+    fun indentSelection(outdent: Boolean = false) {
+        val source = text
+        val (start, end) = selectedLineRange(source)
+        if (start >= end) return
+        val original = source.substring(start, end)
+        val lines = original.split('\n')
+        val unit = " ".repeat(settings.tabSize)
+        val changed = lines.map { line ->
+            if (line.isEmpty()) line
+            else if (!outdent) unit + line
+            else when {
+                line.startsWith('\t') -> line.drop(1)
+                line.startsWith(unit) -> line.drop(unit.length)
+                else -> line.dropWhile { it == ' ' }.let { rest ->
+                    val removed = line.length - rest.length
+                    line.drop(minOf(settings.tabSize, removed))
+                }
+            }
+        }.joinToString("\n")
+        if (changed == original) return
+        val collapsed = selectionStart == selectionEnd
+        val oldOffset = (selectionStart - start).coerceIn(0, original.length)
+        editText.text?.replace(start, end, changed)
+        if (collapsed) {
+            val oldLineStart = original.lastIndexOf('\n', (oldOffset - 1).coerceAtLeast(0)).let { if (oldOffset == 0) 0 else it + 1 }
+            val newLineStart = changed.lastIndexOf('\n', (oldOffset - 1).coerceAtLeast(0)).let { if (oldOffset == 0) 0 else it + 1 }
+            val oldPrefix = original.substring(oldLineStart, oldOffset.coerceAtMost(original.length))
+            val newLineEnd = changed.indexOf('\n', newLineStart).let { if (it < 0) changed.length else it }
+            val newPrefix = changed.substring(newLineStart, newLineEnd).take(oldPrefix.length + settings.tabSize + 1)
+            val mapped = start + newLineStart + newPrefix.length
+            editText.setSelection(mapped.coerceIn(0, text.length))
+        } else {
+            editText.setSelection(start, (start + changed.length).coerceIn(start, text.length))
+        }
+    }
+
+    fun toggleLineComment() {
+        val source = text
+        val (start, end) = selectedLineRange(source)
+        if (start >= end) return
+        val marker = languageLineComment()
+        val original = source.substring(start, end)
+        val lines = original.split('\n')
+        val nonBlank = lines.filter { it.isNotBlank() }
+        if (nonBlank.isEmpty()) return
+        val remove = nonBlank.all { line ->
+            val trimmed = line.trimStart()
+            trimmed.startsWith(marker)
+        }
+        val changed = lines.map { line ->
+            if (line.isBlank()) line else {
+                val indent = line.takeWhile { it == ' ' || it == '\t' }
+                val rest = line.drop(indent.length)
+                if (remove) {
+                    val without = rest.removePrefix(marker)
+                    indent + if (without.startsWith(" ")) without.drop(1) else without
+                } else {
+                    indent + marker + " " + rest
+                }
+            }
+        }.joinToString("\n")
+        if (changed == original) return
+        val collapsed = selectionStart == selectionEnd
+        val oldOffset = (selectionStart - start).coerceIn(0, original.length)
+        editText.text?.replace(start, end, changed)
+        if (collapsed) {
+            val lineStart = changed.lastIndexOf('\n', (oldOffset - 1).coerceAtLeast(0)).let { if (oldOffset == 0) 0 else it + 1 }
+            val lineEnd = changed.indexOf('\n', lineStart).let { if (it < 0) changed.length else it }
+            val line = changed.substring(lineStart, lineEnd)
+            val caret = lineStart + line.takeWhile { it == ' ' || it == '\t' }.length + if (remove) 0 else marker.length + 1
+            editText.setSelection((start + caret).coerceIn(0, text.length))
+        } else {
+            editText.setSelection(start, (start + changed.length).coerceIn(start, text.length))
+        }
+    }
+
+    fun toggleBlockComment() {
+        val source = text
+        val selectionLow = minOf(selectionStart, selectionEnd)
+        val selectionHigh = maxOf(selectionStart, selectionEnd)
+        val markers = blockCommentMarkers()
+        if (markers.first.isEmpty()) {
+            toggleLineComment()
+            return
+        }
+        val start: Int
+        val end: Int
+        if (selectionLow == selectionHigh) {
+            val bounds = lineBounds(selectionLow, source)
+            start = bounds.first
+            end = bounds.second
+        } else {
+            start = selectionLow.coerceIn(0, source.length)
+            end = selectionHigh.coerceIn(start, source.length)
+        }
+        if (end <= start) return
+        val selected = source.substring(start, end)
+        val alreadyWrapped = selected.startsWith(markers.first) && selected.endsWith(markers.second) &&
+            selected.length >= markers.first.length + markers.second.length
+        val replacement = if (alreadyWrapped) {
+            selected.removePrefix(markers.first).removeSuffix(markers.second)
+        } else {
+            markers.first + selected + markers.second
+        }
+        editText.text?.replace(start, end, replacement)
+        if (alreadyWrapped) editText.setSelection(start, start + replacement.length)
+        else editText.setSelection(start + markers.first.length, start + markers.first.length + selected.length)
+    }
+
+    fun duplicateLine() {
+        val source = text
+        val (start, end) = selectedLineRange(source)
+        if (start >= end) return
+        val block = source.substring(start, end)
+        val insertion = if (block.endsWith("\n")) block else "\n" + block
+        val insertAt = end
+        editText.text?.insert(insertAt, insertion)
+        val duplicateStart = if (block.endsWith("\n")) insertAt else insertAt + 1
+        editText.setSelection(duplicateStart.coerceIn(0, text.length))
+    }
+
+    fun deleteLine() {
+        val source = text
+        val (start, end) = selectedLineRange(source)
+        if (start >= end) return
+        val removeStart = if (end == source.length && start > 0 && selectionStart == selectionEnd) start - 1 else start
+        val removeEnd = end
+        editText.text?.delete(removeStart, removeEnd)
+        editText.setSelection(removeStart.coerceIn(0, text.length))
+    }
+
+    fun moveLine(direction: Int) {
+        if (direction == 0) return
+        val source = text
+        if (source.isEmpty()) return
+        val caret = selectionStart.coerceIn(0, source.length)
+        val (lineStart, lineEnd) = lineBounds(caret, source)
+        val column = (caret - lineStart).coerceAtLeast(0)
+        if (direction < 0) {
+            if (lineStart == 0) return
+            val previousStart = source.lastIndexOf('\n', (lineStart - 2).coerceAtLeast(0)).let { if (lineStart <= 1) 0 else it + 1 }
+            val previous = source.substring(previousStart, lineStart - 1)
+            val current = source.substring(lineStart, lineEnd)
+            val hasTrailingNewline = lineEnd < source.length
+            val replacement = current + "\n" + previous + if (hasTrailingNewline) "\n" else ""
+            val replaceEnd = if (hasTrailingNewline) lineEnd + 1 else lineEnd
+            editText.text?.replace(previousStart, replaceEnd, replacement)
+            editText.setSelection((previousStart + column).coerceAtMost((previousStart + current.length).coerceAtMost(text.length)))
+        } else {
+            if (lineEnd >= source.length) return
+            val nextStart = lineEnd + 1
+            val nextEnd = source.indexOf('\n', nextStart).let { if (it < 0) source.length else it }
+            val next = source.substring(nextStart, nextEnd)
+            val current = source.substring(lineStart, lineEnd)
+            val hasTrailingNewline = nextEnd < source.length
+            val replacement = next + "\n" + current + if (hasTrailingNewline) "\n" else ""
+            val replaceEnd = if (hasTrailingNewline) nextEnd + 1 else nextEnd
+            editText.text?.replace(lineStart, replaceEnd, replacement)
+            val movedStart = lineStart + next.length + 1
+            editText.setSelection((movedStart + column).coerceAtMost((movedStart + current.length).coerceAtMost(text.length)))
+        }
+    }
+
+    fun joinLine() {
+        val source = text
+        val (start, end) = lineBounds(selectionStart, source)
+        if (end >= source.length) return
+        val nextStart = end + 1
+        val nextEnd = source.indexOf('\n', nextStart).let { if (it < 0) source.length else it }
+        val nextLine = source.substring(nextStart, nextEnd)
+        val trimmedNext = nextLine.dropWhile { it == ' ' || it == '\t' }
+        val currentLine = source.substring(start, end)
+        val joiner = if (currentLine.isEmpty() || currentLine.last().isWhitespace()) "" else " "
+        editText.text?.replace(end, nextStart + (nextLine.length - trimmedNext.length), joiner)
+        editText.setSelection((end + joiner.length).coerceAtMost(text.length))
+    }
+
+    fun selectLine() {
+        val (start, end) = lineBounds(selectionStart)
+        editText.setSelection(start, end)
+    }
+
+    fun selectWord() {
+        val source = text
+        if (source.isEmpty()) return
+        val caret = selectionStart.coerceIn(0, source.length)
+        val probe = if (caret == source.length) caret - 1 else caret
+        if (probe < 0) return
+        fun word(c: Char) = c.isLetterOrDigit() || c == '_'
+        if (!word(source[probe])) return
+        var start = probe
+        var end = probe + 1
+        while (start > 0 && word(source[start - 1])) start--
+        while (end < source.length && word(source[end])) end++
+        editText.setSelection(start, end)
+    }
+
+    fun selectAll() {
+        editText.selectAll()
+        editText.requestFocus()
+    }
+
     fun jumpToLine(lineOneBased: Int) {
         val targetLine = (lineOneBased - 1).coerceAtLeast(0)
         val source = text
