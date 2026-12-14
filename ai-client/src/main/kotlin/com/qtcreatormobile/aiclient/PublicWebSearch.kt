@@ -18,8 +18,8 @@ class PublicWebSearch {
         require(clean.length <= 1000) { "A pesquisa excede 1000 caracteres." }
         val url = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(clean, "UTF-8")
         val html = request(url, 1_200_000)
-        val titlePattern = Regex("(?is)<a[^>]*class=[\"'][^\\"']*result__a[^\\"']*[\"'][^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>")
-        val snippetPattern = Regex("(?is)<a[^>]*class=[\"'][^\\"']*result__snippet[^\\"']*[\"'][^>]*>(.*?)</a>|<div[^>]*class=[\"'][^\\"']*result__snippet[^\\"']*[\"'][^>]*>(.*?)</div>")
+        val titlePattern = Regex("""(?is)<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""")
+        val snippetPattern = Regex("""(?is)<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</div>""")
         val snippets = snippetPattern.findAll(html).map { decodeHtml(it.groupValues.drop(1).firstOrNull { v -> v.isNotBlank() }.orEmpty()) }.toList()
         val citations = titlePattern.findAll(html).take(8).mapIndexedNotNull { index, match ->
             val href = decodeRedirect(decodeHtml(match.groupValues[1]))
@@ -99,7 +99,7 @@ class PublicWebSearch {
             }
             val charsetName = Regex("(?i)charset=([a-z0-9._-]+)").find(connection.contentType.orEmpty())?.groupValues?.get(1)
             val charset = runCatching { Charset.forName(charsetName ?: "UTF-8") }.getOrDefault(Charsets.UTF_8)
-            return output.toString(charset.name())
+            return String(output.toByteArray(), charset)
         } finally {
             connection.disconnect()
         }
