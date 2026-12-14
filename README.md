@@ -8,14 +8,13 @@ IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O ap
 - Tela de projetos locais com modelos C++ NativeActivity, Kotlin Views e Java Views.
 - Arquivo `qtcm.project.yaml` criado para cada projeto.
 - Explorador dos arquivos do projeto e editor de texto com salvamento local, desfazer/refazer e localizar/substituir.
-- Build no dispositivo: APKs debug simples com fontes C/C++, Java ou Kotlin; padrões glob são expandidos no build.
+- Build no dispositivo pelo QBuild: compilação Java/Kotlin/C/C++, dependências Maven com versões fixas, módulos locais, JAR/AAR, manifesto, recursos, assets, bibliotecas nativas e APK assinado.
+- Importação de projetos Android Gradle a partir de ZIP, convertendo uma configuração estática suportada para QBuild e preservando os scripts originais.
 - Instalação do APK gerado a partir do app.
 - Tela de toolchains com instalação opcional de Kotlin + Jetpack Compose + Material 3.
 - Motor de compilação e empacotamento real no módulo `:build-engine`.
 
-O build gera um manifesto Android mínimo automaticamente, compila as fontes declaradas e assina com chave debug. O target inicial do projeto é compilado. Projetos que precisem de recursos Android customizados, múltiplos targets ou dependências nativas externas ainda precisam de suporte adicional.
-
-Os projetos ficam em `files/projects` no armazenamento privado do app. Importação/exportação por armazenamento compartilhado ainda não está implementada. A assinatura debug serve para instalar e testar, não para publicar na Play Store.
+O QBuild já possui um pipeline multi-módulo para um módulo Android application por APK, bibliotecas Android/Java, dependências Maven transitivas, JAR/AAR, merge de manifestos e recursos, AAPT2, D8, NDK, assets e assinatura. O toolchain instalado neste momento contém Android Platform API 34 e impõe minSdk mínimo 26. Os projetos ficam em `files/projects` no armazenamento privado do app. O importador recebe ZIP pelo seletor Android; exportação por armazenamento partilhado ainda não está implementada. A assinatura debug serve para instalar e testar, não para publicar na Play Store.
 
 Veja `docs/ARCHITECTURE.md` para arquitetura e estado dos módulos.
 
@@ -30,9 +29,9 @@ O APK debug fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Limites atuais
 
-O app é uma IDE móvel em desenvolvimento, com editor Sora, explorador, busca/substituição e pipeline próprio para gerar APKs simples a partir dos modelos C++ NativeActivity, Kotlin Android Views e Java Android Views. O modelo também aceita fontes C, Java e Kotlin.
+O QTCM não executa scripts Gradle recebidos de projetos importados. O importador converte somente um subconjunto estático: settings.gradle(.kts) com módulos declarados, plugins Android application/library e java-library, source roots convencionais, configurações Android com valores inteiros, dependências Maven de versão fixa, dependências de projeto e files() locais para JAR/AAR. O importador rejeita configurações que não consegue traduzir com segurança, em vez de fingir que as importou.
 
-Esse pipeline não executa Gradle de projetos arbitrários: ainda não resolve dependências Maven/Gradle, manifests e recursos XML do projeto, assets, múltiplos targets, plugins, flavors ou depuração. O modelo C++ NativeActivity é um esqueleto sem interface gráfica. Kotlin/Compose tem compilador e bibliotecas locais, mas o pipeline não processa o sistema de recursos do Android. Portanto, o app ainda não equivale ao Qt Creator ou ao VS Code.
+Ainda não há compatibilidade geral com Gradle: plugins de terceiros, Version Catalogs, BOMs, flavors, buildTypes personalizados, sourceSets personalizados, CMake/ExternalNativeBuild, KAPT/KSP, geração de código, targets múltiplos, depurador e execução de tarefas Gradle arbitrárias continuam fora do suporte. A importação não equivale a um build Gradle completo e os scripts originais são preservados para uso no Android Studio. O QTCM ainda está em desenvolvimento e não equivale ao Android Studio, Qt Creator ou VS Code.
 
 ## Agente de IA
 
