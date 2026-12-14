@@ -229,9 +229,28 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
                 .redirectErrorStream(true)
                 .redirectOutput(output)
                 .apply {
-                    environment()["GIT_TERMINAL_PROMPT"] = "0"
-                    environment()["GIT_OPTIONAL_LOCKS"] = "0"
-                    environment()["GCM_INTERACTIVE"] = "Never"
+                    val env = environment()
+                    val usrRoot = git.parentFile?.parentFile
+                    val inheritedPath = env["PATH"].orEmpty()
+                    val inheritedLibraries = env["LD_LIBRARY_PATH"].orEmpty()
+                    if (usrRoot != null) {
+                        val bin = File(usrRoot, "bin")
+                        val lib = File(usrRoot, "lib")
+                        env["PREFIX"] = usrRoot.absolutePath
+                        env["PATH"] = (listOf(bin.absolutePath) + inheritedPath.split(File.pathSeparator))
+                            .filter { it.isNotBlank() }.distinct().joinToString(File.pathSeparator)
+                        env["LD_LIBRARY_PATH"] = (listOf(lib.absolutePath) + inheritedLibraries.split(File.pathSeparator))
+                            .filter { it.isNotBlank() }.distinct().joinToString(File.pathSeparator)
+                        val execPath = File(usrRoot, "libexec/git-core")
+                        if (execPath.isDirectory) env["GIT_EXEC_PATH"] = execPath.absolutePath
+                    }
+                    val home = File(privateFilesDir, "home").apply { mkdirs() }
+                    val temp = File(privateFilesDir, "tmp").apply { mkdirs() }
+                    env["HOME"] = home.absolutePath
+                    env["TMPDIR"] = temp.absolutePath
+                    env["GIT_TERMINAL_PROMPT"] = "0"
+                    env["GIT_OPTIONAL_LOCKS"] = "0"
+                    env["GCM_INTERACTIVE"] = "Never"
                 }
                 .start()
             val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
