@@ -216,7 +216,7 @@ object AgentAuthProbe {
         val command = when (state.agent) {
             ExternalAgent.CODEX -> listOf(executable.absolutePath, "login", "status")
             ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath, "auth", "status")
-            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "login", "--status")
+            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "models")
         }
         return try {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()
@@ -285,19 +285,14 @@ object AgentInvocationFactory {
         require(root.isDirectory) { "O diretório de trabalho não existe." }
         return when (agent) {
             ExternalAgent.CODEX -> {
-                val prefix = if (sessionId != null) {
-                    listOf(executable.absolutePath, "exec", "resume", sessionId)
-                } else {
-                    listOf(executable.absolutePath, "exec")
-                }
-                AgentInvocation(
-                    prefix + listOf(
-                        "--json", "--cd", root.absolutePath,
-                        "--sandbox", "workspace-write",
-                        "--ask-for-approval", "on-request", "-",
-                    ),
-                    stdin = prompt,
+                val prefix = listOf(
+                    executable.absolutePath, "exec", "--json",
+                    "--cd", root.absolutePath,
+                    "--sandbox", "workspace-write",
+                    "--ask-for-approval", "on-request",
                 )
+                val resume = if (sessionId != null) listOf("resume", sessionId) else emptyList()
+                AgentInvocation(prefix + resume + listOf("-"), stdin = prompt)
             }
             ExternalAgent.CLAUDE_CODE -> {
                 val resumeArgs = if (sessionId != null) listOf("--resume", sessionId) else emptyList()
@@ -308,7 +303,10 @@ object AgentInvocationFactory {
             }
             ExternalAgent.ANTIGRAVITY -> {
                 val continueArgs = if (resumeLatest) listOf("-c") else emptyList()
-                AgentInvocation(listOf(executable.absolutePath) + continueArgs + listOf("-p", prompt))
+                AgentInvocation(
+                    listOf(executable.absolutePath) + continueArgs +
+                        listOf("-p", prompt, "--output-format", "stream-json"),
+                )
             }
         }
     }
