@@ -233,9 +233,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         if (workspace.isNotBlank()) append(workspace).append("\n\n")
                     }
                     if (snapshot.includeFile && fileName != null && fileText != null) {
-                        append("Ficheiro atualmente aberto (versão mais recente do editor): ")
-                            .append(fileName).append("\n```\n")
-                            .append(fileText.take(24_000)).append("\n```\n\n")
+                        append("Conteúdo do ficheiro/documento anexado (")
+                            .append(fileName).append("). O texto pode ter sido extraído localmente e limitado pelo tamanho do documento:\n```\n")
+                            .append(fileText.take(72_000)).append("\n```\n\n")
                     }
                     append(clean)
                 }
@@ -366,6 +366,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (activePlanIndex >= 0) {
                         val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
                             result.startsWith("Falha", ignoreCase = true) ||
+                            result.startsWith("Não foi possível", ignoreCase = true) ||
+                            result.startsWith("Git não está instalado", ignoreCase = true) ||
                             result.contains("BUILD FAILED", ignoreCase = true) ||
                             result.contains("exception", ignoreCase = true)
                         _state.update { current ->
