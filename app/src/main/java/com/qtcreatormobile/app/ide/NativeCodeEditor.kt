@@ -150,6 +150,7 @@ internal class NativeCodeEditorController(
     private var searchIndex = -1
     private var searchIgnoreCase = true
     private var searchRegex = false
+    private var searchWholeWord = false
     private var settings = EditorSettings()
 
     val text: String get() = editText.text?.toString().orEmpty()
@@ -363,13 +364,14 @@ internal class NativeCodeEditorController(
         stack.addLast(value)
     }
 
-    fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false) {
+    fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false, wholeWord: Boolean = false) {
         searchQuery = query
         searchIgnoreCase = ignoreCase
         searchRegex = regex
+        searchWholeWord = wholeWord
         searchIndex = -1
         if (query.isBlank()) return
-        val match = findMatch(text, query, selectionStart, ignoreCase, regex, forward = true)
+        val match = findMatch(text, query, selectionStart, ignoreCase, regex, forward = true, wholeWord = wholeWord)
         if (match != null) {
             searchIndex = match.first
             editText.requestFocus()
@@ -380,8 +382,8 @@ internal class NativeCodeEditorController(
     fun findNext() {
         if (searchQuery.isBlank()) return
         val start = if (selectionEnd > selectionStart) selectionEnd else selectionStart
-        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, true)
-            ?: findMatch(text, searchQuery, 0, searchIgnoreCase, searchRegex, true)
+        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, true, searchWholeWord)
+            ?: findMatch(text, searchQuery, 0, searchIgnoreCase, searchRegex, true, searchWholeWord)
         if (match != null) {
             searchIndex = match.first
             editText.setSelection(match.first, match.last + 1)
@@ -391,8 +393,8 @@ internal class NativeCodeEditorController(
     fun findPrevious() {
         if (searchQuery.isBlank()) return
         val start = (selectionStart - 1).coerceAtLeast(0)
-        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, false)
-            ?: findMatch(text, searchQuery, text.length, searchIgnoreCase, searchRegex, false)
+        val match = findMatch(text, searchQuery, start, searchIgnoreCase, searchRegex, false, searchWholeWord)
+            ?: findMatch(text, searchQuery, text.length, searchIgnoreCase, searchRegex, false, searchWholeWord)
         if (match != null) {
             searchIndex = match.first
             editText.setSelection(match.first, match.last + 1)
@@ -426,6 +428,7 @@ internal class NativeCodeEditorController(
         searchQuery = ""
         searchIndex = -1
         searchRegex = false
+        searchWholeWord = false
         searchIgnoreCase = true
     }
 
@@ -903,18 +906,64 @@ internal class NativeCodeEditorController(
         }
     }
 
-    private fun findMatch(source: String, query: String, from: Int, ignoreCase: Boolean, regex: Boolean, forward: Boolean): IntRange? {
+    fun findMatchCount(): Int {
+        if (searchQuery.isEmpty()) return 0
+        val source = text
+        return runCatching {
+            if (searchRegex) {
+                Regex(searchQuery, if (searchIgnoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
+                    .findAll(source)
+                    .count { match -> !searchWholeWord || isWholeWord(source, match.range.first, match.range.last + 1) }
+            } else {
+                var count = 0
+                var from = 0
+                while (from <= source.length - searchQuery.length) {
+                    val found = source.indexOf(searchQuery, from, ignoreCase = searchIgnoreCase)
+                    if (found < 0) break
+                    val end = found + searchQuery.length
+                    if (!searchWholeWord || isWholeWord(source, found, end)) count++
+                    from = found + maxOf(1, searchQuery.length)
+                }
+                count
+            }
+        }.getOrDefault(0)
+    }
+
+    private fun isWholeWord(source: String, start: Int, end: Int): Boolean {
+        fun isWord(ch: Char?) = ch != null && (ch.isLetterOrDigit() || ch == '_')
+        return !isWord(source.getOrNull(start - 1)) && !isWord(source.getOrNull(end))
+    }
+
+    private fun findMatch(
+        source: String,
+        query: String,
+        from: Int,
+        ignoreCase: Boolean,
+        regex: Boolean,
+        forward: Boolean,
+        wholeWord: Boolean = false,
+    ): IntRange? {
         if (query.isEmpty()) return null
         return try {
             if (regex) {
                 val pattern = Regex(query, if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
-                val matches = pattern.findAll(source)
+                val matches = pattern.findAll(source).filter { match ->
+                    (!wholeWord || isWholeWord(source, match.range.first, match.range.last + 1))
+                }
                 if (forward) matches.firstOrNull { it.range.first >= from }?.range
                 else matches.lastOrNull { it.range.first <= from }?.range
             } else {
-                val index = if (forward) source.indexOf(query, from.coerceIn(0, source.length), ignoreCase)
-                else source.lastIndexOf(query, from.coerceIn(0, source.length), ignoreCase)
-                if (index >= 0) index until index + query.length else null
+                var cursor = from.coerceIn(0, source.length)
+                while (cursor <= source.length - query.length) {
+                    val found = if (forward) source.indexOf(query, cursor, ignoreCase)
+                        else source.lastIndexOf(query, cursor, ignoreCase)
+                    if (found < 0) return null
+                    val end = found + query.length
+                    if (!wholeWord || isWholeWord(source, found, end)) return found until end
+                    cursor = if (forward) found + 1 else found - 1
+                    if (cursor < 0) return null
+                }
+                null
             }
         } catch (_: Exception) {
             null
