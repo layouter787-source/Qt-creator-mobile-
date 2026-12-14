@@ -41,6 +41,12 @@ data class AgentExecutableState(
 )
 
 data class AgentInvocation(val command: List<String>, val stdin: String? = null)
+data class AgentInteractiveLaunch(
+    val agent: ExternalAgent,
+    val invocation: AgentInvocation,
+    val taskId: String,
+    val workspace: File,
+)
 data class AgentConsoleLine(val id: Long, val stream: String, val text: String)
 
 data class AgentTuiState(
@@ -296,6 +302,41 @@ object AgentCliLocator {
 }
 
 object AgentInvocationFactory {
+    /**
+     * Comando para a TUI oficial de cada fornecedor. É executado dentro da PTY Android,
+     * nunca convertido para uma sessão API do QTCM.
+     */
+    fun createInteractive(
+        agent: ExternalAgent,
+        executable: File,
+        workspace: File,
+        initialPrompt: String = "",
+        sessionId: String? = null,
+        resumeLatest: Boolean = false,
+    ): AgentInvocation {
+        val root = workspace.canonicalFile
+        require(root.isDirectory) { "O diretório de trabalho não existe." }
+        val command = when (agent) {
+            ExternalAgent.CODEX -> listOf(
+                executable.absolutePath,
+                "--cd", root.absolutePath,
+                "--sandbox", "workspace-write",
+                "--ask-for-approval", "on-request",
+            ) + initialPrompt.takeIf { it.isNotBlank() }?.let(::listOf).orEmpty()
+            ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath) +
+                (sessionId?.takeIf { it.isNotBlank() }?.let { listOf("--resume", it) } ?: emptyList()) +
+                initialPrompt.takeIf { it.isNotBlank() }?.let(::listOf).orEmpty()
+            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath) +
+                when {
+                    !sessionId.isNullOrBlank() -> listOf("--conversation", sessionId)
+                    resumeLatest -> listOf("--continue")
+                    else -> emptyList()
+                } +
+                (if (initialPrompt.isNotBlank()) listOf("-i", initialPrompt) else emptyList())
+        }
+        return AgentInvocation(command)
+    }
+
     fun create(
         agent: ExternalAgent,
         executable: File,
@@ -462,6 +503,101 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         runner.stop()
         runningJob?.cancel()
         _state.update { it.copy(running = false, status = "Interrompido pelo utilizador") }
+    }
+
+    /**
+     * Prepara o lançamento da TUI original do fornecedor numa sessão PTY independente.
+     * Retorna null se o executável/autenticação ainda não estiverem confirmados.
+     */
+    fun createInteractiveLaunch(workspace: File): AgentInteractiveLaunch? {
+        val current = _state.value
+        if (current.running) {
+            _state.update { it.copy(error = "Termina primeiro a execução headless atual.") }
+            return null
+        }
+        val root = runCatching { workspace.canonicalFile }.getOrNull()
+        if (root == null || !root.isDirectory) {
+            _state.update { it.copy(error = "O diretório de trabalho não existe.") }
+            return null
+        }
+
+        val authenticated = current.providers
+            .filter { it.available && it.authenticated == true }
+            .map { it.agent.id }
+            .toSet()
+        val agentId = if (current.autoMode) {
+            LocalAgentOrchestrator.chooseExternalAgent(
+                authenticated,
+                current.input.trim(),
+                hasWorkspace = true,
+            )
+        } else current.selectedAgent.id
+
+        val agent = agentId?.let(ExternalAgent::fromId)
+        val executableState = agent?.let { selected ->
+            current.providers.firstOrNull { it.agent == selected }
+        }?.takeIf { it.available && it.authenticated == true && it.executable != null }
+        val executable = executableState?.executable
+        if (agent == null || executable == null) {
+            _state.update {
+                it.copy(error = "A TUI nativa exige um CLI instalado e com autenticação confirmada.")
+            }
+            return null
+        }
+
+        val initialPrompt = current.input.trim()
+        val taskDescription = initialPrompt.ifBlank { "Sessão interativa no Terminal · " + agent.label }
+        val taskId = runCatching {
+            continuity.beginOrContinue(root, taskDescription, agent.id)
+        }.getOrElse { failure ->
+            _state.update { it.copy(error = failure.message ?: "Não foi possível guardar a tarefa.") }
+            return null
+        }
+        val sameAgent = continuity.previousAgent(root, taskId) == agent.id
+        val sessionId = if (sameAgent) continuity.sessionId(root, taskId, agent.id) else null
+        val resumeLatest = sameAgent && agent == ExternalAgent.ANTIGRAVITY
+        val invocation = runCatching {
+            AgentInvocationFactory.createInteractive(
+                agent = agent,
+                executable = executable,
+                workspace = root,
+                initialPrompt = initialPrompt,
+                sessionId = sessionId,
+                resumeLatest = resumeLatest,
+            )
+        }.getOrElse { failure ->
+            _state.update { it.copy(error = failure.message ?: "Não foi possível preparar a TUI.") }
+            return null
+        }
+
+        continuity.recordEvent(root, taskId, agent.id, "interactive_tui_started", "TUI nativa iniciada em " + root.absolutePath)
+        _state.update {
+            it.copy(
+                input = "",
+                selectedAgentId = agent.id,
+                taskId = taskId,
+                taskTitle = continuity.currentTask(root)?.optString("title"),
+                status = "A abrir TUI nativa · " + agent.label,
+                error = null,
+                lastExitCode = null,
+            )
+        }
+        return AgentInteractiveLaunch(agent, invocation, taskId, root)
+    }
+
+    fun finishInteractiveLaunch(launch: AgentInteractiveLaunch, exitCode: Int?) {
+        val summary = if (exitCode == null) {
+            "Sessão TUI encerrada ou interrompida pelo utilizador."
+        } else {
+            "Sessão TUI terminada com código de saída $exitCode."
+        }
+        continuity.finish(launch.workspace, launch.taskId, launch.agent.id, summary, exitCode)
+        _state.update {
+            it.copy(
+                status = if (exitCode == 0) "TUI terminada · tarefa guardada" else "TUI encerrada",
+                lastExitCode = exitCode,
+            )
+        }
     }
 
     fun send(workspace: File) {
