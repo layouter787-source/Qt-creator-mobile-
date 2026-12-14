@@ -118,6 +118,7 @@ fun AiChatScreen(
     var addMenuExpanded by remember { mutableStateOf(false) }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
+    var sendingNotificationPending by remember { mutableStateOf(false) }
     val contextFileName = documentAttachment?.name ?: fileName
     val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -235,6 +236,16 @@ fun AiChatScreen(
 }
 
     val listState = rememberLazyListState()
+
+    LaunchedEffect(state.sending, state.error) {
+        if (state.sending) {
+            sendingNotificationPending = true
+        } else if (sendingNotificationPending) {
+            val notification = state.error?.let { "Falha no assistente: $it" } ?: "Resposta concluída."
+            Toast.makeText(context, notification, Toast.LENGTH_LONG).show()
+            sendingNotificationPending = false
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose { recorder?.cancel(); liveSpeech?.close() }
@@ -444,19 +455,23 @@ fun AiChatScreen(
                         IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF333333))) {
                             Icon(Icons.Default.Close, contentDescription = "Parar", tint = Color.White)
                         }
-                    } else if (input.isNotBlank()) {
+                    } else {
                         IconButton(
                             onClick = {
-                                val text = input
-                                input = ""
-                                viewModel.send(
-                                    text, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject,
-                                    orchestratorEnabled = orchestratorEnabled,
-                                    onWorkspaceChanged = onWorkspaceChanged,
-                                )
+                                val text = input.trim()
+                                if (text.isNotEmpty()) {
+                                    input = ""
+                                    viewModel.send(
+                                        text, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject,
+                                        orchestratorEnabled = orchestratorEnabled,
+                                        onWorkspaceChanged = onWorkspaceChanged,
+                                    )
+                                }
                             },
-                            enabled = state.providers.isNotEmpty(),
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF202124)),
+                            enabled = input.isNotBlank() && state.providers.isNotEmpty(),
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(
+                                if (input.isNotBlank()) Color(0xFF202124) else Color(0xFFBDBDBD),
+                            ),
                         ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = Color.White) }
                     }
                 }
