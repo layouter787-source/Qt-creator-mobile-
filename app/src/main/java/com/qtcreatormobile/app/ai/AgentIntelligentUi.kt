@@ -37,6 +37,9 @@ sealed class AiUiComponent {
     data class Checklist(val title: String, val items: List<String>) : AiUiComponent()
     data class Chart(val title: String, val items: List<ChartItem>) : AiUiComponent()
     data class Progress(val title: String, val label: String, val value: Float, val detail: String) : AiUiComponent()
+    data class Metrics(val title: String, val items: List<MetricItem>) : AiUiComponent()
+    data class Timeline(val title: String, val entries: List<TimelineEntry>) : AiUiComponent()
+    data class Status(val title: String, val label: String, val state: String, val detail: String) : AiUiComponent()
 }
 
 data class CardItem(
@@ -48,6 +51,8 @@ data class CardItem(
 )
 
 data class ChartItem(val label: String, val value: Float)
+data class MetricItem(val label: String, val value: String, val detail: String)
+data class TimelineEntry(val title: String, val description: String, val state: String)
 
 data class ParsedAssistantMessage(val text: String, val components: List<AiUiComponent>)
 
@@ -110,6 +115,41 @@ object AiUiPayloadParser {
                     detail = json.optString("detail").take(240),
                 )
             }
+            "metrics" -> {
+                val array = json.optJSONArray("items") ?: return null
+                val items = (0 until minOf(array.length(), 6)).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val label = item.optString("label").take(60)
+                    val value = item.optString("value").take(80)
+                    if (label.isBlank() || value.isBlank()) null
+                    else MetricItem(label, value, item.optString("detail").take(120))
+                }
+                if (items.isEmpty()) null else AiUiComponent.Metrics(title, items)
+            }
+            "timeline" -> {
+                val array = json.optJSONArray("entries") ?: json.optJSONArray("items") ?: return null
+                val entries = (0 until minOf(array.length(), 10)).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val entryTitle = item.optString("title").take(100)
+                    if (entryTitle.isBlank()) null
+                    else TimelineEntry(
+                        entryTitle,
+                        item.optString("description").take(240),
+                        item.optString("state", "pending").lowercase().take(24),
+                    )
+                }
+                if (entries.isEmpty()) null else AiUiComponent.Timeline(title, entries)
+            }
+            "status" -> {
+                val label = json.optString("label").take(80)
+                val state = json.optString("state").lowercase().take(24)
+                if (label.isBlank() || state.isBlank()) null else AiUiComponent.Status(
+                    title,
+                    label,
+                    state,
+                    json.optString("detail").take(240),
+                )
+            }
             "chart" -> {
                 val data = json.optJSONArray("items") ?: return null
                 val values = (0 until minOf(data.length(), 12)).mapNotNull { index ->
@@ -144,6 +184,9 @@ fun AiStructuredContent(
                 is AiUiComponent.Checklist -> ChecklistUi(component)
                 is AiUiComponent.Chart -> ChartUi(component)
                 is AiUiComponent.Progress -> ProgressUi(component)
+                is AiUiComponent.Metrics -> MetricsUi(component)
+                is AiUiComponent.Timeline -> TimelineUi(component)
+                is AiUiComponent.Status -> StatusUi(component)
             }
         }
     }
@@ -294,6 +337,92 @@ private fun ProgressUi(component: AiUiComponent.Progress) {
         }
         if (component.detail.isNotBlank()) {
             Text(component.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MetricsUi(component: AiUiComponent.Metrics) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (component.title.isNotBlank()) {
+            Text(component.title, style = MaterialTheme.typography.titleMedium)
+        }
+        component.items.forEach { metric ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(metric.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (metric.detail.isNotBlank()) Text(metric.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(metric.value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineUi(component: AiUiComponent.Timeline) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+        if (component.title.isNotBlank()) {
+            Text(component.title, style = MaterialTheme.typography.titleMedium)
+        }
+        component.entries.forEachIndexed { index, entry ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                val marker = when (entry.state) {
+                    "done", "completed", "success" -> "✓"
+                    "failed", "error" -> "!"
+                    "running", "active", "working" -> "…"
+                    else -> "○"
+                }
+                val markerColor = when (entry.state) {
+                    "done", "completed", "success" -> MaterialTheme.colorScheme.primary
+                    "failed", "error" -> MaterialTheme.colorScheme.error
+                    "running", "active", "working" -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(marker, color = markerColor, style = MaterialTheme.typography.titleMedium)
+                    if (index < component.entries.lastIndex) {
+                        Box(Modifier.padding(top = 2.dp).width(2.dp).height(22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                    if (entry.description.isNotBlank()) {
+                        Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusUi(component: AiUiComponent.Status) {
+    val state = component.state.lowercase()
+    val container = when (state) {
+        "success", "ready", "healthy", "done" -> MaterialTheme.colorScheme.secondaryContainer
+        "error", "failed", "critical" -> MaterialTheme.colorScheme.errorContainer
+        "warning", "pending", "working", "running" -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = container) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (component.title.isNotBlank()) Text(component.title, style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(component.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(component.state.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (component.detail.isNotBlank()) Text(component.detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
