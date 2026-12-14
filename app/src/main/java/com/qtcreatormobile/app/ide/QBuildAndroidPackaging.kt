@@ -125,6 +125,14 @@ internal object QBuildAndroidPackaging {
         return outputManifest
     }
 
+    fun ensurePackageName(manifest: File, packageName: String) {
+        val document = parseManifest(manifest)
+        val root = document.documentElement
+            ?: throw BuildEngineException("Manifesto Android sem elemento raiz.")
+        root.setAttribute("package", packageName)
+        writeXml(document, manifest)
+    }
+
     fun applySdkVersions(manifest: File, minSdk: Int, targetSdk: Int) {
         require(minSdk in 1..targetSdk) { "minSdk/targetSdk inválidos no manifesto QBuild." }
         val document = parseManifest(manifest)
