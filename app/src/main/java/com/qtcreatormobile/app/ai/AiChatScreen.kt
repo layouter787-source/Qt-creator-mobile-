@@ -242,7 +242,7 @@ fun AiChatScreen(
                             showProviders = true
                         }
                     },
-                    label = { Text("Auto") },
+                    label = { Text("Orquestrador") },
                 )
                 Box {
                     IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = Color(0xFF202124)) }
@@ -252,6 +252,16 @@ fun AiChatScreen(
                         DropdownMenuItem(text = { Text("Limpar conversa") }, enabled = state.messages.isNotEmpty(), onClick = { moreMenu = false; viewModel.clearChat() })
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = state.approvalMode == "ASK", onClick = { viewModel.setApprovalMode("ASK") }, label = { Text("Perguntar") })
+                FilterChip(selected = state.approvalMode == "AUTO", onClick = { viewModel.setApprovalMode("AUTO") }, label = { Text("Automático") })
+                FilterChip(selected = state.approvalMode == "PLAN", onClick = { viewModel.setApprovalMode("PLAN") }, label = { Text("Plano") })
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -544,12 +554,17 @@ fun AiChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
-                    Text(if (pending.kind == "pdf") "Aprovar e criar PDF" else "Aprovar e gravar")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
+                        Text("Aprovar alteração")
+                    }
+                    TextButton(onClick = { viewModel.approveWorkspaceWriteForSession(onWorkspaceChanged) }) {
+                        Text("Aprovar nesta sessão")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
+                TextButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Negar") }
             },
         )
     }
