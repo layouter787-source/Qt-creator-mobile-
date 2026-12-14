@@ -99,7 +99,7 @@ object ClaudeCodeAndroidProxyManager {
                 val request = readHeaders(client.getInputStream()).toString(Charsets.ISO_8859_1)
                 val parts = request.lineSequence().firstOrNull().orEmpty().trim().split(Regex("\\s+"))
                 if (parts.size < 3 || !parts[0].equals("CONNECT", true)) {
-                    respond(client, "HTTP/1.1 405 Method Not Allowed\\r\\nConnection: close\\r\\n\\r\\n")
+                    respond(client, "HTTP/1.1 405 Method Not Allowed\r\nConnection: close\r\n\r\n")
                     return
                 }
                 val auth = request.lineSequence().drop(1)
@@ -108,7 +108,7 @@ object ClaudeCodeAndroidProxyManager {
                 val expected = "Basic " + Base64.getEncoder()
                     .encodeToString(("qtcm:$token").toByteArray(Charsets.UTF_8))
                 if (!MessageDigest.isEqual(auth.toByteArray(), expected.toByteArray())) {
-                    respond(client, "HTTP/1.1 407 Proxy Authentication Required\\r\\nProxy-Authenticate: Basic realm=\\"QTCM Claude\\"\\r\\nConnection: close\\r\\n\\r\\n")
+                    respond(client, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\\"QTCM Claude\\"\r\nConnection: close\r\n\r\n")
                     return
                 }
 
@@ -130,11 +130,11 @@ object ClaudeCodeAndroidProxyManager {
                 upstream = connected ?: throw (lastFailure ?: IOException("Não foi possível ligar ao destino."))
                 client.soTimeout = 0
                 upstream.soTimeout = 0
-                respond(client, "HTTP/1.1 200 Connection Established\\r\\nProxy-Agent: QTCM\\r\\n\\r\\n")
+                respond(client, "HTTP/1.1 200 Connection Established\r\nProxy-Agent: QTCM\r\n\r\n")
                 relay(client, upstream)
             } catch (_: Exception) {
                 if (!client.isClosed) runCatching {
-                    respond(client, "HTTP/1.1 502 Bad Gateway\\r\\nConnection: close\\r\\n\\r\\n")
+                    respond(client, "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
                 }
             } finally {
                 runCatching { upstream?.close() }
@@ -321,6 +321,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                     "procps" to "pkill",
                     "ripgrep" to "rg",
                     "curl" to "curl",
+                    "nodejs-lts" to "node",
                     "npm" to "npm",
                     "openssh" to "ssh",
                     "make" to "make",
