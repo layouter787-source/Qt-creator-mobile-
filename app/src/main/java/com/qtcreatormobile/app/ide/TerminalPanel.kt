@@ -218,7 +218,10 @@ internal fun TerminalPanel(
     }
 
     DisposableEffect(Unit) {
-        onDispose { processRef.getAndSet(null)?.let { runCatching { it.destroy() } } }
+        onDispose {
+            commandJob?.cancel()
+            processRef.getAndSet(null)?.let { runCatching { it.destroy() } }
+        }
     }
 
     LaunchedEffect(entries.size) {
@@ -366,9 +369,11 @@ internal fun TerminalPanel(
 }
 
 private fun terminalCompletions(value: String, directory: File, executableDirs: List<File>): List<String> {
-    val token = value.substringAfterLast(' ', value).trim()
+    val separator = value.lastIndexOf(' ')
+    val commandPrefix = if (separator >= 0) value.substring(0, separator + 1) else ""
+    val token = if (separator >= 0) value.substring(separator + 1).trim() else value.trim()
     if (token.isBlank()) return emptyList()
-    val candidates = linkedSetOf<String>()
+    val suffixes = linkedSetOf<String>()
     val hasPath = token.contains('/')
     val parent = if (hasPath) {
         val prefix = token.substringBeforeLast('/', "")
@@ -381,22 +386,26 @@ private fun terminalCompletions(value: String, directory: File, executableDirs: 
         ?.take(30)
         ?.forEach { file ->
             val suffix = if (file.isDirectory) "/" else ""
-            candidates += (if (hasPath) token.substringBeforeLast('/') + "/" else "") + file.name + suffix
+            suffixes += (if (hasPath) token.substringBeforeLast('/') + "/" else "") + file.name + suffix
         }
-    if (!hasPath && !value.contains(' ')) {
+    if (!hasPath && separator < 0) {
         val builtins = setOf(
             "alias", "bg", "break", "cd", "command", "continue", "echo", "eval", "exec",
             "exit", "export", "false", "fg", "getopts", "hash", "jobs", "kill", "pwd",
             "read", "readonly", "return", "set", "shift", "test", "times", "trap", "true",
             "type", "ulimit", "umask", "unalias", "unset", "wait",
         )
-        builtins.filter { it.startsWith(token, ignoreCase = true) }.forEach(candidates::add)
+        builtins.filter { it.startsWith(token, ignoreCase = true) }.forEach(suffixes::add)
         (executableDirs + System.getenv("PATH").orEmpty().split(File.pathSeparator).map(::File)).forEach { path ->
             path.listFiles()?.asSequence()
                 ?.filter { it.isFile && it.canExecute() && it.name.startsWith(token, ignoreCase = true) }
-                ?.take(40)?.forEach { candidates += it.name }
+                ?.take(40)?.forEach { suffixes += it.name }
         }
     }
-    return candidates.filter { it != value && it.startsWith(token, ignoreCase = true) }
-        .distinct().take(12)
+    return suffixes.asSequence()
+        .map { commandPrefix + it }
+        .filter { it != value && it.removePrefix(commandPrefix).startsWith(token, ignoreCase = true) }
+        .distinct()
+        .take(12)
+        .toList()
 }
