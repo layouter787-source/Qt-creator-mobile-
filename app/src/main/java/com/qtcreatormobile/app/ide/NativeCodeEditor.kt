@@ -575,9 +575,11 @@ internal class NativeCodeEditorController(
     }
 
     private fun blockCommentMarkers(): Pair<String, String> = when (fileName.substringAfterLast('.', "").lowercase()) {
-        "xml", "html", "htm", "svg" -> "<!--" to "-->"
+        "xml", "html", "htm", "svg", "vue", "svelte" -> "<!--" to "-->"
         "sql", "kt", "kts", "java", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
-        "js", "jsx", "ts", "tsx", "css", "scss", "gradle", "groovy", "go", "rs", "swift" -> "/*" to "*/"
+        "js", "jsx", "ts", "tsx", "mjs", "cjs", "css", "scss", "sass", "less", "gradle",
+        "groovy", "go", "rs", "swift", "cs", "csharp", "php", "dart", "scala", "php3",
+        "php4", "php5", "php7", "php8", "vue", "svelte" -> "/*" to "*/"
         else -> "" to ""
     }
 
@@ -892,13 +894,24 @@ internal class NativeCodeEditorController(
                 val end = if (found < 0) source.length else found + marker.length
                 color(editable, i, end, colors.comment)
                 i = end
-            } else if (ch == '"' || ch == '\'') {
+            } else if (ch == '"' || ch == '\'' || (ch == '`' && syntaxExtension in setOf("js", "jsx", "ts", "tsx", "mjs", "cjs", "php"))) {
                 val quote = ch
-                var end = i + 1
+                val triple = (quote == '"' || quote == '\'') &&
+                    (source.startsWith("\"\"\"", i) || source.startsWith("'''", i))
+                val delimiter = when {
+                    triple && source.startsWith("\"\"\"", i) -> "\"\"\""
+                    triple -> "'''"
+                    else -> quote.toString()
+                }
+                var end = i + delimiter.length
                 var escaped = false
                 while (end < source.length) {
+                    if (triple && source.startsWith(delimiter, end)) {
+                        end += delimiter.length
+                        break
+                    }
                     val current = source[end]
-                    if (current == quote && !escaped) { end++; break }
+                    if (!triple && current == quote && !escaped) { end++; break }
                     escaped = current == '\\' && !escaped
                     if (current != '\\') escaped = false
                     end++
@@ -995,17 +1008,47 @@ internal class NativeCodeEditorController(
 
     private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
         source.startsWith("//", index) ||
-            (extension in setOf("py", "sh", "yaml", "yml", "toml", "pro", "properties", "cmake") && source[index] == '#')
+            (extension in setOf(
+                "py", "pyi", "sh", "bash", "zsh", "fish", "yaml", "yml", "toml", "pro",
+                "properties", "cmake", "rb", "r", "pl", "pm", "ex", "exs", "make", "mk",
+                "dockerfile", "conf", "ini", "tf", "hcl",
+            ) && source[index] == '#') ||
+            (extension in setOf("sql", "lua", "hs", "haskell") && source.startsWith("--", index))
 
     private fun keywordsFor(extension: String): Set<String> = when (extension) {
         "kt", "kts" -> KOTLIN_KEYWORDS
         "java" -> JAVA_KEYWORDS
         "c", "h" -> C_KEYWORDS
         "cpp", "cc", "cxx", "hpp", "hh", "hxx" -> CPP_KEYWORDS
-        "json" -> setOf("true", "false", "null")
-        "xml" -> setOf("xmlns", "android", "tools", "manifest", "application", "activity", "uses-sdk", "uses-permission")
+        "json", "jsonc" -> setOf("true", "false", "null")
+        "xml", "html", "htm", "svg", "vue", "svelte" -> setOf(
+            "xmlns", "android", "tools", "manifest", "application", "activity", "uses-sdk", "uses-permission",
+            "html", "head", "body", "title", "meta", "link", "script", "style", "div", "span", "main",
+            "section", "article", "header", "footer", "nav", "button", "input", "form", "label", "table",
+            "thead", "tbody", "tr", "td", "th", "ul", "ol", "li", "a", "img", "p", "h1", "h2", "h3",
+        )
         "gradle" -> KOTLIN_KEYWORDS
         "cmake" -> CMAKE_ARGUMENTS
+        "js", "jsx", "mjs", "cjs" -> JAVASCRIPT_KEYWORDS
+        "ts", "tsx", "mts", "cts" -> TYPESCRIPT_KEYWORDS
+        "py", "pyi" -> PYTHON_KEYWORDS
+        "rs" -> RUST_KEYWORDS
+        "go" -> GO_KEYWORDS
+        "swift" -> SWIFT_KEYWORDS
+        "cs", "csharp" -> CSHARP_KEYWORDS
+        "php", "php3", "php4", "php5", "php7", "php8" -> PHP_KEYWORDS
+        "rb", "rake", "gemspec" -> RUBY_KEYWORDS
+        "dart" -> DART_KEYWORDS
+        "sql" -> SQL_KEYWORDS
+        "lua" -> LUA_KEYWORDS
+        "sh", "bash", "zsh", "fish" -> SHELL_KEYWORDS
+        "yaml", "yml" -> setOf("true", "false", "null", "yes", "no", "on", "off")
+        "toml", "ini", "properties" -> setOf("true", "false", "null")
+        "css", "scss", "sass", "less" -> setOf(
+            "important", "inherit", "initial", "unset", "revert", "none", "auto", "block", "inline",
+            "flex", "grid", "absolute", "relative", "fixed", "sticky", "solid", "transparent",
+        )
+        "dockerfile" -> setOf("FROM", "RUN", "CMD", "ENTRYPOINT", "COPY", "ADD", "WORKDIR", "ENV", "ARG", "USER", "EXPOSE", "VOLUME", "LABEL", "HEALTHCHECK", "SHELL", "STOPSIGNAL", "ONBUILD")
         else -> emptySet()
     }
 
@@ -1016,11 +1059,27 @@ internal class NativeCodeEditorController(
         "java" -> "JAVA"
         "c" -> "C"
         "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C/C++"
-        "xml" -> "XML"
-        "json" -> "JSON"
+        "xml", "html", "htm", "svg" -> "HTML/XML"
+        "json", "jsonc" -> "JSON"
         "gradle" -> "GRADLE"
         "yaml", "yml" -> "YAML"
         "cmake" -> "CMAKE"
+        "js", "jsx", "mjs", "cjs" -> "JAVASCRIPT"
+        "ts", "tsx", "mts", "cts" -> "TYPESCRIPT"
+        "py", "pyi" -> "PYTHON"
+        "rs" -> "RUST"
+        "go" -> "GO"
+        "swift" -> "SWIFT"
+        "cs", "csharp" -> "C#"
+        "php", "php3", "php4", "php5", "php7", "php8" -> "PHP"
+        "rb", "rake", "gemspec" -> "RUBY"
+        "dart" -> "DART"
+        "sql" -> "SQL"
+        "lua" -> "LUA"
+        "sh", "bash", "zsh", "fish" -> "SHELL"
+        "css", "scss", "sass", "less" -> "CSS"
+        "toml" -> "TOML"
+        "dockerfile" -> "DOCKER"
         else -> "TEXTO"
         }
     }
@@ -1137,6 +1196,93 @@ internal class NativeCodeEditorController(
             "explicit", "false", "friend", "mutable", "namespace", "new", "noexcept", "nullptr", "operator",
             "private", "protected", "public", "reinterpret_cast", "static_cast", "template", "this", "throw",
             "true", "try", "typename", "using", "virtual", "wchar_t",
+        )
+        private val JAVASCRIPT_KEYWORDS = setOf(
+            "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+            "delete", "do", "else", "export", "extends", "false", "finally", "for", "from", "function", "if",
+            "import", "in", "instanceof", "let", "new", "null", "of", "return", "static", "super", "switch",
+            "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield",
+        )
+        private val TYPESCRIPT_KEYWORDS = JAVASCRIPT_KEYWORDS + setOf(
+            "abstract", "any", "as", "asserts", "bigint", "boolean", "declare", "enum", "implements",
+            "interface", "keyof", "module", "namespace", "never", "number", "object", "private", "protected",
+            "public", "readonly", "require", "satisfies", "string", "symbol", "type", "unknown", "unique",
+        )
+        private val PYTHON_KEYWORDS = setOf(
+            "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
+            "else", "except", "False", "finally", "for", "from", "global", "if", "import", "in", "is",
+            "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True", "try", "while",
+            "with", "yield", "match", "case",
+        )
+        private val RUST_KEYWORDS = setOf(
+            "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+            "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+            "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
+            "use", "where", "while",
+        )
+        private val GO_KEYWORDS = setOf(
+            "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for",
+            "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select",
+            "struct", "switch", "type", "var", "true", "false", "nil", "iota",
+        )
+        private val SWIFT_KEYWORDS = setOf(
+            "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init",
+            "inout", "internal", "let", "open", "operator", "private", "protocol", "public", "rethrows",
+            "static", "struct", "subscript", "typealias", "var", "break", "case", "continue", "default",
+            "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return", "throw",
+            "switch", "where", "while", "as", "catch", "false", "is", "nil", "super", "self", "Self", "true",
+            "try", "throws",
+        )
+        private val CSHARP_KEYWORDS = setOf(
+            "abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch", "char",
+            "checked", "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
+            "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach",
+            "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+            "new", "null", "object", "operator", "out", "override", "params", "private", "protected", "public",
+            "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string",
+            "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe",
+            "ushort", "using", "var", "virtual", "void", "volatile", "while",
+        )
+        private val PHP_KEYWORDS = setOf(
+            "abstract", "and", "array", "as", "break", "callable", "case", "catch", "class", "clone", "const",
+            "continue", "declare", "default", "die", "do", "echo", "else", "elseif", "empty", "endfor",
+            "endforeach", "endif", "endswitch", "endwhile", "eval", "exit", "extends", "false", "final",
+            "finally", "for", "foreach", "function", "global", "if", "implements", "include", "include_once",
+            "instanceof", "interface", "isset", "list", "namespace", "new", "null", "or", "print", "private",
+            "protected", "public", "require", "require_once", "return", "static", "switch", "throw", "trait",
+            "true", "try", "unset", "use", "var", "while", "yield",
+        )
+        private val RUBY_KEYWORDS = setOf(
+            "alias", "and", "begin", "BEGIN", "break", "case", "class", "def", "defined", "do", "else", "elsif",
+            "end", "END", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
+            "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until", "when",
+            "while", "yield",
+        )
+        private val DART_KEYWORDS = setOf(
+            "abstract", "as", "assert", "async", "await", "break", "case", "catch", "class", "const", "continue",
+            "covariant", "default", "deferred", "do", "dynamic", "else", "enum", "export", "extends", "extension",
+            "external", "factory", "false", "final", "finally", "for", "Function", "get", "hide", "if", "implements",
+            "import", "in", "interface", "is", "late", "library", "mixin", "new", "null", "on", "operator", "part",
+            "required", "rethrow", "return", "sealed", "set", "show", "static", "super", "switch", "sync", "this",
+            "throw", "true", "try", "typedef", "var", "void", "while", "with", "yield",
+        )
+        private val SQL_KEYWORDS = setOf(
+            "add", "all", "alter", "and", "as", "asc", "between", "by", "case", "cast", "check", "column",
+            "commit", "constraint", "create", "cross", "current_date", "database", "default", "delete", "desc",
+            "distinct", "drop", "else", "end", "except", "exists", "foreign", "from", "full", "group", "having",
+            "if", "in", "index", "inner", "insert", "intersect", "into", "is", "join", "key", "left", "like",
+            "limit", "not", "null", "offset", "on", "or", "order", "outer", "primary", "references", "right",
+            "rollback", "select", "set", "table", "then", "true", "union", "unique", "update", "using", "values",
+            "view", "when", "where",
+        )
+        private val LUA_KEYWORDS = setOf(
+            "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+            "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
+        )
+        private val SHELL_KEYWORDS = setOf(
+            "case", "coproc", "do", "done", "elif", "else", "esac", "export", "fi", "for", "function", "if",
+            "in", "local", "readonly", "return", "select", "set", "shift", "then", "time", "trap", "typeset",
+            "until", "unset", "wait", "while",
         )
     }
 }
