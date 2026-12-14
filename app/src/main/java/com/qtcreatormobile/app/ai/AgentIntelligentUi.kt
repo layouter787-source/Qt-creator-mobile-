@@ -245,7 +245,7 @@ private fun ChecklistUi(component: AiUiComponent.Checklist) {
                 Text(item, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Text("\${checked.size}/\${component.items.size} concluídos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text("${checked.size}/${component.items.size} concluídos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 
