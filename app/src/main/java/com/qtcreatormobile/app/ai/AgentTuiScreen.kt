@@ -98,7 +98,7 @@ fun AgentTuiScreen(
         }
         if (state.autoMode) {
             Text(
-                "Auto escolhe o primeiro agente autenticado na prioridade Codex → Claude Code → Antigravity.",
+                "Auto classifica a tarefa e escolhe entre os CLIs autenticados segundo as regras locais do QTCM; não usa um serviço de routing externo.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
