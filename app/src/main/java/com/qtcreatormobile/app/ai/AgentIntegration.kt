@@ -153,7 +153,6 @@ class AgentContinuityStore(context: Context) {
     fun handoffPrompt(root: File, taskId: String, nextAgentId: String): String {
         val task = read(fileFor(root)) ?: return ""
         if (task.optString("id") != taskId) return ""
-        if (task.optString("previousAgent") == nextAgentId) return ""
         val prompts = task.optJSONArray("prompts") ?: JSONArray()
         val events = task.optJSONArray("events") ?: JSONArray()
         val sessions = task.optJSONObject("sessions") ?: JSONObject()
@@ -430,103 +429,246 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val prompt = current.input.trim()
         if (prompt.isEmpty() || current.running) return
 
-        val selectedAgent = if (current.autoMode) {
-            val authenticatedIds = current.providers
-                .filter { it.available && it.authenticated == true }
-                .map { it.agent.id }
-                .toSet()
-            val chosenId = LocalAgentOrchestrator.chooseExternalAgent(
+        val authenticatedIds = current.providers
+            .filter { it.available && it.authenticated == true }
+            .map { it.agent.id }
+            .toSet()
+        val agentCandidates = if (current.autoMode) {
+            LocalAgentOrchestrator.rankExternalAgents(
                 availableAgentIds = authenticatedIds,
                 prompt = prompt,
                 hasWorkspace = true,
             )
-            ExternalAgent.fromId(chosenId.orEmpty())
-        } else current.selectedAgent
+        } else {
+            listOf(current.selectedAgent.id)
+        }
+        val selectedAgent = agentCandidates.firstNotNullOfOrNull(ExternalAgent::fromId)
+
         if (selectedAgent == null) {
             _state.update {
-                it.copy(error = "Nenhum agente do Terminal está autenticado. Faz login num dos CLIs ou escolhe um agente manualmente.")
+                it.copy(error = "Nenhum agente adequado está autenticado. Faz login no próprio CLI ou seleciona um agente autenticado.")
             }
             return
         }
-        val executableState = current.providers.firstOrNull { it.agent == selectedAgent }
-        val executable = executableState?.executable
-        if (executableState?.available != true || executable == null) {
-            _state.update { it.copy(error = executableState?.detail ?: "Agente não disponível neste ambiente.") }
+
+        val selectedState = current.providers.firstOrNull { it.agent == selectedAgent }
+        if (selectedState?.available != true || selectedState.authenticated != true || selectedState.executable == null) {
+            _state.update {
+                it.copy(error = selectedState?.detail ?: "O agente selecionado não está instalado e autenticado neste ambiente.")
+            }
             return
         }
-        if (executableState.authenticated == false) {
-            _state.update { it.copy(error = executableState.detail) }
-            return
-        }
+
         val root = runCatching { workspace.canonicalFile }.getOrNull()
         if (root == null || !root.isDirectory) {
             _state.update { it.copy(error = "O diretório de trabalho não existe.") }
             return
         }
 
-        val agent = selectedAgent
-        val taskId = runCatching { continuity.beginOrContinue(root, prompt, agent.id) }.getOrElse { failure ->
-            _state.update { currentState ->
-                currentState.copy(error = failure.message ?: "Não foi possível guardar a tarefa.")
+        val taskId = runCatching { continuity.beginOrContinue(root, prompt, selectedAgent.id) }.getOrElse { failure ->
+            _state.update { state ->
+                state.copy(error = failure.message ?: "Não foi possível guardar a tarefa.")
             }
             return
         }
-        val sameAgent = continuity.previousAgent(root, taskId) == agent.id
-        val nativeSessionId = if (sameAgent) continuity.sessionId(root, taskId, agent.id) else null
-        val resumeLatest = sameAgent && agent == ExternalAgent.ANTIGRAVITY
-        val handoff = if (sameAgent && (nativeSessionId != null || resumeLatest)) "" else continuity.handoffPrompt(root, taskId, agent.id)
-        val fullPrompt = if (handoff.isBlank()) prompt else handoff + "\n\nNOVA INSTRUÇÃO DO UTILIZADOR:\n" + prompt
-        val invocation = runCatching {
-            AgentInvocationFactory.create(agent, executable, root, fullPrompt, nativeSessionId, resumeLatest)
+        val sameAgent = continuity.previousAgent(root, taskId) == selectedAgent.id
+        val nativeSessionId = if (sameAgent) continuity.sessionId(root, taskId, selectedAgent.id) else null
+        val resumeLatest = sameAgent && selectedAgent == ExternalAgent.ANTIGRAVITY
+        val handoff = if (sameAgent && (nativeSessionId != null || resumeLatest)) {
+            ""
+        } else {
+            continuity.handoffPrompt(root, taskId, selectedAgent.id)
+        }
+        val fullPrompt = if (handoff.isBlank()) prompt else {
+            handoff + "\n\nNOVA INSTRUÇÃO DO UTILIZADOR:\n" + prompt
+        }
+        val initialInvocation = runCatching {
+            AgentInvocationFactory.create(
+                selectedAgent,
+                selectedState.executable,
+                root,
+                fullPrompt,
+                nativeSessionId,
+                resumeLatest,
+            )
         }.getOrElse { failure ->
-            _state.update { currentState ->
-                currentState.copy(error = failure.message ?: "Não foi possível preparar o agente.")
+            _state.update { state ->
+                state.copy(error = failure.message ?: "Não foi possível preparar o agente.")
             }
             return
         }
 
         _state.update {
             it.copy(
-                input = "", running = true, status = if (current.autoMode) "Auto escolheu " + agent.label + " · perfil " + LocalAgentOrchestrator.profile(prompt, true) else "A iniciar " + agent.label + "…",
-                error = null, taskId = taskId, selectedAgentId = agent.id,
+                input = "",
+                running = true,
+                status = if (current.autoMode) {
+                    "Auto escolheu " + selectedAgent.label + " · perfil " + LocalAgentOrchestrator.profile(prompt, true)
+                } else {
+                    "A iniciar " + selectedAgent.label + "…"
+                },
+                error = null,
+                taskId = taskId,
+                selectedAgentId = selectedAgent.id,
                 taskTitle = continuity.currentTask(root)?.optString("title"),
                 lastExitCode = null,
             ).appendLine("USER", prompt)
         }
 
         runningJob = viewModelScope.launch {
-            var exitCode: Int? = null
-            val captured = StringBuilder()
-            continuity.recordEvent(root, taskId, agent.id, "agent_started", "Execução iniciada em " + root.absolutePath)
+            var activeAgent = selectedAgent
+            var lastExitCode = -1
+            val allCaptured = StringBuilder()
+            continuity.recordEvent(root, taskId, selectedAgent.id, "agent_started", "Execução iniciada em " + root.absolutePath)
+
             try {
-                _state.update { it.copy(status = agent.label + " está a trabalhar…") }
-                exitCode = runner.run(invocation, root) { stream, line ->
-                    synchronized(captured) { if (captured.length < 48_000) captured.append(line).append('\n') }
-                    val sessionId = extractSessionId(line)
-                    if (sessionId != null) continuity.recordSession(root, taskId, agent.id, sessionId)
-                    continuity.recordEvent(root, taskId, agent.id, if (stream == "ERR") "stderr" else "output", line)
-                    _state.update { it.appendLine(stream, line) }
+                for ((candidateIndex, candidateId) in agentCandidates.withIndex()) {
+                    val candidate = ExternalAgent.fromId(candidateId) ?: continue
+                    val candidateState = current.providers.firstOrNull { it.agent == candidate } ?: continue
+                    val executable = candidateState.executable ?: continue
+                    if (candidateState.authenticated != true) continue
+
+                    val invocation = if (candidate == selectedAgent && candidateIndex == 0) {
+                        initialInvocation
+                    } else {
+                        val transferNote = "Continua a tarefa anterior do Qt Creator Mobile. O agente anterior (" +
+                            activeAgent.label + ") terminou com uma falha recuperável de serviço/limite. " +
+                            "Inspeciona o workspace e o Git, preserva alterações existentes, identifica o que já foi concluído e continua a partir do ponto atual. " +
+                            "Não repitas o projeto desde o início."
+                        continuity.beginOrContinue(root, transferNote, candidate.id)
+                        val transfer = continuity.handoffPrompt(root, taskId, candidate.id)
+                        val nextPrompt = if (transfer.isBlank()) transferNote else {
+                            transfer + "\n\nINSTRUÇÃO DE CONTINUIDADE:\n" + transferNote
+                        }
+                        AgentInvocationFactory.create(candidate, executable, root, nextPrompt)
+                    }
+
+                    activeAgent = candidate
+                    _state.update { state ->
+                        state.copy(
+                            selectedAgentId = candidate.id,
+                            status = if (candidateIndex == 0) {
+                                state.status
+                            } else {
+                                "A continuar automaticamente com " + candidate.label + "…"
+                            },
+                        ).appendLine(
+                            "SYSTEM",
+                            if (candidateIndex == 0) {
+                                "A iniciar " + candidate.label
+                            } else {
+                                "Transferência de contexto para " + candidate.label
+                            },
+                        )
+                    }
+                    continuity.recordEvent(root, taskId, candidate.id, "agent_started", "A executar " + candidate.label)
+
+                    val attemptOutput = StringBuilder()
+                    lastExitCode = runner.run(invocation, root) { stream, line ->
+                        synchronized(allCaptured) {
+                            if (allCaptured.length < 48_000) allCaptured.append(line).append('\n')
+                        }
+                        synchronized(attemptOutput) {
+                            if (attemptOutput.length < 24_000) attemptOutput.append(line).append('\n')
+                        }
+                        val sessionId = extractSessionId(line)
+                        if (sessionId != null) continuity.recordSession(root, taskId, candidate.id, sessionId)
+                        continuity.recordEvent(
+                            root,
+                            taskId,
+                            candidate.id,
+                            if (stream == "ERR") "stderr" else "output",
+                            line,
+                        )
+                        _state.update { state -> state.appendLine(stream, line) }
+                    }
+
+                    val attemptText = synchronized(attemptOutput) { attemptOutput.toString() }
+                    if (lastExitCode == 0) break
+
+                    val recoverable = current.autoMode &&
+                        candidateIndex < agentCandidates.lastIndex &&
+                        isRecoverableAgentFailure(lastExitCode, attemptText)
+                    if (!recoverable) break
+
+                    continuity.recordEvent(
+                        root,
+                        taskId,
+                        candidate.id,
+                        "agent_fallback",
+                        "Falha recuperável detetada. Preparada transferência para o próximo CLI autenticado.",
+                    )
+                    _state.update { state ->
+                        state.copy(status = "Limite ou indisponibilidade detetada · a selecionar outro agente…")
+                            .appendLine("SYSTEM", "A tentar o próximo agente autenticado.")
+                    }
                 }
-                val summary = synchronized(captured) { captured.toString().takeLast(8_000) }
-                continuity.finish(root, taskId, agent.id, summary, exitCode)
-                _state.update {
-                    it.copy(
+
+                val summary = synchronized(allCaptured) { allCaptured.toString().takeLast(8_000) }
+                continuity.finish(root, taskId, activeAgent.id, summary, lastExitCode)
+                _state.update { state ->
+                    state.copy(
                         running = false,
-                        status = if (exitCode == 0) "Execução terminada · verifica o resultado" else "O agente terminou com erro",
-                        lastExitCode = exitCode,
-                    ).appendLine("SYSTEM", "Processo terminou com código " + exitCode + ". O resultado precisa de revisão.")
+                        status = if (lastExitCode == 0) {
+                            "Execução terminada · verifica o resultado"
+                        } else {
+                            "O agente terminou com erro"
+                        },
+                        lastExitCode = lastExitCode,
+                    ).appendLine(
+                        "SYSTEM",
+                        "Último agente: " + activeAgent.label + " · código de saída: " + lastExitCode +
+                            ". O resultado precisa de revisão.",
+                    )
                 }
             } catch (cancelled: CancellationException) {
-                continuity.recordEvent(root, taskId, agent.id, "cancelled", "Execução cancelada.")
+                continuity.recordEvent(root, taskId, activeAgent.id, "cancelled", "Execução cancelada.")
                 throw cancelled
-            } catch (error: Exception) {
-                continuity.recordEvent(root, taskId, agent.id, "launch_error", error.message ?: error.javaClass.simpleName)
-                _state.update {
-                    it.copy(running = false, status = "Falha ao executar o agente", error = error.message ?: error.javaClass.simpleName)
-                        .appendLine("ERR", error.message ?: error.javaClass.simpleName)
+            } catch (failure: Exception) {
+                continuity.recordEvent(
+                    root,
+                    taskId,
+                    activeAgent.id,
+                    "launch_error",
+                    failure.message ?: failure.javaClass.simpleName,
+                )
+                _state.update { state ->
+                    state.copy(
+                        running = false,
+                        status = "Falha ao executar o agente",
+                        error = failure.message ?: failure.javaClass.simpleName,
+                    ).appendLine("ERR", failure.message ?: failure.javaClass.simpleName)
                 }
             }
         }
+    }
+
+    private fun isRecoverableAgentFailure(exitCode: Int, output: String): Boolean {
+        if (exitCode == 0) return false
+        val text = output.lowercase()
+        val recoverableSignals = listOf(
+            "rate limit",
+            "rate_limit",
+            "quota exceeded",
+            "quota_exceeded",
+            "usage limit",
+            "usage_limit",
+            "token limit",
+            "resource exhausted",
+            "too many requests",
+            "http 429",
+            "status 429",
+            "capacity",
+            "overloaded",
+            "temporarily unavailable",
+            "service unavailable",
+            "http 500",
+            "http 502",
+            "http 503",
+            "http 504",
+            "http 529",
+        )
+        return recoverableSignals.any(text::contains)
     }
 
     private fun extractSessionId(line: String): String? = runCatching {
