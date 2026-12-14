@@ -123,6 +123,11 @@ fun AiChatScreen(
         else Toast.makeText(context, "É necessária permissão para gravar a tua voz.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
+    var previousSendState by remember { mutableStateOf(false) }
+    LaunchedEffect(state.sending) {
+        if (previousSendState && !state.sending) onWorkspaceChanged()
+        previousSendState = state.sending
+    }
 
     DisposableEffect(Unit) {
         onDispose { recorder?.cancel() }
