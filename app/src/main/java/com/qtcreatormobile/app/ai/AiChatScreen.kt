@@ -95,6 +95,7 @@ fun AiChatScreen(
     fileText: () -> String?,
     projectRoot: File? = null,
     onWorkspaceChanged: () -> Unit = {},
+    onBuildProject: suspend (String) -> String = { "Build indisponível." },
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
@@ -302,7 +303,7 @@ fun AiChatScreen(
                         }
                     } else if (input.isNotBlank()) {
                         IconButton(
-                            onClick = { val text = input; input = ""; viewModel.send(text, fileName, fileText(), projectRoot) },
+                            onClick = { val text = input; input = ""; viewModel.send(text, fileName, fileText(), projectRoot, onBuildProject) },
                             enabled = state.providers.isNotEmpty(),
                             modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF202124)),
                         ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = Color.White) }
