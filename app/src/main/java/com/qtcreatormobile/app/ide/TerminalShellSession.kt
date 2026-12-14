@@ -226,7 +226,7 @@ class TerminalShellSession private constructor(
                     session.installEmulator()
                     session.startWorkers()
                 }
-                session
+                return session
             } catch (error: Exception) {
                 session.close()
                 throw error
