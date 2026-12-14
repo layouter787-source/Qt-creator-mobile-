@@ -80,6 +80,12 @@ object GradleAndroidProjectImporter {
         val byPath = modules.associateBy { it.gradlePath }
         val converted = modules.map { module ->
             val dependencies = linkedMapOf<String, BuildDependency>()
+            if (Regex("""\b(platform|enforcedPlatform)\s*\(""").containsMatchIn(module.script)) {
+                throw ProjectModelException("BOM/platform dependencies precisam de versões fixas explícitas antes de importar.")
+            }
+            if (Regex("""\bconstraints\s*\{""").containsMatchIn(module.script)) {
+                throw ProjectModelException("Blocos constraints do Gradle ainda não podem ser traduzidos para QBuild.")
+            }
             val direct = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(?\s*["']([^"']+)["']\s*\)?""")
             direct.findAll(module.script).forEach { match ->
                 val configuration = match.groupValues[1]
@@ -103,6 +109,22 @@ object GradleAndroidProjectImporter {
                     ?: throw ProjectModelException("Dependência de projeto não importada: " + match.groupValues[2])
                 val dependency = BuildDependency(BuildDependencyKind.PROJECT, target.id, scope(match.groupValues[1]))
                 dependencies["PROJECT:" + target.id + ":" + dependency.scope.name] = dependency
+            }
+            val localFilesPattern = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(?\s*files\s*\(\s*["']([^"']+\.(?:jar|aar))["']\s*\)\s*\)?""", RegexOption.IGNORE_CASE)
+            localFilesPattern.findAll(module.script).forEach { match ->
+                val local = File(module.directory, match.groupValues[2]).canonicalFile
+                if (!local.toPath().startsWith(module.directory.canonicalFile.toPath()) || !local.isFile) {
+                    throw ProjectModelException("Dependência JAR/AAR não encontrada ou fora do módulo: " + match.groupValues[2])
+                }
+                val relative = local.relativeTo(module.directory.canonicalFile).invariantSeparatorsPath
+                val dependency = BuildDependency(BuildDependencyKind.FILE, relative, scope(match.groupValues[1]))
+                dependencies["FILE:" + relative + ":" + dependency.scope.name] = dependency
+            }
+            val declarationCount = Regex("""\b(api|implementation|compileOnly|runtimeOnly)\s*\(""").findAll(module.script).count()
+            val parsedCount = direct.findAll(module.script).count() +
+                projectPattern.findAll(module.script).count() + localFilesPattern.findAll(module.script).count()
+            if (declarationCount > parsedCount) {
+                throw ProjectModelException("O módulo " + module.gradlePath + " usa uma forma de dependência Gradle que o importador não reconhece. Usa coordenadas Maven, project() ou files() literais.")
             }
             BuildModule(module.id, module.path, module.type, module.namespace, module.minSdk, dependencies.values.toList())
         }
