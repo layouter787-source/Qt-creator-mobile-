@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,8 @@ fun AgentTuiScreen(
     var nativeLaunch by remember(workspace.absolutePath) { mutableStateOf<AgentInteractiveLaunch?>(null) }
     var nativeOpening by remember(workspace.absolutePath) { mutableStateOf(false) }
     var nativeFinished by remember(workspace.absolutePath) { mutableStateOf(false) }
+    val latestNativeFinished by rememberUpdatedState(nativeFinished)
+    val latestNativeLaunch by rememberUpdatedState(nativeLaunch)
     val nativeModifiers = remember(nativeSession?.id) { TerminalModifierState() }
     val nativeStatusFlow = remember(nativeSession?.id) {
         nativeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(
@@ -82,8 +85,10 @@ fun AgentTuiScreen(
             if (session != null) {
                 // Navegar para fora do painel também encerra a PTY e fecha a tarefa,
                 // evitando deixar um registo ACTIVE depois de o processo ser terminado.
-                if (session.status.value.running) {
-                    nativeLaunch?.let { viewModel.finishInteractiveLaunch(it, null) }
+                if (!latestNativeFinished) {
+                    latestNativeLaunch?.let {
+                        viewModel.finishInteractiveLaunch(it, session.status.value.exitCode)
+                    }
                 }
                 scope.launch(Dispatchers.IO) { session.close() }
             }
@@ -124,7 +129,12 @@ fun AgentTuiScreen(
                 OutlinedButton(
                     onClick = {
                         val current = nativeSession
-                        // DisposableEffect finaliza a tarefa uma única vez ao remover a PTY.
+                        if (!nativeFinished) {
+                            nativeLaunch?.let {
+                                viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode)
+                            }
+                            nativeFinished = true
+                        }
                         nativeSession = null
                         nativeLaunch = null
                         onWorkspaceChanged()
@@ -192,12 +202,14 @@ fun AgentTuiScreen(
                 if (!nativeStatus.running) {
                     OutlinedButton(onClick = {
                         val current = nativeSession
-                        if (!nativeFinished) nativeLaunch?.let {
-                            viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode)
+                        if (!nativeFinished) {
+                            nativeLaunch?.let {
+                                viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode)
+                            }
+                            nativeFinished = true
                         }
                         nativeSession = null
                         nativeLaunch = null
-                        nativeFinished = false
                         if (current != null) scope.launch(Dispatchers.IO) { current.close() }
                     }) { Text("Voltar") }
                 }
