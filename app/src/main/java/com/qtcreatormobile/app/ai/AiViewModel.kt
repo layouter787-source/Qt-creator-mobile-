@@ -48,6 +48,7 @@ data class AiUiState(
     val modelsError: String? = null,
     val transcribing: Boolean = false,
     val agentPlan: List<String> = emptyList(),
+    val agentPlanStates: List<String> = emptyList(),
     val agentStatus: String? = null,
     val routingStatus: String? = null,
 ) {
@@ -63,7 +64,9 @@ private const val SYSTEM_PROMPT =
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
         "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
-        "create_project (project_name, package_name, template_id) e web_search (query). " +
+        "create_project (project_name, package_name, template_id), verify_file (path) e git_status (consulta somente de leitura). " +
+        "Depois de escrever um ficheiro aprovado, chama verify_file para confirmar existência/tamanho; antes de concluir tarefas de código, chama git_status e build_project quando fizer sentido. " +
+        "git_status nunca altera o repositório. " +
         "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
         "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
@@ -157,6 +160,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 sending = false,
                 pendingWrite = null,
                 agentPlan = emptyList(),
+                agentPlanStates = emptyList(),
                 agentStatus = null,
                 routingStatus = null,
             )
@@ -314,6 +318,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         _state.update { current ->
                             current.copy(
                                 agentPlan = plan,
+                                agentPlanStates = List(plan.size) { "PENDING" },
                                 agentStatus = "Plano definido",
                                 messages = current.messages.map { if (it.id == replyId) it.copy(text = visible) else it },
                             )
@@ -454,7 +459,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 templateId = json.optString("template_id"),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project")
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status")
         }
     }
 
