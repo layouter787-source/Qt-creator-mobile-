@@ -37,10 +37,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.qtcreatormobile.buildengine.ToolchainPaths
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-private enum class DeveloperToolTab { GIT, LOGCAT, DEBUGGER }
+private enum class DeveloperToolTab { GIT, LOGCAT, DEBUGGER, SDKS }
+
+private data class ToolInventoryItem(
+    val name: String,
+    val path: String,
+    val state: String,
+    val detail: String,
+)
 private enum class PendingRemoteOperation { PUSH, PULL }
 
 @Composable
@@ -75,6 +83,77 @@ fun DeveloperToolsScreen(
     var debuggerBusy by remember { mutableStateOf(false) }
     var showFullDiff by remember { mutableStateOf(false) }
     var gitActionPending by remember { mutableStateOf(false) }
+    var toolInventory by remember { mutableStateOf<List<ToolInventoryItem>>(emptyList()) }
+    var inventoryBusy by remember { mutableStateOf(false) }
+
+    fun refreshToolInventory() {
+        scope.launch {
+            inventoryBusy = true
+            toolInventory = withContext(Dispatchers.IO) {
+                val root = File(context.filesDir, "toolchain")
+                val paths = ToolchainPaths(root)
+                val tools = listOf(
+                    Triple("Clang C/C++", paths.clang, listOf("--version")),
+                    Triple("OpenJDK", paths.java, listOf("-version")),
+                    Triple("Java Compiler", paths.javac, listOf("-version")),
+                    Triple("LLDB", File(paths.cppDir, "usr/bin/lldb"), listOf("--version")),
+                    Triple("LLDB Server", File(paths.cppDir, "usr/bin/lldb-server"), listOf("--version")),
+                    Triple("Git", File(paths.cppDir, "usr/bin/git"), listOf("--version")),
+                    Triple("CMake", File(paths.cppDir, "usr/bin/cmake"), listOf("--version")),
+                    Triple("AAPT2", paths.aapt2, listOf("version")),
+                )
+                val results = tools.map { (name, file, args) ->
+                    if (!file.isFile) {
+                        ToolInventoryItem(name, file.absolutePath, "Ausente", "Não instalado neste caminho.")
+                    } else if (!file.canExecute()) {
+                        ToolInventoryItem(name, file.absolutePath, "Encontrado", "Ficheiro existe, mas não está marcado como executável.")
+                    } else {
+                        val output = File(context.cacheDir, "tool-version-${System.nanoTime()}.txt")
+                        try {
+                            val process = ProcessBuilder(listOf(file.absolutePath) + args)
+                                .redirectErrorStream(true)
+                                .redirectOutput(output)
+                                .start()
+                            val finished = process.waitFor(4, TimeUnit.SECONDS)
+                            if (!finished) {
+                                process.destroy()
+                                if (!process.waitFor(250, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                                ToolInventoryItem(name, file.absolutePath, "Timeout", "O comando --version excedeu 4 segundos.")
+                            } else {
+                                val version = output.takeIf { it.isFile }?.readText()?.lineSequence()
+                                    ?.firstOrNull { it.isNotBlank() }?.take(220).orEmpty()
+                                ToolInventoryItem(
+                                    name,
+                                    file.absolutePath,
+                                    if (process.exitValue() == 0) "Verificado" else "Falhou",
+                                    version.ifBlank { "Código de saída ${process.exitValue()}." },
+                                )
+                            }
+                        } catch (error: Exception) {
+                            ToolInventoryItem(name, file.absolutePath, "Falhou", error.message ?: error.javaClass.simpleName)
+                        } finally {
+                            output.delete()
+                        }
+                    }
+                }.toMutableList()
+                fun fileItem(name: String, file: File, detail: String = "") {
+                    results += ToolInventoryItem(
+                        name,
+                        file.absolutePath,
+                        if (file.isFile && file.length() > 0L) "Instalado" else "Ausente",
+                        if (file.isFile) "${file.length()} bytes" + if (detail.isBlank()) "" else " · $detail" else "Ficheiro não encontrado.",
+                    )
+                }
+                fileItem("Kotlin Compiler JAR", paths.kotlinCompilerJar)
+                fileItem("Kotlin Preloader JAR", paths.kotlinPreloaderJar)
+                fileItem("D8 (DEX)", paths.d8Jar)
+                fileItem("APK Signer JAR", paths.apksignerJar)
+                fileItem("Android Platform API 36", paths.androidJar)
+                results
+            }
+            inventoryBusy = false
+        }
+    }
 
     fun refreshGit() {
         val root = project
@@ -203,6 +282,7 @@ fun DeveloperToolsScreen(
                             DeveloperToolTab.GIT -> "Git"
                             DeveloperToolTab.LOGCAT -> "Logcat"
                             DeveloperToolTab.DEBUGGER -> "Debugging"
+                            DeveloperToolTab.SDKS -> "SDKs"
                         }) },
                     )
                 }
@@ -292,6 +372,43 @@ fun DeveloperToolsScreen(
                         if (visibleLogcat.isEmpty()) Text("Sem entradas para este filtro.")
                         visibleLogcat.forEach { entry ->
                             Text(entry.message, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                DeveloperToolTab.SDKS -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = ::refreshToolInventory, enabled = !inventoryBusy) {
+                            Text(if (inventoryBusy) "A verificar…" else "Verificar ferramentas")
+                        }
+                        OutlinedButton(onClick = onOpenSdkManager) { Text("Instalar / atualizar") }
+                    }
+                    Text(
+                        "Inventário real das toolchains privadas. A plataforma Android é única nesta versão; ferramentas ausentes não são simuladas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (toolInventory.isEmpty()) Text("Seleciona Verificar ferramentas para consultar o dispositivo.")
+                        toolInventory.forEach { item ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(item.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(item.state, style = MaterialTheme.typography.labelSmall, color =
+                                            if (item.state in setOf("Ausente", "Falhou", "Timeout")) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.primary)
+                                    }
+                                    Text(item.detail, style = MaterialTheme.typography.bodySmall)
+                                    Text(item.path, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
