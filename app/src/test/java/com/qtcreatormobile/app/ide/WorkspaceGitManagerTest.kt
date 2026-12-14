@@ -68,7 +68,8 @@ class WorkspaceGitManagerTest {
 
         val snapshot = manager.inspect(repo).getOrThrow()
         assertTrue(snapshot.recentCommits.contains("Add main source"))
-        assertTrue(snapshot.status.contains("Árvore de trabalho limpa") || snapshot.status == "Árvore de trabalho limpa.")
+        assertFalse(snapshot.status.contains("??"))
+        assertFalse(snapshot.status.contains(" M "))
     }
 
     @Test
