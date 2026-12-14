@@ -140,5 +140,10 @@ dependencies {
     // Extract the official Claude Code and Alpine musl archives in the app-private runtime.
     implementation("org.apache.commons:commons-compress:1.26.2")
     // PDF text extraction for local document analysis (no upload to third-party parser).
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // PDFBox Android pulls legacy jdk15to18 artifacts. build-engine already exposes
+        // the matching jdk18on line used by the APK signing pipeline; keep one BC family.
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+        exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+    }
 }
