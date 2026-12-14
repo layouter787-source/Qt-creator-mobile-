@@ -124,11 +124,9 @@ fun AgentTuiScreen(
                 OutlinedButton(
                     onClick = {
                         val current = nativeSession
-                        val launch = nativeLaunch
+                        // DisposableEffect finaliza a tarefa uma única vez ao remover a PTY.
                         nativeSession = null
                         nativeLaunch = null
-                        if (launch != null && !nativeFinished) viewModel.finishInteractiveLaunch(launch, null)
-                        nativeFinished = false
                         onWorkspaceChanged()
                         if (current != null) scope.launch(Dispatchers.IO) { current.close() }
                     },
