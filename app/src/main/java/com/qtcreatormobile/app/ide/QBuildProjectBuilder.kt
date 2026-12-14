@@ -167,31 +167,69 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 resourceInputs,
                 File(buildDir, "qbuild/merged-res"),
             )
-            val compiledResources = File(buildDir, "qbuild/compiled-resources.zip")
-            compiledResources.delete()
-            val compiledResourcesPath = if (mergedResources != null) {
-                val result = process.run(
-                    listOf(aapt2.absolutePath, "compile", "--dir", mergedResources.absolutePath, "-o", compiledResources.absolutePath),
+            val generatedByModule = linkedMapOf<String, MutableList<File>>()
+            val probeApk = File(buildDir, "qbuild/resources-probe.apk")
+
+            fun generateR(namespace: String, resources: List<Pair<String, File>>, moduleId: String): List<File> {
+                val merged = QBuildAndroidPackaging.mergeResources(
+                    resources,
+                    File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"),
+                ) ?: return emptyList()
+                val compiled = File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.zip")
+                compiled.delete()
+                val compileResult = process.run(
+                    listOf(aapt2.absolutePath, "compile", "--dir", merged.absolutePath, "-o", compiled.absolutePath),
                     root,
                 )
-                step("qbuild-resources", result.succeeded, result.stderr.ifBlank { result.stdout })
-                compiledResources.absolutePath
-            } else null
+                step("qbuild-resources:$moduleId", compileResult.succeeded, compileResult.stderr.ifBlank { compileResult.stdout })
+                val output = File(qbuildOutput, "generated/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}/java")
+                output.deleteRecursively()
+                output.mkdirs()
+                probeApk.delete()
+                val linkResult = com.qtcreatormobile.buildengine.Aapt2LinkExecutor(
+                    aaptConfig, process, root, compiled.absolutePath, output.absolutePath, namespace,
+                ).link(mergedManifest.absolutePath, probeApk.absolutePath)
+                step("qbuild-aapt2-generate-r:$moduleId", linkResult.succeeded, linkResult.log)
+                probeApk.delete()
+                return output.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
+            }
 
-            val generatedJavaRoot = File(qbuildOutput, "generated/${appModule.id}/java")
-            generatedJavaRoot.deleteRecursively()
-            generatedJavaRoot.mkdirs()
-            val probeApk = File(buildDir, "qbuild/resources-probe.apk")
-            probeApk.delete()
-            val probe = com.qtcreatormobile.buildengine.Aapt2LinkExecutor(
-                aaptConfig, process, root, compiledResourcesPath, generatedJavaRoot.absolutePath,
-            ).link(mergedManifest.absolutePath, probeApk.absolutePath)
-            step("qbuild-aapt2-generate-r", probe.succeeded, probe.log)
-            probeApk.delete()
-            val generatedSources = generatedJavaRoot.walkTopDown()
-                .filter { it.isFile && it.extension == "java" }.toList()
-            val generatedByModule = if (generatedSources.isEmpty()) emptyMap()
-                else mapOf(appModule.id to generatedSources)
+            // The application R class sees the merged resources from project modules and AARs.
+            if (mergedResources != null) {
+                generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generateR(
+                    appModule.namespace ?: model.packageName,
+                    resourceInputs,
+                    appModule.id,
+                )
+            }
+            // Android library modules receive R classes in their own namespaces.
+            appDependencyPlan.orderedModules.filter {
+                it.id != appModule.id && it.type == BuildModuleType.ANDROID_LIBRARY
+            }.forEach { module ->
+                val moduleResources = scanned[module.id]?.resourcesDirectory
+                    ?.let { listOf(module.id to it) }.orEmpty()
+                if (moduleResources.isNotEmpty()) {
+                    generatedByModule.getOrPut(module.id) { mutableListOf() } += generateR(
+                        module.namespace ?: error("Módulo Android '${module.id}' sem namespace."),
+                        moduleResources,
+                        module.id,
+                    )
+                }
+            }
+            // AARs with a declared manifest package also receive their own generated R class.
+            appResolved?.aarDependencies?.forEachIndexed { index, dependency ->
+                val aarResources = dependency.contents.resourcesDirectory
+                    ?.let { listOf("aar_$index" to it) }.orEmpty()
+                val manifestText = dependency.contents.manifestFile?.takeIf { it.isFile }?.readText().orEmpty()
+                val aarNamespace = Regex("""<manifest[^>]*\\bpackage\\s*=\\s*["']([^"']+)["']""")
+                    .find(manifestText)?.groupValues?.getOrNull(1)
+                if (aarResources.isNotEmpty() && !aarNamespace.isNullOrBlank()) {
+                    generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generateR(
+                        aarNamespace, aarResources, "aar_$index",
+                    )
+                }
+            }
+            val generatedSources = generatedByModule.values.flatten().distinctBy { it.canonicalPath }
 
             val hasJvm = scanned.values.any { it.java.isNotEmpty() || it.kotlin.isNotEmpty() } ||
                 generatedSources.isNotEmpty()
@@ -228,7 +266,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 ),
                 qbuildOutput,
                 File(root, ".qbuild/cache"),
-                generatedByModule,
+                generatedByModule.mapValues { it.value.toList() },
                 resolved,
             )
             jvmResult.compilation.steps.forEach { result ->
