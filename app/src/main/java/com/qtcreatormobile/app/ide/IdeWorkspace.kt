@@ -437,11 +437,45 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             revision = state.editorRevision,
                             jumpLine = state.jumpLine,
                             settings = settings,
-                            onChanged = { viewModel.markDirty(); historyTick++ },
+                            onChanged = {
+                                viewModel.markDirty()
+                                historyTick++
+                                localSuggestions = handle.editor?.completionSuggestions(8).orEmpty()
+                                showLocalCompletion = localSuggestions.isNotEmpty()
+                            },
                             onJumped = viewModel::consumeJump,
                             onSave = viewModel::save,
                             onFind = { findOpen = true },
                         )
+                    }
+                    if (showLocalCompletion && localSuggestions.isNotEmpty()) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            tonalElevation = 8.dp,
+                        ) {
+                            LazyColumn(
+                                modifier = Modifier.width(230.dp).heightIn(max = 168.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                            ) {
+                                items(localSuggestions.take(8)) { suggestion ->
+                                    Text(
+                                        suggestion,
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable {
+                                                handle.editor?.applyCompletion(suggestion)
+                                                showLocalCompletion = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -743,45 +777,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } },
             )
         }
-    }
-
-    if (showLocalCompletion) {
-        AlertDialog(
-            onDismissRequest = { showLocalCompletion = false },
-            title = { Text("Sugestões locais") },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (localSuggestions.isEmpty()) {
-                        Text(
-                            "Escreve pelo menos dois caracteres de um identificador. As sugestões vêm deste ficheiro e das palavras-chave da linguagem.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    } else {
-                        localSuggestions.forEach { suggestion ->
-                            TextButton(
-                                onClick = {
-                                    handle.editor?.applyCompletion(suggestion)
-                                    showLocalCompletion = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    suggestion,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    fontFamily = FontFamily.Monospace,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showLocalCompletion = false }) { Text("Fechar") } },
-        )
     }
 
     if (moduleManagerOpen) {
