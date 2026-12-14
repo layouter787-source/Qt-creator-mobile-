@@ -690,19 +690,53 @@ private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
 
 @Composable
 private fun SymbolBar(handle: EditorHandle, tabSize: Int) {
-    val symbols = listOf("(", ")", "{", "}", "[", "]", ";", "\"", "'", "<", ">", "/", "=", "+", "-", "*", "&", "|", "!", ".", ",", ":", "_", "#")
+    val symbols = listOf(
+        "{", "}", "(", ")", ";", "=", ".", ",", "\"", "'", ":", "<", ">", "/", "*",
+        "[", "]", "+", "-", "&", "|", "!", "?", "@", "#", "_", "%", "\\",
+    )
+    var moreOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth()
             .height(46.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         SymbolKey("⇥", onClick = { handle.insert(" ".repeat(tabSize)) }, accent = true)
-        symbols.forEach { symbol ->
-            SymbolKey(symbol, onClick = { handle.insert(symbol) })
+        Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            symbols.forEach { symbol ->
+                SymbolKey(symbol, onClick = { handle.insert(symbol) })
+            }
+        }
+        Box {
+            SymbolKey("⋯", onClick = { moreOpen = true })
+            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Comentar linha") },
+                    onClick = { moreOpen = false; handle.toggleLineComment() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Comentar bloco") },
+                    onClick = { moreOpen = false; handle.toggleBlockComment() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Mover linha para cima") },
+                    onClick = { moreOpen = false; handle.moveLine(-1) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Mover linha para baixo") },
+                    onClick = { moreOpen = false; handle.moveLine(1) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Duplicar linha") },
+                    onClick = { moreOpen = false; handle.duplicateLine() },
+                )
+            }
         }
     }
 }
