@@ -94,20 +94,40 @@ class KotlinInstaller(
 
     private fun downloadJarInto(libsDir: java.io.File, coordinate: MavenCoordinate, packaging: String, repo: String) {
         val finalJar = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.jar")
-        if (finalJar.exists()) return
+        if (finalJar.exists() && finalJar.length() > 0L) return
 
         if (packaging == "jar") {
             mavenDownloader.download(repo, coordinate, "jar", finalJar)
-        } else {
-            val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
-            var extracted = false
-            try {
-                mavenDownloader.download(repo, coordinate, "aar", aarFile)
-                AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
-                extracted = true
-            } finally {
-                if (extracted) aarFile.delete()
+            if (!finalJar.isFile || finalJar.length() == 0L) {
+                finalJar.delete()
+                throw BuildEngineException("O artefacto Maven veio vazio: ${coordinate.group}:${coordinate.artifact}:${coordinate.version}.")
             }
+            return
+        }
+
+        val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
+        try {
+            aarFile.delete()
+            mavenDownloader.download(repo, coordinate, "aar", aarFile)
+            try {
+                AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
+            } catch (error: BuildEngineException) {
+                if (!error.message.orEmpty().startsWith("AAR sem classes.jar ou libs/*.jar:")) throw error
+
+                // Desde a publicacao multiplataforma do AndroidX, alguns artefactos
+                // sem sufixo sao apenas metadados. O bytecode Android vive em *-android.
+                val androidVariant = coordinate.copy(artifact = coordinate.artifact + "-android")
+                aarFile.delete()
+                mavenDownloader.download(repo, androidVariant, "aar", aarFile)
+                AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
+            }
+            if (!finalJar.isFile || finalJar.length() == 0L) {
+                finalJar.delete()
+                throw BuildEngineException("O AAR nao produziu um JAR valido: ${coordinate.group}:${coordinate.artifact}:${coordinate.version}.")
+            }
+        } finally {
+            aarFile.delete()
+            java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}-aar").deleteRecursively()
         }
     }
 }
