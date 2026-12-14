@@ -28,6 +28,8 @@ import java.util.ArrayDeque
 internal class NativeCodeEditorView(
     context: Context,
     onChanged: () -> Unit,
+    private val onSave: () -> Unit,
+    private val onFind: () -> Unit,
 ) : LinearLayout(context) {
     val code = CursorAwareEditText(context)
     private val gutter = TextView(context)
@@ -89,6 +91,28 @@ internal class NativeCodeEditorView(
 
         code.addTextChangedListener(controller)
         code.setOnSelectionChangedListener { start, _ -> controller.updateCursor(start) }
+        code.setOnKeyListener { _, keyCode, event ->
+            if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            val command = event.isCtrlPressed || event.isMetaPressed
+            val shift = event.isShiftPressed
+            val alt = event.isAltPressed
+            when {
+                command && alt && keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP -> { controller.moveLine(-1); true }
+                command && alt && keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { controller.moveLine(1); true }
+                command && shift && keyCode == android.view.KeyEvent.KEYCODE_Z -> { controller.redo(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_Z -> { controller.undo(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_Y -> { controller.redo(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_A -> { controller.selectAll(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_D -> { controller.duplicateLine(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_SLASH -> { controller.toggleLineComment(); true }
+                command && shift && keyCode == android.view.KeyEvent.KEYCODE_SLASH -> { controller.toggleBlockComment(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_F -> { onFind(); true }
+                command && keyCode == android.view.KeyEvent.KEYCODE_S -> { onSave(); true }
+                keyCode == android.view.KeyEvent.KEYCODE_TAB && shift -> { controller.indentSelection(outdent = true); true }
+                keyCode == android.view.KeyEvent.KEYCODE_TAB -> { controller.insertTab(); true }
+                else -> false
+            }
+        }
         code.setOnScrollChangeListener { _, _, scrollY, _, _ -> gutter.scrollTo(0, scrollY) }
         controller.updateGutter()
         controller.updateCursor(0)
