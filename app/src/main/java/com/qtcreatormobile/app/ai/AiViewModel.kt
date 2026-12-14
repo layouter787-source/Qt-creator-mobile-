@@ -80,6 +80,7 @@ private const val SYSTEM_PROMPT =
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
     private val skillStore = AgentSkillStore(application)
+    private val continuityStore = AgentContinuityStore(application)
     private val _state = MutableStateFlow(
         store.load().let { list -> AiUiState(providers = list, activeId = store.activeId ?: list.firstOrNull()?.id) },
     )
@@ -183,6 +184,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val clean = text.trim()
         if (clean.isEmpty() || snapshot.sending) return
+        val continuityTaskId = workspaceRoot?.let { root ->
+            runCatching { continuityStore.beginOrContinue(root, clean, "api:" + provider.id) }.getOrNull()
+        }
 
         val history = snapshot.messages.filter { it.text.isNotBlank() }.takeLast(20).map { ChatMessage(it.role, it.text) }
         val userMessage = UiMessage(nextId++, ChatMessage.USER, clean)
@@ -215,9 +219,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val conversation = mutableListOf<ChatMessage>()
                 val activatedSkills = skillStore.contextForPrompt(clean)
+                val continuityContext = if (workspaceRoot != null && continuityTaskId != null) {
+                    continuityStore.handoffPrompt(workspaceRoot, continuityTaskId, "api:" + provider.id)
+                } else ""
                 conversation += ChatMessage(
                     ChatMessage.SYSTEM,
-                    SYSTEM_PROMPT + if (activatedSkills.isBlank()) "" else "\\n\\n$activatedSkills",
+                    SYSTEM_PROMPT +
+                        (if (activatedSkills.isBlank()) "" else "\\n\\n$activatedSkills") +
+                        (if (continuityContext.isBlank()) "" else "\\n\\n$continuityContext"),
                 )
                 conversation += history
                 conversation += ChatMessage(ChatMessage.USER, prompt)
@@ -273,6 +282,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
                     }
+                    if (workspaceRoot != null && continuityTaskId != null) {
+                        continuityStore.recordEvent(
+                            workspaceRoot, continuityTaskId, "api:" + provider.id,
+                            "tool:" + call.name, result.take(1_200),
+                        )
+                    }
                     if (call.name in setOf("write_file", "create_pdf") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
                         _state.update { s ->
                             s.copy(messages = s.messages.map {
@@ -301,6 +316,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 failure = e.message
             } catch (e: Exception) {
                 failure = e.message ?: e.javaClass.simpleName
+            }
+            if (workspaceRoot != null && continuityTaskId != null) {
+                val summary = _state.value.messages.firstOrNull { it.id == replyId }?.text.orEmpty()
+                continuityStore.finish(
+                    workspaceRoot, continuityTaskId, "api:" + provider.id,
+                    summary.ifBlank { failure ?: "A execução foi interrompida." },
+                    if (failure == null) 0 else 1,
+                )
             }
             _state.update { s ->
                 val reply = s.messages.firstOrNull { it.id == replyId }
