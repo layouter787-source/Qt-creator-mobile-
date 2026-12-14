@@ -19,6 +19,8 @@ class LiveSpeechInput(
 ) : AutoCloseable {
     private val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
     @Volatile private var closed = false
+    private var fallbackAttempted = false
+    private var activeLanguage = "pt-PT"
 
     init {
         recognizer.setRecognitionListener(object : RecognitionListener {
@@ -29,7 +31,17 @@ class LiveSpeechInput(
             override fun onEndOfSpeech() = Unit
 
             override fun onError(error: Int) {
-                if (!closed) onError(errorMessage(error))
+                if (closed) return
+                if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED && !fallbackAttempted && activeLanguage != "pt-BR") {
+                    fallbackAttempted = true
+                    activeLanguage = "pt-BR"
+                    runCatching {
+                        recognizer.cancel()
+                        recognizer.startListening(recognitionIntent(activeLanguage))
+                    }.onFailure { onError("O serviço de voz não conseguiu iniciar português do Brasil.") }
+                    return
+                }
+                onError(errorMessage(error))
             }
 
             override fun onResults(results: Bundle?) {
@@ -50,15 +62,19 @@ class LiveSpeechInput(
 
     fun start(languageTag: String = "pt-PT") {
         check(!closed) { "A sessão de voz já foi fechada." }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        activeLanguage = languageTag
+        fallbackAttempted = false
+        recognizer.startListening(recognitionIntent(languageTag))
+    }
+
+    private fun recognitionIntent(languageTag: String): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Não força offline: alguns serviços não incluem pt-PT offline e devolvem erro 12.
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
-        recognizer.startListening(intent)
-    }
 
     fun stop() {
         if (!closed) runCatching { recognizer.stopListening() }
@@ -84,6 +100,7 @@ class LiveSpeechInput(
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "O serviço de voz já está ocupado."
         SpeechRecognizer.ERROR_SERVER -> "O serviço de reconhecimento devolveu um erro."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Não foi detetada fala."
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "O idioma pedido não é suportado pelo serviço de voz (erro 12)."
         else -> "Erro de reconhecimento de voz ($code)."
     }
 }
