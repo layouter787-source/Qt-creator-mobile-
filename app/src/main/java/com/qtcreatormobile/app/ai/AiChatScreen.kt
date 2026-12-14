@@ -150,7 +150,7 @@ fun AiChatScreen(
         Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color(0xFF202124)) }
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = Color(0xFF202124)) }
                 Text("Qt Creator Mobile", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Box {
                     IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = Color(0xFF202124)) }
@@ -414,7 +414,7 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
                     if (blocks.isEmpty()) Text("…", color = Color(0xFF666666))
                     blocks.forEach { block ->
                         when (block) {
-                            is MessageBlock.Text -> SelectionContainer { Text(block.text, color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 24.sp) }
+                            is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
                             is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
                         }
                     }
@@ -619,4 +619,103 @@ private fun ProviderEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+
+@Composable
+private fun MarkdownText(markdown: String) {
+    val lines = markdown.replace("\r\n", "\n").split("\n")
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+        var index = 0
+        while (index < lines.size) {
+            val value = lines[index].trim()
+            when {
+                value.isBlank() -> { Spacer(Modifier.height(3.dp)); index++ }
+                value.matches(Regex("^#{1,6}\\s+.*")) -> {
+                    val level = value.takeWhile { it == '#' }.length
+                    Text(inlineMarkdown(value.drop(level).trim()), color = Color(0xFF171717),
+                        fontSize = when (level) { 1 -> 23.sp; 2 -> 20.sp; 3 -> 18.sp; else -> 16.sp },
+                        lineHeight = 27.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier.padding(top = 6.dp))
+                    index++
+                }
+                value in listOf("---", "***", "___") -> {
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFFE3E3E3)); index++
+                }
+                value.startsWith(">") -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.width(3.dp).height(28.dp).background(Color(0xFFB8B8B8), RoundedCornerShape(3.dp)))
+                        Text(inlineMarkdown(value.removePrefix(">").trim()), color = Color(0xFF555555), fontSize = 14.sp, lineHeight = 22.sp)
+                    }; index++
+                }
+                value.startsWith("- ") || value.startsWith("* ") || value.startsWith("+ ") -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                        Text("•", color = Color(0xFF555555), fontSize = 17.sp)
+                        Text(inlineMarkdown(value.drop(2)), color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
+                    }; index++
+                }
+                Regex("^\\d+[.)]\\s+.*").matches(value) -> {
+                    val match = Regex("^(\\d+[.)])\\s+(.*)$").find(value)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Text(match?.groupValues?.get(1).orEmpty(), color = Color(0xFF666666), fontSize = 14.sp)
+                        Text(inlineMarkdown(match?.groupValues?.get(2).orEmpty()), color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
+                    }; index++
+                }
+                value.startsWith("|") -> {
+                    val table = mutableListOf<String>()
+                    while (index < lines.size && lines[index].trim().startsWith("|")) { table += lines[index].trim(); index++ }
+                    val rows = table.map { it.trim('|').split('|').map(String::trim) }
+                        .filterNot { row -> row.all { it.matches(Regex("^:?-{3,}:?$")) } }
+                    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        rows.forEachIndexed { rowIndex, cells ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                cells.forEach { cell ->
+                                    Surface(color = if (rowIndex == 0) Color(0xFFEDEDED) else Color(0xFFF8F8F8),
+                                        shape = RoundedCornerShape(3.dp), modifier = Modifier.width(128.dp)) {
+                                        Text(inlineMarkdown(cell), Modifier.padding(8.dp), color = Color(0xFF202124),
+                                            fontSize = 12.sp, lineHeight = 17.sp,
+                                            fontWeight = if (rowIndex == 0) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    val paragraph = buildString {
+                        append(value); index++
+                        while (index < lines.size) {
+                            val next = lines[index].trim()
+                            if (next.isBlank() || next.startsWith("#") || next.startsWith(">") ||
+                                next.startsWith("- ") || next.startsWith("* ") || next.startsWith("+ ") ||
+                                next.startsWith("|") || Regex("^\\d+[.)]\\s+.*").matches(next) || next in listOf("---", "***", "___")) break
+                            append("\n").append(next); index++
+                        }
+                    }
+                    Text(inlineMarkdown(paragraph), color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 24.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedString {
+    val builder = androidx.compose.ui.text.AnnotatedString.Builder()
+    val token = Regex("(\\*\\*.+?\\*\\*|__.+?__|~~.+?~~|\\*[^*\\n]+\\*|_[^_\\n]+_)")
+    var cursor = 0
+    token.findAll(source).forEach { match ->
+        builder.append(source.substring(cursor, match.range.first))
+        val raw = match.value
+        val delimiter = if (raw.startsWith("**") || raw.startsWith("__") || raw.startsWith("~~")) 2 else 1
+        val style = when {
+            raw.startsWith("~~") -> androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+            raw.startsWith("**") || raw.startsWith("__") -> androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            else -> androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        }
+        builder.pushStyle(style); builder.append(raw.substring(delimiter, raw.length - delimiter)); builder.pop()
+        cursor = match.range.last + 1
+    }
+    builder.append(source.substring(cursor))
+    return builder.toAnnotatedString()
 }
