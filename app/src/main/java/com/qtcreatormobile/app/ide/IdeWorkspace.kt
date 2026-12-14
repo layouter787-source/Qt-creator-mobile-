@@ -1935,7 +1935,7 @@ private fun findBuildProblemLocation(project: File?, text: String): Pair<File, I
     project ?: return null
     val root = runCatching { project.canonicalFile.toPath() }.getOrNull() ?: return null
     val pattern = Regex(
-        """(?:file://)?((?:[A-Za-z]:)?[/\\A-Za-z0-9_.-]+\\.(?:kt|java|kts|cpp|c|h|hpp|xml)):(\\d+)(?::\\d+)?"""
+        """(?:file://)?((?:[A-Za-z]:)?[/\\A-Za-z0-9_.-]+\.(?:kt|java|kts|cpp|c|h|hpp|xml)):(\d+)(?::\d+)?"""
     )
     for (match in pattern.findAll(text)) {
         val rawPath = match.groupValues[1]
