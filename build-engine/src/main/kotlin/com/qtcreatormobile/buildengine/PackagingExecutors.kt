@@ -29,10 +29,18 @@ class Aapt2LinkExecutor(
     private val processRunner: ProcessRunner,
     private val workingDir: File,
     private val compiledResourcesZipPath: String? = null,
+    private val javaOutputDirectory: String? = null,
 ) : Aapt2Linker {
     override fun link(manifestPath: String, outputApkPath: String): PackagingStepResult {
         File(outputApkPath).parentFile?.mkdirs()
-        val command = Aapt2LinkCommandBuilder.build(manifestPath, outputApkPath, config, compiledResourcesZipPath)
+        javaOutputDirectory?.let { File(it).mkdirs() }
+        val command = Aapt2LinkCommandBuilder.build(
+            manifestPath,
+            outputApkPath,
+            config,
+            compiledResourcesZipPath,
+            javaOutputDirectory,
+        )
         val result = processRunner.run(command, workingDir)
         return PackagingStepResult(result.succeeded, if (result.succeeded) result.stdout else result.stderr)
     }
