@@ -343,7 +343,7 @@ fun AgentTuiScreen(
             }
         }
 
-        if (state.selectedAgentId == ExternalAgent.CLAUDE_CODE.id && selected?.available != true) {
+        if (state.selectedAgentId == ExternalAgent.CLAUDE_CODE.id) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 OutlinedButton(
                     enabled = !state.claudeInstallInProgress,
@@ -357,7 +357,7 @@ fun AgentTuiScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (state.claudeInstallInProgress) "A instalar Claude Code…" else "Instalar Claude Code para Android · ARM64")
+                    Text(if (state.claudeInstallInProgress) "A instalar/atualizar Claude Code…" else if (selected?.available == true) "Atualizar Claude Code" else "Instalar Claude Code para Android · ARM64")
                 }
                 if (state.claudeInstallStatus.isNotBlank()) {
                     Text(
@@ -367,7 +367,7 @@ fun AgentTuiScreen(
                     )
                 }
                 Text(
-                    "O instalador obtém o binário oficial ARM64 musl, valida a integridade SHA-512 e testa o CLI antes de o ativar. Requer ligação à Internet e espaço livre suficiente.",
+                    "Instala o CLI oficial ARM64, o runtime musl e ferramentas locais (Bash, Git, Node/npm, SSH, Python e utilitários) para shell, MCP e tarefas de desenvolvimento. A atualização é gerida aqui porque o updater do CLI não pode substituir o binário musl por uma versão glibc.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -461,7 +461,6 @@ fun AgentTuiScreen(
             }
         }
 
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (state.running) {
                 CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp)
