@@ -19,9 +19,10 @@ internal class EditorHandle {
     fun canUndo(): Boolean = editor?.canUndo() ?: false
     fun canRedo(): Boolean = editor?.canRedo() ?: false
     fun insert(text: String) { editor?.insert(text) }
-    fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false) {
-        editor?.find(query, ignoreCase, regex)
+    fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false, wholeWord: Boolean = false) {
+        editor?.find(query, ignoreCase, regex, wholeWord)
     }
+    fun findMatchCount(): Int = editor?.findMatchCount() ?: 0
     fun findNext() { editor?.findNext() }
     fun findPrevious() { editor?.findPrevious() }
     fun replaceCurrent(text: String) { editor?.replaceCurrent(text) }
