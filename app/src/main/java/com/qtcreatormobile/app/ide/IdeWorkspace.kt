@@ -565,29 +565,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 )
             }
 
-            // Right tool-window overlay (AI): its panel slides from the right like CodeAssist.
-            if (aiOpen || aiPanelOffset < aiPanelWidth - 0.5.dp) {
-                if (aiOpen) BackHandler { aiOpen = false }
-                if (!wideToolLayout) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.30f))
-                            .clickable { /* modal scrim blocks the editor on phones */ }
-                    )
-                }
+            // O assistente ocupa todo o ecrã; não é uma sidebar do editor.
+            if (aiOpen) {
+                BackHandler { aiOpen = false }
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(aiPanelWidth)
-                        .offset(x = aiPanelOffset)
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
+                    modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = if (wideToolLayout) 0.dp else 12.dp,
-                    shape = if (wideToolLayout) RoundedCornerShape(0.dp)
-                        else RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                    shadowElevation = 0.dp,
+                    shape = RoundedCornerShape(0.dp),
                 ) {
                     AiChatScreen(
                         viewModel = aiViewModel,

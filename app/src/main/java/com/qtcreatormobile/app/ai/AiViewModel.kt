@@ -60,6 +60,7 @@ data class AiUiState(
     val agentStatus: String? = null,
     val routingStatus: String? = null,
     val approvalMode: String = "ASK",
+    val writingAutomatically: Boolean = false,
 ) {
     val active: ProviderConfig? get() = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 }
@@ -73,7 +74,7 @@ private const val SYSTEM_PROMPT =
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
-        "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
+        "write_file (path e content), create_pdf (path .pdf, title, content), image_search (query), build_project (variant debug ou release), " +
         "create_project (project_name, package_name, template_id), verify_file (path), git_status (consulta somente de leitura) e delegate_analysis (query, apenas quando Auto está ativo). " +
         "delegate_analysis envia uma subanálise independente e somente de leitura para outro modelo API já configurado. " +
         "delegate_analyses recebe 2 a 3 subtarefas independentes em tasks e executa-as em paralelo com no máximo duas chamadas simultâneas, usando modelos já configurados; os delegados apenas analisam e não escrevem. " +
@@ -86,10 +87,12 @@ private const val SYSTEM_PROMPT =
         "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.qtcm.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
         "Esta ferramenta só funciona na raiz global Projects; nunca tentes criar um projeto dentro de outro projeto. " +
-        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>; para abrir uma fonte usa <qt_workspace_tool>{\"name\":\"open_url\",\"query\":\"https://...\"}</qt_workspace_tool>. " +
+        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>; " +
+        "Para pesquisar imagens públicas no Wikimedia Commons usa <qt_workspace_tool>{\"name\":\"image_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
+        "Quando obtiveres imagens, apresenta uma galeria <qt_ui> com type=gallery e items contendo url, title, description, source_url e license; mantém a atribuição/licença visível. " + para abrir uma fonte usa <qt_workspace_tool>{\"name\":\"open_url\",\"query\":\"https://...\"}</qt_workspace_tool>. " +
         "A pesquisa Web funciona independentemente do provedor de IA, usando pesquisa pública na Web; usa open_url para ler uma página pública e confirma sempre as fontes. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
-        "Tipos suportados: callout com title/body/tone; cards com items [{title,description,action_label,action_type,action_value}], " +
+        "Tipos suportados: callout com title/body/tone; image com url/title/alt/caption/source_url/license; gallery com title e items [{url,title,description,source_url,license}]; cards com items [{title,description,action_label,action_type,action_value}], " +
         "table com columns e rows; checklist com items; chart com items [{label,value}]; progress com value (0 a 100), label e detail; " +
         "metrics com items [{label,value,detail}]; timeline com entries [{title,description,state}]; status com label/state/detail. " +
         "Action type só pode ser insert ou copy. Usa componentes apenas quando ajudarem a tarefa; não envies JSON nem tags na conversa normal. " +
@@ -180,6 +183,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 error = null,
                 sending = false,
                 pendingWrite = null,
+                writingAutomatically = false,
                 agentPlan = emptyList(),
                 agentPlanStates = emptyList(),
                 agentStatus = null,
@@ -203,6 +207,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         workspaceRoot: File? = null,
         buildProject: suspend (String) -> String = { "A execução de build não está ligada a esta interface." },
         orchestratorEnabled: Boolean = false,
+        onWorkspaceChanged: () -> Unit = {},
     ) {
         val snapshot = _state.value
         val clean = text.trim()
@@ -352,6 +357,28 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     val call = parseWorkspaceToolCall(response)
+                    if (snapshot.approvalMode == "PLAN") {
+                        val cleanResponse = response
+                            .replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "")
+                            .replace(Regex("(?s)<qt_workspace_tool>.*?</qt_workspace_tool>"), "")
+                            .trim()
+                        val planReply = buildString {
+                            if (cleanResponse.isNotBlank()) append(cleanResponse).append("\n\n")
+                            if (plan.isNotEmpty()) {
+                                append("Plano proposto:\n")
+                                plan.forEachIndexed { index, step ->
+                                    append(index + 1).append(". ").append(step).append("\n")
+                                }
+                            }
+                            append("\nNenhuma alteração foi aplicada.")
+                        }.trim()
+                        _state.update { current ->
+                            current.copy(messages = current.messages.map {
+                                if (it.id == replyId) it.copy(text = planReply) else it
+                            })
+                        }
+                        break
+                    }
                     if (call == null) {
                         val visible = response.replace(Regex("(?s)<qt_agent_plan>.*?</qt_agent_plan>"), "").trim()
                         if (snapshot.approvalMode == "PLAN" && plan.isNotEmpty()) {
@@ -401,9 +428,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             current.copy(agentPlanStates = statuses, agentStatus = "A executar etapa ${activePlanIndex + 1}…")
                         }
                     }
-                    val needsWorkspace = call.name !in setOf("web_search", "build_project")
+                    val needsWorkspace = call.name !in setOf("web_search", "image_search", "build_project")
                     val result = if (!needsWorkspace || snapshot.includeWorkspace) {
-                        executeWorkspaceTool(workspaceRoot, call, provider, buildProject, allowDelegation = orchestratorEnabled)
+                        executeWorkspaceTool(
+                            workspaceRoot, call, provider, buildProject,
+                            allowDelegation = orchestratorEnabled,
+                            onWorkspaceChanged = onWorkspaceChanged,
+                        )
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
                     }
@@ -545,7 +576,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses", "open_url")
+            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses", "open_url", "image_search")
         }
     }
 
@@ -571,8 +602,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         provider: ProviderConfig,
         buildProject: suspend (String) -> String,
         allowDelegation: Boolean,
+        onWorkspaceChanged: () -> Unit,
     ): String {
         if (call.name == "build_project") return buildProject(call.variant)
+        if (call.name == "image_search") return PublicImageSearch().search(call.query)
         if (call.name == "web_search") {
             val result = PublicWebSearch().search(call.query)
             return buildString {
@@ -830,10 +863,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update { it.copy(pendingWrite = pending) }
-                    if (_state.value.approvalMode == "AUTO" || approveWritesForSession) {
+                    val automaticApproval = _state.value.approvalMode == "AUTO" || approveWritesForSession
+                    _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
+                    if (automaticApproval) {
                         suspendCancellableCoroutine<Unit> { continuation ->
                             approveWorkspaceWrite {
+                                onWorkspaceChanged()
                                 if (continuation.isActive) continuation.resume(Unit)
                             }
                         }
@@ -854,10 +889,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update { it.copy(pendingWrite = pending) }
-                    if (_state.value.approvalMode == "AUTO" || approveWritesForSession) {
+                    val automaticApproval = _state.value.approvalMode == "AUTO" || approveWritesForSession
+                    _state.update { it.copy(pendingWrite = pending, writingAutomatically = automaticApproval) }
+                    if (automaticApproval) {
                         suspendCancellableCoroutine<Unit> { continuation ->
                             approveWorkspaceWrite {
+                                onWorkspaceChanged()
                                 if (continuation.isActive) continuation.resume(Unit)
                             }
                         }
@@ -907,6 +944,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { current ->
             current.copy(
                 pendingWrite = null,
+                writingAutomatically = false,
                 messages = current.messages.map { message ->
                     if (message.id == messageId) message.copy(text = message.text + "\n\nProposta cancelada; nenhum ficheiro foi alterado.")
                     else message
@@ -1028,6 +1066,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 current.copy(
                     messages = updatedMessages,
                     pendingWrite = null,
+                    writingAutomatically = false,
                     error = failure,
                     agentPlanStates = statuses,
                     agentStatus = if (failure == null) "Escrita aprovada, verificada e checkpoint concluído" else "Falha na escrita aprovada",

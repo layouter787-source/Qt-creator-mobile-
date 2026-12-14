@@ -118,6 +118,7 @@ fun AiChatScreen(
     var addMenuExpanded by remember { mutableStateOf(false) }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
+    val contextFileName = documentAttachment?.name ?: fileName
     val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -279,6 +280,24 @@ fun AiChatScreen(
                 )
             }
 
+            if (state.sending) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        state.agentStatus ?: if (state.routingStatus != null) "A escolher o melhor modelo…" else "A responder…",
+                        color = Color(0xFF777777),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+
             state.error?.let { error ->
                 Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
@@ -286,40 +305,6 @@ fun AiChatScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = state.includeWorkspace && projectRoot != null,
-                    onClick = { viewModel.setIncludeWorkspace(!state.includeWorkspace) },
-                    enabled = projectRoot != null,
-                    label = { Text(if (projectRoot != null) "Workspace: " + projectRoot.name else "Sem projeto aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                val selectedDocumentName = documentAttachment?.name
-                val contextFileName = selectedDocumentName ?: fileName
-                FilterChip(
-                    selected = state.includeFile && contextFileName != null,
-                    onClick = { viewModel.setIncludeFile(!state.includeFile) },
-                    enabled = contextFileName != null,
-                    label = {
-                        Text(
-                            when {
-                                documentLoading -> "A analisar documento…"
-                                selectedDocumentName != null -> "Anexo: $selectedDocumentName"
-                                fileName != null -> "Ficheiro: $fileName"
-                                else -> "Sem ficheiro/documento"
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                if (documentAttachment != null) {
-                    TextButton(onClick = { documentAttachment = null }) { Text("Remover anexo") }
-                }
-            }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(30.dp),
@@ -337,7 +322,17 @@ fun AiChatScreen(
                                 onClick = { addMenuExpanded = false; documentPicker.launch(arrayOf("*/*")) },
                             )
                             DropdownMenuItem(
-                                text = { Text((if (state.approvalMode == "ASK") "✓ " else "") + "Perguntar") },
+                                text = { Text((if (state.includeWorkspace) "✓ " else "") + "Contexto do projeto") },
+                                enabled = projectRoot != null,
+                                onClick = { addMenuExpanded = false; viewModel.setIncludeWorkspace(!state.includeWorkspace) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text((if (state.includeFile) "✓ " else "") + "Ficheiro ou anexo atual") },
+                                enabled = contextFileName != null,
+                                onClick = { addMenuExpanded = false; viewModel.setIncludeFile(!state.includeFile) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text((if (state.approvalMode == "ASK") "✓ " else "") + "Perguntar antes de alterar") },
                                 onClick = { addMenuExpanded = false; viewModel.setApprovalMode("ASK") },
                             )
                             DropdownMenuItem(
@@ -345,7 +340,7 @@ fun AiChatScreen(
                                 onClick = { addMenuExpanded = false; viewModel.setApprovalMode("AUTO") },
                             )
                             DropdownMenuItem(
-                                text = { Text((if (state.approvalMode == "PLAN") "✓ " else "") + "Plano") },
+                                text = { Text((if (state.approvalMode == "PLAN") "✓ " else "") + "Plano (não executar)") },
                                 onClick = { addMenuExpanded = false; viewModel.setApprovalMode("PLAN") },
                             )
                             DropdownMenuItem(
@@ -365,6 +360,11 @@ fun AiChatScreen(
                                 onClick = { addMenuExpanded = false; showSkills = true },
                             )
                             DropdownMenuItem(
+                                text = { Text("Limpar conversa") },
+                                enabled = state.messages.isNotEmpty(),
+                                onClick = { addMenuExpanded = false; viewModel.clearChat(); input = "" },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Nova conversa") },
                                 onClick = { addMenuExpanded = false; viewModel.clearChat(); input = "" },
                             )
@@ -380,7 +380,18 @@ fun AiChatScreen(
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF444444)),
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Mensagem para AMATCH AI", color = Color(0xFF777777), fontSize = 15.sp)
+                                if (input.isEmpty()) Text(
+                                    when {
+                                        documentLoading -> "A analisar documento…"
+                                        documentAttachment != null -> "Pergunta sobre ${documentAttachment?.name}"
+                                        contextFileName != null && state.includeFile -> "Mensagem sobre $contextFileName"
+                                        else -> "Mensagem para AMATCH AI"
+                                    },
+                                    color = Color(0xFF777777),
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 inner()
                             }
                         },
@@ -552,11 +563,6 @@ private fun MessageBubble(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            if (mine) "Tu" else "AMATCH AI",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (mine) {
             SelectionContainer {
                 Text(parsed.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
