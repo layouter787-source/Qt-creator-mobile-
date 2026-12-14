@@ -24,12 +24,12 @@ object IdeUiMetrics {
     }
 
     object Radius {
-        val extraSmall = 6.dp
-        val small = 9.dp
-        val control = 12.dp
-        val medium = 14.dp
-        val large = 18.dp
-        val extraLarge = 24.dp
+        val extraSmall = 8.dp
+        val small = 10.dp
+        val control = 10.dp
+        val medium = 20.dp
+        val large = 26.dp
+        val extraLarge = 32.dp
         val sheet = 26.dp
         val pill = 999.dp
     }
@@ -46,15 +46,15 @@ object IdeUiMetrics {
     object Layout {
         val touchTarget = 44.dp
         val topBar = 52.dp
-        val wideHomeBreakpoint = 600.dp
-        val homeSidebarWidth = 64.dp
+        val wideHomeBreakpoint = 840.dp
+        val homeSidebarWidth = 220.dp
         val homeSidebarItemHeight = 40.dp
         val toolWindowHeader = 40.dp
         val bottomDock = 60.dp
         val projectTile = 44.dp
         val fileRowMinimum = 40.dp
-        val homeNavigation = 60.dp
+        val homeNavigation = 82.dp
         val buttonHeight = 40.dp
-        val cardRadius = 18.dp
+        val cardRadius = 20.dp
     }
 }
