@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -115,6 +116,8 @@ fun AiChatScreen(
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
+    var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
+    var liveSpeechBase by remember { mutableStateOf("") }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -161,9 +164,38 @@ fun AiChatScreen(
             Toast.makeText(context, "Não foi possível iniciar o microfone: ${it.message}", Toast.LENGTH_LONG).show()
         }
     }
+    val startVoiceInput: () -> Unit = {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            startRecording()
+        } else {
+            liveSpeechBase = input.trim()
+            val session = LiveSpeechInput(
+                context = context,
+                onPartial = { partial ->
+                    input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
+                },
+                onResult = { finalText ->
+                    input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
+                    liveSpeech?.close()
+                    liveSpeech = null
+                },
+                onError = { message ->
+                    liveSpeech?.close()
+                    liveSpeech = null
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                },
+            )
+            liveSpeech = session
+            runCatching { session.start("pt-PT") }.onFailure { error ->
+                session.close()
+                liveSpeech = null
+                Toast.makeText(context, "Não foi possível iniciar ditado em tempo real: ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startRecording()
-        else Toast.makeText(context, "É necessária permissão para gravar a tua voz.", Toast.LENGTH_SHORT).show()
+        if (granted) startVoiceInput()
+        else Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
@@ -173,7 +205,7 @@ fun AiChatScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { recorder?.cancel() }
+        onDispose { recorder?.cancel(); liveSpeech?.close() }
     }
 
     BackHandler(enabled = showHistory) { showHistory = false }
@@ -370,34 +402,38 @@ fun AiChatScreen(
                     )
                     IconButton(
                         onClick = {
+                            val live = liveSpeech
                             val activeRecorder = recorder
-                            if (activeRecorder == null) {
-                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    startRecording()
-                                } else {
-                                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            } else {
-                                recorder = null
-                                val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
-                                if (audioFile == null) {
-                                    Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                        input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                            when {
+                                live != null -> live.stop()
+                                activeRecorder != null -> {
+                                    recorder = null
+                                    val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
+                                    if (audioFile == null) {
+                                        Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        viewModel.transcribeVoiceRecording(audioFile) { transcript ->
+                                            input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                                        }
                                     }
                                 }
+                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
+                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
                         enabled = !state.transcribing,
                         modifier = Modifier.size(40.dp).clip(CircleShape).background(
-                            if (recorder != null) Color(0xFFB42318) else Color.Transparent,
+                            if (recorder != null || liveSpeech != null) Color(0xFFB42318) else Color.Transparent,
                         ),
                     ) {
                         Icon(
-                            if (recorder != null) Icons.Default.Close else IdeIcons.mic,
-                            contentDescription = if (recorder != null) "Parar gravação" else "Gravar voz",
-                            tint = if (recorder != null) Color.White else Color(0xFF333333),
+                            if (recorder != null || liveSpeech != null) Icons.Default.Close else IdeIcons.mic,
+                            contentDescription = when {
+                                liveSpeech != null -> "Terminar ditado"
+                                recorder != null -> "Parar gravação"
+                                else -> "Ditado por voz"
+                            },
+                            tint = if (recorder != null || liveSpeech != null) Color.White else Color(0xFF333333),
                         )
                     }
                     if (state.transcribing) {
