@@ -70,6 +70,8 @@ data class AgentTuiState(
     val taskId: String? = null,
     val taskTitle: String? = null,
     val lastExitCode: Int? = null,
+    val startNewTask: Boolean = false,
+    val taskHistory: List<AgentTaskSummary> = emptyList(),
 ) {
     val selectedAgent: ExternalAgent
         get() = ExternalAgent.fromId(selectedAgentId) ?: ExternalAgent.CODEX
@@ -123,7 +125,7 @@ class AgentContinuityStore(context: Context) {
         if (startNew) {
             read(file)?.let { previous -> archive(root, previous) }
         }
-        val task = if (startNew) null else read(file) ?: JSONObject().apply {
+        val task = (if (startNew) null else read(file)) ?: JSONObject().apply {
             put("id", UUID.randomUUID().toString())
             put("root", root.canonicalPath)
             put("title", prompt.trim().take(120))
@@ -642,6 +644,41 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
 
     fun setInput(value: String) { _state.update { it.copy(input = value) } }
 
+    fun toggleNewTask() {
+        _state.update { it.copy(startNewTask = !it.startNewTask, error = null) }
+    }
+
+    fun refreshTaskHistory(workspace: File) {
+        val root = runCatching { workspace.canonicalFile }.getOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val history = continuity.recentTasks(root)
+            _state.update { it.copy(taskHistory = history) }
+        }
+    }
+
+    fun restoreTask(workspace: File, taskId: String) {
+        val root = runCatching { workspace.canonicalFile }.getOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val restored = runCatching { continuity.restoreTask(root, taskId) }.getOrDefault(false)
+            val task = if (restored) continuity.currentTask(root) else null
+            _state.update { current ->
+                if (task == null) {
+                    current.copy(error = "Não foi possível restaurar essa tarefa.")
+                } else {
+                    current.copy(
+                        taskId = task.optString("id"),
+                        taskTitle = task.optString("title"),
+                        startNewTask = false,
+                        lines = emptyList(),
+                        status = "Tarefa restaurada · verifica o workspace antes de continuar",
+                        error = null,
+                    )
+                }
+            }
+            refreshTaskHistory(root)
+        }
+    }
+
     fun stop() {
         runner.stop()
         runningJob?.cancel()
@@ -694,7 +731,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val initialPrompt = current.input.trim()
         val taskDescription = initialPrompt.ifBlank { "Sessão interativa no Terminal · " + agent.label }
         val taskId = runCatching {
-            continuity.beginOrContinue(root, taskDescription, agent.id)
+            continuity.beginOrContinue(root, taskDescription, agent.id, startNew = current.startNewTask)
         }.getOrElse { failure ->
             _state.update { it.copy(error = failure.message ?: "Não foi possível guardar a tarefa.") }
             return null
@@ -726,8 +763,10 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                 status = "A abrir TUI nativa · " + agent.label,
                 error = null,
                 lastExitCode = null,
+                startNewTask = false,
             )
         }
+        refreshTaskHistory(root)
         return AgentInteractiveLaunch(agent, invocation, taskId, root)
     }
 
@@ -753,6 +792,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                 lastExitCode = exitCode,
             )
         }
+        refreshTaskHistory(launch.workspace)
     }
 
     fun send(workspace: File) {
@@ -798,7 +838,9 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val taskId = runCatching { continuity.beginOrContinue(root, prompt, selectedAgent.id) }.getOrElse { failure ->
+        val taskId = runCatching {
+            continuity.beginOrContinue(root, prompt, selectedAgent.id, startNew = current.startNewTask)
+        }.getOrElse { failure ->
             _state.update { state ->
                 state.copy(error = failure.message ?: "Não foi possível guardar a tarefa.")
             }
@@ -845,8 +887,10 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                 selectedAgentId = selectedAgent.id,
                 taskTitle = continuity.currentTask(root)?.optString("title"),
                 lastExitCode = null,
+                startNewTask = false,
             ).appendLine("USER", prompt)
         }
+        refreshTaskHistory(root)
 
         runningJob = viewModelScope.launch {
             var activeAgent = selectedAgent
@@ -964,6 +1008,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                             ". O resultado precisa de revisão.",
                     )
                 }
+                refreshTaskHistory(root)
             } catch (cancelled: CancellationException) {
                 val summary = synchronized(allCaptured) { allCaptured.toString().takeLast(8_000) }
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -977,6 +1022,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 _state.update { it.copy(running = false, status = "Interrompido pelo utilizador") }
+                refreshTaskHistory(root)
                 throw cancelled
             } catch (failure: Exception) {
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -1002,6 +1048,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                         error = failure.message ?: failure.javaClass.simpleName,
                     ).appendLine("ERR", failure.message ?: failure.javaClass.simpleName)
                 }
+                refreshTaskHistory(root)
             }
         }
     }
