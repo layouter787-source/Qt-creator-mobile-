@@ -27,6 +27,18 @@ internal class EditorHandle {
     fun replaceCurrent(text: String) { editor?.replaceCurrent(text) }
     fun replaceAll(text: String) { editor?.replaceAll(text) }
     fun stopFind() { editor?.stopFind() }
+    fun indentSelection(outdent: Boolean = false) { editor?.indentSelection(outdent) }
+    fun toggleLineComment() { editor?.toggleLineComment() }
+    fun toggleBlockComment() { editor?.toggleBlockComment() }
+    fun duplicateLine() { editor?.duplicateLine() }
+    fun deleteLine() { editor?.deleteLine() }
+    fun moveLine(direction: Int) { editor?.moveLine(direction) }
+    fun joinLine() { editor?.joinLine() }
+    fun selectLine() { editor?.selectLine() }
+    fun selectWord() { editor?.selectWord() }
+    fun selectAll() { editor?.selectAll() }
+    fun goToLine(line: Int) { editor?.jumpToLine(line) }
+    fun insertTab() { editor?.insertTab() }
 }
 
 /** Editor próprio do QT Creator Mobile, com motor de edição nativo e ferramentas do aplicativo. */
