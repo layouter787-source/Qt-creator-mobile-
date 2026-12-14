@@ -132,15 +132,14 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     model.packageName, model.name, appMinSdk, target.targetSdk, target.entryPoint, target.id,
                 ))
             }
-            val dependencyManifests = workspace.modules
+            val appDependencyPlan = com.qtcreatormobile.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
+            val resolver = com.qtcreatormobile.buildengine.QBuildDependencyResolver()
+            val resolved = resolver.resolve(root, appDependencyPlan, File(root, ".qbuild/cache"))
+            val appResolved = resolved.firstOrNull { it.moduleId == appModule.id }
+            val dependencyManifests = appDependencyPlan.orderedModules
                 .filter { it.id != appModule.id && it.type.isAndroid }
                 .mapNotNull { scanned[it.id]?.manifest } +
-                workspace.modules.flatMap { module ->
-                    module.dependencies.filter { it.kind == BuildDependencyKind.PROJECT }
-                        .flatMap { dependencyId ->
-                            scanned[dependencyId.notation]?.manifest?.let(::listOf).orEmpty()
-                        }
-                }
+                appResolved?.aarDependencies.orEmpty().mapNotNull { it.contents.manifestFile }
             val mergedManifest = QBuildAndroidPackaging.mergeManifest(
                 baseManifest,
                 dependencyManifests.distinctBy { it.canonicalPath },
@@ -150,10 +149,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
             QBuildAndroidPackaging.ensurePackageName(mergedManifest, model.packageName)
             QBuildAndroidPackaging.applySdkVersions(mergedManifest, appMinSdk, target.targetSdk)
 
-            val appDependencyPlan = com.qtcreatormobile.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
-            val resolver = com.qtcreatormobile.buildengine.QBuildDependencyResolver()
-            val resolved = resolver.resolve(root, appDependencyPlan, File(root, ".qbuild/cache"))
-            val appResolved = resolved.firstOrNull { it.moduleId == appModule.id }
             val resourceInputs = mutableListOf<Pair<String, File>>()
             workspace.modules.forEach { module ->
                 scanned[module.id]?.resourcesDirectory?.let { resourceInputs += module.id to it }
