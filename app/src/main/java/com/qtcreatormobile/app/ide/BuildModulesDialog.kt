@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -346,7 +345,18 @@ internal fun BuildModulesDialog(
                 } else {
                     base.modules + updatedModule
                 }
-                val candidate = base.copy(modules = replaced)
+                val idAdjusted = if (draft.id.isNotBlank() && draft.id != updatedModule.id) {
+                    replaced.map { module ->
+                        module.copy(
+                            dependencies = module.dependencies.map { dependency ->
+                                if (dependency.kind == BuildDependencyKind.PROJECT && dependency.notation == draft.id) {
+                                    dependency.copy(notation = updatedModule.id)
+                                } else dependency
+                            },
+                        )
+                    }
+                } else replaced
+                val candidate = base.copy(modules = idAdjusted)
                 runCatching { candidate.validate() }.fold(
                     onSuccess = {
                         workspace = candidate
