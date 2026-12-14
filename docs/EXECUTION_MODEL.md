@@ -31,7 +31,7 @@ build falharia na hora de executar o clang.
   (ex.: pagamento no site + chave de ativacao) ou uma loja alternativa com cobranca propria.
 - O Android 14+ ainda instala apps com `targetSdk 28` (so bloqueia abaixo de 23),
   mostrando um aviso de que o app foi feito para uma versao antiga.
-- Os apps que o QT Creator Mobile GERA (como o exemplo `HelloNative`) sao
+- Os apps que o AMATCH Studio Code GERA (como o exemplo `HelloNative`) sao
   independentes: cada um declara o seu proprio `targetSdk`.
 
 ## Ainda nao verificado em aparelho real
