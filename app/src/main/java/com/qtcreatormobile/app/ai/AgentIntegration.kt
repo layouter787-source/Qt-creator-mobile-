@@ -41,7 +41,11 @@ data class AgentExecutableState(
     val detail: String = "A verificar…",
 )
 
-data class AgentInvocation(val command: List<String>, val stdin: String? = null)
+data class AgentInvocation(
+    val command: List<String>,
+    val stdin: String? = null,
+    val environment: Map<String, String> = emptyMap(),
+)
 data class AgentTaskSummary(
     val id: String,
     val title: String,
@@ -56,6 +60,8 @@ data class AgentInteractiveLaunch(
     val taskId: String,
     val workspace: File,
     val loginOnly: Boolean = false,
+    val environment: Map<String, String> = emptyMap(),
+    val proxyLeaseId: String? = null,
 )
 data class AgentConsoleLine(val id: Long, val stream: String, val text: String)
 
@@ -73,6 +79,8 @@ data class AgentTuiState(
     val lastExitCode: Int? = null,
     val startNewTask: Boolean = false,
     val taskHistory: List<AgentTaskSummary> = emptyList(),
+    val claudeInstallInProgress: Boolean = false,
+    val claudeInstallStatus: String = "",
 ) {
     val selectedAgent: ExternalAgent
         get() = ExternalAgent.fromId(selectedAgentId) ?: ExternalAgent.CODEX
@@ -295,7 +303,10 @@ class AgentContinuityStore(context: Context) {
 /** Só deteta binários existentes. Encontrar o ficheiro não prova ABI compatível nem autenticação. */
 /** Verifica autenticação sem ler nem apresentar tokens ou credenciais. */
 object AgentAuthProbe {
-    fun check(state: AgentExecutableState): AgentExecutableState {
+    fun check(
+        state: AgentExecutableState,
+        environment: Map<String, String> = emptyMap(),
+    ): AgentExecutableState {
         val executable = state.executable ?: return state.copy(authenticated = null)
         val command = when (state.agent) {
             ExternalAgent.CODEX -> listOf(executable.absolutePath, "login", "status")
@@ -303,7 +314,9 @@ object AgentAuthProbe {
             ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "login", "--status")
         }
         return try {
-            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val builder = ProcessBuilder(command).redirectErrorStream(true)
+            builder.environment().putAll(environment)
+            val process = builder.start()
             // Descartar a saída em paralelo impede que o buffer do processo bloqueie o probe.
             val outputDrainer = Thread {
                 runCatching {
@@ -544,6 +557,7 @@ class AgentProcessRunner {
         onLine: (String, String) -> Unit,
     ): Int = withContext(Dispatchers.IO) {
         val builder = ProcessBuilder(invocation.command).directory(workspace.canonicalFile)
+        builder.environment().putAll(invocation.environment)
         val process = builder.start()
         activeProcess.set(process)
         try {
@@ -615,11 +629,58 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             val checked = coroutineScope {
                 ExternalAgent.entries.map { agent ->
                     async(Dispatchers.IO) {
-                        AgentAuthProbe.check(AgentCliLocator.find(app, agent))
+                        val executable = AgentCliLocator.find(app, agent)
+                        if (agent != ExternalAgent.CLAUDE_CODE || !executable.available) {
+                            AgentAuthProbe.check(executable)
+                        } else {
+                            val lease = ClaudeCodeAndroidProxyManager.open()
+                            try {
+                                AgentAuthProbe.check(executable, lease.environment)
+                            } finally {
+                                ClaudeCodeAndroidProxyManager.close(lease.id)
+                            }
+                        }
                     }
                 }.map { it.await() }
             }
             _state.update { it.copy(providers = checked) }
+        }
+    }
+
+    fun installClaudeCodeRuntime() {
+        if (_state.value.claudeInstallInProgress) return
+        val app = getApplication<Application>()
+        _state.update {
+            it.copy(
+                claudeInstallInProgress = true,
+                claudeInstallStatus = "A preparar o runtime ARM64…",
+                error = null,
+                status = "A instalar Claude Code para Android",
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val result = ClaudeCodeAndroidInstaller(app).install { progress ->
+                    _state.update { state -> state.copy(claudeInstallStatus = progress) }
+                }
+                _state.update {
+                    it.copy(
+                        claudeInstallInProgress = false,
+                        claudeInstallStatus = "Claude Code ${result.version} instalado e validado (--version).",
+                        status = "Runtime Claude Code preparado",
+                    )
+                }
+                refreshProviders()
+            } catch (failure: Exception) {
+                _state.update {
+                    it.copy(
+                        claudeInstallInProgress = false,
+                        claudeInstallStatus = "A instalação não foi concluída.",
+                        status = "Falha ao instalar Claude Code",
+                        error = failure.message ?: failure.javaClass.simpleName,
+                    )
+                }
+            }
         }
     }
 
@@ -711,6 +772,12 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             ExternalAgent.CLAUDE_CODE,
             ExternalAgent.ANTIGRAVITY -> AgentInvocation(listOf(executable.absolutePath))
         }
+        val proxyLease = if (selected.agent == ExternalAgent.CLAUDE_CODE) {
+            runCatching { ClaudeCodeAndroidProxyManager.open() }.getOrElse { failure ->
+                _state.update { it.copy(error = "Não foi possível iniciar a ponte de rede do Claude: ${failure.message}") }
+                return null
+            }
+        } else null
         _state.update {
             it.copy(
                 status = "A abrir autenticação oficial · " + selected.agent.label,
@@ -724,6 +791,8 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             taskId = "",
             workspace = root,
             loginOnly = true,
+            environment = proxyLease?.environment.orEmpty(),
+            proxyLeaseId = proxyLease?.id,
         )
     }
 
@@ -791,6 +860,12 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             return null
         }
 
+        val proxyLease = if (agent == ExternalAgent.CLAUDE_CODE) {
+            runCatching { ClaudeCodeAndroidProxyManager.open() }.getOrElse { failure ->
+                _state.update { it.copy(error = "Não foi possível iniciar a ponte de rede do Claude: ${failure.message}") }
+                return null
+            }
+        } else null
         continuity.recordEvent(root, taskId, agent.id, "interactive_tui_started", "TUI nativa iniciada em " + root.absolutePath)
         _state.update {
             it.copy(
@@ -805,7 +880,14 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             )
         }
         refreshTaskHistory(root)
-        return AgentInteractiveLaunch(agent, invocation, taskId, root)
+        return AgentInteractiveLaunch(
+            agent = agent,
+            invocation = invocation,
+            taskId = taskId,
+            workspace = root,
+            environment = proxyLease?.environment.orEmpty(),
+            proxyLeaseId = proxyLease?.id,
+        )
     }
 
     fun reportInteractiveLaunchError(message: String) {
@@ -818,6 +900,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun finishInteractiveLaunch(launch: AgentInteractiveLaunch, exitCode: Int?) {
+        ClaudeCodeAndroidProxyManager.close(launch.proxyLeaseId)
         if (launch.loginOnly) {
             _state.update {
                 it.copy(
@@ -988,8 +1071,15 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                     }
                     continuity.recordEvent(root, taskId, candidate.id, "agent_started", "A executar " + candidate.label)
 
+                    val proxyLease = if (candidate == ExternalAgent.CLAUDE_CODE) {
+                        ClaudeCodeAndroidProxyManager.open()
+                    } else null
+                    val invocationWithEnvironment = invocation.copy(
+                        environment = invocation.environment + proxyLease?.environment.orEmpty(),
+                    )
                     val attemptOutput = StringBuilder()
-                    lastExitCode = runner.run(invocation, root) { stream, line ->
+                    try {
+                        lastExitCode = runner.run(invocationWithEnvironment, root) { stream, line ->
                         synchronized(allCaptured) {
                             if (allCaptured.length < 48_000) allCaptured.append(line).append('\n')
                         }
@@ -1006,6 +1096,9 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                             line,
                         )
                         _state.update { state -> state.appendLine(stream, line) }
+                        }
+                    } finally {
+                        ClaudeCodeAndroidProxyManager.close(proxyLease?.id)
                     }
 
                     val attemptText = synchronized(attemptOutput) { attemptOutput.toString() }
