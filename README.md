@@ -1,6 +1,6 @@
-# QT Creator Mobile
+# AMATCH Studio Code
 
-IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O app prepara toolchains reais no dispositivo e oferece projetos locais com modelos iniciais, explorador de arquivos e editor de código.
+IDE Android multifuncional para desenvolvimento de software. Integra editor de código, terminal Linux, toolchains nativas, projetos C/C++, Java e Kotlin, motor próprio de build Android, importação de projetos Gradle e agentes de IA.
 
 ## Estado do aplicativo
 
@@ -29,9 +29,9 @@ O APK debug fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Limites atuais
 
-O QTCM não executa scripts Gradle recebidos de projetos importados. O importador converte somente um subconjunto estático: settings.gradle(.kts) com módulos declarados, plugins Android application/library e java-library, source roots convencionais, configurações Android com valores inteiros, dependências Maven de versão fixa, dependências de projeto e files() locais para JAR/AAR. O importador rejeita configurações que não consegue traduzir com segurança, em vez de fingir que as importou.
+O AMATCH Studio Code não executa scripts Gradle recebidos de projetos importados. O importador converte somente um subconjunto estático: settings.gradle(.kts) com módulos declarados, plugins Android application/library e java-library, source roots convencionais, configurações Android com valores inteiros, dependências Maven de versão fixa, dependências de projeto e files() locais para JAR/AAR. O importador rejeita configurações que não consegue traduzir com segurança, em vez de fingir que as importou.
 
-Ainda não há compatibilidade geral com Gradle: plugins de terceiros, Version Catalogs, BOMs, flavors, buildTypes personalizados, sourceSets personalizados, CMake/ExternalNativeBuild, KAPT/KSP, geração de código, targets múltiplos, depurador e execução de tarefas Gradle arbitrárias continuam fora do suporte. A importação não equivale a um build Gradle completo e os scripts originais são preservados para uso no Android Studio. O QTCM ainda está em desenvolvimento e não equivale ao Android Studio, Qt Creator ou VS Code.
+Ainda não há compatibilidade geral com Gradle: plugins de terceiros, Version Catalogs, BOMs, flavors, buildTypes personalizados, sourceSets personalizados, CMake/ExternalNativeBuild, KAPT/KSP, geração de código, targets múltiplos, depurador e execução de tarefas Gradle arbitrárias continuam fora do suporte. A importação não equivale a um build Gradle completo e os scripts originais são preservados para uso no Android Studio. O AMATCH Studio Code ainda está em desenvolvimento e não equivale ao Android Studio, Qt Creator ou VS Code.
 
 ## Agente de IA
 
