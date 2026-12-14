@@ -92,6 +92,7 @@ fun IdeHomeScreen(
     onTerminal: () -> Unit,
     onRefresh: () -> Unit,
     onSetIcon: (ProjectEntry, Uri) -> Unit,
+    onImportGradleZip: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(null) }
@@ -194,6 +195,7 @@ fun IdeHomeScreen(
                             }
                         }
                         DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(text = { Text("Import Android Gradle ZIP") }, onClick = { moreMenu = false; onImportGradleZip() })
                             DropdownMenuItem(text = { Text("Refresh projects") }, onClick = { moreMenu = false; onRefresh() })
                             DropdownMenuItem(text = { Text("Build and system logs") }, onClick = { moreMenu = false; onTerminal() })
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; onSettings() })
