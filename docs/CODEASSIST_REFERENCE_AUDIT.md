@@ -47,7 +47,7 @@ O CodeAssist permite criar ficheiros e diretórios no nó selecionado. O nome po
 
 O CodeAssist separa o editor central das tool windows. Em ecrãs largos pode acoplar painéis laterais/inferiores e redimensioná-los; em telefones usa gavetas e painéis sobrepostos. A árvore, pesquisa, estrutura, consola, problemas e extensões são painéis independentes.
 
-**Adaptação no QT Creator Mobile:** já existem editor com múltiplas abas, guardar automático, desfazer/refazer, pesquisa, árvore, build, logs, Logcat e painel de IA. Ainda faltam painel de estrutura/outline, lista de problemas com navegação para linha, painéis acopláveis com divisores completos, múltiplos grupos de abas e ações de código semânticas.
+**Adaptação no QT Creator Mobile:** existem editor com múltiplas abas, guardar automático, desfazer/refazer, pesquisa, árvore, build, logs, Logcat e painel de IA. Foi acrescentado um painel de Estrutura local que reconhece declarações comuns no ficheiro ativo e permite navegar para a linha; o reconhecimento é feito por padrões/regex, não por AST, compilador ou LSP, pelo que não deve ser apresentado como análise semântica. A lista de problemas com navegação para linha, painéis acopláveis com divisores completos, múltiplos grupos de abas e ações de código semânticas continuam pendentes.
 
 ### SDK e toolchains
 
@@ -194,9 +194,26 @@ A tipografia global do QT Creator Mobile passou a usar a escala verificada de `E
 | Mover/copiar/colar, importação/exportação e seleção múltipla na árvore | Pendente |
 | SDK e Toolchains atuais com estado/progresso/reintento | Implementado |
 | Gestor multi-plataforma Android SDK e fontes | Pendente |
-| Painel de estrutura/outline e Problems | Pendente |
+| Painel de estrutura/outline | Parcialmente implementado: outline local por padrões/regex no ficheiro ativo, com salto para linha; sem AST/LSP |
+| Painel Problems com navegação para ficheiro/linha | Pendente |
 | Painéis acopláveis e grupos de editor | Pendente |
-| Análise semântica, completions e ações de código | Pendente |
+| Pesquisa no editor, substituição, linha atual, atalhos físicos | Implementado; a validar na compilação do commit atual |
+| Completar código | Parcial: sugestões locais por palavras-chave/identificadores do ficheiro; não é IntelliSense semântico |
+| Análise semântica e ações de código | Pendente |
+
+### Dimensões da implementação recente do editor
+
+As seguintes medidas foram conferidas no código Compose do CodeAssist e aplicadas às superfícies correspondentes do QT Creator Mobile:
+
+| Superfície | Medidas CodeAssist verificadas | Aplicação no QT Creator Mobile |
+|---|---|---|
+| Barra superior | 52 dp; botões 34 dp; ícones 20 dp; espaçamento 6 dp | Aplicado |
+| Faixa de abas | 40 dp; conteúdo 32 dp; padding horizontal 14 dp; ícone de ficheiro 17 dp; gap 8 dp | Aplicado |
+| Barra de símbolos | 46 dp; teclas com 36 dp de altura, 38 dp de largura mínima, gap 4 dp e raio 8 dp | Aplicado; o menu Mais ainda é um dropdown, não a animação flutuante original |
+| Árvore em toque | Linha 40 dp; recuos 6 dp; indentação 12 dp; disclosure 18 dp; gap ícone/texto 8 dp | Aplicado; falta validar o aspeto no dispositivo |
+| Home larga | Breakpoint 840 dp; sidebar 220 dp; itens 40 dp; ícones 20 dp; navegação inferior 82 dp | Aplicado |
+
+Estas medidas confirmam correspondência dos componentes listados, não de todos os ecrãs nem de toda a aplicação. A paridade visual global ainda depende de comparação lado a lado no mesmo tamanho de ecrã, densidade e escala de fonte.
 
 ## 6. Princípio de implementação
 
