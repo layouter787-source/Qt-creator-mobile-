@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icone do QT Creator Mobile (camada da frente do icone adaptativo). A arte (1254x1254) e
+<!-- Ícone do AMATCH Studio Code (camada da frente do ícone adaptativo). A arte (1254x1254) e
      reduzida para caber na zona segura de 72dp do icone adaptativo de 108dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -64,16 +64,12 @@
             </aapt:attr>
         </path>
 
-        <!-- Letra Q (anel + cauda) -->
+        <!-- Monograma A do AMATCH -->
         <path
-            android:fillColor="#FFF5F5F9"
-            android:fillType="evenOdd"
-            android:pathData="M546,415C651,415 735,505 735,620C735,735 651,825 546,825C441,825 357,735 357,620C357,505 441,415 546,415ZM546,482C482,482 433,540 433,620C433,700 482,758 546,758C610,758 657,700 657,620C657,540 610,482 546,482Z" />
-        <path android:fillColor="#FFF5F5F9" android:pathData="M528,625H580L750,808H665Z" />
-
-        <!-- Letra t -->
-        <path
-            android:fillColor="#FFF5F5F9"
-            android:pathData="M790,423H858V493H920V553H858V690Q858,710 880,710H925V775H870Q790,775 790,690Z" />
+            android:strokeColor="#FFF5F5F9"
+            android:strokeWidth="76"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M390,800L625,365L860,800M490,625H760" />
     </group>
 </vector>
