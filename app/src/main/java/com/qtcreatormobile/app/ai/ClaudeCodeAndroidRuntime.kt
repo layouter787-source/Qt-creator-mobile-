@@ -3,6 +3,7 @@ package com.qtcreatormobile.app.ai
 import android.content.Context
 import android.os.Build
 import com.qtcreatormobile.buildengine.TermuxToolchainInstaller
+import com.qtcreatormobile.buildengine.TermuxPackageIndexResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -306,6 +307,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 val patchRoot = File(runtimeRoot, "termux")
                 val alias = "/data/data/" + context.packageName + "/files/cc"
                 require(alias.length <= 31) { "O caminho privado do ambiente Termux excede o limite de compatibilidade." }
+                val packageIndexResolver = TermuxPackageIndexResolver()
                 val requiredPackages = listOf(
                     "patchelf" to "patchelf",
                     "bash" to "bash",
@@ -326,7 +328,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                     val executable = File(patchRoot, "usr/bin/" + executableName)
                     if (!executable.isFile || !executable.canExecute()) {
                         onProgress("A instalar " + packageName + " no ambiente privado do Claude…")
-                        TermuxToolchainInstaller(rootPackage = packageName, prefixAlias = alias).install(patchRoot)
+                        TermuxToolchainInstaller(rootPackage = packageName, prefixAlias = alias, indexResolver = packageIndexResolver).install(patchRoot)
                     }
                     require(executable.isFile && executable.canExecute()) {
                         "O pacote " + packageName + " não disponibilizou o executável " + executableName + "."
