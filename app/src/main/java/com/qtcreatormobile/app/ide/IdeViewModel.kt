@@ -887,12 +887,29 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 } else value
             val updated = workspace.copy(
                 modules = workspace.modules.map { module ->
+                    val newModulePath = remapRelative(module.path)
+                    val newModuleDirectory = File(root, newModulePath)
                     module.copy(
-                        path = remapRelative(module.path),
+                        path = newModulePath,
                         dependencies = module.dependencies.map { dependency ->
-                            if (dependency.kind == BuildDependencyKind.FILE) {
-                                dependency.copy(notation = remapRelative(dependency.notation))
-                            } else dependency
+                            if (dependency.kind != BuildDependencyKind.FILE) {
+                                dependency
+                            } else {
+                                val oldDependencyFile = File(File(root, module.path), dependency.notation)
+                                val oldDependencyRelative = root.toPath()
+                                    .relativize(oldDependencyFile.absoluteFile.toPath()).toString()
+                                    .replace(File.separatorChar, '/')
+                                val newDependencyFile = File(root, remapRelative(oldDependencyRelative))
+                                val newNotation = newModuleDirectory.toPath()
+                                    .relativize(newDependencyFile.toPath()).toString()
+                                    .replace(File.separatorChar, '/')
+                                if (newNotation == ".." || newNotation.startsWith("../")) {
+                                    throw IllegalArgumentException(
+                                        "A dependência local '" + dependency.notation + "' deixaria de estar dentro do módulo '" + module.id + "'."
+                                    )
+                                }
+                                dependency.copy(notation = newNotation)
+                            }
                         },
                     )
                 },
@@ -916,7 +933,12 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             val referenced = workspace.modules.flatMap { module ->
                 listOf(module.path) + module.dependencies
                     .filter { it.kind == BuildDependencyKind.FILE }
-                    .map { it.notation }
+                    .map { dependency ->
+                        File(File(root, module.path), dependency.notation)
+                            .absoluteFile.toPath()
+                            .let { root.toPath().relativize(it).toString() }
+                            .replace(File.separatorChar, '/')
+                    }
             }
             referenced.any { path ->
                 path == target || path.startsWith("$target/")
