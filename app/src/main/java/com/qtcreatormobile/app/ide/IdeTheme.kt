@@ -14,12 +14,12 @@ import androidx.compose.ui.unit.sp
 /** Cores fixas (estado) que nao dependem da cor de destaque. */
 object IdeColors {
     // QT Creator Mobile keeps its own dark teal identity and language/status colors.
-    val Accent = Color(0xFF6FE0C8)
-    val AccentStrong = Color(0xFF4FCDB2)
-    val Violet = Color(0xFFB9A6FF)
+    val Accent = Color(0xFFCDF14A)
+    val AccentStrong = Color(0xFFB4D93A)
+    val Violet = Color(0xFFB487F7)
     val Gold = Color(0xFFF2CF7A)
-    val TextDim = Color(0xFFBFC6DA)
-    val Text = Color(0xFFDFE3F0)
+    val TextDim = Color(0xFFA0A1AA)
+    val Text = Color(0xFFE9E9EC)
     val Success = Color(0xFF34D058)
     val Error = Color(0xFFFFB4AB)
     val Warning = Color(0xFFFFB340)
@@ -57,7 +57,7 @@ private val IdeTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp),
 )
 
-val DefaultAccentArgb: Int = 0xFF6FE0C8.toInt()
+val DefaultAccentArgb: Int = 0xFFCDF14A.toInt()
 
 data class AppearanceSettings(
     val accent: Int = DefaultAccentArgb,
@@ -67,7 +67,7 @@ data class AppearanceSettings(
 data class AccentPreset(val name: String, val argb: Int)
 
 val AccentPresets: List<AccentPreset> = listOf(
-    AccentPreset("Lima", 0xFFCDF04E.toInt()),
+    AccentPreset("Lima", 0xFFCDF14A.toInt()),
     AccentPreset("Azul", 0xFF6CB4FF.toInt()),
     AccentPreset("Roxo", 0xFFB794F6.toInt()),
     AccentPreset("Rosa", 0xFFFF8FB8.toInt()),
@@ -80,17 +80,17 @@ val AccentPresets: List<AccentPreset> = listOf(
 /** Esquema escuro; fundo e superficies ganham um leve tom da cor de destaque. */
 fun ideColorScheme(accentArgb: Int, amoled: Boolean): ColorScheme {
     val accent = Color(accentArgb)
-    val isAurora = accentArgb == DefaultAccentArgb
-    val onAccent = if (isAurora) Color(0xFF00382F)
+    val isDefaultLime = accentArgb == DefaultAccentArgb
+    val onAccent = if (isDefaultLime) Color(0xFF252D08)
         else if (accent.luminance() > 0.45f) Color(0xFF151A05) else Color.White
-    val background = if (amoled) Color.Black else Color(0xFF0E1424)
-    val surface = if (amoled) Color(0xFF090E1B) else Color(0xFF151B2C)
-    val surfaceHigh = if (amoled) Color(0xFF151B2C) else Color(0xFF232A3C)
+    val background = if (amoled) Color.Black else Color(0xFF161719)
+    val surface = if (amoled) Color(0xFF090A0B) else Color(0xFF232428)
+    val surfaceHigh = if (amoled) Color(0xFF151719) else Color(0xFF2B2C31)
     return darkColorScheme(
         primary = accent,
         onPrimary = onAccent,
-        primaryContainer = if (isAurora) Color(0xFF005045) else accent.copy(alpha = 0.22f),
-        onPrimaryContainer = if (isAurora) Color(0xFF8FF7DF) else accent,
+        primaryContainer = if (isDefaultLime) Color(0xFF394A0C) else accent.copy(alpha = 0.22f),
+        onPrimaryContainer = if (isDefaultLime) Color(0xFFE6F5A6) else accent,
         secondary = IdeColors.Violet,
         onSecondary = Color(0xFF2A1A6B),
         secondaryContainer = Color(0xFF413284),
