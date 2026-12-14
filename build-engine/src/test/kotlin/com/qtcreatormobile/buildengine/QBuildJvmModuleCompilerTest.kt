@@ -48,6 +48,29 @@ class QBuildJvmModuleCompilerTest {
     }
 
     @Test
+    fun `scans legacy QTCM roots for a workspace-root application module`() {
+        val root = Files.createTempDirectory("qbuild-legacy-roots").toFile()
+        File(root, "src/java/demo").apply { mkdirs() }.resolve("MainActivity.java")
+            .writeText("package demo; public class MainActivity {}")
+        File(root, "src/kotlin/demo").apply { mkdirs() }.resolve("Screen.kt")
+            .writeText("package demo; class Screen")
+        File(root, "src/native").apply { mkdirs() }.resolve("native-lib.cpp")
+            .writeText("int native_value() { return 1; }")
+        File(root, "res/values").apply { mkdirs() }.resolve("strings.xml")
+            .writeText("<resources/>")
+
+        val sources = QBuildModuleSourceScanner.scan(
+            root,
+            BuildModule(".", ".", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        )
+
+        assertEquals(listOf("MainActivity.java"), sources.java.map { it.name })
+        assertEquals(listOf("Screen.kt"), sources.kotlin.map { it.name })
+        assertEquals(listOf("native-lib.cpp"), sources.cpp.map { it.name })
+        assertTrue(sources.resourcesDirectory?.isDirectory == true)
+    }
+
+    @Test
     fun `compiles dependent modules in order and Kotlin before Java per module`() {
         val root = Files.createTempDirectory("qbuild-jvm-compile").toFile()
         File(root, "core/src/main/java/demo").apply { mkdirs() }
