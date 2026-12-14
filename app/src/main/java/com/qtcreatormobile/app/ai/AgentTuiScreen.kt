@@ -47,7 +47,7 @@ fun AgentTuiScreen(
     val listState = rememberLazyListState()
 
     LaunchedEffect(workspace.absolutePath) { viewModel.refreshProviders() }
-    LaunchedEffect(state.lines.size) {
+    LaunchedEffect(state.lines.lastOrNull()?.id) {
         if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
     }
     LaunchedEffect(state.running) {
@@ -172,7 +172,7 @@ fun AgentTuiScreen(
         val agentReady = if (state.autoMode) {
             state.providers.any { it.available && it.authenticated == true }
         } else {
-            selected?.available == true && selected.authenticated != false
+            selected?.available == true && selected.authenticated == true
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
