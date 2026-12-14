@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,6 +149,9 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     var route by remember { mutableStateOf<String?>(null) }
     var homeTab by remember { mutableStateOf("projects") }
     val context = LocalContext.current
+    val gradleArchivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importGradleZip(uri)
+    }
     val projectsRoot = remember(context) {
         File(context.filesDir, "projects").apply { mkdirs() }
     }
@@ -219,6 +224,9 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
             },
             onRefresh = viewModel::refreshProjects,
             onSetIcon = viewModel::setProjectIcon,
+            onImportGradleZip = {
+                gradleArchivePicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            },
         )
     }
 }
