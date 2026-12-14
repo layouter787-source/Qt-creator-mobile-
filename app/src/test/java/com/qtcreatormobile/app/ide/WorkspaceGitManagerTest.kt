@@ -145,6 +145,15 @@ class WorkspaceGitManagerTest {
     }
 
     @Test
+    fun sensitiveFileCanBeUnstagedAfterDirectAccidentalStage() {
+        File(repo, ".env").writeText("API_TOKEN=do-not-commit\n")
+        command(repo, "add", "--", ".env")
+        val result = manager.unstage(repo, ".env")
+        assertTrue(result.successful, result.output)
+        assertTrue(commandStatus(repo).contains("?? .env"))
+    }
+
+    @Test
     fun displayedRemoteUrlsRedactEmbeddedCredentials() {
         command(repo, "remote", "add", "origin", "https://user:secret-token@github.com/example/repo.git")
         val remotes = manager.inspect(repo).getOrThrow().remotes.joinToString("\n")
