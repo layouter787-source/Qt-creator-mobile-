@@ -56,6 +56,35 @@ private data class ToolInventoryItem(
 )
 private enum class PendingRemoteOperation { PUSH, PULL }
 
+private fun configurePrivateToolEnvironment(builder: ProcessBuilder, context: android.content.Context) {
+    val toolchain = File(context.filesDir, "toolchain")
+    val cppUsr = File(toolchain, "cpp/usr")
+    val javaHome = File(toolchain, "java/usr/lib/jvm/java-25-openjdk")
+    val packagingBin = File(toolchain, "packaging/bin")
+    val paths = listOf(
+        File(cppUsr, "bin"),
+        File(javaHome, "bin"),
+        File(packagingBin, ""),
+        File(context.filesDir, "agents/bin"),
+        File("/system/bin"),
+        File("/system/xbin"),
+    ).filter { it.isDirectory }
+    val libraries = listOf(
+        File(cppUsr, "lib"),
+        File(javaHome, "lib"),
+        File(javaHome, "lib/server"),
+    ).filter { it.isDirectory }
+    val env = builder.environment()
+    env["HOME"] = File(context.filesDir, "home").apply { mkdirs() }.absolutePath
+    env["TMPDIR"] = File(context.cacheDir, "developer-tools-tmp").apply { mkdirs() }.absolutePath
+    env["PREFIX"] = cppUsr.absolutePath
+    env["PATH"] = (paths.map { it.absolutePath } + env["PATH"].orEmpty().split(File.pathSeparator))
+        .filter { it.isNotBlank() }.distinct().joinToString(File.pathSeparator)
+    env["LD_LIBRARY_PATH"] = (libraries.map { it.absolutePath } + env["LD_LIBRARY_PATH"].orEmpty().split(File.pathSeparator))
+        .filter { it.isNotBlank() }.distinct().joinToString(File.pathSeparator)
+    env["LANG"] = env["LANG"] ?: "C.UTF-8"
+}
+
 @Composable
 fun DeveloperToolsScreen(
     project: File?,
@@ -122,10 +151,11 @@ fun DeveloperToolsScreen(
                     } else {
                         val output = File(context.cacheDir, "tool-version-${System.nanoTime()}.txt")
                         try {
-                            val process = ProcessBuilder(listOf(file.absolutePath) + args)
+                            val processBuilder = ProcessBuilder(listOf(file.absolutePath) + args)
                                 .redirectErrorStream(true)
                                 .redirectOutput(output)
-                                .start()
+                            configurePrivateToolEnvironment(processBuilder, context)
+                            val process = processBuilder.start()
                             val finished = process.waitFor(4, TimeUnit.SECONDS)
                             if (!finished) {
                                 process.destroy()
@@ -240,10 +270,11 @@ fun DeveloperToolsScreen(
                 } else {
                     try {
                         val outFile = File(context.cacheDir, "lldb-version-${System.nanoTime()}.txt")
-                        val process = ProcessBuilder(lldb.absolutePath, "--version")
+                        val processBuilder = ProcessBuilder(lldb.absolutePath, "--version")
                             .redirectErrorStream(true)
                             .redirectOutput(outFile)
-                            .start()
+                        configurePrivateToolEnvironment(processBuilder, context)
+                        val process = processBuilder.start()
                         val finished = process.waitFor(5, TimeUnit.SECONDS)
                         if (!finished) {
                             process.destroy()
@@ -293,10 +324,11 @@ fun DeveloperToolsScreen(
                 ).firstOrNull { it.isFile && it.canExecute() }
                     ?: throw IllegalStateException("LLDB não está instalado nesta toolchain. Verifica a aba SDKs.")
                 val versionFile = File(context.cacheDir, "lldb-preflight-${System.nanoTime()}.txt")
-                val versionProcess = ProcessBuilder(lldb.absolutePath, "--version")
+                val versionBuilder = ProcessBuilder(lldb.absolutePath, "--version")
                     .redirectErrorStream(true)
                     .redirectOutput(versionFile)
-                    .start()
+                configurePrivateToolEnvironment(versionBuilder, context)
+                val versionProcess = versionBuilder.start()
                 val versionFinished = versionProcess.waitFor(5, TimeUnit.SECONDS)
                 if (!versionFinished) {
                     versionProcess.destroy()
