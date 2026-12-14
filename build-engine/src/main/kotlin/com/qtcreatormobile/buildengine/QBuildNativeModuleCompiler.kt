@@ -24,13 +24,16 @@ class QBuildNativeModuleCompiler(
         moduleOutputs: Map<String, QBuildModuleOutput>,
         ndkConfig: NdkConfig,
         outputRoot: File,
+        moduleDependencies: Map<String, List<String>> = emptyMap(),
     ): QBuildNativeCompilationResult {
         val steps = mutableListOf<PipelineStepResult>()
         val outputs = linkedMapOf<String, QBuildNativeModuleOutput>()
         val root = outputRoot.canonicalFile
         root.mkdirs()
 
-        moduleOutputs.toSortedMap().forEach { (moduleId, moduleOutput) ->
+        // QBuildJvmModuleCompiler preserves topological dependency order in this map.
+        moduleOutputs.values.forEach { moduleOutput ->
+            val moduleId = moduleOutput.moduleId
             val sourceFiles = moduleOutput.sources.c.map { it to Language.C } +
                 moduleOutput.sources.cpp.map { it to Language.CPP }
             if (sourceFiles.isEmpty()) return@forEach
@@ -44,8 +47,10 @@ class QBuildNativeModuleCompiler(
             objectDirectory.mkdirs()
             libraryDirectory.mkdirs()
 
-            val moduleRoot = File(sourceFiles.first().first.absolutePath.substringBefore("/src/main/"))
+            val moduleRoot = moduleOutput.moduleRoot?.canonicalFile
+                ?: deriveModuleRoot(sourceFiles.first().first)
             val mainSourceRoot = File(moduleRoot, "src/main")
+            val dependencyOutputs = moduleDependencies[moduleId].orEmpty().mapNotNull(moduleOutputs::get)
             val includeDirectories = (
                 sourceFiles.map { it.first.parentFile } +
                     listOf(
@@ -53,7 +58,20 @@ class QBuildNativeModuleCompiler(
                         File(mainSourceRoot, "include"),
                         File(mainSourceRoot, "cpp"),
                         File(mainSourceRoot, "c"),
-                    )
+                        File(moduleRoot, "src/native/include"),
+                        File(moduleRoot, "src/native"),
+                    ) +
+                    dependencyOutputs.flatMap { dependency ->
+                        val dependencyRoot = dependency.moduleRoot?.canonicalFile ?: return@flatMap emptyList()
+                        listOf(
+                            File(dependencyRoot, "src/main/cpp/include"),
+                            File(dependencyRoot, "src/main/include"),
+                            File(dependencyRoot, "src/main/cpp"),
+                            File(dependencyRoot, "src/main/c"),
+                            File(dependencyRoot, "src/native/include"),
+                            File(dependencyRoot, "src/native"),
+                        )
+                    }
                 ).filter { it.isDirectory }.distinctBy { it.canonicalPath }
 
             val compileTasks = mutableListOf<CompileTask>()
@@ -100,7 +118,13 @@ class QBuildNativeModuleCompiler(
                 inputTaskIds = compileTasks.map { it.id }.toSet(),
                 outputPath = library.absolutePath,
             )
-            val linkCommand = CppLinkCommandBuilder.build(linkTask, objectFiles.map { it.absolutePath }, ndkConfig)
+            val dependencyLibraries = dependencyOutputs.mapNotNull { outputs[it.moduleId]?.sharedLibrary }
+            val linkCommand = CppLinkCommandBuilder.build(
+                linkTask,
+                objectFiles.map { it.absolutePath },
+                ndkConfig,
+                dependencyLibraries.map { it.absolutePath },
+            )
             val linkResult = processRunner.run(linkCommand, moduleDirectory)
             steps += PipelineStepResult(
                 "qbuild-native-link:$moduleId",
@@ -121,5 +145,16 @@ class QBuildNativeModuleCompiler(
         }
 
         return QBuildNativeCompilationResult(steps, outputs)
+    }
+
+    private fun deriveModuleRoot(source: File): File {
+        var cursor: File? = source.canonicalFile
+        while (cursor != null) {
+            if (File(cursor, "src/main").isDirectory || File(cursor, "src/native").isDirectory ||
+                File(cursor, "src/cpp").isDirectory
+            ) return cursor
+            cursor = cursor.parentFile
+        }
+        throw BuildEngineException("Não foi possível determinar a raiz do módulo nativo: ${source.path}")
     }
 }
