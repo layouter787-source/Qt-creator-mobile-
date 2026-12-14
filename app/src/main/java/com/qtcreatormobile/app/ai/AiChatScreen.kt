@@ -274,7 +274,22 @@ fun AiChatScreen(
                             state.agentStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                         }
                         state.agentPlan.forEachIndexed { index, step ->
+                            val stepState = state.agentPlanStates.getOrNull(index) ?: "PENDING"
+                            val marker = when (stepState) {
+                                "WORKING" -> "…"
+                                "DONE" -> "✓"
+                                "FAILED" -> "!"
+                                "WAITING_APPROVAL" -> "◷"
+                                else -> "○"
+                            }
+                            val markerColor = when (stepState) {
+                                "FAILED" -> MaterialTheme.colorScheme.error
+                                "DONE" -> MaterialTheme.colorScheme.primary
+                                "WORKING", "WAITING_APPROVAL" -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(marker, style = MaterialTheme.typography.bodySmall, color = markerColor)
                                 Text("${index + 1}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 Text(step, style = MaterialTheme.typography.bodySmall)
                             }
