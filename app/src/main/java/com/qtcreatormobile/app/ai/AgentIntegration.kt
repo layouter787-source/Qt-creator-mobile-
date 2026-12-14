@@ -215,7 +215,7 @@ object AgentAuthProbe {
         val command = when (state.agent) {
             ExternalAgent.CODEX -> listOf(executable.absolutePath, "login", "status")
             ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath, "auth", "status")
-            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "models")
+            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "login", "--status")
         }
         return try {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()
