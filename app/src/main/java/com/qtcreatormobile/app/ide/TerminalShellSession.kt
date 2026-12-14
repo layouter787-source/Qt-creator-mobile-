@@ -331,7 +331,6 @@ object TerminalSessionRegistry {
     suspend fun closeSession(workspace: File, sessionId: String) {
         gate.withLock {
             val flow = flowFor(workspace)
-            if (flow.value.size <= 1) return
             val target = flow.value.firstOrNull { it.id == sessionId } ?: return
             flow.value = flow.value.filterNot { it.id == sessionId }
             withContext(Dispatchers.IO) { target.close() }
