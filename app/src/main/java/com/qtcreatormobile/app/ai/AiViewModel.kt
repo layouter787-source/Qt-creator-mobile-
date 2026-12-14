@@ -855,24 +855,86 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val root = pendingWriteRoot ?: return
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
+            var verification: String? = null
+            var targetFile: File? = null
+            var backupFile: File? = null
+            var targetExisted = false
             try {
                 val target = resolveWorkspacePath(root, pending.path)
+                targetFile = target
                 if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
                 target.parentFile?.mkdirs()
                 if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
+
+                targetExisted = target.isFile
+                if (targetExisted) {
+                    val backupRoot = File(getApplication<Application>().filesDir, "agent-rollback").apply { mkdirs() }
+                    val pathHash = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(pending.path.toByteArray(Charsets.UTF_8))
+                        .take(8).joinToString("") { "%02x".format(it) }
+                    backupFile = File(backupRoot, "${System.currentTimeMillis()}-$pathHash.bak")
+                    target.copyTo(requireNotNull(backupFile), overwrite = false)
+                }
+
                 if (pending.kind == "pdf") {
                     LocalPdfWriter.write(target, pending.title, pending.content)
+                    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplication<Application>().applicationContext)
+                    com.tom_roush.pdfbox.pdmodel.PDDocument.load(target).use { pdf ->
+                        check(pdf.numberOfPages > 0) { "O PDF criado não contém páginas." }
+                    }
                 } else {
                     val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.qtcm-tmp")
-                    temp.writeText(pending.content)
                     try {
-                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                    } catch (_: Exception) {
-                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        temp.writeText(pending.content, Charsets.UTF_8)
+                        try {
+                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                        } catch (_: Exception) {
+                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    } finally {
+                        temp.delete()
                     }
+                    check(target.readText(Charsets.UTF_8) == pending.content) {
+                        "A validação do conteúdo gravado não corresponde à proposta aprovada."
+                    }
+                }
+
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                target.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                check(target.isFile && target.length() > 0L) { "O ficheiro não existe após a gravação." }
+                verification = "Verificado no dispositivo: ${target.length()} bytes · SHA-256 $hash."
+                backupFile?.let {
+                    val oldBackups = it.parentFile?.listFiles().orEmpty().filter { file -> file.isFile }
+                        .sortedByDescending { file -> file.lastModified() }
+                    oldBackups.drop(30).forEach { old -> old.delete() }
                 }
             } catch (error: Exception) {
                 failure = error.message ?: error.javaClass.simpleName
+                runCatching {
+                    val target = targetFile
+                    if (target != null) {
+                        val backup = backupFile
+                        if (backup?.isFile == true) {
+                            val restoreTemp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.rollback")
+                            try {
+                                backup.copyTo(restoreTemp, overwrite = true)
+                                Files.move(restoreTemp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                            } finally {
+                                restoreTemp.delete()
+                            }
+                        } else if (!targetExisted) {
+                            target.delete()
+                        }
+                    }
+                }
             }
             pendingWriteRoot = null
             val messageId = pendingWriteMessageId
@@ -880,7 +942,18 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { current ->
                 val updatedMessages = current.messages.map { message ->
                     if (message.id == messageId) {
-                        message.copy(text = message.text + if (failure == null) "\n\nFicheiro ${pending.path} gravado após aprovação." else "\n\nFalha ao gravar ${pending.path}: $failure")
+                        val result = if (failure == null) {
+                            "
+
+Ficheiro ${pending.path} gravado e validado após aprovação. ${verification.orEmpty()}" +
+                                if (backupFile != null) " Cópia de recuperação anterior preservada em armazenamento privado." else ""
+                        } else {
+                            "
+
+Falha ao gravar ${pending.path}: $failure" +
+                                if (backupFile?.isFile == true) " A versão anterior foi restaurada." else ""
+                        }
+                        message.copy(text = message.text + result)
                     } else message
                 }
                 val statuses = current.agentPlanStates.toMutableList()
@@ -891,7 +964,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     pendingWrite = null,
                     error = failure,
                     agentPlanStates = statuses,
-                    agentStatus = if (failure == null) "Escrita aprovada e confirmada" else "Falha na escrita aprovada",
+                    agentStatus = if (failure == null) "Escrita aprovada, verificada e checkpoint concluído" else "Falha na escrita aprovada",
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
