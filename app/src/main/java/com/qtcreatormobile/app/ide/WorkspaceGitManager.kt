@@ -46,7 +46,11 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
             branches = branches.output.lineSequence().map { it.trim().removePrefix("*").trim() }.filter { it.isNotBlank() }.toList(),
             recentCommits = log.output.ifBlank { "Ainda não existem commits." },
             diff = diff.output.ifBlank { "Sem alterações não staged." },
-            remotes = remotes.output.lineSequence().filter { it.isNotBlank() }.distinct().toList(),
+            remotes = remotes.output.lineSequence()
+                .filter { it.isNotBlank() }
+                .map(::redactRemoteCredentials)
+                .distinct()
+                .toList(),
         )
     }
 
@@ -118,6 +122,13 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
         } else {
             listOf("diff", "--no-ext-diff", "--no-color")
         })
+
+    private fun redactRemoteCredentials(line: String): String {
+        val url = Regex("(https?://)([^/@\\s]+@)", RegexOption.IGNORE_CASE)
+            .replace(line) { match -> match.groupValues[1] + "[credentials]@" }
+        return Regex("([?&](?:token|access_token|password|auth)=)[^&\\s]+", RegexOption.IGNORE_CASE)
+            .replace(url) { match -> match.groupValues[1] + "[redacted]" }
+    }
 
     private fun runSafePathCommand(workspace: File, command: String, relativePath: String): GitCommandResult {
         val root = requireWorkspace(workspace)
