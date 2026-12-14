@@ -228,8 +228,10 @@ fun AgentTuiScreen(
                 OutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
                 Spacer(Modifier.width(5.dp))
                 OutlinedButton(
-                    enabled = !state.running && state.selectedExecutable?.authenticated == true ||
-                        (!state.running && state.autoMode && state.providers.any { it.available && it.authenticated == true }),
+                    enabled = !state.running && (
+                        if (state.autoMode) state.providers.any { it.available && it.authenticated == true }
+                        else state.selectedExecutable?.available == true
+                    ),
                     onClick = {
                         val launch = viewModel.createInteractiveLaunch(workspace) ?: return@OutlinedButton
                         nativeLaunch = launch
@@ -258,7 +260,12 @@ fun AgentTuiScreen(
                             }
                         }
                     },
-                ) { Text("TUI nativa") }
+                ) {
+                    Text(
+                        if (!state.autoMode && state.selectedExecutable?.authenticated != true) "Entrar"
+                        else "TUI nativa",
+                    )
+                }
             }
         }
 
