@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 data class UiMessage(val id: Long, val role: String, val text: String)
 
@@ -56,6 +58,7 @@ data class AiUiState(
     val agentPlanStates: List<String> = emptyList(),
     val agentStatus: String? = null,
     val routingStatus: String? = null,
+    val approvalMode: String = "ASK",
 ) {
     val active: ProviderConfig? get() = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 }
@@ -103,6 +106,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private var nextId = 1L
     private var pendingWriteRoot: File? = null
     private var pendingWriteMessageId: Long? = null
+    @Volatile private var approveWritesForSession = false
 
     // ---------- provedores ----------
 
@@ -158,10 +162,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(includeWorkspace = value) }
     }
 
+    fun setApprovalMode(mode: String) {
+        if (mode !in setOf("ASK", "AUTO", "PLAN")) return
+        _state.update { it.copy(approvalMode = mode) }
+    }
+
     fun clearChat() {
         stopRequested = true
         pendingWriteRoot = null
         pendingWriteMessageId = null
+        approveWritesForSession = false
         _state.update {
             it.copy(
                 messages = emptyList(),
@@ -249,13 +259,18 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     append(clean)
                 }
                 val conversation = mutableListOf<ChatMessage>()
+                val approvalInstructions = when (snapshot.approvalMode) {
+                    "AUTO" -> "Modo de aprovação AUTOMÁTICO: podes gravar apenas ficheiros dentro do workspace, respeitando todos os caminhos protegidos e limites. Não peças aprovação para cada escrita."
+                    "PLAN" -> "Modo PLANO: não alteres ficheiros nem cries PDFs. Analisa, propõe o plano e descreve os diffs sem executar escritas."
+                    else -> "Modo PERGUNTAR: antes de cada escrita, apresenta a proposta e aguarda aprovação explícita do utilizador."
+                }
                 val activatedSkills = skillStore.contextForPrompt(clean)
                 val continuityContext = if (snapshot.includeWorkspace && workspaceRoot != null && continuityTaskId != null) {
                     continuityStore.handoffPrompt(workspaceRoot, continuityTaskId, "api:" + provider.id)
                 } else ""
                 conversation += ChatMessage(
                     ChatMessage.SYSTEM,
-                    SYSTEM_PROMPT +
+                    SYSTEM_PROMPT + "\\n\\n" + approvalInstructions +
                         (if (activatedSkills.isBlank()) "" else "\\n\\n$activatedSkills") +
                         (if (continuityContext.isBlank()) "" else "\\n\\n$continuityContext"),
                 )
@@ -788,10 +803,23 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (call.content.length > 200_000) return@runCatching "Erro: proposta excede 200 KB."
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory || path.lowercase().endsWith(".pdf")) return@runCatching "Erro: usa create_pdf para documentos PDF."
+                    val pending = PendingWorkspaceWrite(path, call.content, target.exists())
+                    if (_state.value.approvalMode == "PLAN") {
+                        return@runCatching "Modo Plano ativo: nenhuma alteração foi aplicada. Proposta: ${if (target.exists()) "substituir" else "criar"} $path. Conteúdo proposto: ${call.content.take(4000)}"
+                    }
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
-                    "Proposta preparada. É necessária aprovação do utilizador antes da escrita."
+                    _state.update { it.copy(pendingWrite = pending) }
+                    if (_state.value.approvalMode == "AUTO" || approveWritesForSession) {
+                        suspendCancellableCoroutine<Unit> { continuation ->
+                            approveWorkspaceWrite {
+                                if (continuation.isActive) continuation.resume(Unit)
+                            }
+                        }
+                        "Alteração aplicada automaticamente e verificada. Consulta o resultado e o hash apresentados na conversa."
+                    } else {
+                        "Proposta preparada. Aguarda aprovação explícita do utilizador antes da escrita."
+                    }
                 }
                 "create_pdf" -> {
                     val path = call.path.trim()
@@ -799,12 +827,23 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (call.content.isBlank() || call.content.length > 500_000) return@runCatching "Erro: conteúdo vazio ou acima de 500 KB."
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
+                    val pending = PendingWorkspaceWrite(path, call.content, target.exists(), kind = "pdf", title = call.title)
+                    if (_state.value.approvalMode == "PLAN") {
+                        return@runCatching "Modo Plano ativo: nenhum PDF foi criado. Proposta: criar/substituir $path. Conteúdo preparado para revisão."
+                    }
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update {
-                        it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists(), kind = "pdf", title = call.title))
+                    _state.update { it.copy(pendingWrite = pending) }
+                    if (_state.value.approvalMode == "AUTO" || approveWritesForSession) {
+                        suspendCancellableCoroutine<Unit> { continuation ->
+                            approveWorkspaceWrite {
+                                if (continuation.isActive) continuation.resume(Unit)
+                            }
+                        }
+                        "PDF criado automaticamente e verificado."
+                    } else {
+                        "Proposta de PDF preparada. Aguarda a aprovação humana antes de criar o documento."
                     }
-                    "Proposta de PDF preparada. Aguarda a aprovação humana antes de criar o documento."
                 }
                 else -> "Erro: ferramenta não reconhecida."
             }
@@ -853,6 +892,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
+    }
+
+    fun approveWorkspaceWriteForSession(onComplete: () -> Unit = {}) {
+        approveWritesForSession = true
+        approveWorkspaceWrite(onComplete)
     }
 
     fun approveWorkspaceWrite(onComplete: () -> Unit = {}) {
