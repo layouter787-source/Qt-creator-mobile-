@@ -38,8 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.qtcreatormobile.buildengine.ToolchainPaths
+import org.connectbot.terminal.Terminal
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers.IO
 
 private enum class DeveloperToolTab { GIT, LOGCAT, DEBUGGER, SDKS }
 
@@ -81,6 +83,13 @@ fun DeveloperToolsScreen(
     var logcatLevel by remember { mutableStateOf("ALL") }
     var debuggerInfo by remember { mutableStateOf("Seleciona Diagnosticar para verificar o LLDB.") }
     var debuggerBusy by remember { mutableStateOf(false) }
+    var debugTarget by remember { mutableStateOf("") }
+    var debuggerTerminal by remember { mutableStateOf<TerminalShellSession?>(null) }
+    val debuggerModifiers = remember(debuggerTerminal?.id) { TerminalModifierState() }
+    val debuggerStatusFlow = remember(debuggerTerminal?.id) {
+        debuggerTerminal?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
+    }
+    val debuggerStatus by debuggerStatusFlow.collectAsStateWithLifecycle()
     var showFullDiff by remember { mutableStateOf(false) }
     var gitActionPending by remember { mutableStateOf(false) }
     var toolInventory by remember { mutableStateOf<List<ToolInventoryItem>>(emptyList()) }
@@ -250,6 +259,43 @@ fun DeveloperToolsScreen(
         }
     }
 
+    DisposableEffect(debuggerTerminal) {
+        val session = debuggerTerminal
+        onDispose {
+            if (session != null) scope.launch(Dispatchers.IO) { session.close() }
+        }
+    }
+
+    fun startLldbSession() {
+        val root = project
+        val relative = debugTarget.trim()
+        if (root == null || relative.isBlank() || File(relative).isAbsolute) {
+            debuggerInfo = "Indica um binário relativo ao projeto aberto."
+            return
+        }
+        scope.launch {
+            debuggerBusy = true
+            try {
+                val target = File(root, relative).canonicalFile
+                require(target.path.startsWith(root.canonicalPath + File.separator) || target == root.canonicalFile) {
+                    "O alvo sai da pasta do projeto."
+                }
+                require(target.isFile) { "O binário indicado não existe." }
+                val session = withContext(IO) { TerminalShellSession.create(context, root) }
+                debuggerTerminal = session
+                val command = "lldb --file '" + target.absolutePath.replace("'", "'\\''") + "'\n"
+                session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
+                debuggerInfo = "Sessão LLDB iniciada para ${target.relativeTo(root).path}."
+            } catch (error: Exception) {
+                debuggerInfo = "Não foi possível iniciar LLDB: ${error.message ?: error.javaClass.simpleName}"
+                debuggerTerminal?.close()
+                debuggerTerminal = null
+            } finally {
+                debuggerBusy = false
+            }
+        }
+    }
+
     val visibleLogcat = remember(logcatEntries, logcatQuery, logcatLevel) {
         logcatEntries.filter { entry ->
             val text = entry.message
@@ -413,14 +459,63 @@ fun DeveloperToolsScreen(
                     }
                 }
                 DeveloperToolTab.DEBUGGER -> {
-                    Text("Diagnóstico LLDB", style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = ::runDebuggerDiagnostic, enabled = !debuggerBusy) {
-                        Text(if (debuggerBusy) "A verificar…" else "Diagnosticar LLDB")
+                    val session = debuggerTerminal
+                    if (session != null) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("LLDB · sessão interativa", style = MaterialTheme.typography.titleSmall)
+                                Text(if (debuggerStatus.running) "PTY ativo" else "Sessão terminada · código ${debuggerStatus.exitCode ?: "indisponível"}", style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(onClick = {
+                                debuggerTerminal = null
+                                scope.launch(Dispatchers.IO) { session.close() }
+                            }) { Text("Fechar sessão") }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            color = androidx.compose.ui.graphics.Color(0xFF111318),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Terminal(
+                                terminalEmulator = session.emulator,
+                                modifier = Modifier.fillMaxSize(),
+                                initialFontSize = 10.sp,
+                                minFontSize = 6.sp,
+                                maxFontSize = 20.sp,
+                                backgroundColor = androidx.compose.ui.graphics.Color(0xFF111318),
+                                foregroundColor = androidx.compose.ui.graphics.Color(0xFFD7DCE5),
+                                keyboardEnabled = true,
+                                showSoftKeyboard = true,
+                                modifierManager = debuggerModifiers,
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("CTRL+C" to byteArrayOf(3), "ESC" to byteArrayOf(27), "↑" to "\u001B[A".toByteArray(), "↓" to "\u001B[B".toByteArray()).forEach { (label, bytes) ->
+                                OutlinedButton(onClick = { session.sendControlBytes(bytes) }, enabled = debuggerStatus.running) { Text(label) }
+                            }
+                        }
+                    } else {
+                        Text("Depuração nativa do workspace", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = debugTarget,
+                            onValueChange = { debugTarget = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Binário relativo ao projeto") },
+                            placeholder = { Text("build/bin/app") },
+                            singleLine = true,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = ::runDebuggerDiagnostic, enabled = !debuggerBusy) {
+                                Text(if (debuggerBusy) "A verificar…" else "Diagnosticar")
+                            }
+                            OutlinedButton(onClick = ::startLldbSession, enabled = !debuggerBusy && project != null && debugTarget.isNotBlank()) {
+                                Text("Iniciar LLDB")
+                            }
+                            OutlinedButton(onClick = onOpenSdkManager) { Text("SDKs") }
+                        }
+                        Text(debuggerInfo, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Text("Na sessão LLDB podes usar breakpoints (breakpoint set), executar (run), avançar (next/step), consultar variáveis (frame variable) e stack trace (bt). Attach a processos Android depende de debuggable/ptrace e não é garantido.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(debuggerInfo, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.height(4.dp))
-                    OutlinedButton(onClick = onOpenSdkManager) { Text("Gestão de SDKs e toolchains") }
-                    Text("Limite Android: LLDB só pode depurar processos permitidos pelo sistema e pela política de debuggable/ptrace. A presença do executável não significa que o attach esteja autorizado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
