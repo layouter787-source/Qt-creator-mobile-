@@ -16,7 +16,7 @@ IDE Android multifuncional para desenvolvimento de software. Integra editor de c
 
 O QBuild já possui um pipeline multi-módulo para um módulo Android application por APK, bibliotecas Android/Java, dependências Maven transitivas, JAR/AAR, merge de manifestos e recursos, AAPT2, D8, NDK, assets e assinatura. O toolchain instalado neste momento contém Android Platform API 34 e impõe minSdk mínimo 26. Os projetos ficam em `files/projects` no armazenamento privado do app. O importador recebe ZIP pelo seletor Android; exportação por armazenamento partilhado ainda não está implementada. A assinatura debug serve para instalar e testar, não para publicar na Play Store.
 
-Veja `docs/ARCHITECTURE.md` para arquitetura e estado dos módulos.
+Veja `docs/BRANDING.md` para a identidade do produto e `docs/ARCHITECTURE.md` para arquitetura e estado dos módulos.
 
 ## Compilar o app Android
 
