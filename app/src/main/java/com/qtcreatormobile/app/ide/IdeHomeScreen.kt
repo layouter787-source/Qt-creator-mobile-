@@ -664,7 +664,7 @@ private fun NewProjectFlow(
     onCreate: (String, String, String, Int, Int) -> String?,
 ) {
     var name by remember(template.id) { mutableStateOf("MyApp") }
-    var packageName by remember(template.id) { mutableStateOf("com.qtcm.myapp") }
+    var packageName by remember(template.id) { mutableStateOf("com.amatch.myapp") }
     var packageEdited by remember(template.id) { mutableStateOf(false) }
     var minSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedMinSdkLevels.first()) }
     var targetSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedTargetSdkLevels.last()) }
