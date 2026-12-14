@@ -341,8 +341,10 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 installAndroidUrlBridge(patchRoot)
                 val patchelf = File(patchRoot, "usr/bin/patchelf")
                 val termuxLibraryPath = File(patchRoot, "usr/lib").absolutePath
+                val muslLibraryPath = loaderFile.parentFile!!.absolutePath
+                val combinedLibraryPath = muslLibraryPath + ":" + termuxLibraryPath
                 val toolEnvironment = mapOf(
-                    "LD_LIBRARY_PATH" to termuxLibraryPath,
+                    "LD_LIBRARY_PATH" to combinedLibraryPath,
                     "PATH" to (File(patchRoot, "usr/bin").absolutePath + ":/system/bin:/system/xbin"),
                 )
 
@@ -383,6 +385,12 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                     toolEnvironment,
                 ).trim()
                 require(actualInterpreter == loaderFile.absolutePath) { "O interpretador ELF não aponta para o carregador musl validado." }
+                runProcess(
+                    listOf(patchelf.absolutePath, "--set-rpath", muslLibraryPath, stagedClaude.absolutePath),
+                    patchRoot,
+                    30,
+                    toolEnvironment,
+                )
                 stagedClaude.setExecutable(true, false)
 
                 val certs = exportAndroidCertificates()
@@ -391,7 +399,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                     mapOf(
                         "DISABLE_AUTOUPDATER" to "1",
                         "SSL_CERT_FILE" to certs.absolutePath,
-                        "LD_LIBRARY_PATH" to termuxLibraryPath,
+                        "LD_LIBRARY_PATH" to combinedLibraryPath,
                         "PATH" to (File(patchRoot, "usr/bin").absolutePath + ":/system/bin:/system/xbin"),
                         "SHELL" to File(patchRoot, "usr/bin/bash").absolutePath,
                     ),
@@ -401,7 +409,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
                 }
                 val packageBin = File(patchRoot, "usr/bin")
                 val validationEnvironment = mapOf(
-                    "LD_LIBRARY_PATH" to termuxLibraryPath,
+                    "LD_LIBRARY_PATH" to combinedLibraryPath,
                     "PATH" to (packageBin.absolutePath + ":/system/bin:/system/xbin"),
                     "HOME" to File(context.filesDir, "home").absolutePath,
                     "SHELL" to File(packageBin, "bash").absolutePath,
@@ -478,6 +486,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             appendLine("RUNTIME=\"${claudeBinary.absolutePath}\"")
             appendLine("CERTS=\"${File(runtimeRoot, "certs.pem").absolutePath}\"")
             appendLine("PREFIX=\"${File(runtimeRoot, "termux/usr").absolutePath}\"")
+            appendLine("MUSL_LIB=\"${File(runtimeRoot, "loader").absolutePath}\"")
             appendLine("unset LD_PRELOAD")
             appendLine("export PREFIX")
             appendLine("export TERMUX_PREFIX=\"\$PREFIX\"")
@@ -492,7 +501,7 @@ class ClaudeCodeAndroidInstaller(private val context: Context) {
             appendLine("export CURL_CA_BUNDLE=\"\$CERTS\"")
             appendLine("export GIT_SSL_CAINFO=\"\$CERTS\"")
             appendLine("export REQUESTS_CA_BUNDLE=\"\$CERTS\"")
-            appendLine("if [ -n \"\$LD_LIBRARY_PATH\" ]; then export LD_LIBRARY_PATH=\"\$PREFIX/lib:\$LD_LIBRARY_PATH\"; else export LD_LIBRARY_PATH=\"\$PREFIX/lib\"; fi")
+            appendLine("if [ -n \"\$LD_LIBRARY_PATH\" ]; then export LD_LIBRARY_PATH=\"\$MUSL_LIB:\$PREFIX/lib:\$LD_LIBRARY_PATH\"; else export LD_LIBRARY_PATH=\"\$MUSL_LIB:\$PREFIX/lib\"; fi")
             appendLine("export DISABLE_AUTOUPDATER=1")
             appendLine("export SSL_CERT_FILE=\"\$CERTS\"")
             appendLine("exec \"\$RUNTIME\" \"\$@\"")
