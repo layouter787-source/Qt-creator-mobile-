@@ -181,6 +181,7 @@ fun AiChatScreen(
                         projectRoot,
                         onBuildProject,
                         orchestratorEnabled = orchestratorEnabled,
+                        onWorkspaceChanged = onWorkspaceChanged,
                     )
                     input = ""
                 },
@@ -416,6 +417,7 @@ fun AiChatScreen(
                                                 projectRoot,
                                                 onBuildProject,
                                                 orchestratorEnabled = orchestratorEnabled,
+                                                onWorkspaceChanged = onWorkspaceChanged,
                                             )
                                         }
                                     }
@@ -454,6 +456,7 @@ fun AiChatScreen(
                                 viewModel.send(
                                     text, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject,
                                     orchestratorEnabled = orchestratorEnabled,
+                                    onWorkspaceChanged = onWorkspaceChanged,
                                 )
                             },
                             enabled = state.providers.isNotEmpty(),
@@ -493,7 +496,7 @@ fun AiChatScreen(
         }
     }
 
-    state.pendingWrite?.let { pending ->
+    state.pendingWrite?.takeUnless { state.writingAutomatically }?.let { pending ->
         AlertDialog(
             onDismissRequest = viewModel::rejectWorkspaceWrite,
             title = {

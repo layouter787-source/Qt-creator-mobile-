@@ -137,6 +137,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.connectbot:termlib:0.0.16")
+    // Renderização remota de imagens no chat com cache e cancelamento de pedidos.
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     // Extract the official Claude Code and Alpine musl archives in the app-private runtime.
     implementation("org.apache.commons:commons-compress:1.26.2")
     // PDF text extraction for local document analysis (no upload to third-party parser).

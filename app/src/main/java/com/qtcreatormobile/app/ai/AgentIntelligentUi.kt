@@ -1,6 +1,9 @@
 package com.qtcreatormobile.app.ai
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,6 +46,8 @@ sealed class AiUiComponent {
     data class Metrics(val title: String, val items: List<MetricItem>) : AiUiComponent()
     data class Timeline(val title: String, val entries: List<TimelineEntry>) : AiUiComponent()
     data class Status(val title: String, val label: String, val state: String, val detail: String) : AiUiComponent()
+    data class Image(val item: AiUiImage) : AiUiComponent()
+    data class Gallery(val title: String, val items: List<AiUiImage>) : AiUiComponent()
 }
 
 data class CardItem(
@@ -53,6 +61,13 @@ data class CardItem(
 data class ChartItem(val label: String, val value: Float)
 data class MetricItem(val label: String, val value: String, val detail: String)
 data class TimelineEntry(val title: String, val description: String, val state: String)
+data class AiUiImage(
+    val url: String,
+    val title: String,
+    val description: String,
+    val sourceUrl: String,
+    val license: String,
+)
 
 data class ParsedAssistantMessage(val text: String, val components: List<AiUiComponent>)
 
@@ -140,6 +155,21 @@ object AiUiPayloadParser {
                 }
                 if (entries.isEmpty()) null else AiUiComponent.Timeline(title, entries)
             }
+            "image" -> {
+                val item = parseImage(json) ?: return null
+                AiUiComponent.Image(item)
+            }
+            "gallery" -> {
+                val array = json.optJSONArray("items") ?: return null
+                val images = (0 until minOf(array.length(), 8)).mapNotNull { index ->
+                    when (val raw = array.opt(index)) {
+                        is JSONObject -> parseImage(raw)
+                        is String -> safeImageUrl(raw)?.let { AiUiImage(it, "Imagem ${index + 1}", "", it, "") }
+                        else -> null
+                    }
+                }
+                if (images.isEmpty()) null else AiUiComponent.Gallery(title, images)
+            }
             "status" -> {
                 val label = json.optString("label").take(80)
                 val state = json.optString("state").lowercase().take(24)
@@ -161,6 +191,34 @@ object AiUiPayloadParser {
             }
             else -> null
         }
+    }
+
+    private fun parseImage(json: JSONObject): AiUiImage? {
+        val url = safeImageUrl(json.optString("url")) ?: return null
+        val source = safeImageUrl(json.optString("source_url")) ?: url
+        return AiUiImage(
+            url = url,
+            title = json.optString("title").take(120),
+            description = json.optString("description", json.optString("alt")).take(500),
+            sourceUrl = source,
+            license = json.optString("license").take(120),
+        )
+    }
+
+    private fun safeImageUrl(raw: String): String? {
+        if (raw.isBlank() || raw.length > 2_048) return null
+        return runCatching {
+            val uri = Uri.parse(raw.trim())
+            val host = uri.host?.lowercase() ?: return null
+            val allowed = host == "upload.wikimedia.org" ||
+                host == "commons.wikimedia.org" ||
+                host == "images.unsplash.com" ||
+                host == "images.pexels.com" ||
+                host == "cdn.pixabay.com" ||
+                host == "i.imgur.com"
+            if (uri.scheme != "https" || !allowed || uri.userInfo != null || uri.port !in listOf(-1, 443)) null
+            else uri.toString()
+        }.getOrNull()
     }
 
     private fun strings(array: JSONArray, limit: Int, maxLength: Int): List<String> =
@@ -187,6 +245,74 @@ fun AiStructuredContent(
                 is AiUiComponent.Metrics -> MetricsUi(component)
                 is AiUiComponent.Timeline -> TimelineUi(component)
                 is AiUiComponent.Status -> StatusUi(component)
+                is AiUiComponent.Image -> ImageUi(component.item)
+                is AiUiComponent.Gallery -> GalleryUi(component)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageUi(item: AiUiImage) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+        if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.titleSmall)
+        AsyncImage(
+            model = item.url,
+            contentDescription = item.description.ifBlank { item.title },
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl))) }
+                },
+        )
+        if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
+        if (item.license.isNotBlank()) {
+            Text("Licença: ${item.license}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun GalleryUi(component: AiUiComponent.Gallery) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (component.title.isNotBlank()) Text(component.title, style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            component.items.forEach { item ->
+                Surface(
+                    modifier = Modifier.width(232.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        AsyncImage(
+                            model = item.url,
+                            contentDescription = item.description.ifBlank { item.title },
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(148.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sourceUrl))) }
+                                },
+                        )
+                        Text(item.title.ifBlank { "Imagem" }, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        if (item.description.isNotBlank()) {
+                            Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        }
+                        if (item.license.isNotBlank()) {
+                            Text("Licença: ${item.license}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
     }

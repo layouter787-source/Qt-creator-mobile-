@@ -87,9 +87,9 @@ private const val SYSTEM_PROMPT =
         "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.qtcm.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
         "Esta ferramenta só funciona na raiz global Projects; nunca tentes criar um projeto dentro de outro projeto. " +
-        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>; " +
+        "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>; para abrir uma fonte usa <qt_workspace_tool>{\"name\":\"open_url\",\"query\":\"https://...\"}</qt_workspace_tool>. " +
         "Para pesquisar imagens públicas no Wikimedia Commons usa <qt_workspace_tool>{\"name\":\"image_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
-        "Quando obtiveres imagens, apresenta uma galeria <qt_ui> com type=gallery e items contendo url, title, description, source_url e license; mantém a atribuição/licença visível. " + para abrir uma fonte usa <qt_workspace_tool>{\"name\":\"open_url\",\"query\":\"https://...\"}</qt_workspace_tool>. " +
+        "Quando obtiveres imagens, apresenta uma galeria <qt_ui> com type=gallery e items contendo url, title, description, source_url e license; mantém a atribuição/licença visível. " +
         "A pesquisa Web funciona independentemente do provedor de IA, usando pesquisa pública na Web; usa open_url para ler uma página pública e confirma sempre as fontes. " +
         "Quando uma resposta beneficiar visualmente, podes enviar um componente Intelligent UI JSON dentro de <qt_ui>{...}</qt_ui>. " +
         "Tipos suportados: callout com title/body/tone; image com url/title/alt/caption/source_url/license; gallery com title e items [{url,title,description,source_url,license}]; cards com items [{title,description,action_label,action_type,action_value}], " +
