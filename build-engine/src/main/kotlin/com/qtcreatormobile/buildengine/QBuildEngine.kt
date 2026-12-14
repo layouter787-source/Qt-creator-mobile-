@@ -64,11 +64,13 @@ class QBuildEngine(
         outputDirectory: File = File(workspaceRoot, "build/qbuild"),
         dependencyCacheDirectory: File = File(workspaceRoot, ".qbuild/cache"),
         generatedJavaSources: Map<String, List<File>> = emptyMap(),
+        preResolvedDependencies: List<QBuildResolvedModuleDependencies>? = null,
     ): QBuildWorkspaceBuildResult {
         val manifest = File(workspaceRoot, BuildWorkspaceLoader.FILE_NAME)
         val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
         val plan = ModuleBuildPlanner.plan(workspace, applicationModuleId)
-        val dependencies = dependencyResolver.resolve(workspaceRoot, plan, dependencyCacheDirectory)
+        val dependencies = preResolvedDependencies
+            ?: dependencyResolver.resolve(workspaceRoot, plan, dependencyCacheDirectory)
         val compilation = moduleCompiler.compile(
             workspaceRoot,
             plan,
