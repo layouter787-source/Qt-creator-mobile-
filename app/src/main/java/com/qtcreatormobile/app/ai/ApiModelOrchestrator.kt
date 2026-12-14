@@ -16,6 +16,7 @@ data class ApiRouteDecision(
     val profile: OrchestrationTaskProfile,
     val routeLabel: String,
     val explanation: String,
+    val rankedCandidates: List<ProviderConfig>,
 )
 
 /**
@@ -64,15 +65,9 @@ object LocalAgentOrchestrator {
         hasWorkspace: Boolean,
         activeProviderId: String? = null,
     ): ApiRouteDecision? {
-        val candidates = providers.filter(::isUsable)
-        if (candidates.isEmpty()) return null
-
         val taskProfile = profile(prompt, hasWorkspace)
-        val winner = candidates.maxWithOrNull(
-            compareBy<ProviderConfig> { modelScore(it.model, taskProfile) }
-                .thenBy { if (it.id == activeProviderId) 1 else 0 }
-                .thenBy { it.name.lowercase() },
-        ) ?: return null
+        val ranked = rankApiCandidates(providers, taskProfile, activeProviderId)
+        val winner = ranked.firstOrNull() ?: return null
 
         val score = modelScore(winner.model, taskProfile)
         val confidence = when {
@@ -86,8 +81,20 @@ object LocalAgentOrchestrator {
             profile = taskProfile,
             routeLabel = winner.name + " · " + winner.model,
             explanation = "Rota local para $taskProfile: $confidence. Nenhum serviço de routing externo foi chamado.",
+            rankedCandidates = ranked,
         )
     }
+
+    fun rankApiCandidates(
+        providers: List<ProviderConfig>,
+        profile: OrchestrationTaskProfile,
+        activeProviderId: String? = null,
+    ): List<ProviderConfig> =
+        providers.filter(::isUsable).sortedWith(
+            compareByDescending<ProviderConfig> { modelScore(it.model, profile) }
+                .thenBy { if (it.id == activeProviderId) 0 else 1 }
+                .thenBy { it.name.lowercase() },
+        )
 
     /**
      * A seleção de CLIs usa uma política diferente da seleção de modelos API.
