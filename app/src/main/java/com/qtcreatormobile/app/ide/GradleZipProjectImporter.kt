@@ -59,7 +59,7 @@ internal class GradleZipProjectImporter(private val app: Application) {
             ZipInputStream(raw.buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val normalized = entry.name.replace('\\', '/')
+                    val normalized = entry.name.replace('\\', '/').trimEnd('/')
                     if (normalized.isBlank() || normalized.startsWith("/") ||
                         normalized.split('/').any { it == ".." || it == "." || it.isBlank() } ||
                         normalized.contains('\u0000')
