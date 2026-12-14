@@ -239,14 +239,17 @@ fun DeveloperToolsScreen(
                     "LLDB não encontrado. Instala uma toolchain que inclua LLDB. Breakpoints e depuração não estão disponíveis."
                 } else {
                     try {
-                        val process = ProcessBuilder(lldb.absolutePath, "--version").redirectErrorStream(true).start()
-                        val outFile = File(context.cacheDir, "lldb-version.txt")
-                        process.inputStream.bufferedReader().use { reader ->
-                            outFile.writeText(reader.readText().take(4_000))
-                        }
+                        val outFile = File(context.cacheDir, "lldb-version-${System.nanoTime()}.txt")
+                        val process = ProcessBuilder(lldb.absolutePath, "--version")
+                            .redirectErrorStream(true)
+                            .redirectOutput(outFile)
+                            .start()
                         val finished = process.waitFor(5, TimeUnit.SECONDS)
-                        if (!finished) process.destroyForcibly()
-                        val version = outFile.takeIf { it.isFile }?.readText().take(4_000)
+                        if (!finished) {
+                            process.destroy()
+                            if (!process.waitFor(250, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                        }
+                        val version = outFile.takeIf { it.isFile }?.readText()?.take(4_000).orEmpty()
                         outFile.delete()
                         if (!finished) "LLDB encontrado, mas --version excedeu o limite de 5 segundos."
                         else "LLDB encontrado: ${lldb.absolutePath}\n${version}\n" +
@@ -284,9 +287,29 @@ fun DeveloperToolsScreen(
                     "O alvo sai da pasta do projeto."
                 }
                 require(target.isFile) { "O binário indicado não existe." }
+                val lldb = listOf(
+                    File(context.filesDir, "usr/bin/lldb"),
+                    File(context.filesDir, "toolchain/cpp/usr/bin/lldb"),
+                ).firstOrNull { it.isFile && it.canExecute() }
+                    ?: throw IllegalStateException("LLDB não está instalado nesta toolchain. Verifica a aba SDKs.")
+                val versionFile = File(context.cacheDir, "lldb-preflight-${System.nanoTime()}.txt")
+                val versionProcess = ProcessBuilder(lldb.absolutePath, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(versionFile)
+                    .start()
+                val versionFinished = versionProcess.waitFor(5, TimeUnit.SECONDS)
+                if (!versionFinished) {
+                    versionProcess.destroy()
+                    if (!versionProcess.waitFor(250, TimeUnit.MILLISECONDS)) versionProcess.destroyForcibly()
+                }
+                val versionText = versionFile.takeIf { it.isFile }?.readText()?.take(2_000).orEmpty()
+                versionFile.delete()
+                check(versionFinished && versionProcess.exitValue() == 0) {
+                    "O executável LLDB não passou no diagnóstico inicial: ${versionText.ifBlank { "sem saída" }}"
+                }
                 val session = withContext(IO) { TerminalShellSession.create(context, root) }
                 debuggerTerminal = session
-                val command = "lldb --file '" + target.absolutePath.replace("'", "'\\''") + "'\n"
+                val command = "'" + lldb.absolutePath.replace("'", "'\\''") + "' --file '" + target.absolutePath.replace("'", "'\\''") + "'\n"
                 session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
                 debuggerInfo = "Sessão LLDB iniciada para ${target.relativeTo(root).path}."
             } catch (error: Exception) {
