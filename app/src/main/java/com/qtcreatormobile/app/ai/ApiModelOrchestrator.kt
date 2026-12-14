@@ -51,7 +51,7 @@ object LocalAgentOrchestrator {
         return when {
             architectureSignals.any(value::contains) -> OrchestrationTaskProfile.ARCHITECTURE
             researchSignals.any(value::contains) -> OrchestrationTaskProfile.RESEARCH
-            hasWorkspace || codeSignals.any(value::contains) -> OrchestrationTaskProfile.CODE_CHANGE
+            codeSignals.any(value::contains) -> OrchestrationTaskProfile.CODE_CHANGE
             else -> OrchestrationTaskProfile.GENERAL
         }
     }
@@ -100,12 +100,12 @@ object LocalAgentOrchestrator {
      * A seleção de CLIs usa uma política diferente da seleção de modelos API.
      * Só considera CLIs cujo executável e autenticação já tenham sido verificados.
      */
-    fun chooseExternalAgent(
+    fun rankExternalAgents(
         availableAgentIds: Set<String>,
         prompt: String,
         hasWorkspace: Boolean = true,
-    ): String? {
-        if (availableAgentIds.isEmpty()) return null
+    ): List<String> {
+        if (availableAgentIds.isEmpty()) return emptyList()
         val taskProfile = profile(prompt, hasWorkspace)
         val preference = when (taskProfile) {
             OrchestrationTaskProfile.CODE_CHANGE ->
@@ -117,9 +117,14 @@ object LocalAgentOrchestrator {
             OrchestrationTaskProfile.GENERAL ->
                 listOf("claude-code", "codex", "antigravity")
         }
-        return preference.firstOrNull { it in availableAgentIds }
+        return preference.filter { it in availableAgentIds }
     }
 
+    fun chooseExternalAgent(
+        availableAgentIds: Set<String>,
+        prompt: String,
+        hasWorkspace: Boolean = true,
+    ): String? = rankExternalAgents(availableAgentIds, prompt, hasWorkspace).firstOrNull()
     private fun isUsable(provider: ProviderConfig): Boolean {
         if (provider.apiKey.isBlank() || provider.model.isBlank()) return false
         return runCatching {
