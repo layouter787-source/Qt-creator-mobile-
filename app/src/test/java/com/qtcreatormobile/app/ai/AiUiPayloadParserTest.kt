@@ -42,7 +42,7 @@ class AiUiPayloadParserTest {
     @Test
     fun rejectsEmptyOrMalformedStructuredPayloadsWithoutBreakingText() {
         val parsed = AiUiPayloadParser.parse(
-            "Mensagem útil. <qt_ui>{\\"type\\":\\"metrics\\",\\"items\\":[]}</qt_ui> " +
+            "Mensagem útil. <qt_ui>{\"type\":\"metrics\",\"items\":[]}</qt_ui> " +
                 "<qt_ui>{não é JSON}</qt_ui>",
         )
 
