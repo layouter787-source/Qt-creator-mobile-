@@ -448,22 +448,24 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         } else {
             listOf(current.selectedAgent.id)
         }
-        val selectedAgent = agentCandidates.firstNotNullOfOrNull(ExternalAgent::fromId)
-
-        if (selectedAgent == null) {
-            _state.update {
-                it.copy(error = "Nenhum agente adequado está autenticado. Faz login no próprio CLI ou seleciona um agente autenticado.")
+        val selectedAgent: ExternalAgent = agentCandidates.firstNotNullOfOrNull(ExternalAgent::fromId)
+            ?: run {
+                _state.update {
+                    it.copy(error = "Nenhum agente adequado está autenticado. Faz login no próprio CLI ou seleciona um agente autenticado.")
+                }
+                return
             }
-            return
-        }
 
         val selectedState = current.providers.firstOrNull { it.agent == selectedAgent }
-        if (selectedState?.available != true || selectedState.authenticated != true || selectedState.executable == null) {
+        val executableState: AgentExecutableState = selectedState?.takeIf {
+            it.available && it.authenticated == true && it.executable != null
+        } ?: run {
             _state.update {
                 it.copy(error = selectedState?.detail ?: "O agente selecionado não está instalado e autenticado neste ambiente.")
             }
             return
         }
+        val selectedExecutable: File = executableState.executable ?: return
 
         val root = runCatching { workspace.canonicalFile }.getOrNull()
         if (root == null || !root.isDirectory) {
@@ -491,7 +493,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val initialInvocation = runCatching {
             AgentInvocationFactory.create(
                 selectedAgent,
-                selectedState.executable,
+                selectedExecutable,
                 root,
                 fullPrompt,
                 nativeSessionId,
