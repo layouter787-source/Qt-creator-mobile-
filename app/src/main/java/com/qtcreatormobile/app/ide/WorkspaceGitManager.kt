@@ -106,6 +106,8 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
         val root = requireWorkspace(workspace)
         val clean = name.trim()
         require(clean.isNotBlank() && clean.length <= 120 && !clean.startsWith("-")) { "Nome de branch inválido." }
+        val format = run(root, listOf("check-ref-format", "--branch", clean))
+        require(format.successful) { "Nome de branch inválido." }
         val status = run(root, listOf("status", "--porcelain"))
         check(status.successful) { status.output }
         require(status.output.isBlank()) {
@@ -175,7 +177,9 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
             "O caminho sai da pasta do projeto."
         }
         require(target.exists()) { "O caminho não existe: $path" }
-        require(!isSensitiveGitPath(path)) { "Staging de ficheiros potencialmente sensíveis foi bloqueado." }
+        if (command == "add") {
+            require(!isSensitiveGitPath(path)) { "Staging de ficheiros potencialmente sensíveis foi bloqueado." }
+        }
         return run(root, listOf(command, "--", path))
     }
 
@@ -196,6 +200,19 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
         val git = gitExecutable() ?: error("Git CLI não está instalado nas toolchains privadas.")
         check(git.canExecute()) { "O executável Git não pode ser iniciado." }
         return root
+    }
+
+    private fun readBoundedOutput(file: File, maxChars: Int = 64_000): String {
+        return file.inputStream().bufferedReader().use { reader ->
+            val output = StringBuilder()
+            val buffer = CharArray(4_096)
+            while (output.length < maxChars) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, maxChars - output.length))
+                if (count < 0) break
+                output.append(buffer, 0, count)
+            }
+            output.toString()
+        }
     }
 
     private fun run(
@@ -223,7 +240,7 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
                 if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly()
                 GitCommandResult(124, "Git excedeu o limite de ${timeoutSeconds}s. Operação interrompida.")
             } else {
-                GitCommandResult(process.exitValue(), output.takeIf { it.isFile }?.readText()?.take(64_000).orEmpty())
+                GitCommandResult(process.exitValue(), output.takeIf { it.isFile }?.let(::readBoundedOutput).orEmpty())
             }
         } catch (error: Exception) {
             GitCommandResult(126, "Não foi possível executar Git: ${error.message ?: error.javaClass.simpleName}")
