@@ -60,8 +60,22 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
     fun unstage(workspace: File, relativePath: String): GitCommandResult =
         runSafePathCommand(workspace, "reset", relativePath)
 
-    fun stageAll(workspace: File): GitCommandResult =
-        run(requireWorkspace(workspace), listOf("add", "-A", "--", "."))
+    fun stageAll(workspace: File): GitCommandResult {
+        val root = requireWorkspace(workspace)
+        val untracked = run(root, listOf("ls-files", "--others", "--exclude-standard"))
+        check(untracked.successful) { untracked.output }
+        val modified = run(root, listOf("diff", "--name-only"))
+        check(modified.successful) { modified.output }
+        val sensitive = (untracked.output + "\n" + modified.output)
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .firstOrNull(::isSensitiveGitPath)
+        require(sensitive == null) {
+            "Stage All recusado: foi detetado um ficheiro potencialmente sensível ($sensitive). Usa staging por caminho apenas para ficheiros não sensíveis e confirma o .gitignore."
+        }
+        return run(root, listOf("add", "-A", "--", "."))
+    }
 
     fun unstageAll(workspace: File): GitCommandResult =
         run(requireWorkspace(workspace), listOf("reset", "--", "."))
@@ -130,6 +144,14 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
             .replace(url) { match -> match.groupValues[1] + "[redacted]" }
     }
 
+    private fun isSensitiveGitPath(value: String): Boolean {
+        val path = value.replace('\\', '/').lowercase()
+        val name = path.substringAfterLast('/')
+        return path.split('/').any { it == ".env" || it == "local.properties" || it == "secrets" || it == "credentials" } ||
+            listOf(".jks", ".keystore", ".pem", ".p12", ".pfx", ".key").any(name::endsWith) ||
+            listOf("secret", "credential", "password", "token", "private_key").any(name::contains)
+    }
+
     private fun runSafePathCommand(workspace: File, command: String, relativePath: String): GitCommandResult {
         val root = requireWorkspace(workspace)
         val path = relativePath.trim().replace('\\', '/')
@@ -141,6 +163,7 @@ class WorkspaceGitManager(private val privateFilesDir: File) {
             "O caminho sai da pasta do projeto."
         }
         require(target.exists()) { "O caminho não existe: $path" }
+        require(!isSensitiveGitPath(path)) { "Staging de ficheiros potencialmente sensíveis foi bloqueado." }
         return run(root, listOf(command, "--", path))
     }
 
