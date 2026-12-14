@@ -1,92 +1,35 @@
+// Ponte JNI fina sobre pty_core. Toda a logica de PTY esta em pty_core.cpp (testavel no host).
 #include <jni.h>
 
-#include <cerrno>
-#include <csignal>
+#include <algorithm>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
-#include <poll.h>
+#include <mutex>
 #include <string>
-#include <sys/ioctl.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <termios.h>
 #include <unistd.h>
 #include <vector>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#define QTCM_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "qtcm_pty", __VA_ARGS__)
+#else
+#define QTCM_LOGE(...) ((void)0)
+#endif
+
+#include "pty_core.h"
+
 namespace {
 
-struct PtyHandle {
-    int masterFd = -1;
-    pid_t childPid = -1;
-    bool reaped = false;
-    int waitStatus = 0;
-};
+// Cada chamada de escrita espera no maximo isto; o Kotlin repete o restante. Assim nenhuma thread
+// fica presa para sempre quando o programa filho nao esta lendo a entrada.
+constexpr int kWriteSliceMillis = 250;
+constexpr int kMaxReadBytes = 64 * 1024;
 
-PtyHandle* fromHandle(jlong value) {
-    return reinterpret_cast<PtyHandle*>(static_cast<intptr_t>(value));
-}
+std::mutex gErrorMutex;
+std::string gLastSpawnError;
 
-int normalizedExitCode(int status) {
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-    return 1;
-}
-
-int collectExit(PtyHandle* handle) {
-    if (handle == nullptr) return 127;
-    if (!handle->reaped && handle->childPid > 0) {
-        int status = 0;
-        pid_t result;
-        do {
-            result = waitpid(handle->childPid, &status, WNOHANG);
-        } while (result < 0 && errno == EINTR);
-
-        if (result == handle->childPid) {
-            handle->waitStatus = status;
-            handle->reaped = true;
-        }
-    }
-    return handle->reaped ? normalizedExitCode(handle->waitStatus) : -1;
-}
-
-void signalProcessGroupId(pid_t processGroup, int signalNumber) {
-    if (processGroup > 0) {
-        kill(-processGroup, signalNumber);
-    }
-}
-
-void signalProcessGroup(PtyHandle* handle, int signalNumber) {
-    if (handle == nullptr || handle->childPid <= 0 || handle->reaped) return;
-    if (kill(-handle->childPid, signalNumber) != 0 && errno == ESRCH) {
-        kill(handle->childPid, signalNumber);
-    }
-}
-
-pid_t foregroundProcessGroup(PtyHandle* handle) {
-    if (handle == nullptr || handle->masterFd < 0) return -1;
-    pid_t foreground = -1;
-    if (ioctl(handle->masterFd, TIOCGPGRP, &foreground) != 0) return -1;
-    return foreground > 0 ? foreground : -1;
-}
-
-void signalForegroundProcessGroup(PtyHandle* handle, int signalNumber) {
-    const pid_t foreground = foregroundProcessGroup(handle);
-    if (foreground > 0) {
-        if (kill(-foreground, signalNumber) == 0 || errno != ESRCH) return;
-    }
-    signalProcessGroup(handle, signalNumber);
-}
-
-bool waitChild(PtyHandle* handle, int timeoutMillis) {
-    const int stepMicros = 10000;
-    const int attempts = timeoutMillis <= 0 ? 1 : (timeoutMillis * 1000 / stepMicros);
-    for (int i = 0; i <= attempts; ++i) {
-        if (collectExit(handle) >= 0) return true;
-        usleep(stepMicros);
-    }
-    return collectExit(handle) >= 0;
+void setLastError(const std::string& message) {
+    std::lock_guard<std::mutex> lock(gErrorMutex);
+    gLastSpawnError = message;
 }
 
 }  // namespace
@@ -95,215 +38,116 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_spawn(
         JNIEnv* env, jclass, jstring workingDirectory, jobjectArray environment,
         jint rows, jint columns) {
-    if (workingDirectory == nullptr || rows <= 0 || columns <= 0) return 0;
+    setLastError("");
+    if (workingDirectory == nullptr) {
+        setLastError("diretorio de trabalho nulo");
+        return 0;
+    }
 
     const char* cwdChars = env->GetStringUTFChars(workingDirectory, nullptr);
     if (cwdChars == nullptr) return 0;
     const std::string cwd(cwdChars);
     env->ReleaseStringUTFChars(workingDirectory, cwdChars);
 
-    std::vector<std::string> envStrings;
+    std::vector<std::string> variables;
+    std::string shell = "/system/bin/sh";
     if (environment != nullptr) {
         const jsize count = env->GetArrayLength(environment);
-        envStrings.reserve(static_cast<size_t>(count));
+        variables.reserve(static_cast<size_t>(count));
         for (jsize i = 0; i < count; ++i) {
             auto item = static_cast<jstring>(env->GetObjectArrayElement(environment, i));
             if (item == nullptr) continue;
             const char* chars = env->GetStringUTFChars(item, nullptr);
             if (chars != nullptr) {
-                envStrings.emplace_back(chars);
+                std::string entry(chars);
                 env->ReleaseStringUTFChars(item, chars);
+                // Respeita SHELL=<caminho> se for um executavel; senao fica o /system/bin/sh.
+                if (entry.rfind("SHELL=", 0) == 0) {
+                    const std::string candidate = entry.substr(6);
+                    if (!candidate.empty() && access(candidate.c_str(), X_OK) == 0) shell = candidate;
+                }
+                variables.push_back(std::move(entry));
             }
             env->DeleteLocalRef(item);
         }
     }
 
-    std::vector<char*> envp;
-    envp.reserve(envStrings.size() + 1);
-    for (auto& item : envStrings) envp.push_back(item.data());
-    envp.push_back(nullptr);
-
-    const std::string shell = "/system/bin/sh";
-    const std::string shellName = "sh";
-    const std::string interactiveFlag = "-i";
-    char* argv[] = {
-        const_cast<char*>(shellName.c_str()),
-        const_cast<char*>(interactiveFlag.c_str()),
-        nullptr,
-    };
-
-    const int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
-    if (master < 0) return 0;
-    if (grantpt(master) != 0 || unlockpt(master) != 0) {
-        close(master);
+    qtcm::pty::SpawnFailure failure;
+    const int64_t handle = qtcm::pty::spawn(cwd, variables, shell, rows, columns, &failure);
+    if (handle == qtcm::pty::kInvalidHandle) {
+        const std::string description = failure.describe();
+        setLastError(description);
+        QTCM_LOGE("spawn falhou: %s", description.c_str());
         return 0;
     }
+    return static_cast<jlong>(handle);
+}
 
-    char slaveName[256] = {};
-    if (ptsname_r(master, slaveName, sizeof(slaveName)) != 0) {
-        close(master);
-        return 0;
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_lastSpawnError(JNIEnv* env, jclass) {
+    std::string message;
+    {
+        std::lock_guard<std::mutex> lock(gErrorMutex);
+        message = gLastSpawnError;
     }
-
-    const int slave = open(slaveName, O_RDWR | O_NOCTTY | O_CLOEXEC);
-    if (slave < 0) {
-        close(master);
-        return 0;
-    }
-
-    struct winsize windowSize {};
-    windowSize.ws_row = static_cast<unsigned short>(rows);
-    windowSize.ws_col = static_cast<unsigned short>(columns);
-    ioctl(master, TIOCSWINSZ, &windowSize);
-
-    const pid_t child = fork();
-    if (child < 0) {
-        close(slave);
-        close(master);
-        return 0;
-    }
-
-    if (child == 0) {
-        close(master);
-        if (setsid() < 0) _exit(126);
-        if (ioctl(slave, TIOCSCTTY, 0) < 0) _exit(126);
-        if (dup2(slave, STDIN_FILENO) < 0) _exit(126);
-        if (dup2(slave, STDOUT_FILENO) < 0) _exit(126);
-        if (dup2(slave, STDERR_FILENO) < 0) _exit(126);
-        if (slave > STDERR_FILENO) close(slave);
-        if (chdir(cwd.c_str()) != 0) _exit(126);
-        execve(shell.c_str(), argv, envp.data());
-        _exit(127);
-    }
-
-    close(slave);
-    auto* handle = new PtyHandle();
-    handle->masterFd = master;
-    handle->childPid = child;
-    return static_cast<jlong>(reinterpret_cast<intptr_t>(handle));
+    return env->NewStringUTF(message.c_str());
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_read(
         JNIEnv* env, jclass, jlong rawHandle, jbyteArray output, jint timeoutMillis) {
-    auto* handle = fromHandle(rawHandle);
-    if (handle == nullptr || handle->masterFd < 0 || output == nullptr) return -1;
+    if (output == nullptr) return -1;
     const jsize capacity = env->GetArrayLength(output);
     if (capacity <= 0) return 0;
 
-    struct pollfd descriptor {};
-    descriptor.fd = handle->masterFd;
-    descriptor.events = POLLIN | POLLHUP | POLLERR;
-    int pollResult;
-    do {
-        pollResult = poll(&descriptor, 1, timeoutMillis);
-    } while (pollResult < 0 && errno == EINTR);
+    // Le para um buffer nativo e copia com SetByteArrayRegion: nunca segura o array do Java
+    // (GetPrimitiveArrayCritical/GetByteArrayElements durante uma espera bloquearia o GC).
+    thread_local std::vector<uint8_t> buffer;
+    const int size = std::min<int>(capacity, kMaxReadBytes);
+    buffer.resize(static_cast<size_t>(size));
 
-    if (pollResult == 0) {
-        return collectExit(handle) >= 0 ? -1 : 0;
+    const int result = qtcm::pty::read(static_cast<int64_t>(rawHandle), buffer.data(), size, timeoutMillis);
+    if (result > 0) {
+        env->SetByteArrayRegion(output, 0, result, reinterpret_cast<const jbyte*>(buffer.data()));
     }
-    if (pollResult < 0) return -1;
-
-    std::vector<jbyte> buffer(static_cast<size_t>(capacity));
-    ssize_t count;
-    do {
-        count = ::read(handle->masterFd, buffer.data(), buffer.size());
-    } while (count < 0 && errno == EINTR);
-
-    if (count > 0) {
-        env->SetByteArrayRegion(output, 0, static_cast<jsize>(count), buffer.data());
-        return static_cast<jint>(count);
-    }
-    if (count == 0 || errno == EIO || errno == EBADF || (descriptor.revents & (POLLHUP | POLLERR))) {
-        return -1;
-    }
-    return errno == EAGAIN ? 0 : -1;
+    return result;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_write(
         JNIEnv* env, jclass, jlong rawHandle, jbyteArray input, jint offset, jint length) {
-    auto* handle = fromHandle(rawHandle);
-    if (handle == nullptr || handle->masterFd < 0 || input == nullptr) return -1;
+    if (input == nullptr) return -1;
     const jsize size = env->GetArrayLength(input);
-    if (offset < 0 || length < 0 || offset + length > size) return -1;
+    if (offset < 0 || length < 0 || offset > size || length > size - offset) return -1;
     if (length == 0) return 0;
 
-    jbyte* bytes = env->GetByteArrayElements(input, nullptr);
-    if (bytes == nullptr) return -1;
+    std::vector<uint8_t> copy(static_cast<size_t>(length));
+    env->GetByteArrayRegion(input, offset, length, reinterpret_cast<jbyte*>(copy.data()));
+    if (env->ExceptionCheck()) return -1;
 
-    ssize_t total = 0;
-    while (total < length) {
-        const ssize_t written = ::write(handle->masterFd, bytes + offset + total,
-                                        static_cast<size_t>(length - total));
-        if (written > 0) {
-            total += written;
-        } else if (written < 0 && errno == EINTR) {
-            continue;
-        } else {
-            break;
-        }
-    }
-    env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
-    return static_cast<jint>(total);
+    return qtcm::pty::write(static_cast<int64_t>(rawHandle), copy.data(), length, kWriteSliceMillis);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_resize(
         JNIEnv*, jclass, jlong rawHandle, jint rows, jint columns) {
-    auto* handle = fromHandle(rawHandle);
-    if (handle == nullptr || handle->masterFd < 0 || rows <= 0 || columns <= 0) return -1;
-
-    struct winsize windowSize {};
-    windowSize.ws_row = static_cast<unsigned short>(rows);
-    windowSize.ws_col = static_cast<unsigned short>(columns);
-    if (ioctl(handle->masterFd, TIOCSWINSZ, &windowSize) != 0) return -1;
-    // TIOCSWINSZ itself sends SIGWINCH to the PTY foreground process group.
-    return 0;
+    return qtcm::pty::resize(static_cast<int64_t>(rawHandle), rows, columns);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_sendSignal(
         JNIEnv*, jclass, jlong rawHandle, jint signalNumber) {
-    auto* handle = fromHandle(rawHandle);
-    if (handle == nullptr || handle->masterFd < 0) return -1;
-    signalForegroundProcessGroup(handle, signalNumber);
-    return 0;
+    return qtcm::pty::sendSignal(static_cast<int64_t>(rawHandle), signalNumber);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_waitForExit(
         JNIEnv*, jclass, jlong rawHandle, jint timeoutMillis) {
-    return collectExit(fromHandle(rawHandle)) >= 0
-        ? collectExit(fromHandle(rawHandle))
-        : (waitChild(fromHandle(rawHandle), timeoutMillis)
-            ? collectExit(fromHandle(rawHandle))
-            : -1);
+    return qtcm::pty::waitForExit(static_cast<int64_t>(rawHandle), timeoutMillis);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_close(
         JNIEnv*, jclass, jlong rawHandle) {
-    auto* handle = fromHandle(rawHandle);
-    if (handle == nullptr) return;
-
-    const pid_t foreground = foregroundProcessGroup(handle);
-    signalProcessGroupId(foreground, SIGHUP);
-    signalProcessGroup(handle, SIGHUP);
-
-    waitChild(handle, 300);
-    signalProcessGroupId(foreground, SIGTERM);
-    signalProcessGroup(handle, SIGTERM);
-    if (!waitChild(handle, 300)) {
-        signalProcessGroupId(foreground, SIGKILL);
-        signalProcessGroup(handle, SIGKILL);
-        waitChild(handle, 500);
-    } else {
-        // The shell may have exited before its foreground child; do not leave that
-        // process group attached to a PTY whose owner is going away.
-        signalProcessGroupId(foreground, SIGKILL);
-    }
-
-    if (handle->masterFd >= 0) close(handle->masterFd);
-    delete handle;
+    qtcm::pty::close(static_cast<int64_t>(rawHandle));
 }
