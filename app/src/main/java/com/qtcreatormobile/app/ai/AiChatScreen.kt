@@ -2,6 +2,7 @@ package com.qtcreatormobile.app.ai
 
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,8 +59,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -330,9 +333,28 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
             }
         }
         if (!mine && message.text.isNotBlank()) {
-            Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            var feedback by remember(message.id) { mutableIntStateOf(0) }
+            val speech = remember(message.id) { TextToSpeech(context, null) }
+            DisposableEffect(speech) {
+                onDispose { speech.stop(); speech.shutdown() }
+            }
+            Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
+                    Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) Color(0xFF2563EB) else Color(0xFF777777), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = { feedback = if (feedback == -1) 0 else -1 }, modifier = Modifier.size(34.dp)) {
+                    Icon(IdeIcons.thumbDown, contentDescription = "Marcar como não útil", tint = if (feedback == -1) Color(0xFF2563EB) else Color(0xFF777777), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = {
+                    runCatching {
+                        speech.language = java.util.Locale.getDefault()
+                        speech.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id)
+                    }
+                }, modifier = Modifier.size(34.dp)) {
+                    Icon(IdeIcons.volume, contentDescription = "Ler resposta em voz alta", tint = Color(0xFF777777), modifier = Modifier.size(17.dp))
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
