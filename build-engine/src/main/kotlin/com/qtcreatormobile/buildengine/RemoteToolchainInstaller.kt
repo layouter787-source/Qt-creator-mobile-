@@ -103,6 +103,9 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
                 throw e
             } catch (e: IOException) {
                 if (control.isPaused()) throw DownloadPausedException()
+                // 4xx permanentes (sobretudo 404 de coordenada inexistente) não melhoram com retries.
+                // Falha imediatamente para permitir fallback de variantes AndroidX ou correção da coordenada.
+                if (Regex("""HTTP (?!408\\b|429\\b)4\\d\\d""").containsMatchIn(e.message.orEmpty())) throw e
                 if (attempt >= MAX_RETRIES) {
                     throw IOException(
                         "Falha ao descarregar ${destination.name} após ${MAX_RETRIES + 1} tentativas. " +
