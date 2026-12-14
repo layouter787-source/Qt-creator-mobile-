@@ -393,6 +393,9 @@ fun AiChatScreen(
 private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onReplaceFile: (String) -> Unit, hasFile: Boolean) {
     val mine = message.role == ChatMessage.USER
     val context = LocalContext.current
+    val parsed = remember(message.id, message.text, mine) {
+        if (mine) ParsedAssistantMessage(message.text, emptyList()) else AiUiPayloadParser.parse(message.text)
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -404,15 +407,22 @@ private fun MessageBubble(message: UiMessage, onInsert: (String) -> Unit, onRepl
         ) {
             Column(modifier = Modifier.padding(if (mine) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (mine) {
-                    SelectionContainer { Text(message.text, color = Color(0xFF171717), fontSize = 15.sp, lineHeight = 23.sp) }
+                    SelectionContainer { Text(parsed.text, color = Color(0xFF171717), fontSize = 15.sp, lineHeight = 23.sp) }
                 } else {
-                    val blocks = MarkdownBlocks.split(message.text)
+                    val blocks = MarkdownBlocks.split(parsed.text)
                     if (blocks.isEmpty()) Text("…", color = Color(0xFF666666))
                     blocks.forEach { block ->
                         when (block) {
                             is MessageBlock.Text -> SelectionContainer { Text(block.text, color = Color(0xFF202124), fontSize = 15.sp, lineHeight = 24.sp) }
                             is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
                         }
+                    }
+                    if (parsed.components.isNotEmpty()) {
+                        AiStructuredContent(
+                            components = parsed.components,
+                            onInsert = onInsert,
+                            onCopy = { value -> copyToClipboard(context, "conteúdo", value) },
+                        )
                     }
                 }
             }
