@@ -742,9 +742,30 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val typeName = target.nameWithoutExtension
         val validType = typeName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))
         fun packageUnder(sourceLanguage: String): String? = runCatching {
-            val sourceRoot = File(projectRoot, "src/$sourceLanguage").canonicalFile
+            val layouts = when (sourceLanguage) {
+                "java" -> listOf(
+                    "src/java", "src/main/java", "src/test/java", "src/androidTest/java",
+                    "app/src/main/java", "app/src/test/java", "app/src/androidTest/java",
+                )
+                "kotlin" -> listOf(
+                    "src/kotlin", "src/main/kotlin", "src/test/kotlin", "src/androidTest/kotlin",
+                    "app/src/main/kotlin", "app/src/test/kotlin", "app/src/androidTest/kotlin",
+                )
+                else -> emptyList()
+            }
+            val declaredModuleRoots = runCatching {
+                BuildWorkspaceLoader.loadFromFile(File(projectRoot, BuildWorkspaceLoader.FILE_NAME))
+                    .modules.map { File(projectRoot, it.path) }
+            }.getOrDefault(emptyList())
+            val moduleRoots = (listOf(projectRoot) + declaredModuleRoots)
+                .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
             val parent = requireNotNull(target.parentFile).canonicalFile
-            if (!parent.toPath().startsWith(sourceRoot.toPath())) return@runCatching null
+            val sourceRoot = moduleRoots
+                .flatMap { moduleRoot -> layouts.map { File(moduleRoot, it) } }
+                .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+                .filter { it.isDirectory && parent.toPath().startsWith(it.toPath()) }
+                .maxByOrNull { it.toPath().nameCount }
+                ?: return@runCatching null
             sourceRoot.toPath().relativize(parent.toPath()).toString()
                 .split(File.separatorChar)
                 .filter { it.isNotBlank() }
