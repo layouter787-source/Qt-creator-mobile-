@@ -51,11 +51,32 @@ int collectExit(PtyHandle* handle) {
     return handle->reaped ? normalizedExitCode(handle->waitStatus) : -1;
 }
 
+void signalProcessGroupId(pid_t processGroup, int signalNumber) {
+    if (processGroup > 0) {
+        kill(-processGroup, signalNumber);
+    }
+}
+
 void signalProcessGroup(PtyHandle* handle, int signalNumber) {
     if (handle == nullptr || handle->childPid <= 0 || handle->reaped) return;
     if (kill(-handle->childPid, signalNumber) != 0 && errno == ESRCH) {
         kill(handle->childPid, signalNumber);
     }
+}
+
+pid_t foregroundProcessGroup(PtyHandle* handle) {
+    if (handle == nullptr || handle->masterFd < 0) return -1;
+    pid_t foreground = -1;
+    if (ioctl(handle->masterFd, TIOCGPGRP, &foreground) != 0) return -1;
+    return foreground > 0 ? foreground : -1;
+}
+
+void signalForegroundProcessGroup(PtyHandle* handle, int signalNumber) {
+    const pid_t foreground = foregroundProcessGroup(handle);
+    if (foreground > 0) {
+        if (kill(-foreground, signalNumber) == 0 || errno != ESRCH) return;
+    }
+    signalProcessGroup(handle, signalNumber);
 }
 
 bool waitChild(PtyHandle* handle, int timeoutMillis) {
@@ -237,7 +258,7 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_resize(
     windowSize.ws_row = static_cast<unsigned short>(rows);
     windowSize.ws_col = static_cast<unsigned short>(columns);
     if (ioctl(handle->masterFd, TIOCSWINSZ, &windowSize) != 0) return -1;
-    signalProcessGroup(handle, SIGWINCH);
+    // TIOCSWINSZ itself sends SIGWINCH to the PTY foreground process group.
     return 0;
 }
 
@@ -246,7 +267,7 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_sendSignal(
         JNIEnv*, jclass, jlong rawHandle, jint signalNumber) {
     auto* handle = fromHandle(rawHandle);
     if (handle == nullptr || handle->masterFd < 0) return -1;
-    signalProcessGroup(handle, signalNumber);
+    signalForegroundProcessGroup(handle, signalNumber);
     return 0;
 }
 
@@ -266,13 +287,21 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_close(
     auto* handle = fromHandle(rawHandle);
     if (handle == nullptr) return;
 
+    const pid_t foreground = foregroundProcessGroup(handle);
+    signalProcessGroupId(foreground, SIGHUP);
     signalProcessGroup(handle, SIGHUP);
+
+    waitChild(handle, 300);
+    signalProcessGroupId(foreground, SIGTERM);
+    signalProcessGroup(handle, SIGTERM);
     if (!waitChild(handle, 300)) {
-        signalProcessGroup(handle, SIGTERM);
-        if (!waitChild(handle, 300)) {
-            signalProcessGroup(handle, SIGKILL);
-            waitChild(handle, 500);
-        }
+        signalProcessGroupId(foreground, SIGKILL);
+        signalProcessGroup(handle, SIGKILL);
+        waitChild(handle, 500);
+    } else {
+        // The shell may have exited before its foreground child; do not leave that
+        // process group attached to a PTY whose owner is going away.
+        signalProcessGroupId(foreground, SIGKILL);
     }
 
     if (handle->masterFd >= 0) close(handle->masterFd);
