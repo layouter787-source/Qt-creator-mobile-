@@ -25,15 +25,15 @@ A TUI do Qt Creator Mobile é uma interface própria. Apresenta:
 - envio de instruções e cancelamento;
 - registo persistente para transferência de contexto.
 
-A TUI não imita nem substitui o motor de cada fornecedor. Quando usa um modo CLI não interativo, a interface QTCM apresenta a saída desse processo. Com PTY, App Server ou ACP, os adaptadores poderão apresentar eventos estruturados e aprovações nativas.
+A TUI não imita nem substitui o motor de cada fornecedor. O modo headless do QTCM recolhe eventos e apresenta a saída do processo. O modo TUI nativo abre o CLI original dentro do PTY/emulador VT do QTCM, preservando o fluxo interativo, os atalhos e os diálogos do fornecedor sempre que a implementação do terminal for compatível.
 
 ## 3. Adaptadores
 
 | Agente | Entrada implementada | Evolução recomendada |
 |---|---|---|
-| Codex CLI | codex exec --json | Codex App Server |
-| Claude Code | claude -p --output-format stream-json | Agent SDK / transporte stream-json bidirecional |
-| Antigravity CLI | agy -p | agy acp / Agent Client Protocol |
+| Codex CLI | codex exec --json e TUI via codex | Codex App Server |
+| Claude Code | claude -p --output-format stream-json e TUI via claude | Agent SDK / transporte stream-json bidirecional |
+| Antigravity CLI | agy -p e TUI via agy | agy acp / Agent Client Protocol |
 
 Cada fornecedor mantém o seu motor, autenticação, modelo, ferramentas, permissões e histórico. O Qt Creator Mobile deteta os executáveis e invoca os modos oficiais documentados; não tenta reimplementar os agentes.
 
@@ -86,7 +86,8 @@ Implementado nesta alteração:
 - deteção de executáveis locais;
 - TUI QTCM no Terminal global e no Terminal de projeto;
 - invocação headless dos CLIs;
-- recolha de stdout/stderr;
+- lançamento das TUIs originais Codex, Claude Code e Antigravity dentro de uma sessão PTY Android;
+- recolha de stdout/stderr no modo headless;
 - cancelamento do processo;
 - armazenamento persistente de continuidade por diretório;
 - retomada nativa Codex/Claude quando se consegue obter o ID de sessão;
@@ -94,8 +95,8 @@ Implementado nesta alteração:
 - ligação do Chat API ao mesmo registo.
 
 Ainda não concluído:
-- PTY real e emulador VT/ANSI completos;
-- UI de aprovação interativa para todos os protocolos;
+- validação visual/funcional da TUI de cada fornecedor em dispositivos Android reais (a PTY e o emulador estão integrados, mas compatibilidade de cada CLI/ABI não é presumida);
+- UI de aprovação unificada para todos os protocolos;
 - integração Codex App Server;
 - transporte bidirecional de controlo do Claude Code;
 - cliente ACP completo para Antigravity;
