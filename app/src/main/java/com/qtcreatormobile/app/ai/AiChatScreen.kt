@@ -106,6 +106,7 @@ fun AiChatScreen(
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
+    var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
     val startRecording: () -> Unit = {
@@ -157,6 +158,17 @@ fun AiChatScreen(
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = Color(0xFF202124)) }
                 Text("Qt Creator Mobile", modifier = Modifier.weight(1f), color = Color(0xFF171717), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                FilterChip(
+                    selected = orchestratorEnabled,
+                    onClick = {
+                        if (ApiModelOrchestrator.isAvailable(state.providers)) {
+                            orchestratorEnabled = !orchestratorEnabled
+                        } else {
+                            showProviders = true
+                        }
+                    },
+                    label = { Text("Auto") },
+                )
                 Box {
                     IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = Color(0xFF202124)) }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
@@ -197,6 +209,15 @@ fun AiChatScreen(
                         }
                     }
                 }
+            }
+
+            if (state.routingStatus != null) {
+                Text(
+                    "Rota automática: " + state.routingStatus.orEmpty(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
 
             if (state.agentPlan.isNotEmpty() || state.agentStatus != null) {
@@ -308,7 +329,14 @@ fun AiChatScreen(
                         }
                     } else if (input.isNotBlank()) {
                         IconButton(
-                            onClick = { val text = input; input = ""; viewModel.send(text, fileName, fileText(), projectRoot, onBuildProject) },
+                            onClick = {
+                                val text = input
+                                input = ""
+                                viewModel.send(
+                                    text, fileName, fileText(), projectRoot, onBuildProject,
+                                    orchestratorEnabled = orchestratorEnabled,
+                                )
+                            },
                             enabled = state.providers.isNotEmpty(),
                             modifier = Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF202124)),
                         ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = Color.White) }
