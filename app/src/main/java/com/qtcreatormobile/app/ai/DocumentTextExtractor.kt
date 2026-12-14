@@ -33,7 +33,7 @@ object DocumentTextExtractor {
         require(suffix in SUPPORTED_EXTENSIONS) {
             "Formato não suportado. Aceito PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, XML, HTML e código."
         }
-        val cached = File(context.cacheDir, "doc-\${System.nanoTime()}.$suffix")
+        val cached = File(context.cacheDir, "doc-${System.nanoTime()}.$suffix")
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 cached.outputStream().buffered().use { output ->
@@ -80,7 +80,7 @@ object DocumentTextExtractor {
         PDDocument.load(file).use { document ->
             require(!document.isEncrypted) { "O PDF está protegido por palavra-passe e não pode ser extraído." }
             require(document.numberOfPages <= MAX_PDF_PAGES) {
-                "O PDF tem \${document.numberOfPages} páginas. O limite atual é $MAX_PDF_PAGES."
+                "O PDF tem ${document.numberOfPages} páginas. O limite atual é $MAX_PDF_PAGES."
             }
             return PDFTextStripper().apply { sortByPosition = true }.getText(document)
         }
