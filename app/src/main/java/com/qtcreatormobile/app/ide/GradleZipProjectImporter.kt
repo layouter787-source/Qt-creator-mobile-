@@ -18,7 +18,7 @@ internal class GradleZipProjectImporter(private val app: Application) {
         private val SKIP_SEGMENTS = setOf(".git", ".gradle", ".idea", "build", ".ds_store")
     }
 
-    fun import(uri: Uri): File {
+    fun importProject(uri: Uri): File {
         val projectsRoot = File(app.filesDir, "projects").apply { mkdirs() }
         val staging = File(projectsRoot, ".gradle-import-" + UUID.randomUUID()).apply {
             if (!mkdirs()) throw IOException("Não foi possível preparar a importação.")
