@@ -318,15 +318,14 @@ internal fun TerminalPanel(
         }
         TextButton(
             onClick = {
-                val previous = history.getOrNull(history.lastIndex - historyIndex.coerceAtLeast(0) - 1)
-                if (previous != null) {
-                    command = previous
-                    historyIndex = (historyIndex + 1).coerceAtMost(history.lastIndex)
+                if (history.isNotEmpty()) {
+                    historyIndex = if (historyIndex < 0) history.lastIndex else (historyIndex - 1).coerceAtLeast(0)
+                    command = history[historyIndex]
                 }
             },
             enabled = history.isNotEmpty() && !running,
         ) {
-            Text("Comandos anteriores: ${history.size}", style = MaterialTheme.typography.labelSmall)
+            Text("Comando anterior", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
