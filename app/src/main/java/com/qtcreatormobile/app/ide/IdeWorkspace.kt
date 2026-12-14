@@ -1118,6 +1118,7 @@ private fun WorkspaceBottomItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileTreePanel(
     state: IdeUiState,
