@@ -835,6 +835,69 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private fun remap(path: String, from: String, to: String): String =
         if (path == from || path.startsWith(from + File.separator)) to + path.removePrefix(from) else path
 
+    /**
+     * Atualiza caminhos declarados no qtcm.build.yaml depois de renomear/mover
+     * um módulo ou uma dependência local. Os caminhos do manifesto são relativos
+     * à raiz e usam sempre '/' independentemente da plataforma.
+     */
+    private fun remapBuildWorkspacePaths(from: File, to: File): String? {
+        val root = _state.value.project?.canonicalFile ?: return null
+        val oldRelative = runCatching { root.toPath().relativize(from.canonicalFile.toPath()).toString() }
+            .getOrElse { return "Não foi possível calcular o caminho antigo." }
+            .replace(File.separatorChar, '/')
+        val newRelative = runCatching { root.toPath().relativize(to.canonicalFile.toPath()).toString() }
+            .getOrElse { return "Não foi possível calcular o novo caminho." }
+            .replace(File.separatorChar, '/')
+        if (oldRelative.isBlank() || oldRelative == "." || newRelative.isBlank() || newRelative == ".") {
+            return "A raiz do workspace não pode ser renomeada ou movida."
+        }
+        val manifest = File(root, BuildWorkspaceLoader.FILE_NAME)
+        if (!manifest.isFile) return null
+        return runCatching {
+            val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
+            fun remapRelative(value: String): String =
+                if (value == oldRelative || value.startsWith("$oldRelative/")) {
+                    newRelative + value.removePrefix(oldRelative)
+                } else value
+            val updated = workspace.copy(
+                modules = workspace.modules.map { module ->
+                    module.copy(
+                        path = remapRelative(module.path),
+                        dependencies = module.dependencies.map { dependency ->
+                            if (dependency.kind == BuildDependencyKind.FILE) {
+                                dependency.copy(notation = remapRelative(dependency.notation))
+                            } else dependency
+                        },
+                    )
+                },
+            )
+            BuildWorkspaceEditor.save(root, updated)
+        }.fold({ null }, { error ->
+            error.message ?: "Não foi possível atualizar os caminhos do workspace."
+        })
+    }
+
+    /** Impede apagar módulos ou ficheiros ainda referenciados pelo manifesto QBuild. */
+    private fun isReferencedByBuildWorkspace(file: File): Boolean {
+        val root = _state.value.project?.canonicalFile ?: return false
+        val target = runCatching { root.toPath().relativize(file.canonicalFile.toPath()).toString() }
+            .getOrNull()?.replace(File.separatorChar, '/') ?: return false
+        if (target.isBlank() || target == ".") return false
+        val manifest = File(root, BuildWorkspaceLoader.FILE_NAME)
+        if (!manifest.isFile) return false
+        return runCatching {
+            val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
+            val referenced = workspace.modules.flatMap { module ->
+                listOf(module.path) + module.dependencies
+                    .filter { it.kind == BuildDependencyKind.FILE }
+                    .map { it.notation }
+            }
+            referenced.any { path ->
+                path == target || path.startsWith("$target/")
+            }
+        }.getOrDefault(false)
+    }
+
     fun rename(file: File, newName: String): String? {
         val clean = newName.trim()
         if (!ProjectFiles.isValidEntryName(clean)) return "Nome inválido."
