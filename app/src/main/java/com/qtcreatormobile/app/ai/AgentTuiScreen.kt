@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,12 +22,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qtcreatormobile.app.ide.TerminalShellSession
 import com.qtcreatormobile.app.ide.TerminalModifierState
+import com.qtcreatormobile.app.ide.IdeUiMetrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +85,12 @@ fun AgentTuiScreen(
         )
     }
     val nativeStatus by nativeStatusFlow.collectAsStateWithLifecycle()
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
 
     DisposableEffect(nativeSession) {
         val session = nativeSession
@@ -112,19 +125,30 @@ fun AgentTuiScreen(
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = {
+                    val current = nativeSession
+                    if (!nativeFinished) {
+                        nativeLaunch?.let { viewModel.finishInteractiveLaunch(it, nativeStatus.exitCode) }
+                        nativeFinished = true
+                    }
+                    nativeSession = null
+                    nativeLaunch = null
+                    if (current != null) scope.launch(Dispatchers.IO) { current.close() }
+                    backDispatcher?.onBackPressed()
+                }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         nativeLaunch?.agent?.label ?: "Agente",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        "TUI original · PTY · " + workspace.absolutePath,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                    Text("Sessão de terminal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(
                     onClick = {
@@ -238,13 +262,19 @@ fun AgentTuiScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { backDispatcher?.onBackPressed() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor")
+            }
             Column(Modifier.weight(1f)) {
-                Text("Agentes de programação", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(workspace.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text("Agente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(workspace.name.ifBlank { "Workspace" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
@@ -434,28 +464,56 @@ fun AgentTuiScreen(
             }
         }
 
-        Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF101318), shape = RoundedCornerShape(10.dp)) {
+        Surface(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
             if (state.lines.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        "Seleciona um agente disponível e descreve a tarefa.\n\nO registo de continuidade permite transferir o estado do trabalho entre fornecedores.",
-                        color = Color(0xFF9AA4B2), fontFamily = FontFamily.Monospace, fontSize = 10.sp,
+                        "Como posso ajudar no teu projeto?\n\nEscolhe um agente e escreve uma tarefa. O agente pode analisar e trabalhar no workspace.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     items(state.lines, key = { it.id }) { line ->
-                        val color = when (line.stream) {
-                            "USER" -> Color(0xFF8FC7FF)
-                            "ERR" -> Color(0xFFFF8585)
-                            "SYSTEM" -> Color(0xFF8ED6A5)
-                            else -> Color(0xFFD1D7E0)
+                        val isUser = line.stream == "USER"
+                        val bubbleColor = when (line.stream) {
+                            "USER" -> MaterialTheme.colorScheme.primaryContainer
+                            "ERR" -> MaterialTheme.colorScheme.errorContainer
+                            "SYSTEM" -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
                         }
-                        Text(
-                            line.text, color = color, fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp, lineHeight = 15.sp,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        )
+                        val textColor = when (line.stream) {
+                            "USER" -> MaterialTheme.colorScheme.onPrimaryContainer
+                            "ERR" -> MaterialTheme.colorScheme.onErrorContainer
+                            "SYSTEM" -> MaterialTheme.colorScheme.onSecondaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+                        ) {
+                            Surface(
+                                modifier = Modifier.widthIn(max = 320.dp),
+                                color = bubbleColor,
+                                shape = RoundedCornerShape(18.dp),
+                            ) {
+                                Text(
+                                    line.text,
+                                    color = textColor,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    lineHeight = 20.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -475,11 +533,12 @@ fun AgentTuiScreen(
         OutlinedTextField(
             value = state.input,
             onValueChange = viewModel::setInput,
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            maxLines = 5,
-            placeholder = { Text("Descreve a tarefa para o agente…") },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            minLines = 1,
+            maxLines = 4,
+            placeholder = { Text("Escreve uma mensagem…") },
             enabled = !state.running,
+            shape = RoundedCornerShape(24.dp),
         )
         val agentReady = if (state.autoMode) {
             state.providers.any { it.available && it.authenticated == true }
@@ -493,6 +552,7 @@ fun AgentTuiScreen(
         ) {
             Text(if (state.running) "A executar…" else "Enviar tarefa ao agente")
         }
+    }
     }
     }
 }
