@@ -84,6 +84,7 @@ fun AgentTuiScreen(
         val launch = nativeLaunch
         if (nativeSession != null && launch != null && !nativeStatus.running && nativeStatus.exitCode != null) {
             viewModel.finishInteractiveLaunch(launch, nativeStatus.exitCode)
+            onWorkspaceChanged()
             nativeSession = null
             nativeLaunch = null
         }
@@ -116,6 +117,7 @@ fun AgentTuiScreen(
                         nativeSession = null
                         nativeLaunch = null
                         if (launch != null) viewModel.finishInteractiveLaunch(launch, null)
+                        onWorkspaceChanged()
                         if (current != null) scope.launch(Dispatchers.IO) { current.close() }
                     },
                 ) { Text("Fechar") }
@@ -186,10 +188,7 @@ fun AgentTuiScreen(
                 }
             }
         }
-        return
-    }
-
-    if (nativeOpening) {
+    } else if (nativeOpening) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center,
@@ -199,9 +198,7 @@ fun AgentTuiScreen(
             Spacer(Modifier.height(10.dp))
             Text("A iniciar a TUI nativa…", style = MaterialTheme.typography.bodySmall)
         }
-        return
-    }
-
+    } else {
     LaunchedEffect(workspace.absolutePath) { viewModel.refreshProviders() }
     LaunchedEffect(state.lines.lastOrNull()?.id) {
         if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
@@ -370,5 +367,6 @@ fun AgentTuiScreen(
         ) {
             Text(if (state.running) "A executar…" else "Enviar tarefa ao agente")
         }
+    }
     }
 }
