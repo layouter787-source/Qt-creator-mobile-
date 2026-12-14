@@ -61,7 +61,7 @@ class QBuildJvmModuleCompilerTest {
 
         val sources = QBuildModuleSourceScanner.scan(
             root,
-            BuildModule(".", ".", BuildModuleType.ANDROID_APP, "demo.app", 26),
+            BuildModule("app", ".", BuildModuleType.ANDROID_APP, "demo.app", 26),
         )
 
         assertEquals(listOf("MainActivity.java"), sources.java.map { it.name })
