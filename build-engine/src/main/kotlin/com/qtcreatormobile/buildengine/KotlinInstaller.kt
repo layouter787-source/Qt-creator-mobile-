@@ -50,9 +50,12 @@ class KotlinInstaller(
 
     override fun install(installRootDir: java.io.File) {
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
-        val kotlincUrl = releaseResolver.resolveLatestAssetUrlAny(
-            owner = "JetBrains", repo = "kotlin",
-            assetNameFragments = listOf("kotlin-compiler-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.zip"),
+        val kotlinVersion = ComposeMaterial3Artifacts.KOTLIN_VERSION
+        val kotlincUrl = releaseResolver.resolveAssetUrl(
+            owner = "JetBrains",
+            repo = "kotlin",
+            tag = "v$kotlinVersion",
+            exactAssetName = "kotlin-compiler-$kotlinVersion.zip",
         )
         RemoteToolchainInstaller(
             downloadUrl = kotlincUrl,
