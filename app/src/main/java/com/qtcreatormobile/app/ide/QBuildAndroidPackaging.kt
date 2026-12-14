@@ -103,6 +103,8 @@ internal object QBuildAndroidPackaging {
         if (root.tagName != "manifest") throw BuildEngineException("O elemento raiz do manifesto precisa ser <manifest>.")
         val basePackage = root.getAttribute("package").ifBlank { applicationId }
         root.setAttribute("package", basePackage)
+        // Resolve the app manifest's own placeholders as well as library manifest placeholders.
+        replacePlaceholders(root, applicationId)
 
         dependencyManifests.distinctBy { it.canonicalPath }.forEach { source ->
             if (!source.isFile) return@forEach
