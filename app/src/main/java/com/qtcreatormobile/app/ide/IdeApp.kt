@@ -194,7 +194,6 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
         }
         homeTab == "terminal" -> GlobalTerminalScreen(
             projectsRoot = projectsRoot,
-            aiViewModel = aiViewModel,
             onProjects = {
                 homeTab = "projects"
                 viewModel.refreshProjects()
