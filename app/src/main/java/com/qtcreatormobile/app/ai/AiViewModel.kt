@@ -212,7 +212,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 error = null,
                 agentPlan = emptyList(),
                 agentStatus = "A preparar a tarefa…",
-                routingStatus = routeDecision?.let { it.routeLabel + " · " + it.model },
+                routingStatus = routeDecision?.let { it.profile.name + " · " + it.routeLabel },
             )
         }
 
