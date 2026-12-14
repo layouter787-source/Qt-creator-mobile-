@@ -150,7 +150,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             QBuildAndroidPackaging.applySdkVersions(mergedManifest, appMinSdk, target.targetSdk)
 
             val resourceInputs = mutableListOf<Pair<String, File>>()
-            workspace.modules.forEach { module ->
+            appDependencyPlan.orderedModules.forEach { module ->
                 scanned[module.id]?.resourcesDirectory?.let { resourceInputs += module.id to it }
             }
             appResolved?.aarDependencies?.forEachIndexed { index, dependency ->
