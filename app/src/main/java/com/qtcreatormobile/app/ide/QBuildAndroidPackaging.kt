@@ -7,7 +7,6 @@ import com.qtcreatormobile.projectmodel.BuildModuleType
 import com.qtcreatormobile.projectmodel.BuildWorkspace
 import java.io.File
 import java.security.MessageDigest
-import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
@@ -307,8 +306,8 @@ internal object QBuildAndroidPackaging {
     private fun writeXml(document: Document, output: File) {
         try {
             val transformerFactory = TransformerFactory.newInstance()
-            runCatching { transformerFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-            runCatching { transformerFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "") }
+            runCatching { transformerFactory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { transformerFactory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalStylesheet", "") }
             val transformer = transformerFactory.newTransformer().apply {
                 setOutputProperty(OutputKeys.ENCODING, "UTF-8")
                 setOutputProperty(OutputKeys.INDENT, "yes")
