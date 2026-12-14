@@ -218,17 +218,20 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             ) {
                 // ----- barra superior -----
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    WorkspaceToolbarButton(IdeIcons.arrowBack, "Fechar projeto", onClick = viewModel::closeProject, boxSize = 34.dp, iconSize = 18.dp)
+                    WorkspaceToolbarButton(IdeIcons.arrowBack, "Fechar projeto", onClick = viewModel::closeProject, boxSize = 34.dp, iconSize = 20.dp)
                     WorkspaceToolbarButton(
                         IdeIcons.panelLeft,
                         "Mostrar ou ocultar navegador",
                         selected = drawerVisible,
                         onClick = { panel = if (drawerVisible) Panel.NONE else Panel.FILES },
                         boxSize = 34.dp,
-                        iconSize = 18.dp,
+                        iconSize = 20.dp,
                     )
                     Text(
                         project.name,
@@ -245,7 +248,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         selected = state.dirty.isNotEmpty(),
                         onClick = viewModel::save,
                         boxSize = 34.dp,
-                        iconSize = 18.dp,
+                        iconSize = 20.dp,
                     )
                     if (state.activeFile != null) {
                         WorkspaceToolbarButton(
@@ -254,7 +257,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             enabled = handle.canUndo(),
                             onClick = { viewModel.activeFileUndo(handle); historyTick++ },
                             boxSize = 34.dp,
-                            iconSize = 18.dp,
+                            iconSize = 20.dp,
                         )
                         WorkspaceToolbarButton(
                             IdeIcons.redo,
@@ -262,7 +265,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             enabled = handle.canRedo(),
                             onClick = { handle.redo(); historyTick++ },
                             boxSize = 34.dp,
-                            iconSize = 18.dp,
+                            iconSize = 20.dp,
                         )
                     }
                     WorkspaceToolbarButton(
@@ -271,11 +274,11 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         enabled = state.build !is BuildPanelState.Running,
                         onClick = { viewModel.build(BuildVariant.DEBUG, installAfter = true) },
                         boxSize = 34.dp,
-                        iconSize = 18.dp,
+                        iconSize = 20.dp,
                         tint = IdeColors.Success,
                     )
                     Box {
-                        WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true }, boxSize = 34.dp, iconSize = 18.dp)
+                        WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true }, boxSize = 34.dp, iconSize = 20.dp)
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (state.activeFile != null) {
                                 DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = { Icon(IdeIcons.search, contentDescription = null) }, onClick = { menuOpen = false; findOpen = true })
