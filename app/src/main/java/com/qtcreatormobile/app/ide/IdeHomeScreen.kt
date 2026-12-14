@@ -89,7 +89,7 @@ fun IdeHomeScreen(
     onCreate: (templateId: String, name: String, packageName: String, minSdk: Int, targetSdk: Int) -> String?,
     suggestPackage: (String) -> String,
     onSettings: () -> Unit,
-    onLogs: () -> Unit,
+    onTerminal: () -> Unit,
     onRefresh: () -> Unit,
     onSetIcon: (ProjectEntry, Uri) -> Unit,
 ) {
@@ -131,7 +131,7 @@ fun IdeHomeScreen(
             val wideProjectMetadata = maxWidth >= 760.dp
             Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (wideLayout) {
-                    HomeWideSidebar(onProjects = onRefresh, onLogs = onLogs, onSettings = onSettings)
+                    HomeWideSidebar(onProjects = onRefresh, onTerminal = onTerminal, onSettings = onSettings)
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxSize()) {
             if (creating) {
@@ -161,7 +161,7 @@ fun IdeHomeScreen(
                         fontSize = 23.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    HomeIconButton(IdeIcons.terminal, "Build logs", onLogs)
+                    HomeIconButton(IdeIcons.terminal, "Terminal", onTerminal)
                     HomeIconButton(IdeIcons.settings, "Configurações", onSettings)
                 }
 
@@ -195,7 +195,7 @@ fun IdeHomeScreen(
                         }
                         DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                             DropdownMenuItem(text = { Text("Refresh projects") }, onClick = { moreMenu = false; onRefresh() })
-                            DropdownMenuItem(text = { Text("Build and system logs") }, onClick = { moreMenu = false; onLogs() })
+                            DropdownMenuItem(text = { Text("Build and system logs") }, onClick = { moreMenu = false; onTerminal() })
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; onSettings() })
                         }
                     }
@@ -347,15 +347,12 @@ fun IdeHomeScreen(
                 }
 
                 if (!wideLayout && !creating) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeNavigation).background(HomePalette.Surface).padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        HomeNavItem("Projects", IdeIcons.folder, true, onRefresh, Modifier.weight(1f))
-                        HomeNavItem("Build logs", IdeIcons.terminal, false, onLogs, Modifier.weight(1f))
-                        HomeNavItem("Settings", IdeIcons.settings, false, onSettings, Modifier.weight(1f))
-                    }
+                    HomePrimaryNavigation(
+                        selected = "projects",
+                        onProjects = onRefresh,
+                        onTerminal = onTerminal,
+                        onSettings = onSettings,
+                    )
     
                 }
             }
@@ -372,6 +369,27 @@ fun IdeHomeScreen(
             confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+internal fun HomePrimaryNavigation(
+    selected: String,
+    onProjects: () -> Unit,
+    onTerminal: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .height(IdeUiMetrics.Layout.homeNavigation)
+            .background(HomePalette.Surface)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HomeNavItem("Projects", IdeIcons.folder, selected == "projects", onProjects, Modifier.weight(1f))
+        HomeNavItem("Terminal", IdeIcons.terminal, selected == "terminal", onTerminal, Modifier.weight(1f))
+        HomeNavItem("Settings", IdeIcons.settings, selected == "settings", onSettings, Modifier.weight(1f))
     }
 }
 
@@ -401,7 +419,7 @@ private fun ProjectLauncherIcon(iconFile: java.io.File?) {
 @Composable
 private fun HomeWideSidebar(
     onProjects: () -> Unit,
-    onLogs: () -> Unit,
+    onTerminal: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxHeight()) {
@@ -421,7 +439,7 @@ private fun HomeWideSidebar(
                 modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 16.dp),
             )
             HomeSidebarItem("Projects", IdeIcons.folder, selected = true, onClick = onProjects)
-            HomeSidebarItem("Build logs", IdeIcons.terminal, selected = false, onClick = onLogs)
+            HomeSidebarItem("Terminal", IdeIcons.terminal, selected = false, onClick = onTerminal)
             HomeSidebarItem("Settings", IdeIcons.settings, selected = false, onClick = onSettings)
         }
         Box(
