@@ -308,7 +308,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 output.classesDirectory.walkTopDown().filter { it.isFile && it.extension == "class" }.toList()
             }
             val runtimeFiles = resolved.firstOrNull { it.moduleId == appModule.id }?.runtimeClasspath.orEmpty()
-            val dexInputs = (classFiles + runtimeFiles).distinctBy { it.canonicalPath }
+            val kotlinRuntimeInputs = if (scanned.values.any { it.kotlin.isNotEmpty() }) kotlinRuntime else emptyList()
+            val dexInputs = (classFiles + runtimeFiles + kotlinRuntimeInputs).distinctBy { it.canonicalPath }
             val dexDirectory = File(buildDir, "qbuild/dex")
             dexDirectory.deleteRecursively()
             var dexPath: File? = null
