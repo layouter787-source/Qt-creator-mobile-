@@ -237,7 +237,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val generatedSources = generatedByModule.values.flatten().distinctBy { it.canonicalPath }
 
             val hasJvm = scanned.values.any { it.java.isNotEmpty() || it.kotlin.isNotEmpty() } ||
-                generatedSources.isNotEmpty()
+                generatedSources.isNotEmpty() || appResolved?.runtimeClasspath?.isNotEmpty() == true
             val hasNative = scanned.values.any { it.c.isNotEmpty() || it.cpp.isNotEmpty() }
             val appHasNative = appSources.c.isNotEmpty() || appSources.cpp.isNotEmpty()
             if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
