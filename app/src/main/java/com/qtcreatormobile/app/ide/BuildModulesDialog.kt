@@ -281,7 +281,7 @@ internal fun BuildModulesDialog(
                     }
 
                     Text(
-                        "A estrutura de módulos é guardada em qtcm.build.yaml. O compilador APK atual ainda usa qtcm.project.yaml; a compilação multi-módulo e a resolução destas dependências não estão ligadas ao pipeline.",
+                        "A estrutura de módulos é guardada em qtcm.build.yaml e usada pelo QBuild. O build suporta dependências de projeto, Maven com versão fixa, JAR/AAR locais, módulos Android/Java e empacotamento de manifesto, recursos e assets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
