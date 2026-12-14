@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -71,6 +72,16 @@ internal fun TerminalPanel(
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current.applicationContext
+    val toolchainRoot = remember { File(appContext.filesDir, "toolchain") }
+    val toolchainBins = remember(toolchainRoot.absolutePath) {
+        listOf(
+            File(toolchainRoot, "cpp/usr/bin"),
+            File(toolchainRoot, "java/usr/lib/jvm/java-25-openjdk/bin"),
+            File(toolchainRoot, "kotlin/bin"),
+            File(toolchainRoot, "packaging/bin"),
+        ).filter { it.isDirectory }
+    }
     val entries = remember { mutableStateListOf<TerminalEntry>() }
     val listState = rememberLazyListState()
     val processRef = remember { AtomicReference<Process?>(null) }
@@ -124,14 +135,38 @@ internal fun TerminalPanel(
                 val result = withContext(Dispatchers.IO) {
                     coroutineScope {
                         val script = "cd \"\$1\" || exit 126; eval \"\$2\"; __qtcm_exit=\$?; printf '\\n__QTCM_CWD__%s\\n' \"\$PWD\"; exit \"\$__qtcm_exit\""
-                        val process = ProcessBuilder(
+                        val builder = ProcessBuilder(
                             "/system/bin/sh",
                             "-c",
                             script,
                             "qtcm",
                             startDirectory.absolutePath,
                             requested,
-                        ).directory(startDirectory).start()
+                        ).directory(startDirectory)
+                        val environment = builder.environment()
+                        val inheritedPath = environment["PATH"].orEmpty()
+                        val mergedPath = (toolchainBins.map { it.absolutePath } + inheritedPath.split(File.pathSeparator))
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                        environment["PATH"] = mergedPath.joinToString(File.pathSeparator)
+                        val javaHome = File(toolchainRoot, "java/usr/lib/jvm/java-25-openjdk")
+                        if (javaHome.isDirectory) environment["JAVA_HOME"] = javaHome.absolutePath
+                        val nativeLibraryDirs = listOf(
+                            File(toolchainRoot, "cpp/usr/lib"),
+                            File(javaHome, "lib"),
+                            File(javaHome, "lib/server"),
+                        ).filter { it.isDirectory }
+                        if (nativeLibraryDirs.isNotEmpty()) {
+                            val inheritedLibraries = environment["LD_LIBRARY_PATH"].orEmpty()
+                            environment["LD_LIBRARY_PATH"] =
+                                (nativeLibraryDirs.map { it.absolutePath } + inheritedLibraries.split(File.pathSeparator))
+                                    .filter { it.isNotBlank() }
+                                    .distinct()
+                                    .joinToString(File.pathSeparator)
+                        }
+                        environment["TERM"] = "dumb"
+                        environment["TMPDIR"] = appContext.cacheDir.absolutePath
+                        val process = builder.start()
                         processRef.set(process)
                         val detectedDirectory = AtomicReference<String?>(null)
 
@@ -178,8 +213,8 @@ internal fun TerminalPanel(
         }
     }
 
-    val suggestions = remember(command, directory) {
-        terminalCompletions(command, directory)
+    val suggestions = remember(command, directory, toolchainBins) {
+        terminalCompletions(command, directory, toolchainBins)
     }
 
     DisposableEffect(Unit) {
@@ -330,7 +365,7 @@ internal fun TerminalPanel(
     }
 }
 
-private fun terminalCompletions(value: String, directory: File): List<String> {
+private fun terminalCompletions(value: String, directory: File, executableDirs: List<File>): List<String> {
     val token = value.substringAfterLast(' ', value).trim()
     if (token.isBlank()) return emptyList()
     val candidates = linkedSetOf<String>()
@@ -356,8 +391,8 @@ private fun terminalCompletions(value: String, directory: File): List<String> {
             "type", "ulimit", "umask", "unalias", "unset", "wait",
         )
         builtins.filter { it.startsWith(token, ignoreCase = true) }.forEach(candidates::add)
-        System.getenv("PATH").orEmpty().split(File.pathSeparator).forEach { path ->
-            File(path).listFiles()?.asSequence()
+        (executableDirs + System.getenv("PATH").orEmpty().split(File.pathSeparator).map(::File)).forEach { path ->
+            path.listFiles()?.asSequence()
                 ?.filter { it.isFile && it.canExecute() && it.name.startsWith(token, ignoreCase = true) }
                 ?.take(40)?.forEach { candidates += it.name }
         }
