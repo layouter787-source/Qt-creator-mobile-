@@ -66,22 +66,40 @@ fun AgentTuiScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = state.autoMode,
+                onClick = { viewModel.setAutoMode(!state.autoMode) },
+                label = { Text("Auto") },
+            )
             state.providers.forEach { provider ->
                 FilterChip(
-                    selected = state.selectedAgentId == provider.agent.id,
+                    selected = !state.autoMode && state.selectedAgentId == provider.agent.id,
                     onClick = { viewModel.selectAgent(provider.agent.id) },
                     label = {
                         Column {
                             Text(provider.agent.label, fontSize = 11.sp)
+                            val status = when {
+                                !provider.available -> "Indisponível"
+                                provider.authenticated == true -> "Autenticado"
+                                provider.authenticated == false -> "Sem login"
+                                else -> "A verificar"
+                            }
                             Text(
-                                if (provider.available) "Encontrado" else "Indisponível",
+                                status,
                                 fontSize = 8.sp,
-                                color = if (provider.available) Color(0xFF64B98A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (provider.authenticated == true) Color(0xFF64B98A) else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
                 )
             }
+        }
+        if (state.autoMode) {
+            Text(
+                "Auto escolhe o primeiro agente autenticado na prioridade Codex → Claude Code → Antigravity.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         val selected = state.selectedExecutable
@@ -150,9 +168,14 @@ fun AgentTuiScreen(
             placeholder = { Text("Descreve a tarefa para o agente…") },
             enabled = !state.running,
         )
+        val agentReady = if (state.autoMode) {
+            state.providers.any { it.available && it.authenticated == true }
+        } else {
+            selected?.available == true && selected.authenticated != false
+        }
         Button(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !state.running && state.input.isNotBlank() && selected?.available == true,
+            enabled = !state.running && state.input.isNotBlank() && agentReady,
             onClick = { viewModel.send(workspace) },
         ) {
             Text(if (state.running) "A executar…" else "Enviar tarefa ao agente")
