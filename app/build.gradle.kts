@@ -148,5 +148,6 @@ dependencies {
         // the matching jdk18on line used by the APK signing pipeline; keep one BC family.
         exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
         exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+        exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
     }
 }
