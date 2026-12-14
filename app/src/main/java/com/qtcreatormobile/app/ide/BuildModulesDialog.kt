@@ -307,15 +307,25 @@ internal fun BuildModulesDialog(
                             if (!directory.exists()) require(directory.mkdirs()) {
                                 "Não foi possível criar a pasta do módulo '${module.id}'."
                             }
+                            require(directory.isDirectory) {
+                                "A pasta do módulo '${module.id}' não é um diretório."
+                            }
                             if (module.path != ".") {
-                                val sourceRelative = when (module.type) {
-                                    BuildModuleType.NATIVE_LIBRARY -> "src/main/cpp"
+                                val sourceRelatives = when (module.type) {
+                                    BuildModuleType.NATIVE_LIBRARY -> listOf("src/main/cpp")
                                     BuildModuleType.ANDROID_APP, BuildModuleType.ANDROID_LIBRARY,
-                                    BuildModuleType.JAVA_LIBRARY -> "src/main/java"
+                                    BuildModuleType.JAVA_LIBRARY -> listOf("src/main/java", "src/main/kotlin")
                                 }
-                                val source = File(directory, sourceRelative)
-                                if (!source.exists()) require(source.mkdirs()) {
-                                    "Não foi possível criar a source root de '${module.id}'."
+                                sourceRelatives.forEach { relative ->
+                                    val source = File(directory, relative)
+                                    require(source.canonicalFile.toPath().startsWith(root.toPath())) {
+                                        "A source root de '${module.id}' sai da pasta do projeto."
+                                    }
+                                    if (!source.exists()) require(source.mkdirs()) {
+                                        "Não foi possível criar a source root de '${module.id}'."
+                                    } else require(source.isDirectory) {
+                                        "A source root de '${module.id}' não é um diretório."
+                                    }
                                 }
                             }
                         }
