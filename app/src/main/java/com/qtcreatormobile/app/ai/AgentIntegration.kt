@@ -36,6 +36,7 @@ data class AgentExecutableState(
     val agent: ExternalAgent,
     val executable: File? = null,
     val available: Boolean = false,
+    val authenticated: Boolean? = null,
     val detail: String = "A verificar…",
 )
 
@@ -45,6 +46,7 @@ data class AgentConsoleLine(val id: Long, val stream: String, val text: String)
 data class AgentTuiState(
     val providers: List<AgentExecutableState> = ExternalAgent.entries.map { AgentExecutableState(it) },
     val selectedAgentId: String = ExternalAgent.CODEX.id,
+    val autoMode: Boolean = false,
     val input: String = "",
     val lines: List<AgentConsoleLine> = emptyList(),
     val running: Boolean = false,
@@ -207,6 +209,46 @@ class AgentContinuityStore(context: Context) {
 }
 
 /** Só deteta binários existentes. Encontrar o ficheiro não prova ABI compatível nem autenticação. */
+/** Verifica autenticação sem ler nem apresentar tokens ou credenciais. */
+object AgentAuthProbe {
+    fun check(state: AgentExecutableState): AgentExecutableState {
+        val executable = state.executable ?: return state.copy(authenticated = null)
+        val command = when (state.agent) {
+            ExternalAgent.CODEX -> listOf(executable.absolutePath, "login", "status")
+            ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath, "auth", "status")
+            ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "login", "--status")
+        }
+        return try {
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val completed = process.waitFor(7, java.util.concurrent.TimeUnit.SECONDS)
+            if (!completed) {
+                process.destroy()
+                runCatching { process.destroyForcibly() }
+                state.copy(
+                    authenticated = null,
+                    detail = "CLI encontrado; não foi possível confirmar a autenticação dentro do limite de tempo.",
+                )
+            } else {
+                val authenticated = process.exitValue() == 0
+                state.copy(
+                    authenticated = authenticated,
+                    detail = if (authenticated) {
+                        "Instalado e autenticado. Estado confirmado pelo CLI."
+                    } else {
+                        "Instalado, mas sem sessão autenticada confirmada. Faz login no próprio CLI.",
+                    },
+                )
+            }
+        } catch (error: Exception) {
+            state.copy(
+                authenticated = null,
+                detail = "CLI encontrado, mas o estado da autenticação não pôde ser verificado: " +
+                    (error.message ?: error.javaClass.simpleName),
+            )
+        }
+    }
+}
+
 object AgentCliLocator {
     fun find(context: Context, agent: ExternalAgent): AgentExecutableState {
         val privateBin = File(context.filesDir, "agents/bin")
@@ -340,11 +382,41 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshProviders() {
         val app = getApplication<Application>()
-        _state.update { it.copy(providers = ExternalAgent.entries.map { agent -> AgentCliLocator.find(app, agent) }) }
+        _state.update {
+            it.copy(providers = ExternalAgent.entries.map { agent ->
+                AgentExecutableState(agent = agent, detail = "A verificar executável e autenticação…")
+            })
+        }
+        viewModelScope.launch {
+            val checked = coroutineScope {
+                ExternalAgent.entries.map { agent ->
+                    async(Dispatchers.IO) {
+                        AgentAuthProbe.check(AgentCliLocator.find(app, agent))
+                    }
+                }.map { it.await() }
+            }
+            _state.update { it.copy(providers = checked) }
+        }
+    }
+
+    fun setAutoMode(enabled: Boolean) {
+        _state.update { current ->
+            val ready = current.providers.any { it.available && it.authenticated == true }
+            if (enabled && !ready) {
+                current.copy(
+                    autoMode = false,
+                    error = "O modo Auto precisa de pelo menos um agente instalado e autenticado.",
+                )
+            } else {
+                current.copy(autoMode = enabled, error = null)
+            }
+        }
     }
 
     fun selectAgent(id: String) {
-        if (ExternalAgent.fromId(id) != null) _state.update { it.copy(selectedAgentId = id, error = null) }
+        if (ExternalAgent.fromId(id) != null) {
+            _state.update { it.copy(selectedAgentId = id, autoMode = false, error = null) }
+        }
     }
 
     fun setInput(value: String) { _state.update { it.copy(input = value) } }
@@ -359,10 +431,32 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val current = _state.value
         val prompt = current.input.trim()
         if (prompt.isEmpty() || current.running) return
-        val executableState = current.selectedExecutable
+
+        val selectedAgent = if (current.autoMode) {
+            val preferredOrder = listOf(
+                ExternalAgent.CODEX,
+                ExternalAgent.CLAUDE_CODE,
+                ExternalAgent.ANTIGRAVITY,
+            )
+            preferredOrder.firstOrNull { candidate ->
+                current.providers.any { it.agent == candidate && it.available && it.authenticated == true }
+            }
+        } else current.selectedAgent
+
+        if (selectedAgent == null) {
+            _state.update {
+                it.copy(error = "Nenhum agente do Terminal está autenticado. Faz login num dos CLIs ou escolhe um agente manualmente.")
+            }
+            return
+        }
+        val executableState = current.providers.firstOrNull { it.agent == selectedAgent }
         val executable = executableState?.executable
         if (executableState?.available != true || executable == null) {
             _state.update { it.copy(error = executableState?.detail ?: "Agente não disponível neste ambiente.") }
+            return
+        }
+        if (executableState.authenticated == false) {
+            _state.update { it.copy(error = executableState.detail) }
             return
         }
         val root = runCatching { workspace.canonicalFile }.getOrNull()
@@ -371,7 +465,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val agent = current.selectedAgent
+        val agent = selectedAgent
         val taskId = runCatching { continuity.beginOrContinue(root, prompt, agent.id) }.getOrElse {
             _state.update { it.copy(error = it.message ?: "Não foi possível guardar a tarefa.") }
             return
@@ -391,7 +485,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         _state.update {
             it.copy(
                 input = "", running = true, status = "A iniciar " + agent.label + "…",
-                error = null, taskId = taskId,
+                error = null, taskId = taskId, selectedAgentId = agent.id,
                 taskTitle = continuity.currentTask(root)?.optString("title"),
                 lastExitCode = null,
             ).appendLine("USER", prompt)
