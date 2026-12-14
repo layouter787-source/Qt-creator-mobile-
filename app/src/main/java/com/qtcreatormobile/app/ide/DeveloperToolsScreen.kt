@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -300,10 +303,10 @@ fun DeveloperToolsScreen(
         logcatEntries.filter { entry ->
             val text = entry.message
             val levelMatch = when (logcatLevel) {
-                "ERROR" -> Regex("\\\\sE\\\\s").containsMatchIn(text) || text.contains("ERROR", true)
-                "WARN" -> Regex("\\\\sW\\\\s").containsMatchIn(text) || text.contains("WARN", true)
-                "INFO" -> Regex("\\\\sI\\\\s").containsMatchIn(text) || text.contains("INFO", true)
-                "DEBUG" -> Regex("\\\\sD\\\\s").containsMatchIn(text) || text.contains("DEBUG", true)
+                "ERROR" -> Regex("\\sE\\s").containsMatchIn(text) || text.contains("ERROR", true)
+                "WARN" -> Regex("\\sW\\s").containsMatchIn(text) || text.contains("WARN", true)
+                "INFO" -> Regex("\\sI\\s").containsMatchIn(text) || text.contains("INFO", true)
+                "DEBUG" -> Regex("\\sD\\s").containsMatchIn(text) || text.contains("DEBUG", true)
                 else -> true
             }
             levelMatch && (logcatQuery.isBlank() || text.contains(logcatQuery, ignoreCase = true))
