@@ -39,9 +39,14 @@ class GradleAndroidProjectImporterTest {
                     dependencies {
                         implementation(project(":core"))
                         implementation("androidx.core:core-ktx:1.15.0")
+                        implementation(files("libs/local-helper.jar"))
                     }
                     """.trimIndent()
                 )
+            }
+            File(root, "app/libs/local-helper.jar").apply {
+                parentFile.mkdirs()
+                writeBytes(byteArrayOf(0x50, 0x4b, 0x03, 0x04))
             }
             File(root, "core/build.gradle.kts").apply {
                 parentFile.mkdirs()
@@ -58,10 +63,10 @@ class GradleAndroidProjectImporterTest {
 
             assertEquals("Sample Store", report.projectName)
             assertEquals(2, report.modules)
-            assertEquals(2, report.dependencies)
+            assertEquals(3, report.dependencies)
             assertEquals(listOf("app", "core"), workspace.modules.map { it.id })
             assertEquals(BuildDependencyKind.PROJECT, workspace.modules.first().dependencies.first().kind)
-            assertEquals("androidx.core:core-ktx:1.15.0", workspace.modules.first().dependencies.last().notation)
+            assertTrue(workspace.modules.first().dependencies.any { it.notation == "libs/local-helper.jar" })
             assertEquals("com.example", model.packageName)
             assertEquals(listOf(Language.KOTLIN), model.languages)
             assertTrue(report.warnings.any { it.contains("não são executados") })
