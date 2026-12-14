@@ -249,7 +249,7 @@ fun AboutScreen(onBack: () -> Unit) {
     ScreenScaffold("Sobre", onBack) {
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("QT Creator Mobile", style = MaterialTheme.typography.titleLarge)
+                Text("AMATCH Studio Code", style = MaterialTheme.typography.titleLarge)
                 Text("Versão $version", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 Text("IDE para criar apps Android em C++, Java e Kotlin direto no aparelho.")
