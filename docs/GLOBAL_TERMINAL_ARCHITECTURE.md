@@ -1,8 +1,10 @@
 # Arquitetura do Terminal Global — QT Creator Mobile
 
-Estado: especificação técnica inicial, antes da implementação do PTY completo.
+Estado: especificação atualizada com a primeira implementação PTY/VT. A compilação CI e os testes em dispositivos ainda têm de ser confirmados.
 
 ## 1. Objetivo
+
+Implementação atual e passos de validação: [TERMINAL_RUNTIME.md](TERMINAL_RUNTIME.md). O documento abaixo mantém os requisitos completos; não significa que cada aplicação de terminal já tenha passado nos testes de aceitação.
 
 O terminal deve ser uma ferramenta de desenvolvimento Android integrada à IDE, e não apenas uma caixa de texto que executa comandos isolados.
 
@@ -101,90 +103,47 @@ PTY / JNI     Terminal Emulator
 
 ### 4.1. PTY e processos
 
-O motor atual baseado em `ProcessBuilder` e `readLine()` deve ser substituído para sessões interativas.
+A primeira ponte JNI/C++ do QTCM está implementada em:
 
-O novo motor deverá:
+- `TerminalPtyBridge.java`;
+- `app/src/main/cpp/terminal_pty.cpp`;
+- `app/src/main/cpp/CMakeLists.txt`.
 
-- Criar um pseudoterminal real (PTY).
-- Iniciar o shell filho ligado ao PTY, com stdin, stdout e stderr no mesmo terminal.
-- Ler e escrever bytes continuamente, sem esperar por quebras de linha.
-- Manter o processo vivo entre comandos e preservar o estado do shell.
-- Alterar as dimensões do PTY sempre que o terminal muda de tamanho.
-- Encaminhar Ctrl+C, Ctrl+D, sinais e encerramento para o processo/sessão correto.
-- Detetar a saída do processo e libertar descritores e recursos.
-- Terminar também os processos filhos quando a sessão for fechada.
+Ela cria o master PTY com `posix_openpt`, `grantpt`, `unlockpt`, abre o slave, cria o processo filho, configura uma nova sessão/controlling terminal, liga stdin/stdout/stderr ao slave e executa `/system/bin/sh -i`. O lado Kotlin lê e escreve bytes, atualiza dimensões e pode fechar a sessão com sinais.
 
-A API Bionic do Android disponibiliza `openpty()` e `forkpty()` desde API 23. A aplicação tem atualmente `minSdk 26`, pelo que o requisito mínimo do PTY é compatível com a faixa atual. A implementação nativa deverá usar `forkpty`, `execve`, `read/write`, `ioctl(TIOCSWINSZ)`, `waitpid` e sinais, com JNI como ponte Kotlin/C++.
-
-Referência: https://android.googlesource.com/platform/prebuilts/ndk/+/dev/platform/sysroot/usr/include/pty.h
+Esta implementação usa a sequência explícita PTY + fork + setsid + TIOCSCTTY + execve; não usa a função `forkpty`. O processo usa as permissões normais da aplicação. O comportamento de PTY e fork precisa ser validado nas versões/dispositivos Android suportados.
 
 ### 4.2. Emulador VT/ANSI
 
-PTY e emulador de terminal são coisas diferentes. O PTY transporta bytes e liga processos; o emulador interpreta sequências ANSI/VT e desenha a grelha de caracteres. Sem a segunda camada, aplicações interativas não são utilizáveis.
+A escolha inicial é **ConnectBot termlib 0.0.16**, adicionado como dependência Android. O componente Compose `Terminal` recebe o emulador criado por `TerminalEmulatorFactory`; os bytes de teclado seguem pelo callback para o PTY e a saída do PTY alimenta o emulador.
 
-Capacidades necessárias:
+A biblioteca fornece interpretação VT/ANSI, scrollback, cursor, seleção, cores e integração com o IME. A versão e os limites estão documentados em [TERMINAL_RUNTIME.md](TERMINAL_RUNTIME.md).
 
-- Cores ANSI 16/256 e truecolor, conforme a implementação escolhida.
-- Cursor, posicionamento, apagar linhas/ecrã e scroll region.
-- Ecrã alternativo para aplicações como editores de terminal.
-- Scrollback com limite de memória e pesquisa.
-- Redimensionamento e reflow de texto.
-- Unicode, acentos, caracteres CJK e largura de caracteres.
-- Links reconhecidos com abertura apenas após ação explícita do utilizador.
-- Modos de teclado necessários para setas, Ctrl/Alt, colagem e aplicações interativas.
-- Compatibilidade a testar com programas como `vim`, `less`, `htop`, `nano` e `tmux`; não declarar suporte antes dos testes.
-
-#### Avaliação das bibliotecas
-
-A escolha final será feita com um protótipo pequeno, sem alterar o minSdk nem importar código de licenças incompatíveis.
-
-**Candidato A — Google vtfx**
-
-- Projeto Android/JVM com UI Jetpack Compose, sem WebView e sem dependência de terceiros além de Kotlin/Compose.
-- Implementa recursos modernos, incluindo truecolor, pesquisa no scrollback, IME e vários protocolos de terminal.
-- Licença Apache 2.0.
-- Limitações verificadas na documentação: minSdk 29, API pública ainda pré-1.0 e não publicada no Maven Central.
-
-Como a app usa atualmente minSdk 26, vtfx não pode ser ligado diretamente sem uma decisão de compatibilidade ou uma adaptação testada. Não se deve baixar artificialmente o minSdk declarado pela biblioteca sem verificar o código e os testes.
-
-Referência: https://github.com/google/vtfx
-
-**Candidato B — terminal-emulator / terminal-view Apache 2.0**
-
-- Bibliotecas Java usadas no ecossistema Termux e derivadas do Terminal Emulator para Android.
-- A exceção de licença do projeto Termux identifica explicitamente estes módulos como Apache 2.0.
-- Pode ser uma rota mais compatível com versões Android anteriores, mas a base histórica é mais antiga e deve ser testada quanto a recursos VT modernos, IME e manutenção.
-
-Só os módulos e ficheiros com licença Apache 2.0 podem ser considerados para integração neste projeto. Não copiar a aplicação Termux completa nem código coberto pela licença GPL do projeto principal.
-
-Referências:
-- https://github.com/termux/termux-app/blob/master/LICENSE.md
-- https://github.com/termux/termux-app/tree/master/terminal-emulator
-- https://github.com/termux/termux-app/tree/master/terminal-view
-
-**Critério de decisão:** executar a mesma bateria de testes e escolher a opção que cumpre o minSdk 26, IME/Gboard, desempenho e recursos requeridos. Se nenhuma cumprir, criar um adaptador próprio e limitar explicitamente os recursos suportados, em vez de fingir compatibilidade.
+A implementação ainda não deve anunciar compatibilidade universal com `vim`, `less`, `htop`, `nano` ou `tmux`. Esses programas dependem de estarem instalados, de modos de terminal específicos e de testes reais em Android. A TUI do fornecedor de agentes também não está incorporada automaticamente no emulador.
 
 ### 4.3. Ponte nativa
 
-Proposta de interface interna:
+Interface JNI atualmente implementada:
 
-- `createSession(cwd, env, rows, columns)`
-- `write(sessionId, bytes)`
-- `resize(sessionId, rows, columns)`
-- `sendSignal(sessionId, signal)`
-- `readEvents(sessionId)`
-- `closeSession(sessionId)`
+- `spawn(workingDirectory, environment, rows, columns)`
+- `read(handle, buffer, timeoutMillis)`
+- `write(handle, bytes, offset, length)`
+- `resize(handle, rows, columns)`
+- `sendSignal(handle, signal)`
+- `waitForExit(handle, timeoutMillis)`
+- `close(handle)`
 
-A implementação deverá ter uma thread de I/O por sessão ou um mecanismo de multiplexagem equivalente, sem bloquear a thread principal da UI. Os dados devem ser enviados em blocos, preservando bytes e sequências de controlo.
+A leitura e escrita são feitas fora da thread principal. As operações no descritor são sincronizadas para impedir que uma sessão seja fechada enquanto uma leitura está ativa. A saída é enviada ao emulador em blocos; o teclado é colocado numa fila ordenada e encaminhado para o PTY.
 
 ### 4.4. Gestão de sessões
 
-`TerminalSessionManager` será o dono das sessões enquanto o processo da app estiver vivo. A UI apenas subscreve os estados e envia eventos de teclado.
+`TerminalSessionRegistry` é o dono das sessões enquanto o processo da app estiver vivo. A UI apenas subscreve os estados e envia eventos de teclado. A primeira versão permite até seis sessões por workspace e mantém-nas em memória durante a navegação entre ecrãs.
 
 - A navegação não cria nem destrói shells por acidente.
-- A rotação e redimensionamento alteram as dimensões do PTY, não recriam o processo.
-- A aplicação mantém o scrollback em memória com limites por sessão.
-- Quando o processo terminar, a sessão mostra o código de saída e permite iniciar outra.
+- O emulador reporta mudanças de dimensão e estas são encaminhadas para o PTY.
+- O scrollback é mantido pelo emulador VT, com limites internos da biblioteca.
+- Quando o processo terminar, a sessão mostra o código de saída e permite criar outra.
+- O estado de um processo shell vivo não sobrevive ao encerramento forçado do processo da aplicação.
 
 ## 5. Ambiente e toolchains
 
