@@ -234,7 +234,7 @@ object AgentAuthProbe {
                     detail = if (authenticated) {
                         "Instalado e autenticado. Estado confirmado pelo CLI."
                     } else {
-                        "Instalado, mas sem sessão autenticada confirmada. Faz login no próprio CLI.",
+                        "Instalado, mas sem sessão autenticada confirmada. Faz login no próprio CLI."
                     },
                 )
             }
@@ -259,13 +259,19 @@ object AgentCliLocator {
 
         return if (executable != null) {
             AgentExecutableState(
-                agent, executable, true,
-                "Executável encontrado. Compatibilidade da ABI e autenticação ainda não verificadas.",
+                agent = agent,
+                executable = executable,
+                available = true,
+                authenticated = null,
+                detail = "Executável encontrado. Compatibilidade da ABI e autenticação ainda não verificadas.",
             )
         } else {
             AgentExecutableState(
-                agent, null, false,
-                "Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível. O QTCM não instala nem autentica CLIs externos automaticamente.",
+                agent = agent,
+                executable = null,
+                available = false,
+                authenticated = false,
+                detail = "Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível. O QTCM não instala nem autentica CLIs externos automaticamente.",
             )
         }
     }
