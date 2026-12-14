@@ -3,6 +3,7 @@ package com.qtcreatormobile.app.ai
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -65,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -86,6 +89,9 @@ import com.qtcreatormobile.app.ide.copyToClipboard
 import com.qtcreatormobile.app.ide.IdeIcons
 import java.util.UUID
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Tela cheia do assistente de IA. Os callbacks ligam as respostas ao editor. */
 @Composable
@@ -109,6 +115,42 @@ fun AiChatScreen(
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
+    var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
+    var documentLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            documentLoading = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val name = context.contentResolver.query(
+                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "documento"
+                        DocumentTextExtractor.extract(context, uri, name)
+                    }
+                }
+                documentLoading = false
+                result.onSuccess { extracted ->
+                    documentAttachment = extracted
+                    Toast.makeText(
+                        context,
+                        "Documento extraído localmente: ${extracted.format} · ${extracted.text.length} caracteres" +
+                            if (extracted.truncated) " · texto limitado" else "",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }.onFailure { error ->
+                    Toast.makeText(
+                        context,
+                        "Não foi possível analisar o documento: ${error.message ?: error.javaClass.simpleName}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
     val startRecording: () -> Unit = {
         runCatching {
             NativeVoiceRecorder(context).also { native ->
@@ -259,12 +301,28 @@ fun AiChatScreen(
                     enabled = projectRoot != null,
                     label = { Text(if (projectRoot != null) "Workspace: " + projectRoot.name else "Sem projeto aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
+                val selectedDocumentName = documentAttachment?.name
+                val contextFileName = selectedDocumentName ?: fileName
                 FilterChip(
-                    selected = state.includeFile && fileName != null,
+                    selected = state.includeFile && contextFileName != null,
                     onClick = { viewModel.setIncludeFile(!state.includeFile) },
-                    enabled = fileName != null,
-                    label = { Text(if (fileName != null) "Ficheiro: $fileName" else "Sem ficheiro aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    enabled = contextFileName != null,
+                    label = {
+                        Text(
+                            when {
+                                documentLoading -> "A analisar documento…"
+                                selectedDocumentName != null -> "Anexo: $selectedDocumentName"
+                                fileName != null -> "Ficheiro: $fileName"
+                                else -> "Sem ficheiro/documento"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
+                if (documentAttachment != null) {
+                    TextButton(onClick = { documentAttachment = null }) { Text("Remover anexo") }
+                }
             }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -274,6 +332,13 @@ fun AiChatScreen(
                 Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = { viewModel.clearChat(); input = "" }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = Color(0xFF333333))
+                    }
+                    IconButton(
+                        onClick = { documentPicker.launch(arrayOf("*/*")) },
+                        enabled = !documentLoading && !state.sending,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(Icons.Default.AttachFile, contentDescription = "Anexar documento", tint = Color(0xFF333333))
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
@@ -333,7 +398,7 @@ fun AiChatScreen(
                                 val text = input
                                 input = ""
                                 viewModel.send(
-                                    text, fileName, fileText(), projectRoot, onBuildProject,
+                                    text, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject,
                                     orchestratorEnabled = orchestratorEnabled,
                                 )
                             },
