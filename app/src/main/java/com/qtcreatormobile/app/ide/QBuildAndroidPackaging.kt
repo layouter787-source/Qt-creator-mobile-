@@ -125,6 +125,22 @@ internal object QBuildAndroidPackaging {
         return outputManifest
     }
 
+    fun applySdkVersions(manifest: File, minSdk: Int, targetSdk: Int) {
+        require(minSdk in 1..targetSdk) { "minSdk/targetSdk inválidos no manifesto QBuild." }
+        val document = parseManifest(manifest)
+        val root = document.documentElement
+            ?: throw BuildEngineException("Manifesto Android sem elemento raiz.")
+        var usesSdk = childElements(root).firstOrNull { it.tagName == "uses-sdk" }
+        if (usesSdk == null) {
+            usesSdk = document.createElement("uses-sdk")
+            val application = childElements(root).firstOrNull { it.tagName == "application" }
+            if (application != null) root.insertBefore(usesSdk, application) else root.appendChild(usesSdk)
+        }
+        usesSdk.setAttributeNS(ANDROID_NS, "android:minSdkVersion", minSdk.toString())
+        usesSdk.setAttributeNS(ANDROID_NS, "android:targetSdkVersion", targetSdk.toString())
+        writeXml(document, manifest)
+    }
+
     fun collectApkEntries(
         moduleAssets: List<Pair<String, File>>,
         resolvedDependencies: List<QBuildResolvedModuleDependencies>,
