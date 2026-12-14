@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -316,34 +317,95 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
                 // ----- abas -----
                 if (state.tabs.isNotEmpty()) {
-                    Row(modifier = Modifier.fillMaxWidth().height(40.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                        state.tabs.forEachIndexed { index, file ->
-                            val active = index == state.activeIndex
-                            val dirty = file.absolutePath in state.dirty
-                            Row(
-                                modifier = Modifier
-                                    .clickable { viewModel.selectTab(index) }
-                                    .background(if (active) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                    .padding(start = 9.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ProjectTreeIcon(file = file, isDirectory = false, expanded = false)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    (if (dirty) "● " else "") + file.name,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
+                    val tabsScrollState = rememberScrollState()
+                    var tabsMenuOpen by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                            .background(MaterialTheme.colorScheme.surface),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                                .horizontalScroll(tabsScrollState)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            state.tabs.forEachIndexed { index, file ->
+                                val active = index == state.activeIndex
+                                val dirty = file.absolutePath in state.dirty
+                                Row(
+                                    modifier = Modifier.height(32.dp)
+                                        .background(
+                                            if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                            RoundedCornerShape(10.dp),
+                                        )
+                                        .clickable { viewModel.selectTab(index) }
+                                        .padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ProjectTreeIcon(file = file, isDirectory = false, expanded = false)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        file.name,
+                                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                    if (dirty) {
+                                        Box(
+                                            Modifier.padding(start = 10.dp).size(6.dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                        )
+                                    }
+                                    Box(
+                                        Modifier.padding(start = 8.dp).size(16.dp)
+                                            .clickable { viewModel.closeTab(index) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            IdeIcons.close,
+                                            contentDescription = "Fechar aba",
+                                            modifier = Modifier.size(12.dp),
+                                            tint = MaterialTheme.colorScheme.outline,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (tabsScrollState.maxValue > 0) {
+                            Box {
                                 WorkspaceToolbarButton(
-                                    IdeIcons.close,
-                                    "Fechar aba",
-                                    onClick = { viewModel.closeTab(index) },
-                                    boxSize = 26.dp,
-                                    iconSize = 13.dp,
+                                    IdeIcons.more,
+                                    "Ficheiros abertos",
+                                    onClick = { tabsMenuOpen = true },
+                                    boxSize = 28.dp,
+                                    iconSize = 18.dp,
                                 )
+                                DropdownMenu(expanded = tabsMenuOpen, onDismissRequest = { tabsMenuOpen = false }) {
+                                    state.tabs.forEachIndexed { index, file ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    file.name,
+                                                    color = if (index == state.activeIndex) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = if (index == state.activeIndex) FontWeight.SemiBold
+                                                        else FontWeight.Normal,
+                                                )
+                                            },
+                                            onClick = { tabsMenuOpen = false; viewModel.selectTab(index) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                    Box(
+                        Modifier.fillMaxWidth().height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
                     state.activeFile?.let { file ->
                         Text(
                             ProjectFiles.relativePath(project, file).replace("/", "  ›  "),
