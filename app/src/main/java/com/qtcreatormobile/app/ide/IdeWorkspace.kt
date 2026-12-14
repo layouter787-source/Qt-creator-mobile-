@@ -84,7 +84,7 @@ import com.qtcreatormobile.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
 import java.io.File
 
-private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, BUILD }
+private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, BUILD, TERMINAL }
 
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
@@ -306,6 +306,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                 DropdownMenuItem(text = { Text("Mover linha para baixo") }, onClick = { menuOpen = false; handle.moveLine(1) })
                                 DropdownMenuItem(text = { Text("Juntar à linha seguinte") }, onClick = { menuOpen = false; handle.joinLine() })
                             }
+                            DropdownMenuItem(text = { Text("Terminal") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.TERMINAL })
                             DropdownMenuItem(text = { Text("Console de compilação") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
@@ -445,10 +446,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 }
 
                 // ----- barra de simbolos -----
-                if (state.activeFile != null && panel != Panel.BUILD) SymbolBar(handle = handle, tabSize = settings.tabSize)
+                if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) SymbolBar(handle = handle, tabSize = settings.tabSize)
 
                 // O dock inferior é compacto; Ficheiros abre-se pelo botão de sidebar no topo.
-                if (panel != Panel.BUILD) {
+                if (panel != Panel.BUILD && panel != Panel.TERMINAL) {
                     WorkspaceBottomBar(
                         selected = panel,
                         aiOpen = aiOpen,
@@ -564,6 +565,56 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         onReplaceFile = { code -> handle.editor?.setText(code) },
                         onClose = { aiOpen = false },
                     )
+                }
+            }
+
+
+            // Terminal is a real project command panel. It shares the responsive dock height
+            // with Build but owns an independent process session and output history.
+            if (panel == Panel.TERMINAL) {
+                val terminalShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .height(buildPanelHeight.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), terminalShape),
+                    shape = terminalShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth()
+                                .height(26.dp)
+                                .clickable {
+                                    buildPanelHeight = if (buildPanelHeight < buildHalfHeight + 24f) maxBuildPanelHeight else buildHalfHeight
+                                }
+                                .pointerInput(maxBuildPanelHeight) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            val settled = listOf(60f, buildHalfHeight, maxBuildPanelHeight)
+                                                .minBy { kotlin.math.abs(it - buildPanelHeight) }
+                                            if (settled <= 60.5f) panel = Panel.NONE else buildPanelHeight = settled
+                                        },
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        buildPanelHeight = (buildPanelHeight - dragAmount / density)
+                                            .coerceIn(60f, maxBuildPanelHeight)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.width(38.dp).height(4.dp)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(50)),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            TerminalPanel(projectRoot = project, onClose = { panel = Panel.NONE })
+                        }
+                    }
                 }
             }
 
