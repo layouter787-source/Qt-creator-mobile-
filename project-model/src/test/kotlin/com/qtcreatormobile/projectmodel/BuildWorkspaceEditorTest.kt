@@ -59,6 +59,20 @@ class BuildWorkspaceEditorTest {
     }
 
     @Test
+    fun `accepts a module rooted at the workspace directory`() {
+        val workspace = sample().copy(
+            modules = sample().modules.map { module ->
+                if (module.id == "app") module.copy(path = ".") else module
+            },
+        )
+        workspace.validate()
+        val parsed = BuildWorkspaceLoader.loadFromStream(
+            BuildWorkspaceEditor.serialize(workspace).byteInputStream(),
+        )
+        assertEquals(".", parsed.modules.first { it.id == "app" }.path)
+    }
+
+    @Test
     fun `save rejects a module path that resolves outside the project`() {
         val root = Files.createTempDirectory("qbuild-editor-root").toFile()
         val outside = Files.createTempDirectory("qbuild-editor-outside").toFile()
