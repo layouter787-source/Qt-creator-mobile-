@@ -2,7 +2,7 @@
 
 ## O problema
 
-O QT Creator Mobile baixa programas (clang, aapt2, java...) para a pasta de
+O AMATCH Studio Code baixa programas (clang, aapt2, java...) para a pasta de
 dados do proprio app e os EXECUTA la. Desde o **Android 10 (API 29)**, o Android
 bloqueia (SELinux) a execucao de arquivos da pasta de dados de apps que declaram
 `targetSdk >= 29` - o erro e "permission denied" ao tentar rodar o binario.
