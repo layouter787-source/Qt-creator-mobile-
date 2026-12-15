@@ -7,6 +7,18 @@ com teste, depois de revisado. Esta matriz cobre só `build-engine/.../buildengi
 > marcados "lido", abrindo o código. Itens marcados "não lido" só indicam que o arquivo mudou (diferença
 > de tamanho); **não foram revisados**. Nada foi executado em aparelho; a validação é a CI do push.
 
+### Revisão posterior no commit `0c6b667`
+
+A tabela acima preserva o retrato histórico da migração. Na revisão posterior deste branch, os seguintes
+estados foram confirmados diretamente no código:
+
+- `TermuxToolchainInstaller` interrompe antes do download quando `DependencyClosure.unresolved` não está vazio; `TermuxToolchainInstallerTest` cobre o caso.
+- Kotlin usa `CachingToolchainProvisioner` e manifesto com ficheiros obrigatórios e versão `2.5.0`; isto verifica presença/identidade local, mas não autentica o ZIP remoto por hash.
+- `NdkRuntimeLibrariesInstaller` verifica `libunwind.a` e `libatomic.a` depois de instalar `ndk-sysroot`. A própria implementação regista que a entrega desses ficheiros pelo repositório Termux ainda precisa de validação em aparelho.
+- O NDK oficial completo continua a ser obtido fora do app; o app importa somente o sysroot escolhido pelo utilizador. Não é o mesmo pacote `ndk-sysroot` do repositório Termux.
+
+Continuam pendentes a autenticação do download do JDK, a instalação transacional de todos os toolchains e a validação física dos runtimes/artefactos Android. CI verde não elimina essas limitações.
+
 ## Arquivos novos na branch codex
 
 | Arquivo | Estado | Decisão |
