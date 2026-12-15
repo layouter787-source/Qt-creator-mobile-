@@ -200,7 +200,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(editorWidthFraction)
+                    .fillMaxWidth()
                     .offset(x = drawerOffset)
                     .statusBarsPadding()
                     .navigationBarsPadding(),
@@ -563,7 +563,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         .fillMaxSize()
                         .offset(x = aiPanelOffset),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = if (wideToolLayout) 0.dp else 12.dp,
+                    shadowElevation = 0.dp,
                     shape = RoundedCornerShape(0.dp),
                 ) {
                     AiChatScreen(
