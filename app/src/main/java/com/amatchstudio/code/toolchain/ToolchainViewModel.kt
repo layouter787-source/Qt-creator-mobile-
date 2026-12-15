@@ -272,7 +272,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             activeLanguage = language
             lastFractions[language] = (stateFlow.value as? ToolchainUiState.Paused)?.fraction ?: lastFractions[language] ?: 0f
             progress = progressListenerFor(language, stateFlow)
-            stages = intermediateStageListenerFor(stateFlow)
+            stages = intermediateStageListenerFor(language, stateFlow)
             ToolchainDownloadService.start(getApplication())
         } catch (e: Throwable) {
             activeLanguage = null
@@ -347,6 +347,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         extraRequiredFiles: List<String> = emptyList(),
         installerFactory: () -> ToolchainInstaller,
     ) {
+        activeLanguage?.let { lastFractions[it] = 0f }
         stateFlow.value = ToolchainUiState.Downloading(0f)
         val relative = runCatching { expectedFile.relativeTo(installRoot).path }.getOrNull()
         val manifest = relative?.let { ManifestSpec(toolId, version, source, listOf(it) + extraRequiredFiles) }
@@ -361,8 +362,9 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun intermediateStageListenerFor(stateFlow: MutableStateFlow<ToolchainUiState>) = ToolchainStageListener { stage ->
+    private fun intermediateStageListenerFor(language: Language, stateFlow: MutableStateFlow<ToolchainUiState>) = ToolchainStageListener { stage ->
         when (stage) {
+            ToolchainStage.DOWNLOADING -> stateFlow.value = ToolchainUiState.Downloading(lastFractions[language] ?: 0f)
             ToolchainStage.EXTRACTING -> stateFlow.value = ToolchainUiState.Extracting
             ToolchainStage.INTEGRATING -> stateFlow.value = ToolchainUiState.Integrating
             else -> Unit

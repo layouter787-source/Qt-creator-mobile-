@@ -8,6 +8,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class KotlinInstallerTest {
@@ -65,6 +66,26 @@ class KotlinInstallerTest {
     """.trimIndent()
 
     @Test
+    fun `maven artifact downloader forwards byte progress`() {
+        val observed = mutableListOf<DownloadProgress>()
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                listener.onProgress(DownloadProgress(1L, 2L))
+            }
+        }
+
+        MavenArtifactDownloader(downloader).download(
+            MavenArtifactDownloader.MAVEN_CENTRAL,
+            MavenCoordinate("org.example", "library", "1.0"),
+            "jar",
+            File(tempDir, "library.jar"),
+            DownloadProgressListener { observed += it },
+        )
+
+        assertEquals(listOf(DownloadProgress(1L, 2L)), observed)
+    }
+
+    @Test
     fun `installs the compiler jars and Compose libraries`() {
         val jansiJar = zipBytes(
             mapOf(
@@ -91,10 +112,14 @@ class KotlinInstallerTest {
                 listener.onProgress(DownloadProgress(bytes.size.toLong(), bytes.size.toLong()))
             }
         }
+        val progress = mutableListOf<Float>()
+        val stages = mutableListOf<ToolchainStage>()
         val installer = KotlinInstaller(
             releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
             mavenDownloader = MavenArtifactDownloader(downloader),
             downloader = downloader,
+            progressListener = DownloadProgressListener { progress += it.fraction },
+            stageListener = ToolchainStageListener { stages += it },
         )
         val installRoot = File(tempDir, "kotlin")
         installer.install(installRoot)
@@ -112,6 +137,9 @@ class KotlinInstallerTest {
         assertTrue(File(libsDir, "material3-1.4.0.jar").exists())
         assertTrue(File(libsDir, "kotlin-stdlib-2.5.0.jar").exists())
         assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").exists())
+        assertTrue(progress.zipWithNext().all { (before, after) -> after >= before })
+        assertTrue(stages.indexOf(ToolchainStage.DOWNLOADING) < stages.indexOf(ToolchainStage.EXTRACTING))
+        assertTrue(stages.lastIndexOf(ToolchainStage.DOWNLOADING) > stages.indexOf(ToolchainStage.EXTRACTING))
     }
 
     @Test

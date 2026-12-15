@@ -50,6 +50,14 @@ class KotlinInstaller(
 
     override fun install(installRootDir: java.io.File) {
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
+        val dependencyCount = 1 + ComposeMaterial3Artifacts.artifacts.size
+        val totalProgressSteps = dependencyCount + 1 // compiler distribution plus Compose dependencies
+        val progressUnit = 1_000_000L
+        fun reportStep(step: Int, progress: DownloadProgress) {
+            val fraction = progress.fraction.coerceIn(0f, 1f)
+            val completed = step.toLong() * progressUnit + (fraction * progressUnit).toLong()
+            progressListener.onProgress(DownloadProgress(completed, totalProgressSteps.toLong() * progressUnit))
+        }
         val kotlincUrl = releaseResolver.resolveLatestAssetUrlAny(
             owner = "JetBrains", repo = "kotlin",
             assetNameFragments = listOf("kotlin-compiler-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.zip"),
@@ -59,7 +67,7 @@ class KotlinInstaller(
             downloader = downloader,
             extractor = ArchiveExtractors.forUrl(kotlincUrl),
             flattenAfterExtract = true,
-            progressListener = progressListener,
+            progressListener = DownloadProgressListener { reportStep(0, it) },
             stageListener = stageListener,
         ).install(installRootDir)
 
@@ -78,31 +86,41 @@ class KotlinInstaller(
             )
         }
 
-        stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         val libsDir = java.io.File(installRootDir, "compose-libs")
         libsDir.mkdirs()
 
-        downloadJarInto(libsDir, ComposeMaterial3Artifacts.composeCompilerPlugin, "jar", MavenArtifactDownloader.MAVEN_CENTRAL)
-
-        val total = ComposeMaterial3Artifacts.artifacts.size
-        ComposeMaterial3Artifacts.artifacts.forEachIndexed { index, (coordinate, packaging, repo) ->
-            downloadJarInto(libsDir, coordinate, packaging, repo)
-            progressListener.onProgress(DownloadProgress((index + 1).toLong(), total.toLong()))
+        val dependencies = listOf(
+            Triple(ComposeMaterial3Artifacts.composeCompilerPlugin, "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
+        ) + ComposeMaterial3Artifacts.artifacts
+        stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
+        dependencies.forEachIndexed { index, (coordinate, packaging, repo) ->
+            val step = index + 1
+            stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
+            val artifactProgress = DownloadProgressListener { reportStep(step, it) }
+            downloadJarInto(libsDir, coordinate, packaging, repo, artifactProgress)
+            reportStep(step, DownloadProgress(1L, 1L))
         }
         java.io.File(installRootDir, ".kotlin-version").writeText(ComposeMaterial3Artifacts.KOTLIN_VERSION)
     }
 
-    private fun downloadJarInto(libsDir: java.io.File, coordinate: MavenCoordinate, packaging: String, repo: String) {
+    private fun downloadJarInto(
+        libsDir: java.io.File,
+        coordinate: MavenCoordinate,
+        packaging: String,
+        repo: String,
+        progressListener: DownloadProgressListener,
+    ) {
         val finalJar = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.jar")
         if (finalJar.exists()) return
 
         if (packaging == "jar") {
-            mavenDownloader.download(repo, coordinate, "jar", finalJar)
+            mavenDownloader.download(repo, coordinate, "jar", finalJar, progressListener)
         } else {
             val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
             var extracted = false
             try {
-                mavenDownloader.download(repo, coordinate, "aar", aarFile)
+                mavenDownloader.download(repo, coordinate, "aar", aarFile, progressListener)
+                stageListener.onStageChanged(ToolchainStage.EXTRACTING)
                 AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
                 extracted = true
             } finally {

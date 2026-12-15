@@ -67,7 +67,7 @@ fun FirstLaunchToolchainDialog(
         is ToolchainUiState.Extracting, is ToolchainUiState.Integrating -> {
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Instalando suporte a $languageLabel...") },
+                title = { Text("A validar e instalar suporte a $languageLabel...") },
                 text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) },
                 confirmButton = {},
             )
