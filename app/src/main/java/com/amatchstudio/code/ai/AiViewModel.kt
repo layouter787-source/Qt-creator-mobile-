@@ -17,6 +17,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -27,9 +29,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
-data class UiMessage(val id: Long, val role: String, val text: String)
+data class UiMessage(
+    val id: Long,
+    val role: String,
+    val text: String,
+    val attachments: List<AiAttachmentMetadata> = emptyList(),
+)
 
 data class PendingWorkspaceWrite(
     val path: String,
@@ -48,6 +57,12 @@ data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
     val activeId: String? = null,
     val messages: List<UiMessage> = emptyList(),
+    val projectId: String? = null,
+    val conversationId: String? = null,
+    val conversationGeneration: Long = 0L,
+    val conversationCreatedAt: Long = 0L,
+    val conversations: List<AiConversationSummary> = emptyList(),
+    val conversationsLoading: Boolean = false,
     val sending: Boolean = false,
     val error: String? = null,
     val includeFile: Boolean = true,
@@ -100,6 +115,7 @@ private const val SYSTEM_PROMPT =
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
+    private val conversationStore = AiConversationStore(application)
     private val skillStore = AgentSkillStore(application)
     private val continuityStore = AgentContinuityStore(application)
     private val _state = MutableStateFlow(
@@ -110,11 +126,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var stopRequested = false
     @Volatile private var approvedTerminalProcess: Process? = null
     @Volatile private var terminalCancelRequested = false
-    private var nextId = 1L
+    private val nextId = AtomicLong(1L)
+    @Volatile private var activeChatJob: Job? = null
+    private val conversationSaveLock = Any()
+    @Volatile private var conversationSaveJob: Job? = null
     private var pendingWriteRoot: File? = null
     private var pendingWriteMessageId: Long? = null
+    private var pendingWriteGeneration: Long? = null
     private var pendingTerminalRoot: File? = null
     private var pendingTerminalMessageId: Long? = null
+    private var pendingTerminalGeneration: Long? = null
 
     // ---------- provedores ----------
 
@@ -170,20 +191,61 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(includeWorkspace = value) }
     }
 
-    fun clearChat() {
-        stopRequested = true
-        terminalCancelRequested = true
-        approvedTerminalProcess?.destroyForcibly()
-        approvedTerminalProcess = null
-        pendingWriteRoot = null
-        pendingWriteMessageId = null
-        pendingTerminalRoot = null
-        pendingTerminalMessageId = null
-        _state.update {
-            it.copy(
+    /** Entering another project always starts a blank chat; older chats are opened explicitly from history. */
+    fun openProject(root: File?) {
+        val projectId = conversationStore.projectId(root)
+        val current = _state.value
+        if (current.projectId == projectId && current.conversationId != null) return
+
+        val previous = conversationRecord(invalidateConversationWork())
+        val generation = _state.value.conversationGeneration
+
+        _state.update { currentState ->
+            if (currentState.conversationGeneration != generation) currentState else currentState.copy(
                 messages = emptyList(),
-                error = null,
+                projectId = projectId,
+                conversationId = java.util.UUID.randomUUID().toString(),
+                conversationCreatedAt = System.currentTimeMillis(),
+                conversations = emptyList(),
+                conversationsLoading = true,
                 sending = false,
+                error = null,
+                pendingWrite = null,
+                pendingTerminalCommand = null,
+                agentPlan = emptyList(),
+                agentPlanStates = emptyList(),
+                agentStatus = null,
+                routingStatus = null,
+                transcribing = false,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { previous?.let(conversationStore::save) }
+            val history = conversationStore.list(projectId)
+            _state.update { state ->
+                if (state.projectId == projectId && state.conversationGeneration == generation) {
+                    state.copy(conversations = history, conversationsLoading = false)
+                } else state
+            }
+        }
+    }
+
+    fun newConversation() {
+        val previous = conversationRecord(invalidateConversationWork())
+        val generation = _state.value.conversationGeneration
+        val current = _state.value
+        val newId = java.util.UUID.randomUUID().toString()
+        val updatedHistory = previous?.summary()?.let { (current.conversations + it).distinctBy(AiConversationSummary::id) }
+            ?.sortedByDescending(AiConversationSummary::updatedAt) ?: current.conversations
+        _state.update { currentState ->
+            if (currentState.conversationGeneration != generation) currentState else currentState.copy(
+                messages = emptyList(),
+                conversationId = newId,
+                conversationCreatedAt = System.currentTimeMillis(),
+                conversationsLoading = false,
+                conversations = updatedHistory,
+                sending = false,
+                error = null,
                 pendingWrite = null,
                 pendingTerminalCommand = null,
                 agentPlan = emptyList(),
@@ -192,6 +254,165 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 routingStatus = null,
             )
         }
+        if (previous != null) viewModelScope.launch(Dispatchers.IO) { runCatching { conversationStore.save(previous) } }
+    }
+
+    fun openConversation(id: String) {
+        val current = _state.value
+        val projectId = current.projectId ?: return
+        if (current.conversationId == id || current.conversationsLoading) return
+        val previous = conversationRecord(invalidateConversationWork())
+        val generation = _state.value.conversationGeneration
+        _state.update {
+            if (it.conversationGeneration != generation) it else it.copy(
+                messages = emptyList(),
+                conversationId = null,
+                conversationCreatedAt = 0L,
+                conversationsLoading = true,
+                sending = false,
+                pendingWrite = null,
+                pendingTerminalCommand = null,
+                agentPlan = emptyList(),
+                agentPlanStates = emptyList(),
+                agentStatus = null,
+                routingStatus = null,
+                transcribing = false,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { previous?.let(conversationStore::save) }
+            val record = conversationStore.load(projectId, id)
+            val history = conversationStore.list(projectId)
+            _state.update { state ->
+                if (state.projectId != projectId || state.conversationGeneration != generation) state
+                else if (record == null) {
+                    state.copy(
+                        conversationId = java.util.UUID.randomUUID().toString(),
+                        conversationCreatedAt = System.currentTimeMillis(),
+                        conversations = history,
+                        conversationsLoading = false,
+                        error = "Não foi possível abrir esta conversa guardada.",
+                    )
+                } else {
+                    nextId.updateAndGet { maxOf(it, (record.messages.maxOfOrNull(UiMessage::id) ?: 0L) + 1) }
+                    state.copy(
+                        messages = record.messages,
+                        conversationId = record.id,
+                        conversationCreatedAt = record.createdAt,
+                        conversations = history,
+                        conversationsLoading = false,
+                        sending = false,
+                        error = null,
+                        agentPlan = emptyList(),
+                        agentPlanStates = emptyList(),
+                        agentStatus = "Conversa anterior recuperada",
+                        routingStatus = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteConversation(id: String) {
+        val current = _state.value
+        val projectId = current.projectId ?: return
+        if (current.conversationId == id) {
+            newConversation()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationStore.delete(projectId, id)
+            val history = conversationStore.list(projectId)
+            _state.update { state -> if (state.projectId == projectId) state.copy(conversations = history) else state }
+        }
+    }
+
+    fun clearChat() {
+        newConversation()
+    }
+
+    private fun clearPendingActions() {
+        pendingWriteRoot = null
+        pendingWriteMessageId = null
+        pendingWriteGeneration = null
+        pendingTerminalRoot = null
+        pendingTerminalMessageId = null
+        pendingTerminalGeneration = null
+    }
+
+    /** Bump the generation atomically with the old state so late workers cannot update its successor. */
+    private fun invalidateConversationWork(): AiUiState {
+        val previous: AiUiState
+        while (true) {
+            val current = _state.value
+            val invalidated = current.copy(conversationGeneration = current.conversationGeneration + 1)
+            if (_state.compareAndSet(current, invalidated)) {
+                previous = current
+                break
+            }
+        }
+        cancelConversationSave()
+        stopRequested = true
+        terminalCancelRequested = true
+        approvedTerminalProcess?.destroyForcibly()
+        approvedTerminalProcess = null
+        activeChatJob?.cancel()
+        activeChatJob = null
+        clearPendingActions()
+        return previous
+    }
+
+    private fun conversationRecord(state: AiUiState): AiConversationRecord? {
+        val projectId = state.projectId ?: return null
+        val id = state.conversationId ?: return null
+        if (state.messages.isEmpty()) return null
+        val firstPrompt = state.messages.firstOrNull { it.role == ChatMessage.USER }?.text.orEmpty()
+        val title = firstPrompt.lineSequence().firstOrNull()?.trim().orEmpty().ifBlank { "Conversa" }.take(80)
+        val existing = state.conversations.firstOrNull { it.id == id }
+        val now = System.currentTimeMillis()
+        return AiConversationRecord(
+            id = id,
+            projectId = projectId,
+            title = existing?.title ?: title,
+            createdAt = state.conversationCreatedAt.takeIf { it > 0 } ?: existing?.createdAt ?: now,
+            updatedAt = now,
+            messages = state.messages,
+            sessionStatus = if (state.sending) "interrupted" else "saved",
+        )
+    }
+
+    private fun cancelConversationSave() = synchronized(conversationSaveLock) {
+        conversationSaveJob?.cancel()
+        conversationSaveJob = null
+    }
+
+    private fun scheduleConversationSave(generation: Long) = synchronized(conversationSaveLock) {
+        val snapshot = _state.value
+        if (snapshot.conversationGeneration != generation) return@synchronized
+        val record = conversationRecord(snapshot) ?: return@synchronized
+        conversationSaveJob?.cancel()
+        conversationSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(350)
+            if (!isCurrentConversation(generation)) return@launch
+            runCatching { conversationStore.save(record) }
+            val history = conversationStore.list(record.projectId)
+            _state.update { state ->
+                if (state.conversationGeneration == generation && state.projectId == record.projectId && state.conversationId == record.id) {
+                    state.copy(conversations = history)
+                } else state
+            }
+        }
+    }
+
+    private fun isCurrentConversation(generation: Long): Boolean =
+        _state.value.conversationGeneration == generation
+
+    private fun updateChat(generation: Long, transform: (AiUiState) -> AiUiState) {
+        var conversationStateChanged = false
+        _state.update { current ->
+            if (current.conversationGeneration != generation) current
+            else transform(current).also { updated -> conversationStateChanged = updated != current }
+        }
+        if (conversationStateChanged && isCurrentConversation(generation)) scheduleConversationSave(generation)
     }
 
     fun stop() {
@@ -214,10 +435,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         openFile: (File) -> Unit = {},
     ) {
         val snapshot = _state.value
+        val generation = snapshot.conversationGeneration
         val clean = text.trim()
         if (clean.isEmpty() || snapshot.sending) return
+        if (snapshot.projectId == null || snapshot.conversationId == null) {
+            updateChat(generation) { it.copy(error = "Aguarda a abertura do projeto ou da conversa antes de enviar.") }
+            return
+        }
         if (snapshot.pendingWrite != null || snapshot.pendingTerminalCommand != null) {
-            _state.update { it.copy(error = "Confirma ou cancela a ação pendente antes de enviar outra mensagem.") }
+            updateChat(generation) { it.copy(error = "Confirma ou cancela a ação pendente antes de enviar outra mensagem.") }
             return
         }
 
@@ -225,14 +451,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             LocalAgentOrchestrator.chooseApi(snapshot.providers, clean, workspaceRoot != null, snapshot.activeId)
         } else null
         if (orchestratorEnabled && routeDecision == null) {
-            _state.update {
+            updateChat(generation) {
                 it.copy(error = "O Orquestrador precisa de pelo menos um provedor/modelo API já configurado e com chave guardada. Não é necessária uma API de routing adicional.")
             }
             return
         }
         val initialProvider = routeDecision?.provider ?: snapshot.active
         val selectedProvider: ProviderConfig = initialProvider ?: run {
-            _state.update { it.copy(error = "Configure um provedor de IA primeiro.") }
+            updateChat(generation) { it.copy(error = "Configure um provedor de IA primeiro.") }
             return
         }
         var provider: ProviderConfig = selectedProvider
@@ -243,10 +469,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val history = snapshot.messages.filter { it.text.isNotBlank() }.takeLast(20).map { ChatMessage(it.role, it.text) }
-        val userMessage = UiMessage(nextId++, ChatMessage.USER, clean)
-        val replyId = nextId++
+        val attachment = fileName?.takeIf { snapshot.includeFile && fileText != null }?.let { name ->
+            val kind = name.substringAfterLast('.', "").uppercase().ifBlank { "file" }
+            listOf(AiAttachmentMetadata(name = name, kind = kind))
+        }.orEmpty()
+        val userMessage = UiMessage(nextId.getAndIncrement(), ChatMessage.USER, clean, attachment)
+        val replyId = nextId.getAndIncrement()
         stopRequested = false
-        _state.update {
+        updateChat(generation) {
             it.copy(
                 messages = it.messages + userMessage + UiMessage(replyId, ChatMessage.ASSISTANT, ""),
                 sending = true,
@@ -258,7 +488,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        viewModelScope.launch(Dispatchers.IO) {
+        val chatJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             var failure: String? = null
             try {
                 val prompt = buildString {
@@ -288,7 +518,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 conversation += ChatMessage(ChatMessage.USER, prompt)
 
                 var toolTurns = 0
-                while (!stopRequested && toolTurns <= 6) {
+                while (!stopRequested && isCurrentConversation(generation) && toolTurns <= 6) {
                     var response = ""
                     var successfulProvider: ProviderConfig? = null
                     var lastProviderFailure: Exception? = null
@@ -296,7 +526,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         var receivedOutput = false
                         try {
                             if (candidateIndex > 0) {
-                                _state.update { current ->
+                                updateChat(generation) { current ->
                                     current.copy(
                                         agentStatus = "A tentar o próximo modelo disponível…",
                                         routingStatus = "Fallback: " + candidate.name + " · " + candidate.model,
@@ -314,10 +544,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             response = AiClient(candidate).chat(
                                 messages = conversation,
-                                shouldStop = { stopRequested },
+                                shouldStop = { stopRequested || !isCurrentConversation(generation) },
                             ) { delta ->
                                 receivedOutput = true
-                                _state.update { current ->
+                                updateChat(generation) { current ->
                                     current.copy(messages = current.messages.map {
                                         if (it.id == replyId) it.copy(text = it.text + delta) else it
                                     })
@@ -329,7 +559,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         } catch (failure: Exception) {
                             lastProviderFailure = failure
                             val mayRetry = !receivedOutput && isRecoverableProviderFailure(failure)
-                            if (!mayRetry || candidateIndex == apiCandidates.lastIndex || stopRequested) {
+                            if (!mayRetry || candidateIndex == apiCandidates.lastIndex || stopRequested || !isCurrentConversation(generation)) {
                                 throw failure
                             }
                         }
@@ -337,20 +567,21 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (successfulProvider == null) {
                         throw lastProviderFailure ?: AiException("Nenhum modelo API disponível concluiu a solicitação.")
                     }
+                    if (!isCurrentConversation(generation)) return@launch
                     if (successfulProvider.id != provider.id) {
                         provider = successfulProvider
-                        _state.update { current ->
+                        updateChat(generation) { current ->
                             current.copy(
                                 routingStatus = (routeDecision?.profile?.name?.plus(" · Fallback: ") ?: "Fallback: ") +
                                     provider.name + " · " + provider.model,
                             )
                         }
                     }
-                    if (stopRequested) break
+                    if (stopRequested || !isCurrentConversation(generation)) break
                     val plan = parseAgentPlan(response)
                     if (plan.isNotEmpty()) {
                         val visible = AiUiPayloadParser.parse(response).text
-                        _state.update { current ->
+                        updateChat(generation) { current ->
                             current.copy(
                                 agentPlan = plan,
                                 agentPlanStates = List(plan.size) { "PENDING" },
@@ -374,7 +605,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     if (toolTurns == 6) {
-                        _state.update { s ->
+                        updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
                                 if (it.id == replyId) it.copy(text = it.text + "\n\nLimite de consultas ao workspace atingido.") else it
                             })
@@ -384,7 +615,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     conversation += ChatMessage(ChatMessage.ASSISTANT, response)
                     val activePlanIndex = _state.value.agentPlanStates.indexOfFirst { it == "PENDING" }
                     if (activePlanIndex >= 0) {
-                        _state.update { current ->
+                        updateChat(generation) { current ->
                             val statuses = current.agentPlanStates.toMutableList()
                             if (activePlanIndex in statuses.indices) statuses[activePlanIndex] = "WORKING"
                             current.copy(agentPlanStates = statuses, agentStatus = "A executar etapa ${activePlanIndex + 1}…")
@@ -394,11 +625,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     val result = if (!needsWorkspace || snapshot.includeWorkspace) {
                         executeWorkspaceTool(
                             workspaceRoot, call, provider, buildProject, openFile,
+                            generation = generation,
                             allowDelegation = orchestratorEnabled,
                         )
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
                     }
+                    if (!isCurrentConversation(generation)) return@launch
                     val awaitingApproval =
                         (call.name in setOf("write_file", "create_pdf") && _state.value.pendingWrite != null) ||
                             (call.name == "run_terminal_command" && _state.value.pendingTerminalCommand != null)
@@ -409,7 +642,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             result.startsWith("Git não está instalado", ignoreCase = true) ||
                             result.contains("BUILD FAILED", ignoreCase = true) ||
                             result.contains("exception", ignoreCase = true)
-                        _state.update { current ->
+                        updateChat(generation) { current ->
                             val statuses = current.agentPlanStates.toMutableList()
                             if (activePlanIndex in statuses.indices) {
                                 statuses[activePlanIndex] = when {
@@ -428,7 +661,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     if (call.name in setOf("write_file", "create_pdf") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
-                        _state.update { s ->
+                        updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
                                 if (it.id == replyId) it.copy(text = "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
                                 else it
@@ -437,7 +670,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     if (call.name == "run_terminal_command" && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingTerminalCommand != null) {
-                        _state.update { s ->
+                        updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
                                 if (it.id == replyId) it.copy(text = "Comando preparado para ${workspaceRoot.name}. Aguarda a tua confirmação antes de executar no terminal.")
                                 else it
@@ -446,7 +679,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         break
                     }
                     conversation += ChatMessage(ChatMessage.USER, "Resultado da ferramenta ${call.name}:\n$result\n\nContinua a tarefa com base neste resultado.")
-                    _state.update { s ->
+                    updateChat(generation) { s ->
                         val detail = call.path.ifBlank { call.query.ifBlank { "workspace" } }
                         s.copy(
                             agentStatus = when (call.name) {
@@ -484,7 +717,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (failure == null) 0 else 1,
                 )
             }
-            _state.update { s ->
+            updateChat(generation) { s ->
                 val reply = s.messages.firstOrNull { it.id == replyId }
                 val messages = if (reply != null && reply.text.isEmpty()) s.messages.filterNot { it.id == replyId } else s.messages
                 s.copy(
@@ -506,6 +739,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        activeChatJob = chatJob
+        chatJob.start()
     }
 
     private fun isRecoverableProviderFailure(failure: Exception): Boolean {
@@ -577,11 +812,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         provider: ProviderConfig,
         buildProject: suspend (String) -> String,
         openFile: (File) -> Unit,
+        generation: Long,
         allowDelegation: Boolean,
     ): String {
-        if (call.name == "build_project") return buildProject(call.variant)
+        if (!isCurrentConversation(generation)) return "Turno cancelado após mudar de conversa."
+        if (call.name == "build_project") {
+            val result = buildProject(call.variant)
+            return if (isCurrentConversation(generation)) result else "Turno cancelado após mudar de conversa."
+        }
         if (call.name == "web_search") {
             val result = OpenAiResponsesWebSearch().search(provider, call.query)
+            if (!isCurrentConversation(generation)) return "Turno cancelado após mudar de conversa."
             return buildString {
                 append(result.text)
                 if (result.citations.isNotEmpty()) {
@@ -625,7 +866,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                                 "SUBTAREFA INDEPENDENTE ${index + 1}/${tasks.size}:\n$task\n\nCONTEXTO DO WORKSPACE:\n$workspaceContext",
                                             ),
                                         ),
-                                        shouldStop = { stopRequested },
+                                        shouldStop = { stopRequested || !isCurrentConversation(generation) },
                                     ) { delta ->
                                         synchronized(output) {
                                             val remaining = 5_000 - output.length
@@ -670,7 +911,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             "SUBTAREFA INDEPENDENTE (somente leitura):\n$task\n\nCONTEXTO DO WORKSPACE:\n${workspaceContext.take(24_000)}",
                         ),
                     ),
-                    shouldStop = { stopRequested },
+                    shouldStop = { stopRequested || !isCurrentConversation(generation) },
                 ) { delta ->
                     synchronized(delegatedOutput) {
                         val remaining = 12_000 - delegatedOutput.length
@@ -717,17 +958,21 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (!file.isFile || isSensitiveWorkspaceFile(file) || !ProjectFiles.isEditableText(file)) {
                         return@runCatching "Erro: o ficheiro não existe, é binário, demasiado grande ou está protegido."
                     }
-                    withContext(Dispatchers.Main) { openFile(file) }
+                    withContext(Dispatchers.Main) {
+                        if (isCurrentConversation(generation)) openFile(file)
+                    }
                     "Ficheiro aberto no editor: ${file.relativeTo(root).path.replace(File.separatorChar, '/')}"
                 }
                 "run_terminal_command" -> {
                     val command = call.command.trim()
                     if (command.isBlank()) return@runCatching "Erro: indica o comando a executar."
                     if (command.length > 8_000) return@runCatching "Erro: o comando excede o limite de 8 KB."
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
                     val canonicalRoot = root.canonicalFile
                     pendingTerminalRoot = canonicalRoot
                     pendingTerminalMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update {
+                    pendingTerminalGeneration = generation
+                    updateChat(generation) {
                         it.copy(pendingTerminalCommand = PendingTerminalCommand(command, canonicalRoot.absolutePath))
                     }
                     "Comando preparado. É necessária confirmação explícita antes da execução no terminal do projeto."
@@ -849,9 +1094,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (call.content.length > 200_000) return@runCatching "Erro: proposta excede 200 KB."
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory || path.lowercase().endsWith(".pdf")) return@runCatching "Erro: usa create_pdf para documentos PDF."
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
+                    pendingWriteGeneration = generation
+                    updateChat(generation) { it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists())) }
                     "Proposta preparada. É necessária aprovação do utilizador antes da escrita."
                 }
                 "create_pdf" -> {
@@ -860,9 +1107,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (call.content.isBlank() || call.content.length > 500_000) return@runCatching "Erro: conteúdo vazio ou acima de 500 KB."
                     val target = resolveWorkspacePath(root, path)
                     if (target.isDirectory) return@runCatching "Erro: o destino é uma pasta."
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
                     pendingWriteRoot = root
                     pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
-                    _state.update {
+                    pendingWriteGeneration = generation
+                    updateChat(generation) {
                         it.copy(pendingWrite = PendingWorkspaceWrite(path, call.content, target.exists(), kind = "pdf", title = call.title))
                     }
                     "Proposta de PDF preparada. Aguarda a aprovação humana antes de criar o documento."
@@ -873,13 +1122,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun transcribeVoiceRecording(recording: File, onTranscript: (String) -> Unit) {
-        val provider = _state.value.active
+        val snapshot = _state.value
+        val generation = snapshot.conversationGeneration
+        val provider = snapshot.active
         if (provider == null) {
-            _state.update { it.copy(error = "Configura primeiro um provedor OpenAI para transcrever voz.") }
+            updateChat(generation) { it.copy(error = "Configura primeiro um provedor OpenAI para transcrever voz.") }
             recording.delete()
             return
         }
-        _state.update { it.copy(transcribing = true, error = null, agentStatus = "A transcrever áudio…") }
+        updateChat(generation) { it.copy(transcribing = true, error = null, agentStatus = "A transcrever áudio…") }
         viewModelScope.launch(Dispatchers.IO) {
             var transcript: String? = null
             var failure: String? = null
@@ -890,22 +1141,27 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 recording.delete()
             }
-            _state.update {
+            updateChat(generation) {
                 it.copy(
                     transcribing = false,
                     error = failure,
                     agentStatus = if (failure == null) "Transcrição concluída" else "Falha na transcrição",
                 )
             }
-            if (transcript != null) withContext(Dispatchers.Main) { onTranscript(transcript!!) }
+            if (transcript != null) withContext(Dispatchers.Main) {
+                if (isCurrentConversation(generation)) onTranscript(transcript!!)
+            }
         }
     }
 
     fun rejectWorkspaceWrite() {
+        val generation = pendingWriteGeneration ?: return
+        if (!isCurrentConversation(generation)) return
         val messageId = pendingWriteMessageId
         pendingWriteRoot = null
         pendingWriteMessageId = null
-        _state.update { current ->
+        pendingWriteGeneration = null
+        updateChat(generation) { current ->
             current.copy(
                 pendingWrite = null,
                 messages = current.messages.map { message ->
@@ -917,10 +1173,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rejectTerminalCommand() {
+        val generation = pendingTerminalGeneration ?: return
+        if (!isCurrentConversation(generation)) return
         val messageId = pendingTerminalMessageId
         pendingTerminalRoot = null
         pendingTerminalMessageId = null
-        _state.update { current ->
+        pendingTerminalGeneration = null
+        updateChat(generation) { current ->
             val statuses = current.agentPlanStates.toMutableList()
             val waitingIndex = statuses.indexOfFirst { it == "WAITING_APPROVAL" }
             if (waitingIndex >= 0) statuses[waitingIndex] = "FAILED"
@@ -938,15 +1197,21 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun approveTerminalCommand(onComplete: () -> Unit = {}) {
         val pending = _state.value.pendingTerminalCommand ?: return
+        val generation = pendingTerminalGeneration ?: return
+        if (!isCurrentConversation(generation)) return
         val root = pendingTerminalRoot ?: return
+        val messageId = pendingTerminalMessageId
         pendingTerminalRoot = null
+        pendingTerminalMessageId = null
+        pendingTerminalGeneration = null
         terminalCancelRequested = false
-        _state.update { it.copy(pendingTerminalCommand = null, sending = true, error = null, agentStatus = "A executar comando aprovado…") }
+        updateChat(generation) { it.copy(pendingTerminalCommand = null, sending = true, error = null, agentStatus = "A executar comando aprovado…") }
         viewModelScope.launch(Dispatchers.IO) {
             var result = ""
             var exitCode: Int? = null
             var timedOut = false
             var cancelled = false
+            var processForTurn: Process? = null
             try {
                 val canonicalRoot = root.canonicalFile
                 check(canonicalRoot.isDirectory) { "A pasta do projeto já não está disponível." }
@@ -967,6 +1232,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 ).filter { it.isDirectory }.map { it.absolutePath }
                     .plus(System.getenv("LD_LIBRARY_PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() })
                     .distinct().joinToString(File.pathSeparator)
+                if (!isCurrentConversation(generation)) return@launch
                 val process = ProcessBuilder("/system/bin/sh", "-c", pending.command)
                     .directory(canonicalRoot)
                     .redirectErrorStream(true)
@@ -984,6 +1250,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         if (libraries.isNotBlank()) environment()["LD_LIBRARY_PATH"] = libraries
                     }
                     .start()
+                processForTurn = process
                 approvedTerminalProcess = process
                 if (terminalCancelRequested) process.destroy()
                 val output = java.io.ByteArrayOutputStream()
@@ -1019,11 +1286,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 result = "Falha ao executar o comando: ${error.message ?: error.javaClass.simpleName}"
             } finally {
-                approvedTerminalProcess = null
-                terminalCancelRequested = false
+                if (isCurrentConversation(generation) && approvedTerminalProcess === processForTurn) {
+                    approvedTerminalProcess = null
+                    terminalCancelRequested = false
+                }
             }
-            val messageId = pendingTerminalMessageId
-            pendingTerminalMessageId = null
+            if (!isCurrentConversation(generation)) return@launch
             val statusText = when {
                 cancelled -> "Comando interrompido pelo utilizador."
                 timedOut -> "Comando interrompido pelo limite de 30 segundos."
@@ -1031,7 +1299,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 exitCode != null -> "Comando terminou com código $exitCode."
                 else -> "Não foi possível confirmar o resultado do comando."
             }
-            _state.update { current ->
+            updateChat(generation) { current ->
                 val statuses = current.agentPlanStates.toMutableList()
                 val waitingIndex = statuses.indexOfFirst { it == "WAITING_APPROVAL" }
                 if (waitingIndex >= 0) statuses[waitingIndex] = if (exitCode == 0) "DONE" else "FAILED"
@@ -1046,13 +1314,24 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     agentStatus = statusText,
                 )
             }
-            withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
+            withContext(Dispatchers.Main) {
+                if (isCurrentConversation(generation)) onComplete()
+            }
         }
     }
 
     fun approveWorkspaceWrite(onComplete: () -> Unit = {}) {
         val pending = _state.value.pendingWrite ?: return
+        val generation = pendingWriteGeneration ?: return
+        if (!isCurrentConversation(generation)) return
         val root = pendingWriteRoot ?: return
+        val messageId = pendingWriteMessageId
+        pendingWriteRoot = null
+        pendingWriteMessageId = null
+        pendingWriteGeneration = null
+        updateChat(generation) {
+            it.copy(pendingWrite = null, sending = true, error = null, agentStatus = "A gravar ficheiro após aprovação…")
+        }
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
             var verification: String? = null
@@ -1136,10 +1415,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            pendingWriteRoot = null
-            val messageId = pendingWriteMessageId
-            pendingWriteMessageId = null
-            _state.update { current ->
+            updateChat(generation) { current ->
                 val updatedMessages = current.messages.map { message ->
                     if (message.id == messageId) {
                         val result = if (failure == null) {
@@ -1158,12 +1434,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 current.copy(
                     messages = updatedMessages,
                     pendingWrite = null,
+                    sending = false,
                     error = failure,
                     agentPlanStates = statuses,
                     agentStatus = if (failure == null) "Escrita aprovada, verificada e checkpoint concluído" else "Falha na escrita aprovada",
                 )
             }
-            withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
+            withContext(Dispatchers.Main) {
+                if (isCurrentConversation(generation)) onComplete()
+            }
         }
     }
 

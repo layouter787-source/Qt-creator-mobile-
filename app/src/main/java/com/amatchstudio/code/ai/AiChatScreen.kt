@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +128,9 @@ fun AiChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LaunchedEffect(projectRoot?.absolutePath ?: "global-terminal") {
+        viewModel.openProject(projectRoot)
+    }
     var voiceConversation by remember { mutableStateOf(false) }
     var showTerminalAgents by remember { mutableStateOf(false) }
     var activityDetailsExpanded by remember { mutableStateOf(false) }
@@ -695,6 +699,7 @@ fun AiChatScreen(
             ) {
                 Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("AMATCH STUDIO CODE", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(projectRoot?.name ?: "Terminal global", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -707,8 +712,36 @@ fun AiChatScreen(
                     Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showSkills = true }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                         Text("Skills do agente", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurface)
                     }
-                    Text("Conversa atual", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                    Text(if (state.messages.isEmpty()) "Ainda sem mensagens" else "${state.messages.size} mensagens nesta conversa", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text("Histórico deste projeto", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    when {
+                        state.conversationsLoading -> Text("A carregar conversas…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        state.conversations.isEmpty() -> Text("As conversas guardadas vão aparecer aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(state.conversations, key = { it.id }) { conversation ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = if (conversation.id == state.conversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(
+                                            modifier = Modifier.weight(1f).clickable {
+                                                viewModel.openConversation(conversation.id)
+                                                showHistory = false
+                                            }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(conversation.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+                                            Text("${conversation.messageCount} mensagens", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        IconButton(onClick = { viewModel.deleteConversation(conversation.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Apagar conversa guardada", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -856,6 +889,15 @@ private fun MessageBubble(
         ) {
             Column(modifier = Modifier.padding(if (mine) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (mine) {
+                    message.attachments.forEach { attachment ->
+                        Text(
+                            "Anexo · ${attachment.name}" + if (attachment.kind == "file") "" else " · ${attachment.kind}",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     SelectionContainer { Text(parsed.text, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 15.sp, lineHeight = 23.sp) }
                 } else {
                     val blocks = MarkdownBlocks.split(parsed.text)
