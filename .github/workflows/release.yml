@@ -84,7 +84,7 @@ jobs:
 
       - name: Run project, PTY and app unit tests
         run: |
-          gradle :project-model:test :build-engine:test :app:testDebugUnitTest --no-daemon --console=plain
+          gradle :project-model:test :build-engine:test :iui-core:test :app:testDebugUnitTest --no-daemon --console=plain
 
       - name: Enable KVM for Android emulator
         run: |

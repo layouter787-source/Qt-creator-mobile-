@@ -2,6 +2,7 @@ package com.qtcreatormobile.app.ai
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -67,4 +68,33 @@ class AiUiPayloadParserTest {
         assertEquals(100f, progress.value)
         assertEquals(10, timeline.entries.size)
     }
+
+    @Test
+    fun parsesCompactUiTagAlias() {
+        val parsed = AiUiPayloadParser.parse(
+            "Antes <qtui>{\"type\":\"callout\",\"body\":\"Pronto\"}</qtui> Depois",
+        )
+
+        assertFalse(parsed.text.contains("<qtui>"))
+        assertEquals(1, parsed.components.size)
+        assertIs<AiUiComponent.Callout>(parsed.components.single())
+    }
+
+    @Test
+    fun withholdsIncompleteInternalTagFragmentsWhileStreaming() {
+        val parsed = AiUiPayloadParser.parse("A pesquisar <qt_agent")
+
+        assertEquals("A pesquisar", parsed.text)
+    }
+
+    @Test
+    fun hidesCompactAgentPlanAndWorkspaceToolBlocks() {
+        val parsed = AiUiPayloadParser.parse(
+            "Feito <qtagentplan>{\"steps\":[\"Ler\"]}</qtagentplan> " +
+                "<qtworkspacetool>{\"name\":\"read_file\"}</qtworkspacetool>",
+        )
+
+        assertEquals("Feito", parsed.text)
+    }
+
 }
