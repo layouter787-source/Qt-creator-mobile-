@@ -36,8 +36,9 @@ import com.amatchstudio.code.projectmodel.Language
  * Shows the toolchains actually provisioned by this on-device build engine.
  *
  * This is intentionally not presented as a multi-version Android SDK downloader: the current
- * packaging pipeline bundles one android.jar (API 34), while Clang/NDK, OpenJDK and packaging
- * tools are provisioned as one resumable environment.
+ * packaging pipeline bundles one android.jar (API 34), while Clang/runtime libraries, OpenJDK and
+ * packaging tools are provisioned as one resumable environment. The official NDK sysroot is
+ * imported separately.
  */
 @Composable
 fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
@@ -51,7 +52,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
             state = nativeState,
             details = listOf(
                 "Clang para C e C++",
-                "NDK sysroot e bibliotecas nativas",
+                "Runtime do Clang (libunwind e libatomic)",
                 "OpenJDK 25, javac e keytool",
                 "AAPT2, D8 e APK Signer",
             ),
@@ -111,6 +112,11 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
                 Text("Compile SDK: API ${AndroidSdkLevels.COMPILE_SDK}", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "O android.jar incluído no pipeline atual corresponde a uma única plataforma. O gestor ainda não instala várias versões de Android SDK lado a lado nem Android Sources / platform-tools como o CodeAssist.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "O NDK oficial completo é descarregado fora do app e importado separadamente quando necessário.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
