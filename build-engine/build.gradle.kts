@@ -54,6 +54,7 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
         "set -euo pipefail; mkdir -p '${outputDir.absolutePath}'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_core.cpp pty_core_test.cpp -o '${outputDir.absolutePath}/pty_core_test'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_stall_child.cpp -o '${outputDir.absolutePath}/pty_stall_child'; " +
+            "test -x '${outputDir.absolutePath}/pty_stall_child'; " +
             "timeout 180 '${outputDir.absolutePath}/pty_core_test'",
     )
     onlyIf {
@@ -64,5 +65,5 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
 }
 
 tasks.named("test") {
-    dependsOn(ptyCoreHostTest)
+    dependsOn(ptyCoreHostTest, ":iui-core:test")
 }
