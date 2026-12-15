@@ -1,4 +1,4 @@
-package com.qtcreatormobile.iui
+package com.amatchstudio.code.iui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

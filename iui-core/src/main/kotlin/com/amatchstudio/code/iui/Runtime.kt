@@ -85,7 +85,7 @@ class QdlSession(private val host: QdlHost) {
 
         private fun evaluate(expr: Expr, env: Env, where: String): Any? = try {
             Evaluator().eval(expr, env)
-        } catch (error: ExprException) {
+        } catch (error: RuntimeException) {
             report("expression_error", "$where: ${error.message}")
             null
         }
@@ -231,7 +231,7 @@ class QdlSession(private val host: QdlHost) {
                     }
                     is Stmt.Eval -> evaluator.eval(statement.expr, env)
                 }
-            } catch (error: ExprException) {
+            } catch (error: RuntimeException) {
                 if (runtimeDiagnostics.size < 20) runtimeDiagnostics += Diagnostic("handler_error", error.message ?: "erro")
                 changed = true // redesenha para mostrar o diagnostico
             }
