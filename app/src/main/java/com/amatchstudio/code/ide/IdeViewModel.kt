@@ -1,0 +1,1193 @@
+package com.amatchstudio.code.ide
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Process as AndroidProcess
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.amatchstudio.code.projectmodel.Language
+import com.amatchstudio.code.projectmodel.ProjectFiles
+import com.amatchstudio.code.projectmodel.ProjectModelLoader
+import com.amatchstudio.code.projectmodel.ProjectNames
+import com.amatchstudio.code.projectmodel.ProjectTemplates
+import com.amatchstudio.code.projectmodel.BuildDependencyKind
+import com.amatchstudio.code.projectmodel.BuildWorkspace
+import com.amatchstudio.code.projectmodel.BuildWorkspaceEditor
+import com.amatchstudio.code.projectmodel.BuildWorkspaceLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import com.amatchstudio.code.buildengine.ProcessOutputEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class BuildLogEntry(
+    val id: Long,
+    val timestampMillis: Long,
+    val channel: String,
+    val message: String,
+) {
+    val severity: String
+        get() = when {
+            channel == "ERROR" || channel == "STEP_ERROR" -> "ERROR"
+            channel == "EXIT" && !message.endsWith("=0") -> "ERROR"
+            Regex("(?i)error:|fatal|exception|failed").containsMatchIn(message) -> "ERROR"
+            channel == "STDERR" || Regex("(?i)warning:|deprecated").containsMatchIn(message) -> "WARNING"
+            else -> "INFO"
+        }
+
+    fun displayTime(): String =
+        SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(timestampMillis))
+}
+
+data class BuildStepEntry(
+    val id: Long,
+    val name: String,
+    val status: String,
+    val detail: String = "",
+)
+
+data class LogcatEntry(val id: Long, val message: String)
+
+data class ProjectEntry(
+    val name: String,
+    val dir: File,
+    val modified: Long,
+    val languages: String,
+    /** Launcher artwork found in the project's mipmap resources, if available. */
+    val launcherIcon: File? = null,
+)
+
+sealed interface BuildPanelState {
+    data object Idle : BuildPanelState
+    data class Running(val stage: String, val variant: BuildVariant) : BuildPanelState
+    data class Done(val outcome: BuildOutcome, val variant: BuildVariant, val autoInstall: Boolean) : BuildPanelState
+}
+
+data class IdeUiState(
+    val projects: List<ProjectEntry> = emptyList(),
+    val project: File? = null,
+    val tree: List<ProjectFiles.Entry> = emptyList(),
+    val expanded: Set<String> = emptySet(),
+    val treeMode: ProjectFiles.TreeMode = ProjectFiles.TreeMode.PROJECT,
+    val treeSort: ProjectFiles.TreeSort = ProjectFiles.TreeSort.NAME,
+    val tabs: List<File> = emptyList(),
+    val activeIndex: Int = -1,
+    val activeText: String = "",
+    /** Muda sempre que o editor precisa ser recarregado (troca de aba, arquivo alterado por fora). */
+    val editorRevision: Int = 0,
+    val jumpLine: Int? = null,
+    val dirty: Set<String> = emptySet(),
+    val build: BuildPanelState = BuildPanelState.Idle,
+    val lastApk: File? = null,
+    val notice: String? = null,
+    val findQuery: String = "",
+    val findHits: List<ProjectFiles.SearchHit> = emptyList(),
+    val fileIndex: List<File> = emptyList(),
+    val buildLogEntries: List<BuildLogEntry> = emptyList(),
+    val buildLogPath: String? = null,
+    val buildSteps: List<BuildStepEntry> = emptyList(),
+    val logcatEntries: List<LogcatEntry> = emptyList(),
+    val logcatStatus: String = "Stopped",
+    val logcatRunning: Boolean = false,
+) {
+    val activeFile: File? get() = tabs.getOrNull(activeIndex)
+}
+
+/** Estado e acoes da IDE: projetos, abas, arquivos, busca e build. */
+class IdeViewModel(application: Application) : AndroidViewModel(application) {
+    private val projectsRoot = File(application.filesDir, "projects").apply { mkdirs() }
+    private val builder = ProjectBuilder(application)
+    val settings = IdeSettings(application)
+    private val treePreferences = application.getSharedPreferences("ide-project-tree", Application.MODE_PRIVATE)
+    private val buildLogFile = File(application.filesDir, "logs/build-last.log").apply {
+        parentFile?.mkdirs()
+    }
+    private val buildLogLock = Any()
+    private var logcatJob: Job? = null
+    @Volatile private var logcatProcess: Process? = null
+
+    private val _state = MutableStateFlow(
+        IdeUiState(
+            projects = scanProjects(),
+            buildLogEntries = loadPreviousBuildLog(),
+            buildLogPath = buildLogFile.absolutePath,
+        )
+    )
+    val state: StateFlow<IdeUiState> = _state.asStateFlow()
+
+    /** Texto de cada arquivo aberto (a versao mais recente conhecida). */
+    private val buffers = HashMap<String, String>()
+    private var textProvider: ((String) -> String?)? = null
+    private var searchJob: Job? = null
+
+    /** Preenchido pelo gerenciador de keystore: chave usada no build Release. */
+    var signingProvider: (() -> SigningSpec?)? = null
+
+    private fun loadPreviousBuildLog(): List<BuildLogEntry> = runCatching {
+        if (!buildLogFile.isFile) return@runCatching emptyList()
+        buildLogFile.readLines().takeLast(20_000).mapIndexed { index, line ->
+            val parts = line.split('\t', limit = 3)
+            val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+            val channel = parts.getOrNull(1) ?: "LOG"
+            val message = parts.getOrNull(2).orEmpty().replace("\\n", "\n")
+            BuildLogEntry(index.toLong(), timestamp, channel, message)
+        }
+    }.getOrDefault(emptyList())
+
+    private fun appendBuildLog(channel: String, message: String) {
+        val timestamp = System.currentTimeMillis()
+        val lines = message.replace("\r", "").split('\n').filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return
+        synchronized(buildLogLock) {
+            val entries = lines.map { line ->
+                BuildLogEntry(System.nanoTime(), timestamp, channel, line)
+            }
+            runCatching {
+                buildLogFile.parentFile?.mkdirs()
+                entries.forEach { entry ->
+                    val safeMessage = entry.message.replace("\t", " ").replace("\n", "\\n")
+                    buildLogFile.appendText("${entry.timestampMillis}\t${entry.channel}\t$safeMessage\n")
+                }
+            }
+            _state.update { current ->
+                current.copy(
+                    buildLogEntries = (current.buildLogEntries + entries).takeLast(20_000),
+                    buildLogPath = buildLogFile.absolutePath,
+                )
+            }
+        }
+    }
+
+    private fun onBuildOutput(event: ProcessOutputEvent) {
+        // COMMAND/STDOUT/STDERR/EXIT ficam no Log em tempo real.
+        // Steps é alimentado pelas etapas reais do BuildPipeline no fim do estágio,
+        // evitando contar compiladores internos e resumos duplicados como duas tarefas.
+        appendBuildLog(event.channel, event.message)
+        if (event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
+
+        val parts = event.message.split(':', limit = 2)
+        val id = System.nanoTime()
+        _state.update { current ->
+            current.copy(
+                buildSteps = current.buildSteps + BuildStepEntry(
+                    id,
+                    parts.first(),
+                    if (event.channel == "STEP_OK") "SUCCESS" else "FAILED",
+                    parts.getOrNull(1).orEmpty().trim(),
+                )
+            )
+        }
+    }
+
+    fun clearBuildLogs() {
+        synchronized(buildLogLock) {
+            runCatching {
+                buildLogFile.parentFile?.mkdirs()
+                buildLogFile.writeText("")
+            }
+            _state.update { it.copy(buildLogEntries = emptyList(), buildLogPath = buildLogFile.absolutePath) }
+        }
+    }
+
+    fun fullBuildLog(): String = runCatching {
+        if (buildLogFile.isFile) buildLogFile.readText() else
+            _state.value.buildLogEntries.joinToString("\n") { "${it.displayTime()} [${it.channel}] ${it.message}" }
+    }.getOrDefault("Não foi possível ler o ficheiro de log.")
+
+    fun startLogcat() {
+        if (_state.value.logcatRunning || logcatJob?.isActive == true) return
+        _state.update { it.copy(logcatStatus = "Starting Logcat…") }
+        logcatJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val pid = AndroidProcess.myPid()
+                val executable = if (File("/system/bin/logcat").canExecute()) "/system/bin/logcat" else "logcat"
+                val process = ProcessBuilder(executable, "-v", "threadtime", "--pid=$pid")
+                    .redirectErrorStream(true)
+                    .start()
+                logcatProcess = process
+                if (!isActive) {
+                    process.destroyForcibly()
+                    return@launch
+                }
+                _state.update {
+                    it.copy(logcatRunning = true, logcatStatus = "Own app process only · PID $pid")
+                }
+                process.inputStream.bufferedReader().use { reader ->
+                    while (isActive) {
+                        val line = reader.readLine() ?: break
+                        val entry = LogcatEntry(System.nanoTime(), line)
+                        _state.update { current ->
+                            current.copy(logcatEntries = (current.logcatEntries + entry).takeLast(2_000))
+                        }
+                    }
+                }
+                val exitCode = process.waitFor()
+                if (isActive && exitCode != 0) {
+                    _state.update {
+                        it.copy(
+                            logcatRunning = false,
+                            logcatStatus = "Logcat stopped (exit $exitCode). Android may restrict access.",
+                        )
+                    }
+                } else if (isActive) {
+                    _state.update { it.copy(logcatRunning = false, logcatStatus = "Logcat stopped.") }
+                }
+            } catch (error: Exception) {
+                if (isActive) {
+                    val message = error.message ?: error.javaClass.simpleName
+                    _state.update {
+                        it.copy(logcatRunning = false, logcatStatus = "Logcat unavailable: $message")
+                    }
+                }
+            } finally {
+                logcatProcess = null
+            }
+        }
+    }
+
+    fun stopLogcat() {
+        logcatProcess?.destroy()
+        logcatProcess = null
+        logcatJob?.cancel()
+        logcatJob = null
+        _state.update { it.copy(logcatRunning = false, logcatStatus = "Stopped") }
+    }
+
+    fun clearLogcat() {
+        _state.update { it.copy(logcatEntries = emptyList()) }
+    }
+
+    // ---------- projetos ----------
+
+    private fun languageLabel(language: Language): String = when (language) {
+        Language.C -> "C"
+        Language.CPP -> "C++"
+        Language.JAVA -> "Java"
+        Language.KOTLIN -> "Kotlin"
+    }
+
+    private fun scanProjects(): List<ProjectEntry> =
+        (projectsRoot.listFiles() ?: emptyArray())
+            .filter { it.isDirectory && ProjectModelLoader.fileFor(it).isFile }
+            .map { dir ->
+                // Migrate older project folders to a real default launcher icon before listing them.
+                runCatching { ProjectTemplates.ensureDefaultLauncherIcons(dir) }
+                val languages = runCatching {
+                    ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)).languages.joinToString(" · ") { languageLabel(it) }
+                }.getOrDefault("")
+                val icon = listOf("xxxhdpi", "xxhdpi", "xhdpi", "hdpi", "mdpi")
+                    .asSequence()
+                    .map { File(dir, "res/mipmap-$it/ic_launcher.png") }
+                    .firstOrNull { it.isFile }
+                ProjectEntry(dir.name, dir, dir.lastModified(), languages, icon)
+            }
+            .sortedByDescending { it.modified }
+
+    fun refreshProjects() {
+        _state.update { it.copy(projects = scanProjects()) }
+    }
+
+    /** Cria o projeto e o abre. Devolve a mensagem de erro, ou null se deu certo. */
+    fun createProject(
+        templateId: String,
+        name: String,
+        packageName: String,
+        minSdk: Int = 26,
+        targetSdk: Int = ProjectTemplates.supportedTargetSdkLevels.last(),
+    ): String? = try {
+        val dir = ProjectTemplates.create(
+            templateId, name.trim(), packageName.trim(), projectsRoot,
+            minSdk = minSdk,
+            targetSdk = targetSdk,
+        )
+        refreshProjects()
+        openProject(dir)
+        null
+    } catch (e: IllegalArgumentException) {
+        e.message ?: "Dados inválidos."
+    } catch (e: Exception) {
+        "Falha ao criar o projeto: ${e.message}"
+    }
+
+    /**
+     * Imports a user-selected image as the Android launcher icon. The operation is staged in temporary
+     * files first, so a failed decode/write never leaves a partially replaced icon set.
+     */
+    fun setProjectIcon(entry: ProjectEntry, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val result = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: error("Não foi possível abrir a imagem selecionada.")
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "O ficheiro selecionado não é uma imagem válida." }
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                val sample = Integer.highestOneBit((largest / 1024).coerceAtLeast(1))
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val decoded = app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    ?: error("Não foi possível descodificar a imagem.")
+                try {
+                    val densities = listOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
+                    val staged = densities.map { (density, pixels) ->
+                        val folder = File(entry.dir, "res/mipmap-$density")
+                        folder.mkdirs()
+                        val target = File(folder, "ic_launcher.png")
+                        val temporary = File(folder, "ic_launcher.png.tmp")
+                        // Preserve the source aspect ratio and leave launcher-mask safe padding.
+                        val rendered = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
+                        try {
+                            val canvas = Canvas(rendered)
+                            val scale = minOf(pixels * 0.84f / decoded.width, pixels * 0.84f / decoded.height)
+                            val width = decoded.width * scale
+                            val height = decoded.height * scale
+                            val destination = RectF(
+                                (pixels - width) / 2f,
+                                (pixels - height) / 2f,
+                                (pixels + width) / 2f,
+                                (pixels + height) / 2f,
+                            )
+                            canvas.drawBitmap(decoded, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                            FileOutputStream(temporary).use { output ->
+                                check(rendered.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Falha ao codificar o ícone." }
+                                output.fd.sync()
+                            }
+                        } finally {
+                            rendered.recycle()
+                        }
+                        temporary to target
+                    }
+                    staged.forEach { (temporary, target) ->
+                        if (!temporary.renameTo(target)) {
+                            temporary.copyTo(target, overwrite = true)
+                            temporary.delete()
+                        }
+                    }
+                } finally {
+                    decoded.recycle()
+                }
+            }
+            _state.update { current ->
+                current.copy(
+                    projects = scanProjects(),
+                    notice = result.fold(
+                        { "Ícone do projeto '${entry.name}' atualizado." },
+                        { "Não foi possível alterar o ícone: ${it.message ?: "erro desconhecido"}" },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun suggestPackage(name: String): String = ProjectNames.suggestPackage(name)
+
+    fun deleteProject(entry: ProjectEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            entry.dir.deleteRecursively()
+            _state.update { it.copy(projects = scanProjects()) }
+        }
+    }
+
+    fun openProject(dir: File) {
+        buffers.clear()
+        dir.setLastModified(System.currentTimeMillis())
+        // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.
+        // Mantém o explorador útil tanto para os templates nativos do QT Creator como para projetos importados.
+        val treeMode = loadTreeMode(dir)
+        val treeSort = loadTreeSort(dir, treeMode)
+        val expanded = loadTreeExpansion(dir, treeMode) ?: defaultExpandedTree(dir)
+        _state.update {
+            it.copy(
+                project = dir, expanded = expanded, treeMode = treeMode, treeSort = treeSort, tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(),
+                build = BuildPanelState.Idle, findQuery = "", findHits = emptyList(), fileIndex = emptyList(),
+                editorRevision = it.editorRevision + 1,
+            )
+        }
+        refreshTree()
+        val first = ProjectFiles.allTextFiles(dir).firstOrNull { it.path.contains("/src/") }
+        if (first != null) openFile(first)
+    }
+
+    fun closeProject() {
+        saveAll()
+        buffers.clear()
+        _state.update {
+            it.copy(project = null, tree = emptyList(), tabs = emptyList(), activeIndex = -1, activeText = "", dirty = emptySet(), projects = scanProjects())
+        }
+    }
+
+    // ---------- editor ----------
+
+    fun attachEditor(provider: ((String) -> String?)?) {
+        textProvider = provider
+    }
+
+    private fun activePath(): String? = _state.value.activeFile?.absolutePath
+
+    /** Copia o texto do editor ativo para o buffer. */
+    private fun syncActive() {
+        val path = activePath() ?: return
+        val text = textProvider?.invoke(path) ?: return
+        buffers[path] = text
+    }
+
+    fun markDirty() {
+        val path = activePath() ?: return
+        if (path !in _state.value.dirty) _state.update { it.copy(dirty = it.dirty + path) }
+    }
+
+    private fun select(tabs: List<File>, index: Int, jump: Int? = null) {
+        val file = tabs[index]
+        val text = buffers.getOrPut(file.absolutePath) { runCatching { file.readText() }.getOrDefault("") }
+        _state.update {
+            it.copy(tabs = tabs, activeIndex = index, activeText = text, editorRevision = it.editorRevision + 1, jumpLine = jump)
+        }
+    }
+
+    fun openFile(file: File, line: Int? = null) {
+        syncActive()
+        if (!ProjectFiles.isEditableText(file)) {
+            notify("Este arquivo não pode ser editado (binário ou maior que 2 MB).")
+            return
+        }
+        val path = file.absolutePath
+        var tabs = _state.value.tabs
+        var index = tabs.indexOfFirst { it.absolutePath == path }
+        if (index < 0) {
+            val text = try {
+                file.readText()
+            } catch (e: IOException) {
+                notify("Não foi possível abrir o arquivo: ${e.message}")
+                return
+            }
+            buffers[path] = text
+            tabs = tabs + file
+            index = tabs.lastIndex
+        }
+        select(tabs, index, line)
+    }
+
+    fun selectTab(index: Int) {
+        syncActive()
+        val tabs = _state.value.tabs
+        if (index in tabs.indices) select(tabs, index)
+    }
+
+    fun consumeJump() {
+        _state.update { it.copy(jumpLine = null) }
+    }
+
+    fun closeTab(index: Int) {
+        syncActive()
+        val s = _state.value
+        val file = s.tabs.getOrNull(index) ?: return
+        val path = file.absolutePath
+        if (path in s.dirty) writeBuffer(path)
+        buffers.remove(path)
+        val tabs = s.tabs.filterIndexed { i, _ -> i != index }
+        val dirty = s.dirty - path
+        if (tabs.isEmpty()) {
+            _state.update { it.copy(tabs = tabs, activeIndex = -1, activeText = "", dirty = dirty, editorRevision = it.editorRevision + 1) }
+            return
+        }
+        val newActive = when {
+            index < s.activeIndex -> s.activeIndex - 1
+            index == s.activeIndex -> minOf(index, tabs.lastIndex)
+            else -> s.activeIndex
+        }
+        _state.update { it.copy(dirty = dirty) }
+        select(tabs, newActive)
+    }
+
+    private fun writeBuffer(path: String) {
+        val text = buffers[path] ?: return
+        try {
+            File(path).writeText(text)
+        } catch (e: IOException) {
+            notify("Não foi possível salvar ${File(path).name}: ${e.message}")
+        }
+    }
+
+    fun save() {
+        syncActive()
+        val path = activePath() ?: return
+        writeBuffer(path)
+        _state.update { it.copy(dirty = it.dirty - path) }
+    }
+
+    fun saveAll() {
+        syncActive()
+        val dirty = _state.value.dirty
+        if (dirty.isEmpty()) return
+        dirty.forEach { writeBuffer(it) }
+        _state.update { it.copy(dirty = emptySet()) }
+    }
+
+    /** Recarrega do disco um arquivo alterado por fora (ex.: pela IA). */
+    fun reloadFromDisk(file: File) {
+        val path = file.absolutePath
+        val s = _state.value
+        val index = s.tabs.indexOfFirst { it.absolutePath == path }
+        buffers.remove(path)
+        refreshTree()
+        if (index < 0) return
+        _state.update { it.copy(dirty = it.dirty - path) }
+        if (index == s.activeIndex) select(s.tabs, index) else buffers[path] = runCatching { file.readText() }.getOrDefault("")
+    }
+
+    /** Texto atual de um arquivo (do editor, se estiver aberto; senao do disco). */
+    fun currentText(file: File): String {
+        syncActive()
+        return buffers[file.absolutePath] ?: runCatching { file.readText() }.getOrDefault("")
+    }
+
+    // ---------- arvore e arquivos ----------
+
+    private fun treePreferenceKey(root: File, suffix: String): String =
+        "${runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)}::$suffix"
+
+    private fun loadTreeMode(root: File): ProjectFiles.TreeMode =
+        runCatching {
+            ProjectFiles.TreeMode.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "mode"), null) ?: ProjectFiles.TreeMode.PROJECT.name
+            )
+        }.getOrDefault(ProjectFiles.TreeMode.PROJECT)
+
+    private fun loadTreeSort(root: File, mode: ProjectFiles.TreeMode): ProjectFiles.TreeSort =
+        runCatching {
+            ProjectFiles.TreeSort.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "sort.${mode.name}"), null) ?: ProjectFiles.TreeSort.NAME.name
+            )
+        }.getOrDefault(ProjectFiles.TreeSort.NAME)
+
+    private fun loadTreeExpansion(root: File, mode: ProjectFiles.TreeMode): Set<String>? {
+        val stored = treePreferences.getStringSet(treePreferenceKey(root, "expanded.${mode.name}"), null)
+            ?: return null
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return emptySet()
+        return stored.mapNotNull { raw ->
+            runCatching { File(raw).canonicalFile }
+                .getOrNull()
+                ?.takeIf { it.toPath().startsWith(canonicalRoot.toPath()) && it.isDirectory }
+                ?.absolutePath
+        }.toSet()
+    }
+
+    private fun saveTreeExpansion(root: File, mode: ProjectFiles.TreeMode, expanded: Set<String>) {
+        treePreferences.edit()
+            .putStringSet(treePreferenceKey(root, "expanded.${mode.name}"), expanded.toSet())
+            .apply()
+    }
+
+    private fun defaultExpandedTree(root: File): Set<String> {
+        val sourceRoots = listOf(File(root, "src"), File(root, "app"), File(root, "app/src"))
+        return sourceRoots.filter { it.isDirectory }
+            .flatMap { source ->
+                source.walkTopDown()
+                    .onEnter { it == source || (it.name != "build" && !it.name.startsWith(".")) }
+                    .filter { it.isDirectory }
+                    .take(200)
+                    .map { it.absolutePath }
+                    .toList()
+            }.toSet()
+    }
+
+    fun setTreeMode(mode: ProjectFiles.TreeMode) {
+        val root = _state.value.project ?: return
+        if (_state.value.treeMode == mode) return
+        treePreferences.edit().putString(treePreferenceKey(root, "mode"), mode.name).apply()
+        val expanded = loadTreeExpansion(root, mode) ?: if (mode == ProjectFiles.TreeMode.PROJECT) {
+            defaultExpandedTree(root)
+        } else {
+            emptySet()
+        }
+        val sort = loadTreeSort(root, mode)
+        _state.update { current ->
+            if (current.project?.absolutePath == root.absolutePath) current.copy(treeMode = mode, treeSort = sort, expanded = expanded)
+            else current
+        }
+        refreshTree()
+    }
+
+    fun setTreeSort(sort: ProjectFiles.TreeSort) {
+        val current = _state.value
+        val root = current.project ?: return
+        if (current.treeSort == sort) return
+        treePreferences.edit().putString(treePreferenceKey(root, "sort.${current.treeMode.name}"), sort.name).apply()
+        _state.update { state ->
+            if (state.project?.absolutePath == root.absolutePath && state.treeMode == current.treeMode) state.copy(treeSort = sort)
+            else state
+        }
+        refreshTree()
+    }
+
+    fun refreshTree() {
+        _state.update { s ->
+            val root = s.project ?: return@update s
+            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded, s.treeMode, s.treeSort))
+        }
+    }
+
+    fun toggleFolder(dir: File) {
+        val current = _state.value
+        val root = current.project ?: return
+        val path = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+        val expanded = if (path in current.expanded) current.expanded - path else current.expanded + path
+        _state.update { it.copy(expanded = expanded) }
+        saveTreeExpansion(root, current.treeMode, expanded)
+        refreshTree()
+    }
+
+    /** Abre no explorador o módulo selecionado e todos os seus diretórios ancestrais. */
+    fun revealDirectory(directory: File) {
+        val current = _state.value
+        val root = current.project?.canonicalFile ?: return
+        val target = runCatching { directory.canonicalFile }.getOrNull() ?: return
+        if (!target.isDirectory || !target.toPath().startsWith(root.toPath())) return
+
+        val expanded = current.expanded.toMutableSet()
+        var cursor: File? = target
+        while (cursor != null && cursor.toPath().startsWith(root.toPath())) {
+            expanded += cursor.absolutePath
+            if (cursor == root) break
+            cursor = cursor.parentFile
+        }
+        _state.update { state ->
+            if (state.project?.canonicalFile == root) state.copy(expanded = expanded) else state
+        }
+        saveTreeExpansion(root, current.treeMode, expanded)
+        refreshTree()
+    }
+
+    /** Expand/collapse every directory in the selected tree view, with a bounded background traversal. */
+    fun setAllFoldersExpanded(expand: Boolean) {
+        val current = _state.value
+        val root = current.project ?: return
+        val mode = current.treeMode
+        if (!expand) {
+            _state.update { it.copy(expanded = emptySet()) }
+            saveTreeExpansion(root, mode, emptySet())
+            refreshTree()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val expanded = ProjectFiles.allDirectories(root, mode)
+            saveTreeExpansion(root, mode, expanded)
+            _state.update { latest ->
+                if (latest.project?.absolutePath == root.absolutePath && latest.treeMode == mode) {
+                    latest.copy(expanded = expanded)
+                } else latest
+            }
+            refreshTree()
+        }
+    }
+
+    private fun expand(dir: File) {
+        _state.update { it.copy(expanded = it.expanded + dir.absolutePath) }
+    }
+
+    /**
+     * Resolve a name relative to a selected tree folder. Both nested paths ("src/native/new") and
+     * ordinary names are accepted, but canonical-path checks keep creation inside the active project.
+     */
+    private fun nestedEntryTarget(parent: File, rawName: String): File? {
+        val projectRoot = _state.value.project?.canonicalFile ?: return null
+        val base = runCatching { parent.canonicalFile }.getOrNull() ?: return null
+        if (!base.isDirectory || !base.toPath().startsWith(projectRoot.toPath())) return null
+        val relative = rawName.trim().replace('\\', '/').trim('/')
+        if (relative.isEmpty()) return null
+        val segments = relative.split('/')
+        if (segments.any { !ProjectFiles.isValidEntryName(it) }) return null
+        val target = runCatching {
+            File(base, segments.joinToString(File.separator)).canonicalFile
+        }.getOrNull() ?: return null
+        return target.takeIf {
+            it.toPath().startsWith(base.toPath()) && it.toPath().startsWith(projectRoot.toPath())
+        }
+    }
+
+    /** Expande no explorador o caminho novo para o elemento recém-criado ficar visível. */
+    private fun expandCreatedPath(base: File, leaf: File) {
+        val root = runCatching { base.canonicalFile }.getOrNull() ?: return
+        var cursor = runCatching { leaf.canonicalFile }.getOrNull() ?: return
+        if (!cursor.toPath().startsWith(root.toPath())) return
+        while (cursor.toPath().startsWith(root.toPath())) {
+            expand(cursor)
+            if (cursor == root) break
+            cursor = cursor.parentFile ?: break
+        }
+        val current = _state.value
+        current.project?.let { saveTreeExpansion(it, current.treeMode, current.expanded) }
+    }
+
+    /**
+     * Starter content for common source/resource extensions. Java and Kotlin package names come from
+     * the destination path under src/java or src/kotlin, so nested names keep the package in sync.
+     */
+    private fun scaffoldNewFileContent(projectRoot: File, target: File): String {
+        val extension = target.extension.lowercase()
+        val typeName = target.nameWithoutExtension
+        val validType = typeName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))
+        fun packageUnder(sourceLanguage: String): String? = runCatching {
+            val layouts = when (sourceLanguage) {
+                "java" -> listOf(
+                    "src/java", "src/main/java", "src/test/java", "src/androidTest/java",
+                    "app/src/main/java", "app/src/test/java", "app/src/androidTest/java",
+                )
+                "kotlin" -> listOf(
+                    "src/kotlin", "src/main/kotlin", "src/test/kotlin", "src/androidTest/kotlin",
+                    "app/src/main/kotlin", "app/src/test/kotlin", "app/src/androidTest/kotlin",
+                )
+                else -> emptyList()
+            }
+            val declaredModuleRoots = runCatching {
+                BuildWorkspaceLoader.loadFromFile(File(projectRoot, BuildWorkspaceLoader.FILE_NAME))
+                    .modules.map { File(projectRoot, it.path) }
+            }.getOrDefault(emptyList())
+            val moduleRoots = (listOf(projectRoot) + declaredModuleRoots)
+                .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+            val parent = requireNotNull(target.parentFile).canonicalFile
+            val sourceRoot = moduleRoots
+                .flatMap { moduleRoot -> layouts.map { File(moduleRoot, it) } }
+                .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+                .filter { it.isDirectory && parent.toPath().startsWith(it.toPath()) }
+                .maxByOrNull { it.toPath().nameCount }
+                ?: return@runCatching null
+            sourceRoot.toPath().relativize(parent.toPath()).toString()
+                .split(File.separatorChar)
+                .filter { it.isNotBlank() }
+                .joinToString(".")
+        }.getOrNull()
+
+        return when (extension) {
+            "java" -> {
+                if (!validType) return ""
+                val packageName = packageUnder("java").orEmpty()
+                (if (packageName.isEmpty()) "" else "package $packageName;\\n\\n") +
+                    "public class $typeName {\\n}\\n"
+            }
+            "kt" -> {
+                if (!validType) return ""
+                val packageName = packageUnder("kotlin").orEmpty()
+                (if (packageName.isEmpty()) "" else "package $packageName\\n\\n") +
+                    "class $typeName {\\n}\\n"
+            }
+            "xml" -> "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<root>\\n</root>\\n"
+            "c" -> {
+                val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
+                "/* C source created by AMATCH STUDIO CODE. */\\nint ${symbol}_init(void) {\\n    return 0;\\n}\\n"
+            }
+            "cpp", "cc", "cxx" -> {
+                val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
+                "// C++ source created by AMATCH STUDIO CODE.\\nint ${symbol}_init() {\\n    return 0;\\n}\\n"
+            }
+            "h", "hpp" -> "#pragma once\\n\\n// Add shared declarations here.\\n"
+            else -> ""
+        }
+    }
+
+    fun createFile(parent: File, name: String): String? {
+        val target = nestedEntryTarget(parent, name)
+            ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
+        if (target.exists()) return "Já existe um item com esse nome."
+        return try {
+            val targetParent = target.parentFile ?: return "Pasta de destino inválida."
+            if (!targetParent.exists() && !targetParent.mkdirs()) return "Não foi possível criar as pastas intermédias."
+            if (!target.createNewFile()) return "Não foi possível criar o arquivo."
+            val starterContent = scaffoldNewFileContent(projectRoot = _state.value.project ?: return "Nenhum projeto está aberto.", target = target)
+            if (starterContent.isNotEmpty()) target.writeText(starterContent)
+            expandCreatedPath(parent, targetParent)
+            refreshTree()
+            openFile(target)
+            null
+        } catch (e: IOException) {
+            e.message ?: "Falha ao criar o arquivo."
+        }
+    }
+
+    fun createFolder(parent: File, name: String): String? {
+        val target = nestedEntryTarget(parent, name)
+            ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
+        if (target.exists()) return "Já existe um item com esse nome."
+        return try {
+            if (!target.mkdirs()) return "Não foi possível criar a pasta."
+            expandCreatedPath(parent, target)
+            refreshTree()
+            null
+        } catch (e: IOException) {
+            e.message ?: "Falha ao criar a pasta."
+        }
+    }
+
+    private fun remap(path: String, from: String, to: String): String =
+        if (path == from || path.startsWith(from + File.separator)) to + path.removePrefix(from) else path
+
+    /**
+     * Atualiza caminhos declarados no amatch.build.yaml depois de renomear/mover
+     * um módulo ou uma dependência local. Os caminhos do manifesto são relativos
+     * à raiz e usam sempre '/' independentemente da plataforma.
+     */
+    private fun remapBuildWorkspacePaths(from: File, to: File): String? {
+        val root = _state.value.project?.canonicalFile ?: return null
+        val oldRelative = runCatching { root.toPath().relativize(from.canonicalFile.toPath()).toString() }
+            .getOrElse { return "Não foi possível calcular o caminho antigo." }
+            .replace(File.separatorChar, '/')
+        val newRelative = runCatching { root.toPath().relativize(to.canonicalFile.toPath()).toString() }
+            .getOrElse { return "Não foi possível calcular o novo caminho." }
+            .replace(File.separatorChar, '/')
+        if (oldRelative.isBlank() || oldRelative == "." || newRelative.isBlank() || newRelative == ".") {
+            return "A raiz do workspace não pode ser renomeada ou movida."
+        }
+        val manifest = BuildWorkspaceLoader.fileFor(root)
+        if (!manifest.isFile) return null
+        return runCatching {
+            val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
+            fun remapRelative(value: String): String =
+                if (value == oldRelative || value.startsWith("$oldRelative/")) {
+                    newRelative + value.removePrefix(oldRelative)
+                } else value
+            val updated = workspace.copy(
+                modules = workspace.modules.map { module ->
+                    module.copy(
+                        path = remapRelative(module.path),
+                        dependencies = module.dependencies.map { dependency ->
+                            if (dependency.kind == BuildDependencyKind.FILE) {
+                                dependency.copy(notation = remapRelative(dependency.notation))
+                            } else dependency
+                        },
+                    )
+                },
+            )
+            BuildWorkspaceEditor.save(root, updated)
+        }.fold({ null }, { error ->
+            error.message ?: "Não foi possível atualizar os caminhos do workspace."
+        })
+    }
+
+    /** Impede apagar módulos ou ficheiros ainda referenciados pelo manifesto QBuild. */
+    private fun isReferencedByBuildWorkspace(file: File): Boolean {
+        val root = _state.value.project?.canonicalFile ?: return false
+        val target = runCatching { root.toPath().relativize(file.canonicalFile.toPath()).toString() }
+            .getOrNull()?.replace(File.separatorChar, '/') ?: return false
+        if (target.isBlank() || target == ".") return false
+        val manifest = BuildWorkspaceLoader.fileFor(root)
+        if (!manifest.isFile) return false
+        return runCatching {
+            val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
+            val referenced = workspace.modules.flatMap { module ->
+                listOf(module.path) + module.dependencies
+                    .filter { it.kind == BuildDependencyKind.FILE }
+                    .map { it.notation }
+            }
+            referenced.any { path ->
+                path == target || path.startsWith("$target/")
+            }
+        }.getOrDefault(false)
+    }
+
+    fun rename(file: File, newName: String): String? {
+        val clean = newName.trim()
+        if (!ProjectFiles.isValidEntryName(clean)) return "Nome inválido."
+        val target = File(file.parentFile, clean)
+        if (target.exists()) return "Já existe um item com esse nome."
+        syncActive()
+        saveAll()
+        if (!file.renameTo(target)) return "Não foi possível renomear."
+        val manifestError = remapBuildWorkspacePaths(file, target)
+        if (manifestError != null) {
+            target.renameTo(file)
+            return "Renomeação cancelada: $manifestError"
+        }
+        val from = file.absolutePath
+        val to = target.absolutePath
+        val s = _state.value
+        val activePathBefore = activePath()
+        val tabs = s.tabs.map { File(remap(it.absolutePath, from, to)) }
+        val moved = buffers.entries.associate { remap(it.key, from, to) to it.value }
+        buffers.clear()
+        buffers.putAll(moved)
+        val expanded = s.expanded.map { remap(it, from, to) }.toSet()
+        _state.update { it.copy(tabs = tabs, expanded = expanded, dirty = emptySet()) }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
+        refreshTree()
+        if (activePathBefore != null && s.activeIndex in tabs.indices) select(tabs, s.activeIndex)
+        return null
+    }
+
+    /**
+     * Move an entry to an existing project-relative directory. The canonical-path checks prevent
+     * escaping the workspace and prevent moving a directory into itself.
+     */
+    fun moveEntry(source: File, destinationRelativePath: String): String? {
+        val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
+        if (source.absolutePath != from.absolutePath) return "Operações em links simbólicos não são suportadas."
+        val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
+            ?: return "A pasta de destino não existe ou está fora do projeto."
+        if (from == root || !from.toPath().startsWith(root.toPath())) return "Não é permitido mover a raiz do projeto."
+        if (from.isDirectory && destination.toPath().startsWith(from.toPath())) {
+            return "Não podes mover uma pasta para dentro dela própria."
+        }
+        val target = File(destination, from.name)
+        if (target.exists()) return "Já existe um item com o nome '${from.name}' no destino."
+        syncActive()
+        saveAll()
+        if (!from.renameTo(target)) return "Não foi possível mover o item para o destino."
+        val manifestError = remapBuildWorkspacePaths(from, target)
+        if (manifestError != null) {
+            target.renameTo(from)
+            return "Movimentação cancelada: $manifestError"
+        }
+        remapWorkspaceReferences(from, target)
+        refreshTree()
+        return null
+    }
+
+    /** Copy a file or directory recursively, without following links outside the project. */
+    fun copyEntry(source: File, destinationRelativePath: String): String? {
+        val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
+        val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
+            ?: return "A pasta de destino não existe ou está fora do projeto."
+        if (from == root || !from.toPath().startsWith(root.toPath())) return "Origem fora do projeto."
+        if (from.isDirectory && destination.toPath().startsWith(from.toPath())) {
+            return "Não podes copiar uma pasta para dentro dela própria."
+        }
+        val target = File(destination, from.name)
+        if (target.exists()) return "Já existe um item chamado '${target.name}' no destino."
+        return try {
+            copyWorkspaceEntry(from, target, root, HashSet())
+            refreshTree()
+            null
+        } catch (error: Exception) {
+            target.deleteRecursively()
+            error.message ?: "Não foi possível copiar o item."
+        }
+    }
+
+    private fun resolveWorkspaceDirectory(root: File, relativePath: String): File? {
+        val clean = relativePath.trim().replace('\\', '/').trim('/')
+        val candidate = if (clean.isEmpty() || clean == ".") root else File(root, clean)
+        val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        return canonical.takeIf { it.isDirectory && it.toPath().startsWith(root.toPath()) }
+    }
+
+    private fun copyWorkspaceEntry(source: File, target: File, root: File, visitedDirectories: MutableSet<String>) {
+        val canonical = source.canonicalFile
+        check(canonical.toPath().startsWith(root.toPath())) { "A cópia encontrou um caminho fora do projeto." }
+        if (canonical.isDirectory) {
+            check(visitedDirectories.add(canonical.path)) { "A cópia encontrou um ciclo de diretórios." }
+            check(target.mkdirs() || target.isDirectory) { "Não foi possível criar a pasta '${target.name}'." }
+            canonical.listFiles()?.forEach { child ->
+                copyWorkspaceEntry(child, File(target, child.name), root, visitedDirectories)
+            }
+        } else {
+            canonical.copyTo(target, overwrite = false)
+        }
+    }
+
+    private fun remapWorkspaceReferences(from: File, to: File) {
+        val oldPath = from.absolutePath
+        val newPath = to.absolutePath
+        val current = _state.value
+        val activeBefore = activePath()
+        val tabs = current.tabs.map { File(remap(it.absolutePath, oldPath, newPath)) }
+        val remappedBuffers = buffers.entries.associate { remap(it.key, oldPath, newPath) to it.value }
+        buffers.clear()
+        buffers.putAll(remappedBuffers)
+        val expanded = current.expanded.map { remap(it, oldPath, newPath) }.toSet()
+        _state.update { it.copy(tabs = tabs, expanded = expanded, dirty = emptySet()) }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
+        if (activeBefore != null && current.activeIndex in tabs.indices) select(tabs, current.activeIndex)
+    }
+
+    fun delete(file: File) {
+        if (isReferencedByBuildWorkspace(file)) {
+            notify("Este item é usado por um módulo ou dependência QBuild. Remove primeiro a referência em Módulos e dependências.")
+            return
+        }
+        syncActive()
+        val path = file.absolutePath
+        val s = _state.value
+        val doomed = s.tabs.filter { it.absolutePath == path || it.absolutePath.startsWith(path + File.separator) }
+        doomed.forEach { buffers.remove(it.absolutePath) }
+        val tabs = s.tabs - doomed.toSet()
+        val activeFile = s.activeFile
+        val keepActive = activeFile != null && activeFile !in doomed
+        val expanded = s.expanded.filterNot { expandedPath ->
+            expandedPath == path || expandedPath.startsWith(path + File.separator)
+        }.toSet()
+        _state.update { st ->
+            st.copy(
+                tabs = tabs,
+                expanded = expanded,
+                dirty = st.dirty.filterNot { d -> doomed.any { it.absolutePath == d } }.toSet(),
+                activeIndex = if (keepActive) tabs.indexOf(activeFile) else if (tabs.isEmpty()) -1 else 0,
+                editorRevision = st.editorRevision + 1,
+            )
+        }
+        _state.value.project?.let { saveTreeExpansion(it, _state.value.treeMode, expanded) }
+        if (tabs.isNotEmpty() && !keepActive) select(tabs, 0) else if (tabs.isEmpty()) _state.update { it.copy(activeText = "") }
+        viewModelScope.launch(Dispatchers.IO) {
+            file.deleteRecursively()
+            refreshTree()
+        }
+    }
+
+    // ---------- busca ----------
+
+    fun loadFileIndex() {
+        val root = _state.value.project ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val files = ProjectFiles.allTextFiles(root).sortedBy { it.path.lowercase() }
+            _state.update { it.copy(fileIndex = files) }
+        }
+    }
+
+    fun findInFiles(query: String) {
+        searchJob?.cancel()
+        _state.update { it.copy(findQuery = query) }
+        val root = _state.value.project ?: return
+        if (query.length < 2) {
+            _state.update { it.copy(findHits = emptyList()) }
+            return
+        }
+        syncActive()
+        saveAll()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            val hits = ProjectFiles.search(root, query)
+            _state.update { if (it.findQuery == query) it.copy(findHits = hits) else it }
+        }
+    }
+
+    // ---------- build ----------
+
+    fun build(variant: BuildVariant, installAfter: Boolean) {
+        val project = _state.value.project ?: return
+        if (_state.value.build is BuildPanelState.Running) return
+        saveAll()
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Running("Preparando", variant),
+                buildSteps = emptyList(),
+                buildLogPath = buildLogFile.absolutePath,
+            )
+        }
+        appendBuildLog("INFO", "===== ${variant.title} build: ${project.name} =====")
+        val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
+        viewModelScope.launch(Dispatchers.IO) {
+            val outcome = builder.build(
+                projectDir = project,
+                variant = variant,
+                signing = signing,
+                onOutput = ::onBuildOutput,
+                onStage = { stage ->
+                    appendBuildLog("STAGE", stage)
+                    _state.update { current ->
+                        val build = current.build
+                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
+                    }
+                },
+            )
+            appendBuildLog(
+                if (outcome.succeeded) "SUCCESS" else "ERROR",
+                outcome.summary + " (${outcome.durationMs} ms)",
+            )
+            _state.update {
+                it.copy(
+                    build = BuildPanelState.Done(outcome, variant, installAfter && outcome.succeeded),
+                    lastApk = outcome.apk ?: it.lastApk,
+                )
+            }
+        }
+    }
+
+    /**
+     * Build chamado pelo agente sem instalação automática. Devolve o resultado real e o log
+     * limitado para que o modelo possa diagnosticar falhas e continuar a tarefa.
+     */
+    suspend fun buildForAgent(variantName: String): String {
+        val variant = when (variantName.trim().lowercase()) {
+            "release" -> BuildVariant.RELEASE
+            "debug", "" -> BuildVariant.DEBUG
+            else -> return "Erro: variante inválida. Usa debug ou release."
+        }
+        val project = _state.value.project ?: return "Erro: nenhum projeto está aberto."
+        if (_state.value.build is BuildPanelState.Running) return "Erro: já existe uma compilação em execução."
+        saveAll()
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Running("Preparando", variant),
+                buildSteps = emptyList(),
+                buildLogPath = buildLogFile.absolutePath,
+            )
+        }
+        appendBuildLog("INFO", "===== \${variant.title} build iniciado pelo agente: \${project.name} =====")
+        val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
+        val outcome = withContext(Dispatchers.IO) {
+            builder.build(
+                projectDir = project,
+                variant = variant,
+                signing = signing,
+                onOutput = ::onBuildOutput,
+                onStage = { stage ->
+                    appendBuildLog("STAGE", stage)
+                    _state.update { current ->
+                        val build = current.build
+                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
+                    }
+                },
+            )
+        }
+        appendBuildLog(
+            if (outcome.succeeded) "SUCCESS" else "ERROR",
+            outcome.summary + " (\${outcome.durationMs} ms)",
+        )
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Done(outcome, variant, false),
+                lastApk = outcome.apk ?: it.lastApk,
+            )
+        }
+        return buildString {
+            append(if (outcome.succeeded) "BUILD CONCLUÍDO: " else "BUILD FALHOU: ")
+            append(outcome.summary)
+            outcome.apk?.let { append("\\nAPK gerado: ").append(it.absolutePath) }
+            if (outcome.fullLog.isNotBlank()) {
+                append("\\n\\nLOG DO BUILD:\\n")
+                append(outcome.fullLog.takeLast(12_000))
+            }
+        }
+    }
+
+    fun consumeInstall() {
+        _state.update {
+            val current = it.build
+            if (current is BuildPanelState.Done && current.autoInstall) it.copy(build = current.copy(autoInstall = false)) else it
+        }
+    }
+
+    // ---------- avisos ----------
+
+    fun notify(message: String) {
+        _state.update { it.copy(notice = message) }
+    }
+
+    fun dismissNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+}

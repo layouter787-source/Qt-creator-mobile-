@@ -1,4 +1,4 @@
-# AMATCH Studio Code — fases 4, 5 e 6
+# AMATCH STUDIO CODE — fases 4, 5 e 6
 
 Este documento é o registo de implementação. Uma funcionalidade só passa a concluída depois de existir implementação utilizável e validação no Android; uma tela ou deteção de binário não contam como implementação completa.
 
@@ -15,7 +15,7 @@ Este documento é o registo de implementação. Uma funcionalidade só passa a c
 - Sessão LLDB interativa em PTY para um binário dentro do workspace, após validar o caminho e o executável. O utilizador pode usar comandos LLDB para breakpoints, execução, stepping, variáveis e stack trace.
 
 ### Limites explícitos
-- O Logcat está filtrado para o PID do próprio AMATCH Studio Code. Android normalmente restringe a leitura de logs de outras aplicações.
+- O Logcat está filtrado para o PID do próprio AMATCH STUDIO CODE. Android normalmente restringe a leitura de logs de outras aplicações.
 - Attach a processos externos não é garantido: depende de debuggable, permissões e regras ptrace do Android. A sessão LLDB implementada é para binários do workspace, não um depurador universal de qualquer processo.
 - A gestão instalada verifica a plataforma Android atualmente empacotada (API 36) e as toolchains privadas. Não há ainda um gestor multi-versão de plataformas Android, licenças SDK e side-by-side NDK.
 - Git Merge/Rebase e um gestor próprio de credenciais/SSH ainda não foram implementados. Push/Pull usam os helpers e credenciais Git já configurados no aparelho.
@@ -60,4 +60,4 @@ Este documento é o registo de implementação. Uma funcionalidade só passa a c
 2. Executar testes unitários e instrumentados relevantes.
 3. Validar no Android real; CI não substitui teste de dispositivo.
 4. Não apresentar como concluída uma função que apenas tenha interface, deteção ou placeholder.
-5. Preservar applicationId=com.qtcm até existir um plano de migração de dados e assinatura.
+5. O applicationId atual é `com.amatch`; mantê-lo estável após publicar, pois uma mudança futura exige migração de dados e assinatura.

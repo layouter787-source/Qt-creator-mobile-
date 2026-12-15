@@ -13,10 +13,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
-        android:name=".QtcmApp"
+        android:name=".AmatchStudioCodeApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="AMATCH Studio Code"
+        android:label="AMATCH STUDIO CODE"
         android:allowBackup="true"
         android:allowNativeHeapPointerTagging="false"
         android:supportsRtl="true"

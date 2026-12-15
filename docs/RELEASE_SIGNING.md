@@ -19,12 +19,12 @@ Crie a chave num computador ou ambiente local de confiança. Não a gere dentro 
 
 ~~~sh
 keytool -genkeypair -v \
-  -keystore qtcm-release.jks \
-  -alias qtcm-release \
+  -keystore amatch-release.jks \
+  -alias amatch-release \
   -keyalg RSA -keysize 4096 -validity 10000
 ~~~
 
-Guarde com segurança o ficheiro **qtcm-release.jks**, a palavra-passe do keystore, o alias e a palavra-passe da chave. Faça uma cópia de segurança offline. Perder a chave pode impedir atualizações futuras da aplicação assinadas com a mesma identidade.
+Guarde com segurança o ficheiro **amatch-release.jks**, a palavra-passe do keystore, o alias e a palavra-passe da chave. Faça uma cópia de segurança offline. Perder a chave pode impedir atualizações futuras da aplicação assinadas com a mesma identidade.
 
 ## 3. Configurar os GitHub Actions Secrets
 
@@ -34,14 +34,14 @@ No repositório, abra **Settings → Secrets and variables → Actions → New r
 |---|---|
 | RELEASE_KEYSTORE_BASE64 | Keystore codificado em Base64 |
 | RELEASE_STORE_PASSWORD | Palavra-passe do keystore |
-| RELEASE_KEY_ALIAS | Alias, por exemplo qtcm-release |
+| RELEASE_KEY_ALIAS | Alias, por exemplo amatch-release |
 | RELEASE_KEY_PASSWORD | Palavra-passe da chave |
 
 Para gerar o valor Base64 sem quebras de linha:
 
-- Linux: **base64 -w 0 qtcm-release.jks**
-- macOS: **base64 < qtcm-release.jks | tr -d '\n'**
-- Termux: **base64 -w 0 qtcm-release.jks**
+- Linux: **base64 -w 0 amatch-release.jks**
+- macOS: **base64 < amatch-release.jks | tr -d '\n'**
+- Termux: **base64 -w 0 amatch-release.jks**
 
 Copie o resultado diretamente para o secret **RELEASE_KEYSTORE_BASE64**. Nunca publique o Base64, as palavras-passe ou o keystore em issues, commits ou mensagens.
 

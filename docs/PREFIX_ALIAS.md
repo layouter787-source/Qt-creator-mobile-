@@ -1,4 +1,4 @@
-# Alias curto do prefixo do Termux (por que o applicationId e `com.qtcm`)
+# Alias curto do prefixo do Termux (por que o applicationId e `com.amatch`)
 
 ## O problema
 
@@ -26,8 +26,8 @@ Para caber:
     "/data/data/" (11) + applicationId + "/files/usr" (10) <= 31
     => applicationId com no maximo 10 caracteres
 
-Por isso o `applicationId` e **`com.qtcm`** (8 caracteres). O codigo continua nos
-pacotes `com.qtcreatormobile.app.*` (o `namespace` e independente do `applicationId`).
+Por isso o `applicationId` e **`com.amatch`** (10 caracteres). O codigo continua nos
+pacotes `com.amatchstudio.code.*` (o `namespace` e independente do `applicationId`).
 
 ## Consequencias
 

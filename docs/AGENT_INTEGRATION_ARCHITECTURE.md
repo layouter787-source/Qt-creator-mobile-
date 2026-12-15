@@ -1,4 +1,4 @@
-# Agentes de IA e TUI — Qt Creator Mobile
+# Agentes de IA e TUI — AMATCH STUDIO CODE
 
 Estado: primeira camada de integração local e arquitetura de produção. A disponibilidade real de cada CLI depende do sistema operativo, da ABI, da autenticação e das políticas do fornecedor.
 
@@ -6,7 +6,7 @@ Estado: primeira camada de integração local e arquitetura de produção. A dis
 
 O Chat da IDE e o Terminal não têm de usar o mesmo agente:
 
-- Chat da IDE: agente integrado na aplicação através do cliente/API configurado em Definições. Usa as ferramentas de workspace e build disponibilizadas pelo Qt Creator Mobile.
+- Chat da IDE: agente integrado na aplicação através do cliente/API configurado em Definições. Usa as ferramentas de workspace e build disponibilizadas pelo AMATCH STUDIO CODE.
 - Terminal/TUI: interface própria para iniciar agentes oficiais externos, como Codex CLI, Claude Code e Antigravity CLI, quando os executáveis estiverem instalados num ambiente compatível.
 - Shell: terminal tradicional, independente da TUI.
 - Workspace: Chat, Terminal e agentes externos trabalham nos mesmos ficheiros e projetos.
@@ -15,7 +15,7 @@ Uma chamada direta à API Anthropic não é o Claude Code. Usar um modelo OpenAI
 
 ## 2. TUI móvel
 
-A TUI do Qt Creator Mobile é uma interface própria. Apresenta:
+A TUI do AMATCH STUDIO CODE é uma interface própria. Apresenta:
 - seleção de agente;
 - deteção do executável;
 - projeto/diretório de trabalho;
@@ -25,7 +25,7 @@ A TUI do Qt Creator Mobile é uma interface própria. Apresenta:
 - envio de instruções e cancelamento;
 - registo persistente para transferência de contexto.
 
-A TUI não imita nem substitui o motor de cada fornecedor. O modo headless do QTCM recolhe eventos e apresenta a saída do processo. O modo TUI nativo abre o CLI original dentro do PTY/emulador VT do QTCM, preservando o fluxo interativo, os atalhos e os diálogos do fornecedor sempre que a implementação do terminal for compatível.
+A TUI não imita nem substitui o motor de cada fornecedor. O modo headless do amatch recolhe eventos e apresenta a saída do processo. O modo TUI nativo abre o CLI original dentro do PTY/emulador VT do amatch, preservando o fluxo interativo, os atalhos e os diálogos do fornecedor sempre que a implementação do terminal for compatível.
 
 ## 3. Adaptadores
 
@@ -35,7 +35,7 @@ A TUI não imita nem substitui o motor de cada fornecedor. O modo headless do QT
 | Claude Code | claude -p --output-format stream-json e TUI via claude | Agent SDK / transporte stream-json bidirecional |
 | Antigravity CLI | agy -p e TUI via agy | agy acp / Agent Client Protocol |
 
-Cada fornecedor mantém o seu motor, autenticação, modelo, ferramentas, permissões e histórico. O Qt Creator Mobile deteta os executáveis e invoca os modos oficiais documentados; não tenta reimplementar os agentes.
+Cada fornecedor mantém o seu motor, autenticação, modelo, ferramentas, permissões e histórico. O AMATCH STUDIO CODE deteta os executáveis e invoca os modos oficiais documentados; não tenta reimplementar os agentes.
 
 O adaptador deve conservar os mecanismos de segurança do fornecedor. Não usar flags que desativem sandbox ou aprovações. A existência do executável não prova que está autenticado nem que a ABI é compatível.
 
@@ -51,7 +51,7 @@ O backend remoto ainda não está implementado. Requer serviço, autenticação,
 
 ## 5. Continuidade entre fornecedores
 
-As sessões privadas de Codex, Claude Code e Antigravity não são intercambiáveis. O QTCM conserva um registo neutro com:
+As sessões privadas de Codex, Claude Code e Antigravity não são intercambiáveis. O amatch conserva um registo neutro com:
 - objetivo e instruções do utilizador;
 - agente anterior e IDs de sessão conhecidos;
 - eventos e ferramentas reportadas;
@@ -77,14 +77,14 @@ O contexto não é uma fusão de sessões privadas. É um checkpoint operacional
 - Respeitar as permissões do ambiente onde o CLI está instalado.
 - Cancelar e terminar o processo quando o utilizador interrompe a tarefa.
 - Limitar a saída guardada e o histórico.
-- A autenticação pertence ao fluxo oficial do fornecedor; a UI QTCM não recolhe passwords dos agentes.
+- A autenticação pertence ao fluxo oficial do fornecedor; a UI amatch não recolhe passwords dos agentes.
 
 ## 8. Limitações atuais
 
 Implementado nesta alteração:
 - catálogo Codex / Claude Code / Antigravity;
 - deteção de executáveis locais;
-- TUI QTCM no Terminal global e no Terminal de projeto;
+- TUI amatch no Terminal global e no Terminal de projeto;
 - invocação headless dos CLIs;
 - lançamento das TUIs originais Codex, Claude Code e Antigravity dentro de uma sessão PTY Android;
 - recolha de stdout/stderr no modo headless;
@@ -105,7 +105,7 @@ Ainda não concluído:
 - confirmação da ABI e autenticação em dispositivos Android reais;
 - testes de CI e instrumentados após estas alterações.
 
-A primeira integração usa processos CLI não interativos. A TUI QTCM não é ainda uma consola PTY que execute a TUI nativa do fornecedor dentro de si.
+A primeira integração usa processos CLI não interativos. A TUI amatch não é ainda uma consola PTY que execute a TUI nativa do fornecedor dentro de si.
 
 ## 9. Critérios de aceitação
 

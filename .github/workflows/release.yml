@@ -72,7 +72,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="$RUNNER_TEMP/qtcm-release.jks"
+          KEYSTORE_PATH="$RUNNER_TEMP/amatch-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           {
@@ -133,7 +133,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: qt-creator-mobile-debug-apk
+          name: amatch-studio-code-debug-apk
           if-no-files-found: error
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
@@ -141,7 +141,7 @@ jobs:
       - name: Upload signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: qt-creator-mobile-release-apk
+          name: amatch-studio-code-release-apk
           if-no-files-found: error
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
@@ -149,7 +149,7 @@ jobs:
       - name: Upload signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: qt-creator-mobile-release-aab
+          name: amatch-studio-code-release-aab
           if-no-files-found: error
           path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 30

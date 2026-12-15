@@ -21,7 +21,7 @@
 #include <unistd.h>
 #include <unordered_map>
 
-namespace qtcm::pty {
+namespace amatch::pty {
 namespace {
 
 void closeFd(int& fd) {
@@ -495,4 +495,4 @@ size_t liveSessionCount() {
     return gSessions.size();
 }
 
-}  // namespace qtcm::pty
+}  // namespace amatch::pty

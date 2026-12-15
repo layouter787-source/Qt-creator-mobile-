@@ -1,4 +1,4 @@
-# QT Creator Mobile
+# AMATCH STUDIO CODE
 
 IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O app prepara toolchains reais no dispositivo e oferece projetos locais com modelos iniciais, explorador de arquivos e editor de código.
 
@@ -6,7 +6,7 @@ IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O ap
 
 - Setup obrigatório de C/C++, JDK e ferramentas Android com progresso.
 - Tela de projetos locais com modelos C++ NativeActivity, Kotlin Views e Java Views.
-- Arquivo `qtcm.project.yaml` criado para cada projeto.
+- Arquivo `amatch.project.yaml` criado para cada projeto.
 - Explorador dos arquivos do projeto e editor de texto com salvamento local, desfazer/refazer e localizar/substituir.
 - Build no dispositivo: APKs debug simples com fontes C/C++, Java ou Kotlin; padrões glob são expandidos no build.
 - Instalação do APK gerado a partir do app.

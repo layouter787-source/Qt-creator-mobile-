@@ -2,7 +2,7 @@
 
 ## O problema
 
-O QT Creator Mobile baixa programas (clang, aapt2, java...) para a pasta de
+O AMATCH STUDIO CODE baixa programas (clang, aapt2, java...) para a pasta de
 dados do proprio app e os EXECUTA la. Desde o **Android 10 (API 29)**, o Android
 bloqueia (SELinux) a execucao de arquivos da pasta de dados de apps que declaram
 `targetSdk >= 29` - o erro e "permission denied" ao tentar rodar o binario.
@@ -31,7 +31,7 @@ build falharia na hora de executar o clang.
   (ex.: pagamento no site + chave de ativacao) ou uma loja alternativa com cobranca propria.
 - O Android 14+ ainda instala apps com `targetSdk 28` (so bloqueia abaixo de 23),
   mostrando um aviso de que o app foi feito para uma versao antiga.
-- Os apps que o QT Creator Mobile GERA (como o exemplo `HelloNative`) sao
+- Os apps que o AMATCH STUDIO CODE GERA (como o exemplo `HelloNative`) sao
   independentes: cada um declara o seu proprio `targetSdk`.
 
 ## Ainda nao verificado em aparelho real

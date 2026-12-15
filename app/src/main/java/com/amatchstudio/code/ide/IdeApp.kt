@@ -1,0 +1,235 @@
+package com.amatchstudio.code.ide
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
+import com.amatchstudio.code.ai.AiProvidersScreen
+import com.amatchstudio.code.ai.AiViewModel
+import com.amatchstudio.code.toolchain.ToolchainManagerScreen
+import com.amatchstudio.code.toolchain.ToolchainViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
+
+fun installApk(context: Context, apk: File) {
+    if (!apk.isFile || !apk.canRead() || apk.length() == 0L) {
+        Toast.makeText(context, "O APK não existe, está vazio ou não pode ser lido.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    val packageManager = context.packageManager
+    val archive = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageArchiveInfo(
+                apk.absolutePath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES)
+        }
+    } catch (error: Exception) {
+        null
+    }
+    if (archive == null) {
+        Toast.makeText(context, "O PackageManager não consegue ler este APK. O pacote não será enviado para instalação.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val minSdk = archive.applicationInfo?.minSdkVersion ?: 1
+    if (Build.VERSION.SDK_INT < minSdk) {
+        Toast.makeText(context, "Este APK exige Android API $minSdk; este aparelho usa API ${Build.VERSION.SDK_INT}.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+        Toast.makeText(context, "Permite a instalação de aplicações a partir do AMATCH STUDIO CODE e tenta novamente.", Toast.LENGTH_LONG).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure {
+            Toast.makeText(context, "Não foi possível abrir as permissões de instalação: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+        return
+    }
+
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val installer = packageManager.packageInstaller
+        var sessionId: Int? = null
+        try {
+            val parameters = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(archive.packageName)
+                setSize(apk.length())
+            }
+            val createdSessionId = installer.createSession(parameters)
+            sessionId = createdSessionId
+            installer.openSession(createdSessionId).use { session ->
+                session.openWrite("base.apk", 0L, apk.length()).use { output ->
+                    apk.inputStream().buffered().use { input -> input.copyTo(output) }
+                    session.fsync(output)
+                }
+
+                val statusIntent = Intent(context, ApkInstallStatusReceiver::class.java).apply {
+                    action = "${context.packageName}.APK_INSTALL_STATUS"
+                }
+                val mutableFlag = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                val statusPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    createdSessionId,
+                    statusIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
+                )
+                session.commit(statusPendingIntent.intentSender)
+            }
+        } catch (error: Exception) {
+            sessionId?.let { id -> runCatching { installer.abandonSession(id) } }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    "Não foi possível iniciar a instalação: ${error.message ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+}
+
+fun shareApk(context: Context, apk: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "application/vnd.android.package-archive"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, "Compartilhar APK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+fun copyToClipboard(context: Context, label: String, text: String) {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    manager.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "Copiado", Toast.LENGTH_SHORT).show()
+}
+
+/** Raiz da IDE: Home -> Workspace, com Configuracoes (hub e subtelas) por cima. */
+@Composable
+fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val editorSettings by viewModel.settings.editor.collectAsStateWithLifecycle()
+    val appearance by viewModel.settings.appearance.collectAsStateWithLifecycle()
+    val keystoreViewModel: KeystoreViewModel = viewModel()
+    val aiViewModel: AiViewModel = viewModel()
+    val toolchainViewModel: ToolchainViewModel = viewModel()
+    val aiState by aiViewModel.state.collectAsStateWithLifecycle()
+    // Rota de configuracoes: null = fechado; "hub" = menu; demais = subtelas.
+    var route by remember { mutableStateOf<String?>(null) }
+    var homeTab by remember { mutableStateOf("projects") }
+    val context = LocalContext.current
+    val projectsRoot = remember(context) {
+        File(context.filesDir, "projects").apply { mkdirs() }
+    }
+
+    LaunchedEffect(Unit) {
+        val store = KeystoreStore(context)
+        viewModel.signingProvider = { store.selectedSpec() }
+    }
+
+    LaunchedEffect(state.notice) {
+        state.notice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.dismissNotice()
+        }
+    }
+
+    // Instalacao automatica depois de um build "Executar" bem-sucedido.
+    LaunchedEffect(state.build) {
+        val build = state.build
+        if (build is BuildPanelState.Done && build.autoInstall && build.outcome.apk != null) {
+            viewModel.consumeInstall()
+            installApk(context, build.outcome.apk)
+        }
+    }
+
+    val current = route
+    when {
+        current != null -> {
+            val back: () -> Unit = { route = if (current == "hub") null else "hub" }
+            BackHandler(onBack = back)
+            when (current) {
+                "appearance" -> AppearanceScreen(appearance, viewModel.settings::updateAppearance, back)
+                "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
+                "keystore" -> KeystoreScreen(keystoreViewModel, back)
+                "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back)
+                "devtools" -> DeveloperToolsScreen(
+                    project = state.project,
+                    logcatEntries = state.logcatEntries,
+                    logcatStatus = state.logcatStatus,
+                    logcatRunning = state.logcatRunning,
+                    onStartLogcat = viewModel::startLogcat,
+                    onStopLogcat = viewModel::stopLogcat,
+                    onClearLogcat = viewModel::clearLogcat,
+                    onOpenSdkManager = { route = "toolchains" },
+                    onBack = back,
+                )
+                "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
+                "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
+                "about" -> AboutScreen(back)
+                else -> SettingsHub(onNavigate = { route = it }, onBack = { route = null })
+            }
+        }
+        state.project != null -> {
+            BackHandler { viewModel.closeProject() }
+            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings, onSettings = { route = "hub" })
+        }
+        homeTab == "terminal" -> GlobalTerminalScreen(
+            projectsRoot = projectsRoot,
+            onProjects = {
+                homeTab = "projects"
+                viewModel.refreshProjects()
+            },
+            onSettings = { route = "hub" },
+            onWorkspaceChanged = viewModel::refreshProjects,
+            onOpenProject = { directory ->
+                val manifest = com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(directory)
+                if (manifest.isFile) viewModel.openProject(directory)
+                else Toast.makeText(context, "Esta pasta não contém um projeto AMATCH STUDIO CODE válido.", Toast.LENGTH_LONG).show()
+            },
+        )
+        else -> IdeHomeScreen(
+            state = state,
+            onOpen = { viewModel.openProject(it.dir) },
+            onDelete = viewModel::deleteProject,
+            onCreate = viewModel::createProject,
+            suggestPackage = viewModel::suggestPackage,
+            onSettings = { route = "hub" },
+            onTerminal = {
+                homeTab = "terminal"
+                viewModel.refreshProjects()
+            },
+            onRefresh = viewModel::refreshProjects,
+            onSetIcon = viewModel::setProjectIcon,
+        )
+    }
+}

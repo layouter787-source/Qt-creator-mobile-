@@ -10,9 +10,9 @@
 
 #ifdef __ANDROID__
 #include <android/log.h>
-#define QTCM_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "qtcm_pty", __VA_ARGS__)
+#define amatch_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "amatch_pty", __VA_ARGS__)
 #else
-#define QTCM_LOGE(...) ((void)0)
+#define amatch_LOGE(...) ((void)0)
 #endif
 
 #include "pty_core.h"
@@ -35,7 +35,7 @@ void setLastError(const std::string& message) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_spawn(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_spawn(
         JNIEnv* env, jclass, jstring workingDirectory, jobjectArray environment,
         jint rows, jint columns) {
     setLastError("");
@@ -72,19 +72,19 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_spawn(
         }
     }
 
-    qtcm::pty::SpawnFailure failure;
-    const int64_t handle = qtcm::pty::spawn(cwd, variables, shell, rows, columns, &failure);
-    if (handle == qtcm::pty::kInvalidHandle) {
+    amatch::pty::SpawnFailure failure;
+    const int64_t handle = amatch::pty::spawn(cwd, variables, shell, rows, columns, &failure);
+    if (handle == amatch::pty::kInvalidHandle) {
         const std::string description = failure.describe();
         setLastError(description);
-        QTCM_LOGE("spawn falhou: %s", description.c_str());
+        amatch_LOGE("spawn falhou: %s", description.c_str());
         return 0;
     }
     return static_cast<jlong>(handle);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_lastSpawnError(JNIEnv* env, jclass) {
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_lastSpawnError(JNIEnv* env, jclass) {
     std::string message;
     {
         std::lock_guard<std::mutex> lock(gErrorMutex);
@@ -94,7 +94,7 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_lastSpawnError(JNIEnv* env, j
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_read(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_read(
         JNIEnv* env, jclass, jlong rawHandle, jbyteArray output, jint timeoutMillis) {
     if (output == nullptr) return -1;
     const jsize capacity = env->GetArrayLength(output);
@@ -106,7 +106,7 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_read(
     const int size = std::min<int>(capacity, kMaxReadBytes);
     buffer.resize(static_cast<size_t>(size));
 
-    const int result = qtcm::pty::read(static_cast<int64_t>(rawHandle), buffer.data(), size, timeoutMillis);
+    const int result = amatch::pty::read(static_cast<int64_t>(rawHandle), buffer.data(), size, timeoutMillis);
     if (result > 0) {
         env->SetByteArrayRegion(output, 0, result, reinterpret_cast<const jbyte*>(buffer.data()));
     }
@@ -114,7 +114,7 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_read(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_write(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_write(
         JNIEnv* env, jclass, jlong rawHandle, jbyteArray input, jint offset, jint length) {
     if (input == nullptr) return -1;
     const jsize size = env->GetArrayLength(input);
@@ -125,36 +125,36 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_write(
     env->GetByteArrayRegion(input, offset, length, reinterpret_cast<jbyte*>(copy.data()));
     if (env->ExceptionCheck()) return -1;
 
-    return qtcm::pty::write(static_cast<int64_t>(rawHandle), copy.data(), length, kWriteSliceMillis);
+    return amatch::pty::write(static_cast<int64_t>(rawHandle), copy.data(), length, kWriteSliceMillis);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_currentDirectory(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_currentDirectory(
         JNIEnv* env, jclass, jlong rawHandle) {
-    const std::string path = qtcm::pty::currentDirectory(static_cast<int64_t>(rawHandle));
+    const std::string path = amatch::pty::currentDirectory(static_cast<int64_t>(rawHandle));
     return env->NewStringUTF(path.c_str());
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_resize(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_resize(
         JNIEnv*, jclass, jlong rawHandle, jint rows, jint columns) {
-    return qtcm::pty::resize(static_cast<int64_t>(rawHandle), rows, columns);
+    return amatch::pty::resize(static_cast<int64_t>(rawHandle), rows, columns);
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_sendSignal(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_sendSignal(
         JNIEnv*, jclass, jlong rawHandle, jint signalNumber) {
-    return qtcm::pty::sendSignal(static_cast<int64_t>(rawHandle), signalNumber);
+    return amatch::pty::sendSignal(static_cast<int64_t>(rawHandle), signalNumber);
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_waitForExit(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_waitForExit(
         JNIEnv*, jclass, jlong rawHandle, jint timeoutMillis) {
-    return qtcm::pty::waitForExit(static_cast<int64_t>(rawHandle), timeoutMillis);
+    return amatch::pty::waitForExit(static_cast<int64_t>(rawHandle), timeoutMillis);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_close(
+Java_com_amatchstudio_code_ide_TerminalPtyBridge_close(
         JNIEnv*, jclass, jlong rawHandle) {
-    qtcm::pty::close(static_cast<int64_t>(rawHandle));
+    amatch::pty::close(static_cast<int64_t>(rawHandle));
 }

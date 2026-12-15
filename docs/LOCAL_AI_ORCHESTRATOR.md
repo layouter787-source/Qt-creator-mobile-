@@ -1,8 +1,8 @@
-# Orquestrador local de IA — Qt Creator Mobile
+# Orquestrador local de IA — AMATCH STUDIO CODE
 
 ## Objetivo
 
-O QTCM terá o seu próprio orquestrador. Não depende de 9Router, OpenRouter Auto, NoviRouter, Novita, serviços de routing externos ou de uma chave adicional de API.
+O amatch terá o seu próprio orquestrador. Não depende de 9Router, OpenRouter Auto, NoviRouter, Novita, serviços de routing externos ou de uma chave adicional de API.
 
 O utilizador ativa o botão **Auto** quando quiser. Sem esse botão, mantém o controlo manual.
 
@@ -53,17 +53,17 @@ A UI mostra o provedor/modelo selecionado e o perfil de tarefa.
 
 ## Seleção de CLIs
 
-O Terminal só escolhe entre CLIs cujo executável foi encontrado e cujo comando oficial de estado confirmou a autenticação. A verificação atual usa `codex login status`, `claude auth status` e `agy login --status`. O QTCM não lê nem apresenta a saída que possa conter dados de conta.
+O Terminal só escolhe entre CLIs cujo executável foi encontrado e cujo comando oficial de estado confirmou a autenticação. A verificação atual usa `codex login status`, `claude auth status` e `agy login --status`. O amatch não lê nem apresenta a saída que possa conter dados de conta.
 
 A política local dá prioridade diferente a Codex, Claude Code e Antigravity conforme o perfil e tenta o próximo agente autenticado quando o preferido termina com um erro classificado como recuperável.
 
-Encontrar um executável não prova compatibilidade com Android. Os CLIs podem depender de runtimes, bibliotecas nativas, ABI e armazenamento de credenciais específicos do sistema. A integração Android deve tratar cada CLI como experimental até a respetiva instalação, execução, autenticação, permissões e retomada de sessão serem validadas num dispositivo real. Não se deve presumir que a pasta privada do Termux é acessível ao QTCM.
+Encontrar um executável não prova compatibilidade com Android. Os CLIs podem depender de runtimes, bibliotecas nativas, ABI e armazenamento de credenciais específicos do sistema. A integração Android deve tratar cada CLI como experimental até a respetiva instalação, execução, autenticação, permissões e retomada de sessão serem validadas num dispositivo real. Não se deve presumir que a pasta privada do Termux é acessível ao amatch.
 
 A seleção é uma regra de encaminhamento, não uma promessa de ranking universal de qualidade. O utilizador continua a poder selecionar o agente manualmente.
 
 ## Continuidade e failover
 
-O registo neutro do QTCM mantém:
+O registo neutro do amatch mantém:
 - pedido original;
 - perfil e rota selecionada;
 - agente/provedor e sessão;

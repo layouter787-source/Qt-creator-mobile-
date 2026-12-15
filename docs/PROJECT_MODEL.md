@@ -1,8 +1,10 @@
-# Project Model - QT Creator Mobile
+# Project Model - AMATCH STUDIO CODE
 
 Define o formato de arquivo de projeto usado pelo IDE para descrever o que compilar, com quais linguagens e com quais dependencias nativas.
 
-## Arquivo: `qtcm.project.yaml` (na raiz do projeto do usuario)
+## Arquivo: `amatch.project.yaml` (na raiz do projeto do usuario)
+
+Projetos existentes com `qtcm.project.yaml` continuam a abrir; novos projetos usam o nome AMATCH.
 
 ```yaml
 name: MeuApp
@@ -49,7 +51,7 @@ targets:
 
 ## Responsabilidade do modulo `:project-model`
 
-- Parsear `qtcm.project.yaml` para uma arvore de objetos tipada (`ProjectModel`, `Target`, `NativeDependency`).
+- Parsear `amatch.project.yaml` para uma arvore de objetos tipada (`ProjectModel`, `Target`, `NativeDependency`).
 - Validar consistencia (ex.: `entryPoint: native-activity` nao pode conter fontes Kotlin/Java).
 - Servir de contrato entre o Editor/UI, o Build Engine e o Packaging - nenhum desses modulos le o YAML diretamente, todos consultam o `ProjectModel` ja carregado.
 

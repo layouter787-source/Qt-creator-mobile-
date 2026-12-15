@@ -1,1 +1,1 @@
-O editor de código é implementado pelo QT Creator Mobile usando os componentes nativos do Android. Não há dependência do Sora Editor nem pacotes TextMate incorporados.
+O editor de código é implementado pelo AMATCH STUDIO CODE usando os componentes nativos do Android. Não há dependência do Sora Editor nem pacotes TextMate incorporados.

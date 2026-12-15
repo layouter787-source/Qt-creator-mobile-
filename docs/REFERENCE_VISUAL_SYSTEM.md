@@ -1,4 +1,4 @@
-# Sistema visual do QT Creator Mobile
+# Sistema visual do AMATCH STUDIO CODE
 
 ## Referência estudada
 
@@ -11,7 +11,7 @@ Foi feita uma leitura do código público do CodeAssist, com foco em:
 
 Código de referência: https://github.com/tyron12233/CodeAssist
 
-O QT Creator Mobile não copia os ficheiros de código nem os recursos gráficos do CodeAssist. Os ícones em `IdeIcons.kt` são vetores próprios com uma linguagem visual de contorno consistente.
+O AMATCH STUDIO CODE não copia os ficheiros de código nem os recursos gráficos do CodeAssist. Os ícones em `IdeIcons.kt` são vetores próprios com uma linguagem visual de contorno consistente.
 
 ## Escala de ícones
 

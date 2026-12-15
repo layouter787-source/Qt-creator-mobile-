@@ -1,7 +1,7 @@
 # Auditoria de referência: CodeAssist
 
 **Referência consultada:** [tyron12233/CodeAssist](https://github.com/tyron12233/CodeAssist), branch `main`, revisão consultada em 13/12/2026.  
-**Objetivo:** usar os fluxos e padrões de IDE móvel como referência para o QT Creator Mobile, sem copiar identidade visual, nome, ícones proprietários ou arquitetura inteira.
+**Objetivo:** usar os fluxos e padrões de IDE móvel como referência para o AMATCH STUDIO CODE, sem copiar identidade visual, nome, ícones proprietários ou arquitetura inteira.
 
 > O CodeAssist é uma IDE mais ampla do que o nosso motor atual. Esta auditoria distingue o que já foi adaptado, o que está em implementação e o que depende de capacidades que ainda não existem no nosso build engine.
 
@@ -24,7 +24,7 @@
 
 O CodeAssist separa a escolha do modelo da configuração. A galeria permite pesquisar por nome/descrição e filtrar por categoria. O formulário de configuração começa com nome e pacote e mostra os parâmetros específicos do modelo, incluindo escolhas de SDK que respeitam as plataformas disponíveis.
 
-**Adaptação no QT Creator Mobile:** a Home já apresenta os projetos locais com o ícone real do projeto, e o assistente apresenta modelos C/C++, Java e Kotlin. Agora grava `minSdk`, `targetSdk` e `compileSdk` separadamente. O `compileSdk` é mostrado como API 34 fixa, porque o pipeline atual só disponibiliza um `android.jar` dessa plataforma.
+**Adaptação no AMATCH STUDIO CODE:** a Home já apresenta os projetos locais com o ícone real do projeto, e o assistente apresenta modelos C/C++, Java e Kotlin. Agora grava `minSdk`, `targetSdk` e `compileSdk` separadamente. O `compileSdk` é mostrado como API 34 fixa, porque o pipeline atual só disponibiliza um `android.jar` dessa plataforma.
 
 ### Árvore de ficheiros
 
@@ -35,29 +35,29 @@ O CodeAssist fornece duas vistas:
 
 A expansão é guardada por projeto e por vista. O cabeçalho oferece atualização, criação na raiz, expandir/recolher tudo e ordenação por nome/tipo. Os menus contextuais variam conforme o nó: módulo, raiz de código, pacote, diretório, recurso ou ficheiro.
 
-**Adaptação no QT Creator Mobile:** já há vistas Projeto/Todos os ficheiros, persistência por projeto e vista, expandir/recolher tudo, ordenação por nome/tipo, pesquisa da árvore e criação contextual. A nossa estrutura atual continua a ser um projeto simples com um target `app`; ainda não tem o grafo de módulos, content roots e facetas Android do CodeAssist.
+**Adaptação no AMATCH STUDIO CODE:** já há vistas Projeto/Todos os ficheiros, persistência por projeto e vista, expandir/recolher tudo, ordenação por nome/tipo, pesquisa da árvore e criação contextual. A nossa estrutura atual continua a ser um projeto simples com um target `app`; ainda não tem o grafo de módulos, content roots e facetas Android do CodeAssist.
 
 ### Criação de ficheiros e diretórios
 
 O CodeAssist permite criar ficheiros e diretórios no nó selecionado. O nome pode conter subpastas. Em raízes Java/Kotlin, disponibiliza modelos de classes/ficheiros e resolve o pacote a partir da pasta. Em `res/`, apresenta modelos de recursos XML e de imagem.
 
-**Adaptação no QT Creator Mobile:** a criação suporta caminhos aninhados e validação do destino dentro do projeto. Ficheiros `.java`, `.kt`, `.c`, `.cpp`, `.h/.hpp` e `.xml` recebem conteúdo inicial básico por extensão. Ainda faltam os modelos tipados de Java/Kotlin (interface, enum, data class, object), assistente de recursos Android, escolha de pacote intermédio e gestor de imagens de `res/`.
+**Adaptação no AMATCH STUDIO CODE:** a criação suporta caminhos aninhados e validação do destino dentro do projeto. Ficheiros `.java`, `.kt`, `.c`, `.cpp`, `.h/.hpp` e `.xml` recebem conteúdo inicial básico por extensão. Ainda faltam os modelos tipados de Java/Kotlin (interface, enum, data class, object), assistente de recursos Android, escolha de pacote intermédio e gestor de imagens de `res/`.
 
 ### Editor e painéis
 
 O CodeAssist separa o editor central das tool windows. Em ecrãs largos pode acoplar painéis laterais/inferiores e redimensioná-los; em telefones usa gavetas e painéis sobrepostos. A árvore, pesquisa, estrutura, consola, problemas e extensões são painéis independentes.
 
-**Adaptação no QT Creator Mobile:** existem editor com múltiplas abas, guardar automático, desfazer/refazer, pesquisa, árvore, build, logs, Logcat e painel de IA. Foi acrescentado um painel de Estrutura local que reconhece declarações comuns no ficheiro ativo e permite navegar para a linha; o reconhecimento é feito por padrões/regex, não por AST, compilador ou LSP, pelo que não deve ser apresentado como análise semântica. A lista de problemas com navegação para linha, painéis acopláveis com divisores completos, múltiplos grupos de abas e ações de código semânticas continuam pendentes.
+**Adaptação no AMATCH STUDIO CODE:** existem editor com múltiplas abas, guardar automático, desfazer/refazer, pesquisa, árvore, build, logs, Logcat e painel de IA. Foi acrescentado um painel de Estrutura local que reconhece declarações comuns no ficheiro ativo e permite navegar para a linha; o reconhecimento é feito por padrões/regex, não por AST, compilador ou LSP, pelo que não deve ser apresentado como análise semântica. A lista de problemas com navegação para linha, painéis acopláveis com divisores completos, múltiplos grupos de abas e ações de código semânticas continuam pendentes.
 
 ### SDK e toolchains
 
 O CodeAssist gere várias plataformas e ferramentas SDK lado a lado, incluindo plataformas Android, fontes Android/JDK e utilitários compatíveis. Os downloads têm estados, progresso, pausa/cancelamento e reintento.
 
-**Adaptação no QT Creator Mobile:** a nova página SDK e Toolchains mostra o ambiente real que o nosso app instala: Clang/NDK sysroot, OpenJDK 25, AAPT2, D8, APK Signer e Kotlin/Compose opcional. A instalação já retoma downloads e trata pausas de rede/segundo plano. Ainda não existe um gestor de múltiplos `platforms/android-XX`, Android Sources, platform-tools ou várias versões de JDK/NDK. Por isso não apresentamos a página atual como um SDK Manager completo.
+**Adaptação no AMATCH STUDIO CODE:** a nova página SDK e Toolchains mostra o ambiente real que o nosso app instala: Clang/NDK sysroot, OpenJDK 25, AAPT2, D8, APK Signer e Kotlin/Compose opcional. A instalação já retoma downloads e trata pausas de rede/segundo plano. Ainda não existe um gestor de múltiplos `platforms/android-XX`, Android Sources, platform-tools ou várias versões de JDK/NDK. Por isso não apresentamos a página atual como um SDK Manager completo.
 
 ## 3. Limites de API Android
 
-O `targetSdk = 28` do próprio QT Creator Mobile é uma restrição do ambiente de execução atual: os compiladores e ferramentas descarregados ficam no armazenamento privado do aplicativo e precisam de poder ser executados nesse ambiente. Isso **não** é o target SDK dos APKs que o usuário cria.
+O `targetSdk = 28` do próprio AMATCH STUDIO CODE é uma restrição do ambiente de execução atual: os compiladores e ferramentas descarregados ficam no armazenamento privado do aplicativo e precisam de poder ser executados nesse ambiente. Isso **não** é o target SDK dos APKs que o usuário cria.
 
 Para os projetos gerados:
 - `minSdk`: API 26 a 34.
@@ -153,9 +153,9 @@ Os estilos de texto vêm de `ExpressiveType.kt` e usam `sp`, respeitando a escal
 - Exemplos de cores de linguagem confirmadas em `TreeIcons.kt`: Android `#3DDC84`, Kotlin `#CD7EE0`, Java `#D9A066`, XML `#61AFEF`, JSON `#C9A227`, Gradle `#6BA84F` e Git `#DE6E43`.
 - O CodeAssist não tem uma única cor de destaque global: usa esquemas M3 com diferentes sementes/temas e cores dinâmicas quando disponíveis. O esquema escuro neutro consultado tem fundo/superfície `#131316`, texto `#E4E1E9` e níveis de superfície `#0E0E11`, `#1B1B1F`, `#1F1F23`, `#2A2A2D` e `#353438`.
 
-### Aplicação no QT Creator Mobile
+### Aplicação no AMATCH STUDIO CODE
 
-| Token / componente QT Creator Mobile | Antes desta revisão | Agora |
+| Token / componente AMATCH STUDIO CODE | Antes desta revisão | Agora |
 |---|---:|---:|
 | Raio extraSmall / small / medium / large / extraLarge | 6 / 9 / 14 / 18 / 24 dp | 8 / 10 / 20 / 26 / 32 dp |
 | Cabeçalho de painel | 38 dp | 40 dp |
@@ -170,15 +170,15 @@ Os estilos de texto vêm de `ExpressiveType.kt` e usam `sp`, respeitando a escal
 | Ícone inline / toolbar / padrão / navegação | 14 / 18 / 20 / 24 dp | mantidos |
 | Indentação por nível na árvore | 14 dp | 12 dp |
 
-A tipografia global do QT Creator Mobile passou a usar a escala verificada de `ExpressiveType.kt`, com a fonte de sistema e sem importar a tipografia/branding do CodeAssist. A navegação inferior adotou o padrão de cápsula selecionada 76/52 × 34 dp e ícones de 24 dp. Os cartões de projetos/modelos foram compactados para reduzir o excesso de espaço.
+A tipografia global do AMATCH STUDIO CODE passou a usar a escala verificada de `ExpressiveType.kt`, com a fonte de sistema e sem importar a tipografia/branding do CodeAssist. A navegação inferior adotou o padrão de cápsula selecionada 76/52 × 34 dp e ícones de 24 dp. Os cartões de projetos/modelos foram compactados para reduzir o excesso de espaço.
 
-**Identidade preservada:** o QT Creator Mobile mantém o seu fundo azul-escuro, acento verde-água, cores de estado e vetores `IdeIcons` próprios. A referência orienta escala, ergonomia, estados e hierarquia; não copiamos o conjunto gráfico nem a paleta global do CodeAssist.
+**Identidade preservada:** o AMATCH STUDIO CODE mantém o seu fundo azul-escuro, acento verde-água, cores de estado e vetores `IdeIcons` próprios. A referência orienta escala, ergonomia, estados e hierarquia; não copiamos o conjunto gráfico nem a paleta global do CodeAssist.
 
-**Adaptação larga aplicada:** o Home do QT Creator Mobile agora troca a navegação inferior por uma sidebar de 220 dp a partir de 840 dp, com itens de 40 dp, ícones de 20 dp e divisor de 1 dp. Em ecrãs abaixo desse breakpoint mantém a barra inferior móvel de 82 dp. O fluxo de criação de projetos ocupa a área inteira e esconde ambas as navegações enquanto está ativo.
+**Adaptação larga aplicada:** o Home do AMATCH STUDIO CODE agora troca a navegação inferior por uma sidebar de 220 dp a partir de 840 dp, com itens de 40 dp, ícones de 20 dp e divisor de 1 dp. Em ecrãs abaixo desse breakpoint mantém a barra inferior móvel de 82 dp. O fluxo de criação de projetos ocupa a área inteira e esconde ambas as navegações enquanto está ativo.
 
 ## 5. Estado de paridade e trabalho restante
 
-| Capacidade | Estado no QT Creator Mobile |
+| Capacidade | Estado no AMATCH STUDIO CODE |
 |---|---|
 | Ícone real do projeto na Home; importar imagem | Implementado |
 | Galeria de modelos com pesquisa/categorias | Implementado |
@@ -203,9 +203,9 @@ A tipografia global do QT Creator Mobile passou a usar a escala verificada de `E
 
 ### Dimensões da implementação recente do editor
 
-As seguintes medidas foram conferidas no código Compose do CodeAssist e aplicadas às superfícies correspondentes do QT Creator Mobile:
+As seguintes medidas foram conferidas no código Compose do CodeAssist e aplicadas às superfícies correspondentes do AMATCH STUDIO CODE:
 
-| Superfície | Medidas CodeAssist verificadas | Aplicação no QT Creator Mobile |
+| Superfície | Medidas CodeAssist verificadas | Aplicação no AMATCH STUDIO CODE |
 |---|---|---|
 | Barra superior | 52 dp; botões 34 dp; ícones 20 dp; espaçamento 6 dp | Aplicado |
 | Faixa de abas | 40 dp; conteúdo 32 dp; padding horizontal 14 dp; ícone de ficheiro 17 dp; gap 8 dp | Aplicado |
@@ -217,4 +217,4 @@ Estas medidas confirmam correspondência dos componentes listados, não de todos
 
 ## 6. Princípio de implementação
 
-O QT Creator Mobile mantém o seu modelo `qtcm.project.yaml`, o seu motor de compilação local e os seus ícones/identidade. A referência do CodeAssist serve para orientar a organização e a qualidade dos fluxos. Funcionalidades que dependam de módulos Gradle arbitrários, múltiplas plataformas Android, plugin SPI ou análise semântica completa só devem ser consideradas concluídas quando existir suporte real no nosso modelo e motor de build.
+O AMATCH STUDIO CODE mantém o seu modelo `amatch.project.yaml`, o seu motor de compilação local e os seus ícones/identidade. A referência do CodeAssist serve para orientar a organização e a qualidade dos fluxos. Funcionalidades que dependam de módulos Gradle arbitrários, múltiplas plataformas Android, plugin SPI ou análise semântica completa só devem ser consideradas concluídas quando existir suporte real no nosso modelo e motor de build.

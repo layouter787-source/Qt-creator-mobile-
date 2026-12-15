@@ -20,8 +20,8 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    // O codigo continua nos pacotes com.qtcreatormobile.app.*; so o applicationId e curto.
-    namespace = "com.qtcreatormobile.app"
+    // O codigo continua nos pacotes com.amatchstudio.code.*; so o applicationId e curto.
+    namespace = "com.amatchstudio.code"
     compileSdk = 36
 
     defaultConfig {
@@ -37,7 +37,7 @@ android {
         // o caminho "/data/data/com.termux/files/usr" (31 caracteres) gravado dentro deles, e so
         // podem ser corrigidos para um caminho que caiba nesse espaco:
         // "/data/data/<applicationId>/files/usr" = 21 + tamanho do id <= 31. Ver docs/PREFIX_ALIAS.md.
-        applicationId = "com.qtcm"
+        applicationId = "com.amatch"
         minSdk = 26
 
         // IMPORTANTE: precisa ser 28. Desde o Android 10 (API 29), apps com targetSdk >= 29 NAO
@@ -121,8 +121,9 @@ kotlin {
 dependencies {
     implementation(project(":build-engine"))
     implementation(project(":ai-client"))
+    implementation(project(":iui-core"))
 
-    // Editor de código nativo do QT Creator Mobile; sem dependência de editor de terceiros.
+    // Editor de código nativo do AMATCH STUDIO CODE; sem dependência de editor de terceiros.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     implementation(platform("androidx.compose:compose-bom:2025.12.01"))

@@ -1,4 +1,4 @@
-# Arquitetura do Terminal Global — QT Creator Mobile
+# Arquitetura do Terminal Global — AMATCH STUDIO CODE
 
 Estado: especificação atualizada com a primeira implementação PTY/VT. A compilação CI e os testes em dispositivos ainda têm de ser confirmados.
 
@@ -103,7 +103,7 @@ PTY / JNI     Terminal Emulator
 
 ### 4.1. PTY e processos
 
-A primeira ponte JNI/C++ do QTCM está implementada em:
+A primeira ponte JNI/C++ do amatch está implementada em:
 
 - `TerminalPtyBridge.java`;
 - `app/src/main/cpp/terminal_pty.cpp`;
@@ -182,7 +182,7 @@ O terminal e a IDE devem partilhar serviços, não tentar controlar um ao outro 
 - Se o terminal criar/alterar ficheiros, o índice e a árvore da IDE devem ser atualizados.
 - Se um ficheiro estiver aberto e for alterado externamente, a IDE deve detetar a alteração e avisar antes de sobrescrever conteúdo não guardado.
 
-### Comandos integrados QTCM
+### Comandos integrados amatch
 
 Disponibilizar uma interface CLI própria, por exemplo:
 

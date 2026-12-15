@@ -1,4 +1,4 @@
-# Arquitetura - QT Creator Mobile
+# Arquitetura - AMATCH STUDIO CODE
 
 ## Principio de engenharia (importante)
 
@@ -63,7 +63,7 @@ Limites intencionais da primeira implementação:
 3. Toolchains nativas on-device (dentro de :build-engine) - binarios reais rodando no ARM64 do aparelho.
 4. Build Engine (:build-engine) - `BuildPlanner` + `BuildPipeline` orquestrando tudo fim-a-fim.
 5. Packaging (dentro de :build-engine) - aapt2, D8, apksigner.
-6. Project Model (:project-model) - formato `qtcm.project.yaml`.
+6. Project Model (:project-model) - formato `amatch.project.yaml`.
 7. Gerenciamento local de projetos, explorador e editor Compose (:app).
 
 ## Bugs encontrados e corrigidos (revisao de integracao)

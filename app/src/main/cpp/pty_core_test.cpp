@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace qtcm::pty;
+using namespace amatch::pty;
 
 static int gFailures = 0;
 static std::string gStallChildPath;
@@ -77,9 +77,9 @@ static void testEchoRoundTrip() {
     const int64_t handle = openShell();
     CHECK(handle != kInvalidHandle);
     if (handle == kInvalidHandle) return;
-    CHECK(writeAll(handle, "echo qtcm_$((40+2))\n"));
+    CHECK(writeAll(handle, "echo amatch_$((40+2))\n"));
     std::string output;
-    CHECK(readUntil(handle, "qtcm_42", output, 8000));
+    CHECK(readUntil(handle, "amatch_42", output, 8000));
     close(handle);
 }
 
@@ -175,10 +175,10 @@ static void testConcurrentReadWriteDoesNotDeadlock() {
     if (handle == kInvalidHandle) return;
 
     std::string output;
-    std::thread reader([&] { readUntil(handle, "qtcm_done_77", output, 20000); });
-    CHECK(writeAll(handle, "i=0; while [ $i -lt 2000 ]; do echo linha_$i; i=$((i+1)); done; echo qtcm_done_$((70+7))\n"));
+    std::thread reader([&] { readUntil(handle, "amatch_done_77", output, 20000); });
+    CHECK(writeAll(handle, "i=0; while [ $i -lt 2000 ]; do echo linha_$i; i=$((i+1)); done; echo amatch_done_$((70+7))\n"));
     reader.join();
-    CHECK(output.find("qtcm_done_77") != std::string::npos);
+    CHECK(output.find("amatch_done_77") != std::string::npos);
     CHECK(output.find("linha_1999") != std::string::npos);
     close(handle);
 }
@@ -221,9 +221,9 @@ static void testShellDoesNotInheritBlockedSignals() {
     CHECK(handle != kInvalidHandle);
     if (handle == kInvalidHandle) return;
     // SIGPIPE precisa estar com a disposicao padrao: 'yes | head -1' deve terminar sem travar.
-    CHECK(writeAll(handle, "yes | head -n 1; echo qtcm_pipe_ok\n"));
+    CHECK(writeAll(handle, "yes | head -n 1; echo amatch_pipe_ok\n"));
     std::string output;
-    CHECK(readUntil(handle, "qtcm_pipe_ok", output, 8000));
+    CHECK(readUntil(handle, "amatch_pipe_ok", output, 8000));
     close(handle);
 }
 

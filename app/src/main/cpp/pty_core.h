@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace qtcm::pty {
+namespace amatch::pty {
 
 constexpr int64_t kInvalidHandle = 0;
 
@@ -64,4 +64,4 @@ void close(int64_t handle);
 /** Numero de sessoes ainda registradas (para testes). */
 size_t liveSessionCount();
 
-}  // namespace qtcm::pty
+}  // namespace amatch::pty

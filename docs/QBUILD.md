@@ -1,4 +1,4 @@
-# QBuild: motor leve de compilação do QT Creator Mobile
+# QBuild: motor leve de compilação do AMATCH STUDIO CODE
 
 ## Objetivo
 
@@ -8,7 +8,8 @@ QBuild não é uma implementação do Gradle e não promete compatibilidade com 
 
 ## Manifesto inicial
 
-A raiz do workspace contém `qtcm.build.yaml`:
+A raiz do workspace contém `amatch.build.yaml`. Workspaces antigos com `qtcm.build.yaml` continuam legíveis; ao editar e guardar, o IDE grava o nome AMATCH:
+
 
 ```yaml
 schemaVersion: 1
@@ -80,4 +81,4 @@ O manifesto é lido com SafeConstructor; nenhum script do projeto é executado. 
 
 ## Compatibilidade
 
-O pipeline antigo baseado em `qtcm.project.yaml` permanece intacto como fallback. Os templates simples já confirmados pelo utilizador continuam a usar esse caminho. QBuild só deverá tornar-se o caminho de build padrão depois de testes reais de projetos Android multimódulo, incluindo Debug e Release assinados, passarem em CI e em aparelhos.
+O pipeline antigo baseado em `amatch.project.yaml` permanece intacto como fallback. Os templates simples já confirmados pelo utilizador continuam a usar esse caminho. QBuild só deverá tornar-se o caminho de build padrão depois de testes reais de projetos Android multimódulo, incluindo Debug e Release assinados, passarem em CI e em aparelhos.
