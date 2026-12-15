@@ -57,21 +57,11 @@ Scopes: `api`, `implementation`, `compileOnly` e `runtimeOnly`. As versões Mave
 - Compilação C/C++ por módulo com Clang e link LLD para uma biblioteca compartilhada Android por módulo, verificando que os objetos e o `.so` foram realmente produzidos.
 - Fachada backend `QBuildEngine` que liga leitura do manifesto, planeamento, resolução de dependências e compilação JVM; a etapa nativa pode ser chamada em seguida.
 
-## Limites atuais — ainda não é build APK multimódulo completo
+## Estado atual do build multimódulo
 
-A fundação, o resolvedor e as fases de compilação acima já existem, mas o backend ainda não está ligado ao fluxo principal `ProjectBuilder` da interface e não produz APKs QBuild.
+O `ProjectBuilder` encaminha projetos com `amatch.build.yaml` para `QBuildProjectBuilder`. O fluxo atual valida o grafo, resolve módulos/dependências, compila Java/Kotlin e C/C++, mescla os manifestos e recursos suportados, gera DEX, empacota recursos/assets/bibliotecas, assina o APK Release quando necessário e verifica o resultado. O pipeline simples `amatch.project.yaml` continua disponível para projetos sem manifesto QBuild.
 
-Ainda falta:
-- integrar a seleção/importação de workspace QBuild na interface e no `ProjectBuilder`;
-- merge Android de manifests (incluindo prioridades, conflitos e regras tools:node/tools:replace);
-- merge de recursos AAR/módulos e compilação/link final por AAPT2;
-- ligar corretamente módulos C/C++ dependentes, incluir bibliotecas JNI de AAR e escolher ABIs;
-- converter classes de todos os módulos em DEX com D8 e incluir os recursos/assets no APK;
-- empacotar, assinar e verificar o APK multimódulo;
-- propagar corretamente configurações completas de build variants e opções de compilação;
-- completar a cache incremental de outputs nativos, recursos, DEX e APK;
-- verificar checksums remotos quando publicados e suportar repositórios Maven personalizados declarados no workspace;
-- importar projetos Gradle conhecidos e apresentar diagnóstico claro das funcionalidades não suportadas.
+Ainda não é compatibilidade geral com Gradle. O workspace exige exatamente um módulo `android-app` por APK; as diretivas `tools:` de merge não são suportadas; flavors, plugins e scripts Gradle arbitrários não são executados. Faltam validação end-to-end em projetos multimódulo representativos, builds incrementais completos para recursos/DEX/APK, checksums remotos e repositórios Maven personalizados. A importação de projetos Gradle deve apresentar diagnósticos explícitos quando encontrar funcionalidades não suportadas.
 
 O resolvedor usa Google Maven e Maven Central como repositórios predefinidos. Não executa scripts de projetos nem plugins Gradle.
 
@@ -81,4 +71,4 @@ O manifesto é lido com SafeConstructor; nenhum script do projeto é executado. 
 
 ## Compatibilidade
 
-O pipeline antigo baseado em `amatch.project.yaml` permanece intacto como fallback. Os templates simples já confirmados pelo utilizador continuam a usar esse caminho. QBuild só deverá tornar-se o caminho de build padrão depois de testes reais de projetos Android multimódulo, incluindo Debug e Release assinados, passarem em CI e em aparelhos.
+O pipeline `amatch.project.yaml` permanece como fallback para os templates simples. QBuild é selecionado explicitamente quando o workspace contém `amatch.build.yaml`; a cobertura e os limites acima devem permanecer visíveis até os builds multimódulo reais passarem em CI e em aparelhos.

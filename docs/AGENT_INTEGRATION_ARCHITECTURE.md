@@ -105,7 +105,7 @@ Ainda não concluído:
 - confirmação da ABI e autenticação em dispositivos Android reais;
 - testes de CI e instrumentados após estas alterações.
 
-A primeira integração usa processos CLI não interativos. A TUI amatch não é ainda uma consola PTY que execute a TUI nativa do fornecedor dentro de si.
+O Terminal abre os TUIs originais dos fornecedores numa PTY Android independente; o modo headless continua disponível para tarefas não interativas. A compatibilidade de cada CLI, ABI, autenticação e ciclo de vida precisa de validação no dispositivo, e os protocolos de controlo específicos dos fornecedores continuam limitados ao suporte de cada CLI.
 
 ## 9. Critérios de aceitação
 

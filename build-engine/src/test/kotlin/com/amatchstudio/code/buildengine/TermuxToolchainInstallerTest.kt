@@ -18,9 +18,9 @@ import kotlin.test.assertTrue
 
 class TermuxToolchainInstallerTest {
 
-    // Alias curto no formato real do app (applicationId de 8 caracteres): 29 caracteres, cabe em 31.
+    // Alias do applicationId real (com.amatch): 31 caracteres, o limite exato do prefixo Termux.
     private val alias = "/data/data/com.amatch/files/usr"
-    private val paddedAlias = "/data/data/com.amatch/files///usr"
+    private val paddedAlias = alias
 
     private lateinit var tempDir: File
 

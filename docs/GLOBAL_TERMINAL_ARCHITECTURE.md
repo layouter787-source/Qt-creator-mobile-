@@ -203,7 +203,7 @@ O Terminal terá uma TUI própria para selecionar e controlar agentes oficiais e
 
 A integração inicial e os limites de compatibilidade Android estão descritos em [AGENT_INTEGRATION_ARCHITECTURE.md](AGENT_INTEGRATION_ARCHITECTURE.md). O Chat API e a TUI externa partilham um registo neutro de continuidade por workspace, sem tentar fundir a memória privada dos fornecedores.
 
-O PTY e o emulador VT/ANSI continuam a ser requisitos próprios do Terminal; esta primeira TUI de agentes usa invocação CLI não interativa e ainda não incorpora os TUIs originais dos fornecedores.
+O Terminal integra o PTY e o emulador VT/ANSI existentes. O seletor Agentes abre a TUI original de cada fornecedor numa sessão PTY independente quando o CLI está disponível e autenticado; a compatibilidade de cada versão/ABI ainda depende de validação no dispositivo.
 
 ## 7. Segurança e limites
 

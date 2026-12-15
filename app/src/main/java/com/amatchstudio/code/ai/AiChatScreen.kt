@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -119,6 +120,7 @@ fun AiChatScreen(
     projectRoot: File? = null,
     onWorkspaceChanged: () -> Unit = {},
     onBuildProject: suspend (String) -> String = { "Build indisponível." },
+    onOpenFile: (File) -> Unit = {},
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
@@ -266,6 +268,7 @@ fun AiChatScreen(
                             projectRoot,
                             onBuildProject,
                             orchestratorEnabled = orchestratorEnabled,
+                            openFile = onOpenFile,
                         )
                     } else {
                         input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
@@ -359,7 +362,7 @@ fun AiChatScreen(
 
     val submitInput: () -> Unit = {
         val text = input.trim()
-        if (text.isNotEmpty() && !state.sending) {
+        if (text.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
             input = ""
             viewModel.send(
                 text,
@@ -368,6 +371,7 @@ fun AiChatScreen(
                 projectRoot,
                 onBuildProject,
                 orchestratorEnabled = orchestratorEnabled,
+                openFile = onOpenFile,
             )
         }
     }
@@ -463,7 +467,7 @@ fun AiChatScreen(
                                 onSpeak = speakResponse,
                                 speechReady = ttsReady,
                                 speaking = speaking,
-                                onQdlTurn = { prompt -> viewModel.send(prompt, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject, orchestratorEnabled = orchestratorEnabled) },
+                                onQdlTurn = { prompt -> viewModel.send(prompt, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject, orchestratorEnabled = orchestratorEnabled, openFile = onOpenFile) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
                                 onQdlInsert = { code -> pendingEditorAction = Triple("Inserir conteúdo no editor", code) { onInsert(code) } },
                             )
@@ -637,6 +641,7 @@ fun AiChatScreen(
                                                     projectRoot,
                                                     onBuildProject,
                                                     orchestratorEnabled = orchestratorEnabled,
+                                                    openFile = onOpenFile,
                                                 )
                                             } else {
                                                 input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
@@ -673,7 +678,7 @@ fun AiChatScreen(
                     } else if (input.isNotBlank()) {
                         IconButton(
                             onClick = { submitInput() },
-                            enabled = state.providers.isNotEmpty(),
+                            enabled = state.providers.isNotEmpty() && state.pendingWrite == null && state.pendingTerminalCommand == null,
                             modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                         ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = MaterialTheme.colorScheme.onPrimary) }
                     }
@@ -775,6 +780,48 @@ fun AiChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
+            },
+        )
+    }
+
+    state.pendingTerminalCommand?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::rejectTerminalCommand,
+            title = { Text("Aprovar comando do terminal") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Pasta de trabalho", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        pending.workingDirectory,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "O comando corre como a aplicação, sem acesso root, e herda as permissões Android da app. Revê o comando completo antes de permitir a execução.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                        SelectionContainer {
+                            Text(
+                                pending.command,
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.approveTerminalCommand(onWorkspaceChanged) }) {
+                    Text("Aprovar e executar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::rejectTerminalCommand) { Text("Cancelar") }
             },
         )
     }

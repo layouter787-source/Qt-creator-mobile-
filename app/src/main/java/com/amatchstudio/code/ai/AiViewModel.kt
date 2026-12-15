@@ -39,6 +39,11 @@ data class PendingWorkspaceWrite(
     val title: String = "",
 )
 
+data class PendingTerminalCommand(
+    val command: String,
+    val workingDirectory: String,
+)
+
 data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
     val activeId: String? = null,
@@ -48,6 +53,7 @@ data class AiUiState(
     val includeFile: Boolean = true,
     val includeWorkspace: Boolean = true,
     val pendingWrite: PendingWorkspaceWrite? = null,
+    val pendingTerminalCommand: PendingTerminalCommand? = null,
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
@@ -67,8 +73,9 @@ private const val SYSTEM_PROMPT =
         "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
-        "Ferramentas: list_files (path opcional), read_file (path), search_files (query), " +
+        "Ferramentas: list_files (path opcional), read_file (path), open_file (path), search_files (query), " +
         "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
+        "run_terminal_command (command), " +
         "create_project (project_name, package_name, template_id), verify_file (path), git_status (consulta somente de leitura) e delegate_analysis (query, apenas quando Auto está ativo). " +
         "delegate_analysis envia uma subanálise independente e somente de leitura para outro modelo API já configurado. " +
         "delegate_analyses recebe 2 a 3 subtarefas independentes em tasks e executa-as em paralelo com no máximo duas chamadas simultâneas, usando modelos já configurados; os delegados apenas analisam e não escrevem. " +
@@ -77,6 +84,8 @@ private const val SYSTEM_PROMPT =
         "git_status nunca altera o repositório. " +
         "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
+        "Para executar um comando no terminal do projeto, emite <qt_workspace_tool>{\"name\":\"run_terminal_command\",\"command\":\"...\"}</qt_workspace_tool>. " +
+        "A aplicação mostra o comando completo e a pasta de trabalho e exige confirmação explícita antes de executar; nunca afirmes que correu antes do resultado. " +
         "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
         "No Terminal global, cria projetos com <qt_workspace_tool>{\"name\":\"create_project\",\"project_name\":\"MeuApp\",\"package_name\":\"com.amatch.meuapp\",\"template_id\":\"kotlin\"}</qt_workspace_tool>. " +
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
@@ -87,7 +96,7 @@ private const val SYSTEM_PROMPT =
         "Escolhe texto simples quando for suficiente; usa card, callout, table, metric, chart, progress, timeline, step, badge e codeblock para conteúdo estruturado. " +
         "Para interação usa button, input, slider, checkbox, switch, select ou choice apenas quando melhorarem a tarefa. O estado interativo fica local ao bloco. " +
         "Não emitas scripts, HTML arbitrário, JSON bruto nem tags de protocolo como texto normal. O formato JSON antigo em <qt_ui> continua compatível. " +
-        "Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
+        "open_file seleciona no editor um ficheiro de texto do projeto sem o alterar. Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -99,9 +108,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AiUiState> = _state.asStateFlow()
 
     @Volatile private var stopRequested = false
+    @Volatile private var approvedTerminalProcess: Process? = null
+    @Volatile private var terminalCancelRequested = false
     private var nextId = 1L
     private var pendingWriteRoot: File? = null
     private var pendingWriteMessageId: Long? = null
+    private var pendingTerminalRoot: File? = null
+    private var pendingTerminalMessageId: Long? = null
 
     // ---------- provedores ----------
 
@@ -159,14 +172,20 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearChat() {
         stopRequested = true
+        terminalCancelRequested = true
+        approvedTerminalProcess?.destroyForcibly()
+        approvedTerminalProcess = null
         pendingWriteRoot = null
         pendingWriteMessageId = null
+        pendingTerminalRoot = null
+        pendingTerminalMessageId = null
         _state.update {
             it.copy(
                 messages = emptyList(),
                 error = null,
                 sending = false,
                 pendingWrite = null,
+                pendingTerminalCommand = null,
                 agentPlan = emptyList(),
                 agentPlanStates = emptyList(),
                 agentStatus = null,
@@ -177,6 +196,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stop() {
         stopRequested = true
+        terminalCancelRequested = true
+        approvedTerminalProcess?.destroy()
     }
 
     fun dismissError() {
@@ -190,10 +211,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         workspaceRoot: File? = null,
         buildProject: suspend (String) -> String = { "A execução de build não está ligada a esta interface." },
         orchestratorEnabled: Boolean = false,
+        openFile: (File) -> Unit = {},
     ) {
         val snapshot = _state.value
         val clean = text.trim()
         if (clean.isEmpty() || snapshot.sending) return
+        if (snapshot.pendingWrite != null || snapshot.pendingTerminalCommand != null) {
+            _state.update { it.copy(error = "Confirma ou cancela a ação pendente antes de enviar outra mensagem.") }
+            return
+        }
 
         val routeDecision = if (orchestratorEnabled) {
             LocalAgentOrchestrator.chooseApi(snapshot.providers, clean, workspaceRoot != null, snapshot.activeId)
@@ -366,11 +392,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val needsWorkspace = call.name !in setOf("web_search", "build_project")
                     val result = if (!needsWorkspace || snapshot.includeWorkspace) {
-                        executeWorkspaceTool(workspaceRoot, call, provider, buildProject, allowDelegation = orchestratorEnabled)
+                        executeWorkspaceTool(
+                            workspaceRoot, call, provider, buildProject, openFile,
+                            allowDelegation = orchestratorEnabled,
+                        )
                     } else {
                         "Acesso ao workspace está desligado no controlo Workspace."
                     }
-                    val awaitingApproval = call.name in setOf("write_file", "create_pdf") && _state.value.pendingWrite != null
+                    val awaitingApproval =
+                        (call.name in setOf("write_file", "create_pdf") && _state.value.pendingWrite != null) ||
+                            (call.name == "run_terminal_command" && _state.value.pendingTerminalCommand != null)
                     if (activePlanIndex >= 0) {
                         val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
                             result.startsWith("Falha", ignoreCase = true) ||
@@ -405,6 +436,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         break
                     }
+                    if (call.name == "run_terminal_command" && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingTerminalCommand != null) {
+                        _state.update { s ->
+                            s.copy(messages = s.messages.map {
+                                if (it.id == replyId) it.copy(text = "Comando preparado para ${workspaceRoot.name}. Aguarda a tua confirmação antes de executar no terminal.")
+                                else it
+                            })
+                        }
+                        break
+                    }
                     conversation += ChatMessage(ChatMessage.USER, "Resultado da ferramenta ${call.name}:\n$result\n\nContinua a tarefa com base neste resultado.")
                     _state.update { s ->
                         val detail = call.path.ifBlank { call.query.ifBlank { "workspace" } }
@@ -412,10 +452,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             agentStatus = when (call.name) {
                                 "web_search" -> "A pesquisar na Web…"
                                 "build_project" -> "A compilar o projeto…"
-                                "create_pdf", "write_file" -> "A aguardar aprovação…"
+                                "create_pdf", "write_file", "run_terminal_command" -> "A aguardar aprovação…"
                                 else -> when (call.name) {
                                     "list_files" -> "A mapear os ficheiros do projeto"
                                     "read_file" -> "A ler " + detail
+                                    "open_file" -> "A abrir " + detail
                                     "search_files" -> "A pesquisar no workspace"
                                     "create_project" -> "A preparar o projeto"
                                     "verify_file" -> "A verificar " + detail
@@ -452,7 +493,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     error = failure,
                     agentStatus = when {
                         failure != null -> "A tarefa encontrou um erro"
-                        s.pendingWrite != null -> "A aguardar aprovação"
+                        s.pendingWrite != null || s.pendingTerminalCommand != null -> "A aguardar aprovação"
                         else -> {
                             val pending = s.agentPlanStates.count { it == "PENDING" || it == "WORKING" || it == "WAITING_APPROVAL" || it == "FAILED" }
                             when {
@@ -490,6 +531,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val projectName: String = "",
         val packageName: String = "",
         val templateId: String = "",
+        val command: String = "",
         val tasks: List<String> = emptyList(),
     )
 
@@ -507,13 +549,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 projectName = json.optString("project_name"),
                 packageName = json.optString("package_name"),
                 templateId = json.optString("template_id"),
+                command = json.optString("command"),
                 tasks = json.optJSONArray("tasks")?.let { array ->
                     (0 until minOf(array.length(), 4)).map { array.optString(it).trim() }
                         .filter { it.isNotBlank() && it.length <= 1_200 }
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
+            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
         }
     }
 
@@ -533,6 +576,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         call: WorkspaceToolCall,
         provider: ProviderConfig,
         buildProject: suspend (String) -> String,
+        openFile: (File) -> Unit,
         allowDelegation: Boolean,
     ): String {
         if (call.name == "build_project") return buildProject(call.variant)
@@ -666,6 +710,28 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (root == null || !root.isDirectory) return "Erro: nenhum projeto está aberto."
         return runCatching {
             when (call.name) {
+                "open_file" -> {
+                    val path = call.path.trim()
+                    if (path.isBlank()) return@runCatching "Erro: indica o caminho relativo do ficheiro."
+                    val file = resolveWorkspacePath(root, path)
+                    if (!file.isFile || isSensitiveWorkspaceFile(file) || !ProjectFiles.isEditableText(file)) {
+                        return@runCatching "Erro: o ficheiro não existe, é binário, demasiado grande ou está protegido."
+                    }
+                    withContext(Dispatchers.Main) { openFile(file) }
+                    "Ficheiro aberto no editor: ${file.relativeTo(root).path.replace(File.separatorChar, '/')}"
+                }
+                "run_terminal_command" -> {
+                    val command = call.command.trim()
+                    if (command.isBlank()) return@runCatching "Erro: indica o comando a executar."
+                    if (command.length > 8_000) return@runCatching "Erro: o comando excede o limite de 8 KB."
+                    val canonicalRoot = root.canonicalFile
+                    pendingTerminalRoot = canonicalRoot
+                    pendingTerminalMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                    _state.update {
+                        it.copy(pendingTerminalCommand = PendingTerminalCommand(command, canonicalRoot.absolutePath))
+                    }
+                    "Comando preparado. É necessária confirmação explícita antes da execução no terminal do projeto."
+                }
                 "list_files" -> {
                     val dir = resolveWorkspacePath(root, call.path.ifBlank { "." })
                     if (!dir.isDirectory) return@runCatching "Erro: o caminho não é uma pasta."
@@ -847,6 +913,140 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     else message
                 },
             )
+        }
+    }
+
+    fun rejectTerminalCommand() {
+        val messageId = pendingTerminalMessageId
+        pendingTerminalRoot = null
+        pendingTerminalMessageId = null
+        _state.update { current ->
+            val statuses = current.agentPlanStates.toMutableList()
+            val waitingIndex = statuses.indexOfFirst { it == "WAITING_APPROVAL" }
+            if (waitingIndex >= 0) statuses[waitingIndex] = "FAILED"
+            current.copy(
+                pendingTerminalCommand = null,
+                agentPlanStates = statuses,
+                agentStatus = "Comando cancelado; nenhum comando foi executado",
+                messages = current.messages.map { message ->
+                    if (message.id == messageId) message.copy(text = message.text + "\n\nComando cancelado; nada foi executado no terminal.")
+                    else message
+                },
+            )
+        }
+    }
+
+    fun approveTerminalCommand(onComplete: () -> Unit = {}) {
+        val pending = _state.value.pendingTerminalCommand ?: return
+        val root = pendingTerminalRoot ?: return
+        pendingTerminalRoot = null
+        terminalCancelRequested = false
+        _state.update { it.copy(pendingTerminalCommand = null, sending = true, error = null, agentStatus = "A executar comando aprovado…") }
+        viewModelScope.launch(Dispatchers.IO) {
+            var result = ""
+            var exitCode: Int? = null
+            var timedOut = false
+            var cancelled = false
+            try {
+                val canonicalRoot = root.canonicalFile
+                check(canonicalRoot.isDirectory) { "A pasta do projeto já não está disponível." }
+                val app = getApplication<Application>()
+                val home = File(app.filesDir, "home").apply { mkdirs() }
+                val temporary = File(app.cacheDir, "agent-command-tmp").apply { mkdirs() }
+                val toolchain = File(app.filesDir, "toolchain")
+                val javaHome = File(toolchain, "java/usr/lib/jvm/java-25-openjdk")
+                val path = listOf(
+                    File(toolchain, "cpp/usr/bin"), File(javaHome, "bin"),
+                    File(toolchain, "kotlin/bin"), File(toolchain, "packaging/bin"),
+                    File(app.filesDir, "agents/bin"), File("/system/bin"), File("/system/xbin"),
+                ).filter { it.isDirectory }.map { it.absolutePath }
+                    .plus(System.getenv("PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() })
+                    .distinct().joinToString(File.pathSeparator)
+                val libraries = listOf(
+                    File(toolchain, "cpp/usr/lib"), File(javaHome, "lib"), File(javaHome, "lib/server"),
+                ).filter { it.isDirectory }.map { it.absolutePath }
+                    .plus(System.getenv("LD_LIBRARY_PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() })
+                    .distinct().joinToString(File.pathSeparator)
+                val process = ProcessBuilder("/system/bin/sh", "-c", pending.command)
+                    .directory(canonicalRoot)
+                    .redirectErrorStream(true)
+                    .apply {
+                        environment()["HOME"] = home.absolutePath
+                        environment()["TMPDIR"] = temporary.absolutePath
+                        environment()["PWD"] = canonicalRoot.absolutePath
+                        environment()["PATH"] = path
+                        environment()["TERM"] = "xterm-256color"
+                        environment()["COLORTERM"] = "truecolor"
+                        environment()["TERM_PROGRAM"] = "AMATCH STUDIO CODE"
+                        environment()["SHELL"] = "/system/bin/sh"
+                        environment()["LANG"] = System.getenv("LANG") ?: "C.UTF-8"
+                        if (javaHome.isDirectory) environment()["JAVA_HOME"] = javaHome.absolutePath
+                        if (libraries.isNotBlank()) environment()["LD_LIBRARY_PATH"] = libraries
+                    }
+                    .start()
+                approvedTerminalProcess = process
+                if (terminalCancelRequested) process.destroy()
+                val output = java.io.ByteArrayOutputStream()
+                val reader = Thread({
+                    process.inputStream.use { input ->
+                        val buffer = ByteArray(4_096)
+                        var kept = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            val allowed = minOf(count, 48_000 - kept)
+                            if (allowed > 0) {
+                                synchronized(output) { output.write(buffer, 0, allowed) }
+                                kept += allowed
+                            }
+                        }
+                    }
+                }, "amatch-agent-terminal-output").apply { isDaemon = true; start() }
+                val finished = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+                if (!finished) {
+                    timedOut = true
+                    process.destroy()
+                    if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                } else {
+                    exitCode = process.exitValue()
+                }
+                cancelled = terminalCancelRequested
+                reader.join(1_500)
+                if (process.isAlive) process.destroyForcibly()
+                val raw = synchronized(output) { output.toString(Charsets.UTF_8.name()) }
+                result = redactWorkspaceSecrets(raw).ifBlank { "(sem saída)" }
+                if (raw.toByteArray(Charsets.UTF_8).size >= 48_000) result += "\n[saída limitada a 48 KB]"
+            } catch (error: Exception) {
+                result = "Falha ao executar o comando: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                approvedTerminalProcess = null
+                terminalCancelRequested = false
+            }
+            val messageId = pendingTerminalMessageId
+            pendingTerminalMessageId = null
+            val statusText = when {
+                cancelled -> "Comando interrompido pelo utilizador."
+                timedOut -> "Comando interrompido pelo limite de 30 segundos."
+                exitCode == 0 -> "Comando terminou com código 0."
+                exitCode != null -> "Comando terminou com código $exitCode."
+                else -> "Não foi possível confirmar o resultado do comando."
+            }
+            _state.update { current ->
+                val statuses = current.agentPlanStates.toMutableList()
+                val waitingIndex = statuses.indexOfFirst { it == "WAITING_APPROVAL" }
+                if (waitingIndex >= 0) statuses[waitingIndex] = if (exitCode == 0) "DONE" else "FAILED"
+                current.copy(
+                    messages = current.messages.map { message ->
+                        if (message.id == messageId) message.copy(text = message.text + "\n\n$statusText\n\n```text\n${result.take(48_000)}\n```")
+                        else message
+                    },
+                    sending = false,
+                    agentPlanStates = statuses,
+                    error = if (exitCode == 0) null else statusText,
+                    agentStatus = statusText,
+                )
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { onComplete() }
         }
     }
 

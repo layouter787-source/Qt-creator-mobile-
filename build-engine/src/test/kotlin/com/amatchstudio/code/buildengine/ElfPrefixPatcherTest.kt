@@ -13,8 +13,8 @@ import kotlin.test.assertTrue
 class ElfPrefixPatcherTest {
 
     private val oldPrefix = "/data/data/com.termux/files/usr" // 31 caracteres
-    private val newPrefix = "/data/data/com.amatch/files/usr"    // 29 caracteres
-    private val paddedPrefix = "/data/data/com.amatch/files///usr" // 29 + 2 barras extras = 31
+    private val newPrefix = "/data/data/com.amatch/files/usr" // 31 caracteres; cabe no prefixo do Termux
+    private val paddedPrefix = newPrefix
     private val chunk = 1 shl 20
 
     private lateinit var tempDir: File
@@ -30,11 +30,23 @@ class ElfPrefixPatcherTest {
     }
 
     @Test
-    fun `padding widens the new prefix with slashes to the exact old length and never uses NUL`() {
+    fun `keeps an exact-length application prefix intact and never uses NUL`() {
         val padded = ElfPrefixPatcher.padToLength(oldPrefix, newPrefix)
 
         assertEquals(oldPrefix.length, padded.length)
         assertEquals(paddedPrefix, padded)
+        assertFalse(padded.contains('\u0000'))
+    }
+
+    @Test
+    fun `pads a shorter alias with separators without changing its length`() {
+        val shorterAlias = "/data/data/com.a/files/usr"
+
+        val padded = ElfPrefixPatcher.padToLength(oldPrefix, shorterAlias)
+
+        assertEquals(oldPrefix.length, padded.length)
+        assertTrue(padded.startsWith("/data/data/com.a/files/"))
+        assertTrue(padded.endsWith("/usr"))
         assertFalse(padded.contains('\u0000'))
     }
 

@@ -273,15 +273,14 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("IDE para criar apps Android em C++, Java e Kotlin direto no aparelho.")
             }
         }
-        SectionTitle("Componentes de terceiros")
+        SectionTitle("Editor e componentes")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("• Sora Editor (editor de código)")
-                Text("• TextMate grammars e tm4e (realce de sintaxe)")
-                Text("• Pacotes do Termux (clang, aapt2) — baixados no primeiro uso")
-                Text("• OpenJDK 17 para Android (itsaky) — baixado no primeiro uso")
-                Text("• Ferramentas de build do Android (d8, apksigner, android.jar)")
-                Text("As licenças seguem as de cada projeto, no repositório de origem.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("• Editor próprio AMATCH STUDIO CODE, baseado no componente nativo EditText e no tokenizador local.")
+                Text("• ConnectBot termlib e libvterm para emulação do terminal.")
+                Text("• Clang, AAPT2, OpenJDK e Kotlin — toolchains instaladas separadamente no armazenamento privado da app.")
+                Text("• D8, apksigner e android.jar para compilar e empacotar projetos Android.")
+                Text("Os avisos de licença das bibliotecas acompanham a distribuição.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         SectionTitle("Privacidade")

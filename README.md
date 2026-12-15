@@ -1,19 +1,21 @@
 # AMATCH STUDIO CODE
 
-IDE Android on-device para desenvolvimento nativo em C, C++, Java e Kotlin. O app prepara toolchains reais no dispositivo e oferece projetos locais com modelos iniciais, explorador de arquivos e editor de código.
+IDE Android no dispositivo para desenvolvimento nativo em C, C++, Java e Kotlin. O app prepara toolchains reais e oferece projetos locais, terminal PTY, agentes de programação e um editor próprio construído com componentes nativos Android.
 
 ## Estado do aplicativo
 
 - Setup obrigatório de C/C++, JDK e ferramentas Android com progresso.
 - Tela de projetos locais com modelos C++ NativeActivity, Kotlin Views e Java Views.
 - Arquivo `amatch.project.yaml` criado para cada projeto.
-- Explorador dos arquivos do projeto e editor de texto com salvamento local, desfazer/refazer e localizar/substituir.
-- Build no dispositivo: APKs debug simples com fontes C/C++, Java ou Kotlin; padrões glob são expandidos no build.
+- Explorador de arquivos e editor próprio com abas, salvamento local, desfazer/refazer, localizar/substituir e realce lexical.
+- Build no dispositivo: pipeline simples para projetos `amatch.project.yaml` e QBuild para workspaces multimódulo declarados em `amatch.build.yaml`.
+- Terminal Android interativo com PTY, múltiplas sessões e entrada móvel; agentes externos abrem as TUIs oficiais quando o CLI e a autenticação estão disponíveis.
+- Chat de IA em ecrã completo, temas da IDE, Intelligent UI QDL e ferramentas de workspace/terminal com confirmação antes de escrita ou execução de comandos.
 - Instalação do APK gerado a partir do app.
 - Tela de toolchains com instalação opcional de Kotlin + Jetpack Compose + Material 3.
 - Motor de compilação e empacotamento real no módulo `:build-engine`.
 
-O build gera um manifesto Android mínimo automaticamente, compila as fontes declaradas e assina com chave debug. O target inicial do projeto é compilado. Projetos que precisem de recursos Android customizados, múltiplos targets ou dependências nativas externas ainda precisam de suporte adicional.
+O pipeline simples gera um manifesto Android mínimo automaticamente, compila as fontes declaradas e assina com chave debug. QBuild dá suporte a um grafo declarado de módulos Android/JVM/nativos, com limites documentados em `docs/QBUILD.md`; nenhum dos dois executa scripts ou plugins Gradle arbitrários.
 
 Os projetos ficam em `files/projects` no armazenamento privado do app. Importação/exportação por armazenamento compartilhado ainda não está implementada. A assinatura debug serve para instalar e testar, não para publicar na Play Store.
 
@@ -30,12 +32,12 @@ O APK debug fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Limites atuais
 
-O app é uma IDE móvel em desenvolvimento, com editor Sora, explorador, busca/substituição e pipeline próprio para gerar APKs simples a partir dos modelos C++ NativeActivity, Kotlin Android Views e Java Android Views. O modelo também aceita fontes C, Java e Kotlin.
+O app é uma IDE móvel em evolução, com editor próprio, explorador, busca/substituição, terminal, agente de IA e pipeline próprio para gerar APKs a partir dos modelos incluídos. Os projetos podem usar o fluxo simples ou declarar um grafo QBuild.
 
-Esse pipeline não executa Gradle de projetos arbitrários: ainda não resolve dependências Maven/Gradle, manifests e recursos XML do projeto, assets, múltiplos targets, plugins, flavors ou depuração. O modelo C++ NativeActivity é um esqueleto sem interface gráfica. Kotlin/Compose tem compilador e bibliotecas locais, mas o pipeline não processa o sistema de recursos do Android. Portanto, o app ainda não equivale ao Qt Creator ou ao VS Code.
+O app não executa Gradle de projetos arbitrários e ainda não tem paridade total com Qt Creator ou VS Code. Veja `docs/CODEASSIST_REFERENCE_AUDIT.md` e `docs/QBUILD.md` para os limites de análise semântica, SDKs, painéis, plugins, flavors e projetos Android complexos.
 
 ## Agente de IA
 
-O painel de IA inclui planeamento de tarefas, skills em `SKILL.md`, leitura/pesquisa do workspace, propostas de escrita com aprovação, compilação Debug/Release pelo motor da IDE, pesquisa Web pela OpenAI Responses API, transcrição de voz gravada no próprio app e renderização de componentes Intelligent UI (cartões, tabelas, checklists, gráficos e avisos).
+O painel de IA inclui planeamento de tarefas, skills em `SKILL.md`, leitura/pesquisa/abertura de ficheiros, propostas de escrita com aprovação, comandos de terminal aprovados, compilação Debug/Release pelo motor da IDE, pesquisa Web oficial, documentos, voz e renderização QDL nativa. O Terminal também integra TUIs externos de Codex, Claude Code e Antigravity quando compatíveis.
 
 A pesquisa Web e a transcrição exigem uma chave OpenAI válida. A voz atual é gravação e transcrição, não conversa Realtime contínua. A geração de PDF é local e exige aprovação antes de criar/substituir o ficheiro. Consulte `docs/AI_AGENT_AND_INTELLIGENT_UI.md` para o funcionamento, ferramentas e limitações.
