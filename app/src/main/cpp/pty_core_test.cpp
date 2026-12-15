@@ -183,6 +183,21 @@ static void testConcurrentReadWriteDoesNotDeadlock() {
     close(handle);
 }
 
+static void testCurrentDirectoryTracksShellCd() {
+    const int64_t handle = openShell();
+    CHECK(handle != kInvalidHandle);
+    if (handle == kInvalidHandle) return;
+
+    CHECK(currentDirectory(handle) == "/tmp");
+    CHECK(writeAll(handle, "cd /\n"));
+    const int64_t deadline = nowMs() + 8000;
+    while (nowMs() < deadline && currentDirectory(handle) != "/") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(currentDirectory(handle) == "/");
+    close(handle);
+}
+
 static void testResizeAndInvalidHandles() {
     const int64_t handle = openShell();
     CHECK(handle != kInvalidHandle);
@@ -220,6 +235,7 @@ int main(int, char** argv) {
     testCloseIsFastAndIdempotent();
     testWriteBackpressureIsPartialAndLossless();
     testConcurrentReadWriteDoesNotDeadlock();
+    testCurrentDirectoryTracksShellCd();
     testResizeAndInvalidHandles();
     testShellDoesNotInheritBlockedSignals();
 

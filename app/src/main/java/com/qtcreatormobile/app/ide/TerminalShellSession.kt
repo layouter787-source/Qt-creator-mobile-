@@ -36,6 +36,7 @@ data class TerminalSessionStatus(
     val running: Boolean = true,
     val exitCode: Int? = null,
     val error: String? = null,
+    val workingDirectory: String? = null,
     val startedAt: Long = System.currentTimeMillis(),
 )
 
@@ -65,7 +66,7 @@ class TerminalShellSession private constructor(
     private val closed = AtomicBoolean(false)
     private val handle = AtomicLong(initialHandle)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inputQueue = Channel<ByteArray>(Channel.UNLIMITED)
+    private val inputQueue = TerminalInputQueue(INPUT_QUEUE_CAPACITY, MAX_PENDING_INPUT_BYTES)
     private val outputQueue = Channel<ByteArray>(OUTPUT_QUEUE_CAPACITY)
     private val _status = MutableStateFlow(TerminalSessionStatus())
     val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
@@ -100,11 +101,20 @@ class TerminalShellSession private constructor(
 
     private fun enqueueInput(bytes: ByteArray) {
         if (closed.get() || bytes.isEmpty()) return
-        val copy = bytes.copyOf()
-        if (copy.any { it == 10.toByte() || it == 13.toByte() }) {
+        when (inputQueue.offer(bytes)) {
+            TerminalInputQueue.OfferResult.ACCEPTED -> Unit
+            TerminalInputQueue.OfferResult.CAPACITY_EXCEEDED -> {
+                _status.update { it.copy(error = INPUT_QUEUE_FULL_ERROR) }
+                return
+            }
+            TerminalInputQueue.OfferResult.CLOSED -> return
+        }
+        _status.update {
+            if (it.error == INPUT_QUEUE_FULL_ERROR) it.copy(error = null) else it
+        }
+        if (bytes.any { it == 10.toByte() || it == 13.toByte() }) {
             runCatching { onCommandSubmitted() }
         }
-        inputQueue.trySend(copy)
     }
 
     fun sendControlBytes(bytes: ByteArray) {
@@ -130,17 +140,45 @@ class TerminalShellSession private constructor(
     }
 
     private fun startWorkers() {
+        // Consulta o cwd do shell sem analisar o prompt nem interferir no fluxo de entrada/saída.
+        scope.launch {
+            while (!closed.get()) {
+                val current = handle.get()
+                if (current == 0L) break
+                val directory = runCatching { TerminalPtyBridge.currentDirectory(current) }.getOrNull()
+                if (!directory.isNullOrBlank()) {
+                    _status.update { if (it.workingDirectory == directory) it else it.copy(workingDirectory = directory) }
+                }
+                delay(WORKING_DIRECTORY_POLL_MILLIS)
+            }
+        }
+
         // Entrada: escreve no PTY; cada chamada nativa espera ate ~250 ms e devolve o que coube.
         scope.launch {
-            for (bytes in inputQueue) {
-                var offset = 0
-                while (offset < bytes.size && !closed.get()) {
-                    val current = handle.get()
-                    if (current == 0L) break
-                    val written = TerminalPtyBridge.write(current, bytes, offset, bytes.size - offset)
-                    if (written < 0) break
-                    offset += written
-                    if (written == 0) delay(5) // o filho nao esta lendo agora; nao gira em falso
+            inputWorker@ while (!closed.get()) {
+                val bytes = inputQueue.receive() ?: break
+                var writeFailed = false
+                try {
+                    var offset = 0
+                    while (offset < bytes.size && !closed.get()) {
+                        val current = handle.get()
+                        if (current == 0L) break
+                        val remaining = bytes.size - offset
+                        val written = TerminalPtyBridge.write(current, bytes, offset, remaining)
+                        if (written < 0 || written > remaining) {
+                            if (!closed.get()) _status.update { it.copy(error = INPUT_WRITE_ERROR) }
+                            writeFailed = true
+                            break
+                        }
+                        offset += written
+                        if (written == 0) delay(5) // o filho nao esta lendo agora; nao gira em falso
+                    }
+                } finally {
+                    inputQueue.release(bytes)
+                }
+                if (writeFailed) {
+                    inputQueue.cancel()
+                    break@inputWorker
                 }
             }
         }
@@ -216,7 +254,7 @@ class TerminalShellSession private constructor(
     /** Nao bloqueante: o encerramento do shell (SIGHUP -> SIGTERM -> SIGKILL) corre em segundo plano no C++. */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
-        inputQueue.close()
+        inputQueue.cancel()
         outputQueue.close()
         val current = handle.getAndSet(0L)
         if (current != 0L) {
@@ -229,9 +267,16 @@ class TerminalShellSession private constructor(
     companion object {
         private const val READ_BUFFER_BYTES = 32 * 1024
         private const val READ_POLL_MILLIS = 100
+        private const val WORKING_DIRECTORY_POLL_MILLIS = 750L
+        private const val INPUT_QUEUE_CAPACITY = 32
+        private const val MAX_PENDING_INPUT_BYTES = 1024 * 1024
         private const val OUTPUT_QUEUE_CAPACITY = 32
         private const val MAX_BATCH_BYTES = 64 * 1024
         private const val BATCH_PAUSE_MILLIS = 2L
+        private const val INPUT_QUEUE_FULL_ERROR =
+            "A fila de entrada do terminal está cheia. Aguarde e tente enviar novamente."
+        private const val INPUT_WRITE_ERROR = "Não foi possível enviar a entrada ao processo do terminal."
+        private val spawnGate = Any()
 
         suspend fun create(
             context: Context,
@@ -245,13 +290,15 @@ class TerminalShellSession private constructor(
 
             val environment = buildEnvironment(appContext, root, extraEnvironment)
             val (spawned, failure) = withContext(Dispatchers.IO) {
-                val value = TerminalPtyBridge.spawn(
-                    root.absolutePath,
-                    environment,
-                    30,
-                    96,
-                )
-                value to (if (value == 0L) TerminalPtyBridge.lastSpawnError() else "")
+                synchronized(spawnGate) {
+                    val value = TerminalPtyBridge.spawn(
+                        root.absolutePath,
+                        environment,
+                        30,
+                        96,
+                    )
+                    value to (if (value == 0L) TerminalPtyBridge.lastSpawnError() else "")
+                }
             }
             check(spawned != 0L) {
                 "Não foi possível criar uma sessão PTY" +

@@ -402,6 +402,22 @@ int write(int64_t handle, const uint8_t* data, int length, int timeoutMillis) {
     return total;
 }
 
+std::string currentDirectory(int64_t handle) {
+    auto session = findSession(handle);
+    if (!session || session->pid <= 0 || collectExit(*session) >= 0) return {};
+
+    const std::string link = "/proc/" + std::to_string(session->pid) + "/cwd";
+    for (size_t capacity = 256; capacity <= 65536; capacity *= 2) {
+        std::vector<char> path(capacity);
+        const ssize_t length = ::readlink(link.c_str(), path.data(), path.size());
+        if (length < 0) return {};
+        if (static_cast<size_t>(length) < path.size()) {
+            return std::string(path.data(), static_cast<size_t>(length));
+        }
+    }
+    return {};
+}
+
 int resize(int64_t handle, int rows, int columns) {
     auto session = findSession(handle);
     if (!session || session->closing.load() || rows <= 0 || columns <= 0) return -1;

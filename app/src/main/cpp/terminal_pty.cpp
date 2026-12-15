@@ -128,6 +128,13 @@ Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_write(
     return qtcm::pty::write(static_cast<int64_t>(rawHandle), copy.data(), length, kWriteSliceMillis);
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_currentDirectory(
+        JNIEnv* env, jclass, jlong rawHandle) {
+    const std::string path = qtcm::pty::currentDirectory(static_cast<int64_t>(rawHandle));
+    return env->NewStringUTF(path.c_str());
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_qtcreatormobile_app_ide_TerminalPtyBridge_resize(
         JNIEnv*, jclass, jlong rawHandle, jint rows, jint columns) {

@@ -15,6 +15,8 @@ public final class TerminalPtyBridge {
     public static native int read(long handle, byte[] buffer, int timeoutMillis);
     /** Bytes escritos (pode ser menos que length; repita o restante); -1 sessao fechada ou erro. Espera no maximo ~250 ms. */
     public static native int write(long handle, byte[] buffer, int offset, int length);
+    /** Shell working directory, or an empty string if the process has exited. */
+    public static native String currentDirectory(long handle);
     public static native int resize(long handle, int rows, int columns);
     public static native int sendSignal(long handle, int signal);
     public static native int waitForExit(long handle, int timeoutMillis);

@@ -49,6 +49,9 @@ int write(int64_t handle, const uint8_t* data, int length, int timeoutMillis);
 
 int resize(int64_t handle, int rows, int columns);
 
+/** Current working directory of the shell process, or an empty string if unavailable. */
+std::string currentDirectory(int64_t handle);
+
 /** Envia [signalNumber] ao grupo em primeiro plano do PTY (ou ao grupo do shell). */
 int sendSignal(int64_t handle, int signalNumber);
 

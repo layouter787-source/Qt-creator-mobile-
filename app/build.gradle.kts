@@ -47,6 +47,7 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "0.0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -142,6 +143,8 @@ dependencies {
     // PDF text extraction for local document analysis (no upload to third-party parser).
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
     testImplementation("org.json:json:20240303")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
         // PDFBox Android pulls legacy jdk15to18 artifacts. build-engine already exposes
