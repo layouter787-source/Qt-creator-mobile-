@@ -65,7 +65,8 @@ class TermuxToolchainInstaller(
         // pasta (os .deb sao baixados para dentro dela antes de qualquer extracao).
         installRootDir.mkdirs()
 
-        stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
+        var currentStage = ToolchainStage.DOWNLOADING
+        stageListener.onStageChanged(currentStage)
         val closure = indexResolver.resolveDependencyClosure(repoBaseUrl, rootPackage)
         if (closure.unresolved.isNotEmpty()) {
             throw BuildEngineException(
@@ -79,9 +80,16 @@ class TermuxToolchainInstaller(
         // Alvos absolutos de links simbolicos apontam para o diretorio REAL (qualquer tamanho serve).
         val symlinkRewrite = TermuxConstants.PREFIX to usrDir.absolutePath
 
-        val totalPackages = closure.packages.size
+        val packageWeights = packageWeights(closure.packages)
+        val totalWeight = packageWeights.sum()
+        var completedWeight = 0L
         val completedPackages = File(installRootDir, ".completed-packages").apply { mkdirs() }
         closure.packages.forEachIndexed { index, pkg ->
+            val packageWeight = packageWeights[index]
+            if (currentStage != ToolchainStage.DOWNLOADING) {
+                currentStage = ToolchainStage.DOWNLOADING
+                stageListener.onStageChanged(currentStage)
+            }
             val markerIdentity = listOf(
                 pkg.name,
                 pkg.version.orEmpty(),
@@ -95,21 +103,31 @@ class TermuxToolchainInstaller(
                 .joinToString("") { "%02x".format(it) }
             val marker = File(completedPackages, "${pkg.name}-${markerHash.take(20)}.complete")
             if (marker.isFile && runCatching { marker.readText() == markerIdentity }.getOrDefault(false)) {
-                progressListener.onProgress(DownloadProgress((index + 1).toLong(), totalPackages.toLong()))
+                completedWeight += packageWeight
+                progressListener.onProgress(DownloadProgress(completedWeight, totalWeight))
                 return@forEachIndexed
             }
             val debFile = File(installRootDir, "download-${pkg.name}.deb")
             var extracted = false
             try {
                 downloader.download(pkg.downloadUrl, debFile) { progress ->
-                    // Progresso combinado: pacotes ja concluidos + fracao do atual, sobre o total.
-                    val overall = (index + progress.fraction) / totalPackages
-                    progressListener.onProgress(DownloadProgress((overall * 100).toLong(), 100))
+                    // Pondera pelo tamanho real dos .deb, para que um clang grande nao pareca
+                    // estar quase concluido enquanto ainda falta baixar a maior parte dos bytes.
+                    val currentWeight = if (pkg.size != null && pkg.size > 0) {
+                        progress.bytesDownloaded.coerceIn(0L, packageWeight)
+                    } else {
+                        (packageWeight * progress.fraction.coerceIn(0f, 1f)).toLong()
+                    }
+                    progressListener.onProgress(DownloadProgress(completedWeight + currentWeight, totalWeight))
                 }
+                currentStage = ToolchainStage.EXTRACTING
+                stageListener.onStageChanged(currentStage)
                 verifyPackage(debFile, pkg.size, pkg.sha256)
                 DebPackageExtractor.extract(debFile, installRootDir, symlinkPrefixRewrite = symlinkRewrite)
                 marker.writeText(markerIdentity)
                 extracted = true
+                completedWeight += packageWeight
+                progressListener.onProgress(DownloadProgress(completedWeight, totalWeight))
             } finally {
                 if (extracted) {
                     debFile.delete()
@@ -122,8 +140,21 @@ class TermuxToolchainInstaller(
             PrefixAliasLinker.link(File(prefixAlias), usrDir)
         }
 
-        stageListener.onStageChanged(ToolchainStage.EXTRACTING)
+        if (currentStage != ToolchainStage.EXTRACTING) {
+            currentStage = ToolchainStage.EXTRACTING
+            stageListener.onStageChanged(currentStage)
+        }
         patchAllBinaries(installRootDir, patchPrefix)
+    }
+
+    private fun packageWeights(packages: List<ResolvedPackage>): List<Long> {
+        val knownSizes = packages.mapNotNull { it.size?.takeIf { size -> size > 0 } }
+        val fallback = if (knownSizes.isEmpty()) {
+            1L
+        } else {
+            (knownSizes.sum() / knownSizes.size).coerceAtLeast(1L)
+        }
+        return packages.map { it.size?.takeIf { size -> size > 0 } ?: fallback }
     }
 
     private fun requirePrefixFits(patchPrefix: String) {

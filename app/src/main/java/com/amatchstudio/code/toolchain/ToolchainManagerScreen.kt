@@ -166,7 +166,7 @@ private fun ToolchainCard(
                 ToolchainUiState.NotInstalled -> "Não instalado"
                 is ToolchainUiState.Downloading -> "A descarregar ${(state.fraction * 100).toInt().coerceIn(0, 100)}%"
                 is ToolchainUiState.Paused -> "Pausado: ${state.reason}"
-                ToolchainUiState.Extracting -> "A extrair arquivos"
+                ToolchainUiState.Extracting -> "A validar e extrair arquivos"
                 ToolchainUiState.Integrating -> "A integrar e validar"
                 ToolchainUiState.Installed -> "Instalação verificada"
                 is ToolchainUiState.Failed -> "Falha: ${state.message}"

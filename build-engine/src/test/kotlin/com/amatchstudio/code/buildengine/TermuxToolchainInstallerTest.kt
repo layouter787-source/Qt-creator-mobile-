@@ -35,10 +35,12 @@ class TermuxToolchainInstallerTest {
     }
 
     /** .deb real (ar + tar.xz) contendo um binario fake com o prefixo Termux embutido, como no binario de verdade. */
-    private fun buildFakeDeb(binaryContentSuffix: String): ByteArray {
+    private fun buildFakeDeb(binaryContentSuffix: String, paddingBytes: Int = 0): ByteArray {
         val embeddedPath = TermuxConstants.PREFIX + "/lib"
         val content = "START-$binaryContentSuffix".toByteArray() + embeddedPath.toByteArray() +
-            "-END-$binaryContentSuffix".toByteArray()
+            "-END-$binaryContentSuffix".toByteArray() + ByteArray(paddingBytes).also {
+                java.util.Random(binaryContentSuffix.hashCode().toLong()).nextBytes(it)
+            }
 
         val tarBytes = ByteArrayOutputStream().also { buffer ->
             TarArchiveOutputStream(buffer).use { tar ->
@@ -65,18 +67,22 @@ class TermuxToolchainInstallerTest {
     }
 
     /** Indice fake real (parseia texto de verdade), simulando clang dependendo de libc++. */
-    private fun fakeIndexResolver() = TermuxPackageIndexResolver(
+    private fun fakeIndexResolver(debs: Map<String, ByteArray> = bothDebs()) = TermuxPackageIndexResolver(
         TextFetcher {
+            val libcSize = debs.getValue("pool/libc++.deb").size
+            val clangSize = debs.getValue("pool/clang.deb").size
             """
-                Package: libc++
-                Version: 1.0
-                Filename: pool/libc++.deb
+                    Package: libc++
+                    Version: 1.0
+                    Size: $libcSize
+                    Filename: pool/libc++.deb
 
-                Package: clang
-                Version: 1.0
-                Depends: libc++
-                Filename: pool/clang.deb
-            """.trimIndent()
+                    Package: clang
+                    Version: 1.0
+                    Size: $clangSize
+                    Depends: libc++
+                    Filename: pool/clang.deb
+                """.trimIndent()
         }
     )
 
@@ -91,7 +97,7 @@ class TermuxToolchainInstallerTest {
     }
 
     private fun bothDebs() = mapOf(
-        "pool/clang.deb" to buildFakeDeb("clang"),
+        "pool/clang.deb" to buildFakeDeb("clang", paddingBytes = 64 * 1024),
         "pool/libc++.deb" to buildFakeDeb("libc++"),
     )
 
@@ -120,6 +126,51 @@ class TermuxToolchainInstallerTest {
 
         val libcxxContent = libcxx.readBytes().toString(Charsets.US_ASCII)
         assertFalse(libcxxContent.contains("com.termux"))
+    }
+
+    @Test
+    fun `reports extraction between each package download`() {
+        val stages = mutableListOf<ToolchainStage>()
+        val installer = TermuxToolchainInstaller(
+            indexResolver = fakeIndexResolver(),
+            downloader = CountingDownloader(bothDebs()),
+            prefixAlias = alias,
+            linkAlias = false,
+            stageListener = ToolchainStageListener { stages += it },
+        )
+
+        installer.install(File(tempDir, "cpp"))
+
+        assertEquals(
+            listOf(
+                ToolchainStage.DOWNLOADING,
+                ToolchainStage.EXTRACTING,
+                ToolchainStage.DOWNLOADING,
+                ToolchainStage.EXTRACTING,
+            ),
+            stages,
+        )
+    }
+
+    @Test
+    fun `weights download progress by deb size instead of package count`() {
+        val debs = bothDebs()
+        val progress = mutableListOf<DownloadProgress>()
+        val installer = TermuxToolchainInstaller(
+            indexResolver = fakeIndexResolver(debs),
+            downloader = CountingDownloader(debs),
+            prefixAlias = alias,
+            linkAlias = false,
+            progressListener = DownloadProgressListener { progress += it },
+        )
+
+        installer.install(File(tempDir, "cpp"))
+
+        val expectedAfterLibc = debs.getValue("pool/libc++.deb").size.toFloat() /
+            (debs.getValue("pool/libc++.deb").size + debs.getValue("pool/clang.deb").size).toFloat()
+        assertTrue(progress.isNotEmpty())
+        assertTrue(kotlin.math.abs(expectedAfterLibc - progress.first().fraction) < 0.001f)
+        assertTrue(debs.getValue("pool/clang.deb").size > debs.getValue("pool/libc++.deb").size * 10)
     }
 
     @Test

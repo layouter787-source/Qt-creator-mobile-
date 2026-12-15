@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.sp
 private fun stageCaption(state: ToolchainUiState): String = when (state) {
     is ToolchainUiState.Downloading -> "Baixando... ${(state.fraction * 100).toInt()}%"
     is ToolchainUiState.Paused -> state.reason
-    is ToolchainUiState.Extracting -> "Extraindo arquivos..."
+    is ToolchainUiState.Extracting -> "Validando e extraindo pacotes..."
     is ToolchainUiState.Integrating -> "Integrando ao sistema..."
     is ToolchainUiState.Installed -> "Concluido!"
     else -> ""

@@ -26,9 +26,15 @@ class MavenArtifactDownloader(
         const val MAVEN_CENTRAL = "https://repo1.maven.org/maven2"
     }
 
-    fun download(repoBaseUrl: String, coordinate: MavenCoordinate, extension: String, destination: File) {
+    fun download(
+        repoBaseUrl: String,
+        coordinate: MavenCoordinate,
+        extension: String,
+        destination: File,
+        progressListener: DownloadProgressListener = DownloadProgressListener {},
+    ) {
         destination.parentFile?.mkdirs()
-        downloader.download("$repoBaseUrl/${coordinate.path(extension)}", destination, DownloadProgressListener {})
+        downloader.download("$repoBaseUrl/${coordinate.path(extension)}", destination, progressListener)
     }
 }
 
