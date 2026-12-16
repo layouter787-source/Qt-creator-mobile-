@@ -51,11 +51,18 @@ internal object AgentWorkspaceFileOperations {
             copy(source, destination)
             check(destination.exists()) { "O destino não foi criado." }
             if (!source.deleteRecursively()) {
-                destination.deleteRecursively()
-                throw IllegalStateException("Não foi possível remover a origem após a cópia; a cópia parcial foi revertida.")
+                // The destination is now a complete recovery copy. Keep it if source
+                // cleanup fails; removing it could destroy the only complete version
+                // when a cross-volume delete partially succeeds.
+                throw IllegalStateException(
+                    "A cópia completa foi criada em '$destination', mas não foi possível limpar a origem. " +
+                        "A cópia foi mantida para evitar perda de dados."
+                )
             }
         } catch (error: Exception) {
-            destination.takeIf { it.exists() }?.deleteRecursively()
+            if (!destination.exists() || error.message?.contains("cópia completa foi criada") != true) {
+                destination.takeIf { it.exists() }?.deleteRecursively()
+            }
             throw error
         }
     }
