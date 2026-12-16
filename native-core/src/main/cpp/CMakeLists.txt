@@ -5,6 +5,7 @@ project(amatch_native_core LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(AMATCH_NATIVE_CORE_HOST_TESTS "Build native-core tests on the host" OFF)
 
