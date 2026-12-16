@@ -82,4 +82,38 @@ class HttpDownloaderTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `discards legacy partials before the first identity encoded request`() {
+        val payload = ByteArray(64 * 1024) { index -> (index * 13).toByte() }
+        val ranges = CopyOnWriteArrayList<String?>()
+        val encodings = CopyOnWriteArrayList<String?>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+
+        server.createContext("/legacy.zip") { exchange ->
+            ranges += exchange.requestHeaders.getFirst("Range")
+            encodings += exchange.requestHeaders.getFirst("Accept-Encoding")
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { output -> output.write(payload) }
+        }
+
+        val tempDir = Files.createTempDirectory("amatch-http-legacy-partial-test").toFile()
+        try {
+            server.start()
+            val destination = File(tempDir, "legacy.zip")
+            val url = "http://127.0.0.1:${server.address.port}/legacy.zip"
+            val partial = File(tempDir, destination.name + ".part")
+            partial.writeBytes(byteArrayOf(0x1f, 0x00, 0x7f))
+            File(tempDir, partial.name + ".source").writeText(url)
+
+            HttpDownloader().download(url, destination, DownloadProgressListener {})
+
+            assertContentEquals(payload, destination.readBytes())
+            assertEquals(null, ranges.first(), "Um parcial legado não pode ser retomado.")
+            assertTrue(encodings.first().equals("identity", ignoreCase = true))
+        } finally {
+            server.stop(0)
+            tempDir.deleteRecursively()
+        }
+    }
 }
