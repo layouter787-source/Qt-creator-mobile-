@@ -23,7 +23,7 @@ bool within(const fs::path& root, const fs::path& candidate) {
 }
 std::string absoluteString(const fs::path& path) {
     std::error_code ec;
-    const auto result = fs::absoluteString(path, ec);
+    const auto result = fs::absolute(path, ec);
     return ec ? path.string() : result.lexically_normal().string();
 }
 bool hidden(const fs::directory_entry& entry, TreeMode mode, bool isDirectory) {
