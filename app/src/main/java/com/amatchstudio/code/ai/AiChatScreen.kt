@@ -299,7 +299,7 @@ fun AiChatScreen(
                         Text("Conecte uma IA", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
+                            "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -622,7 +622,7 @@ fun AiChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "A pesquisa nativa OpenAI ou Anthropic é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.",
+                        "A pesquisa nativa OpenAI, Anthropic ou xAI é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA, DeepSeek e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
