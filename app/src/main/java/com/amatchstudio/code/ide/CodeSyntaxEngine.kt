@@ -55,6 +55,7 @@ internal object CodeSyntaxEngine {
 
     private val types = mapOf(
         "c" to words("size_t ptrdiff_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t"),
+        "objective-c" to words("BOOL Boolean CGFloat NSInteger NSUInteger NSNumber NSString NSObject NSArray NSDictionary NSSet NSData NSDate NSURL NSError id SEL Class IMP"),
         "assembly" to words("byte word dword qword xmmword ymmword zmmword"),
         "kotlin" to words("Any Array Boolean Byte Char Double Float Int List Long Map Nothing Number Pair Sequence Set Short String Triple Unit UByte UInt ULong UShort"),
         "java" to words("Boolean Byte Character Class Double Float Integer Long Object Short String Void Number BigDecimal BigInteger List Map Set Optional"),
@@ -175,6 +176,8 @@ internal object CodeSyntaxEngine {
         if (source.isEmpty()) return emptyList()
         val lang = languageId(fileName)
         if (lang == "plain") return emptyList()
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        val isJsx = (lang == "javascript" && extension == "jsx") || (lang == "typescript" && extension == "tsx")
         val result = ArrayList<CodeToken>(source.length / 24)
         var i = 0
         while (i < source.length) {
@@ -186,7 +189,47 @@ internal object CodeSyntaxEngine {
                 val close = source.indexOf("-->", i + 4); val end = if (close < 0) source.length else close + 3
                 add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
             }
-            if (lang == "markup" && ch == '<' && looksLikeTag(source, i)) {
+            if (lang == "markdown" && source.startsWith("```", i) && isLineStart(source, i)) {
+                val headerEnd = lineEnd(source, i)
+                val language = source.substring(i + 3, headerEnd).trim().substringBefore(' ').lowercase()
+                val codeStart = if (headerEnd < source.length) headerEnd + 1 else headerEnd
+                var closeStart = source.indexOf("```", codeStart)
+                while (closeStart >= 0) {
+                    val closeLineStart = source.lastIndexOf('\n', (closeStart - 1).coerceAtLeast(0)) + 1
+                    if (source.substring(closeLineStart, closeStart).isBlank()) break
+                    closeStart = source.indexOf("```", closeStart + 3)
+                }
+                val codeEnd = if (closeStart < 0) source.length else closeStart
+                add(result, i, headerEnd, CodeTokenKind.MACRO)
+                val nestedFile = markdownFenceFile(language)
+                if (nestedFile != null && language != "markdown" && codeEnd > codeStart) {
+                    val nestedTokens = tokenize(nestedFile, source.substring(codeStart, codeEnd))
+                    nestedTokens.forEach { add(result, codeStart + it.start, codeStart + it.end, it.kind) }
+                } else if (codeEnd > codeStart) {
+                    add(result, codeStart, codeEnd, CodeTokenKind.STRING)
+                }
+                if (closeStart >= 0) {
+                    val closeEnd = lineEnd(source, closeStart)
+                    add(result, closeStart, closeEnd, CodeTokenKind.MACRO)
+                    i = closeEnd
+                } else {
+                    i = source.length
+                }
+                continue
+            }
+            if (lang == "markdown" && ch.code == 96) {
+                val end = scanQuoted(source, i, 96.toChar())
+                add(result, i, end, CodeTokenKind.STRING); i = end; continue
+            }
+            if (lang == "markdown" && ch == '#' && isLineStart(source, i)) {
+                val end = lineEnd(source, i)
+                val heading = source.substring(i, end)
+                val markerCount = heading.takeWhile { it == '#' }.length
+                if (markerCount in 1..6 && (heading.length == markerCount || heading.getOrNull(markerCount)?.isWhitespace() == true)) {
+                    add(result, i, end, CodeTokenKind.TAG); i = end; continue
+                }
+            }
+            if ((lang == "markup" || isJsx) && ch == '<' && looksLikeTag(source, i)) {
                 i = scanTag(source, i, result); continue
             }
             if (lang == "cmake" && ch == '#' && source.getOrNull(i + 1) == '[') {
@@ -249,6 +292,12 @@ internal object CodeSyntaxEngine {
                 val kind = if (lang in setOf("json", "yaml", "toml", "properties") && source.getOrNull(after) in setOf(':', '=')) CodeTokenKind.PROPERTY else CodeTokenKind.STRING
                 add(result, i, end, kind); i = end; continue
             }
+            if (lang == "tex" && ch == '\\') {
+                var end = i + 1
+                while (end < source.length && source[end].isLetter()) end++
+                if (end == i + 1 && end < source.length) end++
+                add(result, i, end, CodeTokenKind.MACRO); i = end; continue
+            }
             if (lang in setOf("python", "shell", "powershell") && ch == '@' && source.getOrNull(i + 1)?.let(::isIdentStart) == true) {
                 var end = i + 2; while (end < source.length && isIdentPart(source[end])) end++
                 add(result, i, end, CodeTokenKind.ANNOTATION); i = end; continue
@@ -259,7 +308,8 @@ internal object CodeSyntaxEngine {
             if (isIdentStart(ch)) {
                 var end = i + 1; while (end < source.length && isIdentPart(source[end])) end++
                 val word = source.substring(i, end); val next = nextNonWhitespace(source, end)
-                val kind = classify(lang, word, source.getOrNull(next), previousNonWhitespace(source, i - 1))
+                val kind = if (lang == "markdown") null
+                    else classify(lang, word, source.getOrNull(next), previousNonWhitespace(source, i - 1))
                 if (kind != null) add(result, i, end, kind)
                 i = end; continue
             }
@@ -296,6 +346,39 @@ internal object CodeSyntaxEngine {
         if (previous == '.' || (previous == ':' && lang in setOf("rust", "kotlin", "swift"))) return CodeTokenKind.PROPERTY
         if (word.length > 1 && word.first().isUpperCase()) return CodeTokenKind.TYPE
         return null
+    }
+
+    private fun markdownFenceFile(language: String): String? = when (language) {
+        "kt", "kotlin" -> "snippet.kt"
+        "kts", "gradle-kotlin" -> "build.gradle.kts"
+        "java" -> "Snippet.java"
+        "c" -> "snippet.c"
+        "cpp", "c++", "cxx" -> "snippet.cpp"
+        "cmake" -> "CMakeLists.txt"
+        "js", "javascript", "jsx" -> "snippet.jsx"
+        "ts", "typescript", "tsx" -> "snippet.tsx"
+        "py", "python" -> "snippet.py"
+        "rs", "rust" -> "snippet.rs"
+        "go" -> "snippet.go"
+        "swift" -> "snippet.swift"
+        "cs", "csharp" -> "snippet.cs"
+        "php" -> "snippet.php"
+        "rb", "ruby" -> "snippet.rb"
+        "dart" -> "snippet.dart"
+        "sql" -> "snippet.sql"
+        "sh", "bash", "shell" -> "snippet.sh"
+        "json", "jsonc" -> "snippet.json"
+        "xml", "html", "svg" -> "snippet.xml"
+        "yaml", "yml" -> "snippet.yaml"
+        "toml" -> "snippet.toml"
+        "css", "scss", "less" -> "snippet.css"
+        "dockerfile", "docker" -> "Dockerfile"
+        "make", "makefile" -> "Makefile"
+        "graphql", "gql" -> "snippet.graphql"
+        "proto", "protobuf" -> "snippet.proto"
+        "hcl", "terraform" -> "snippet.tf"
+        "zig" -> "snippet.zig"
+        else -> null
     }
 
     private fun scanTag(s: String, start: Int, out: MutableList<CodeToken>): Int {
