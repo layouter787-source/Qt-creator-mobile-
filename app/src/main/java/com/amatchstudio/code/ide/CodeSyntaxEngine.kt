@@ -114,7 +114,7 @@ internal object CodeSyntaxEngine {
 
     private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "elixir", "graphql")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
-    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "jsonc", "scss", "less")
+    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "protobuf", "hcl", "jsonc", "scss", "less")
     private val percentComments = setOf("prolog", "matlab", "erlang", "tex")
 
     fun languageId(fileName: String): String {
@@ -187,7 +187,19 @@ internal object CodeSyntaxEngine {
         addAll(keywords[id].orEmpty()); addAll(types[id].orEmpty())
         if (id == "cmake") {
             addAll(cmakeCommands); addAll(cmakeArguments); addAll(cmakeOperators)
-            addAll(words("CMAKE_BUILD_TYPE CMAKE_CXX_STANDARD CMAKE_CXX_COMPILER CMAKE_C_COMPILER CMAKE_CURRENT_BINARY_DIR CMAKE_CURRENT_LIST_DIR CMAKE_CURRENT_SOURCE_DIR CMAKE_INSTALL_PREFIX CMAKE_MODULE_PATH CMAKE_PROJECT_NAME CMAKE_SOURCE_DIR CMAKE_BINARY_DIR PROJECT_BINARY_DIR PROJECT_SOURCE_DIR BUILD_SHARED_LIBS"))
+            addAll(words("""
+                CMAKE_BUILD_TYPE CMAKE_CONFIGURATION_TYPES CMAKE_CXX_STANDARD CMAKE_CXX_STANDARD_REQUIRED
+                CMAKE_CXX_EXTENSIONS CMAKE_CXX_COMPILER CMAKE_C_COMPILER CMAKE_CXX_FLAGS CMAKE_C_FLAGS
+                CMAKE_CURRENT_BINARY_DIR CMAKE_CURRENT_SOURCE_DIR CMAKE_CURRENT_LIST_DIR CMAKE_CURRENT_LIST_FILE
+                CMAKE_CURRENT_LIST_LINE CMAKE_CURRENT_FUNCTION CMAKE_CURRENT_FUNCTION_LIST_DIR CMAKE_CURRENT_FUNCTION_LIST_FILE
+                CMAKE_CURRENT_FUNCTION_LIST_LINE CMAKE_GENERATOR CMAKE_MAKE_PROGRAM CMAKE_INSTALL_PREFIX
+                CMAKE_MODULE_PATH CMAKE_PROJECT_NAME CMAKE_SOURCE_DIR CMAKE_BINARY_DIR CMAKE_RUNTIME_OUTPUT_DIRECTORY
+                CMAKE_LIBRARY_OUTPUT_DIRECTORY CMAKE_ARCHIVE_OUTPUT_DIRECTORY CMAKE_ANDROID_ARCH_ABI
+                CMAKE_ANDROID_NDK CMAKE_ANDROID_STL_TYPE CMAKE_SYSTEM_NAME CMAKE_SYSTEM_PROCESSOR
+                CMAKE_SYSTEM_VERSION CMAKE_CXX_COMPILER_ID CMAKE_C_COMPILER_ID CMAKE_TOOLCHAIN_FILE
+                PROJECT_NAME PROJECT_VERSION PROJECT_VERSION_MAJOR PROJECT_VERSION_MINOR PROJECT_VERSION_PATCH
+                PROJECT_BINARY_DIR PROJECT_SOURCE_DIR PROJECT_IS_TOP_LEVEL BUILD_SHARED_LIBS WIN32 UNIX ANDROID APPLE MSVC
+            """.trimIndent()))
         }
     }
 
@@ -204,7 +216,7 @@ internal object CodeSyntaxEngine {
             val ch = source[i]
             if (ch.isWhitespace()) { i++; continue }
 
-            if (lang == "markup" && source.startsWith("<!--", i)) {
+            if (lang in setOf("markup", "markdown") && source.startsWith("<!--", i)) {
                 val close = source.indexOf("-->", i + 4); val end = if (close < 0) source.length else close + 3
                 add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
             }
