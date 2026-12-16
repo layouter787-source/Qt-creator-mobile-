@@ -114,8 +114,12 @@ class CodeSyntaxEngineTest {
 
     @Test
     fun `highlights Dockerfile and Makefile instruction keywords`() {
-        val dockerSource = "FROM alpine:latest\\nRUN echo hello\\nCOPY app /app"
-        val makeSource = "all: app\\ninclude config.mk\\n.PHONY: clean"
+        val dockerSource = """FROM alpine:latest
+RUN echo hello
+COPY app /app"""
+        val makeSource = """all: app
+include config.mk
+.PHONY: clean"""
 
         assertEquals(CodeTokenKind.KEYWORD, token(dockerSource, "Dockerfile", "FROM").kind)
         assertEquals(CodeTokenKind.KEYWORD, token(dockerSource, "Dockerfile", "RUN").kind)
@@ -130,6 +134,36 @@ class CodeSyntaxEngineTest {
         assertEquals("", CodeSyntaxEngine.cmakeIndent("    endif()", "", "    ", 4))
         assertEquals("    ", CodeSyntaxEngine.cmakeIndent("add_library(app STATIC src.cpp)", "endif()", "    ", 4))
         assertEquals("    ", CodeSyntaxEngine.cmakeIndent("if(ANDROID)", "endif()", "", 4))
+    }
+
+
+    @Test
+    fun `Markdown fenced code uses the nested language grammar` {
+        val fence = 96.toChar().toString().repeat(3)
+        val source = "# Native example
+" + fence + "cpp
+int main() { return 0; }
+" + fence
+        assertEquals(CodeTokenKind.TAG, token(source, "README.md", "# Native example").kind)
+        assertEquals(CodeTokenKind.KEYWORD, token(source, "README.md", "return").kind)
+        assertEquals(CodeTokenKind.MACRO, token(source, "README.md", fence + "cpp").kind)
+    }
+
+    @Test
+    fun `JSX and TSX tag attributes are highlighted separately` {
+        val source = """const view = <Button title="Save" />;"""
+        assertEquals(CodeTokenKind.TAG, token(source, "App.tsx", "Button").kind)
+        assertEquals(CodeTokenKind.ATTRIBUTE, token(source, "App.tsx", "title").kind)
+        assertEquals(CodeTokenKind.STRING, token(source, "App.tsx", "\"Save\"").kind)
+    }
+
+    @Test
+    fun `TeX commands and language-specific comment markers are recognized` {
+        val slash = 92.toChar().toString()
+        val source = slash + "section{Overview}"
+        assertEquals(CodeTokenKind.MACRO, token(source, "paper.tex", slash + "section").kind)
+        assertEquals("%", CodeSyntaxEngine.lineComment("paper.tex"))
+        assertEquals(";", CodeSyntaxEngine.lineComment("startup.s"))
     }
 
 
