@@ -11,6 +11,7 @@ import com.amatchstudio.code.aiclient.ChatMessage
 import com.amatchstudio.code.aiclient.ProviderConfig
 import com.amatchstudio.code.aiclient.OpenAiAudioTranscriber
 import com.amatchstudio.code.aiclient.OpenAiResponsesWebSearch
+import com.amatchstudio.code.aiclient.XaiResponsesWebSearch
 import com.amatchstudio.code.projectmodel.ProjectFiles
 import com.amatchstudio.code.projectmodel.ProjectNames
 import com.amatchstudio.code.projectmodel.ProjectTemplates
@@ -858,6 +859,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 provider.baseUrl.trimEnd('/').equals("https://api.openai.com/v1", ignoreCase = true) -> {
                     runCatching { OpenAiResponsesWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                provider.baseUrl.trimEnd('/').equals("https://api.x.ai/v1", ignoreCase = true) -> {
+                    runCatching { XaiResponsesWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
                         if (configuredSearchKey.isBlank()) throw nativeError
                         BraveWebSearch().search(configuredSearchKey, call.query)
                     }
