@@ -96,7 +96,7 @@ class BuildPipeline(
                 return BuildPipelineResult(steps, null)
             }
             val dexOutputDir = File(outputApkPath).parentFile?.resolve("dex")?.path ?: "dex"
-            val result = dexer.dex(classFiles, dexOutputDir)
+            val result = dexer.dex(classFiles.map { it.absolutePath }, dexOutputDir)
             steps += PipelineStepResult("dex:${target.id}", result.succeeded, result.log)
             if (!result.succeeded) return BuildPipelineResult(steps, null)
             dexPath = File(dexOutputDir, "classes.dex").path
