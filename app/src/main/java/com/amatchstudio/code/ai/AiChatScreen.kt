@@ -159,6 +159,7 @@ fun AiChatScreen(
                 documentLoading = false
                 result.onSuccess { extracted ->
                     documentAttachment = extracted
+                    viewModel.setIncludeFile(true)
                     Toast.makeText(
                         context,
                         "Documento extraído localmente: ${extracted.format} · ${extracted.text.length} caracteres" +
@@ -276,21 +277,7 @@ fun AiChatScreen(
         return
     }
 
-    val submitInput: () -> Unit = {
-        val text = input.trim()
-        if (text.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
-            input = ""
-            viewModel.send(
-                text,
-                documentAttachment?.name ?: fileName,
-                documentAttachment?.text ?: fileText(),
-                projectRoot,
-                onBuildProject,
-                orchestratorEnabled = orchestratorEnabled,
-                openFile = onOpenFile,
-            )
-        }
-    }
+    val submitInput: () -> Unit = { sendMessage(input) }
 
     val lastLength = state.messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(state.messages.size, lastLength) {
