@@ -318,6 +318,7 @@ class ProjectBuilder(private val app: Application) {
             } else {
                 emptyMap()
             },
+            jvmClassOutputDirectories = if (usesJvm) listOf(classesDir) else emptyList(),
         )
         onStage("Compilando e empacotando")
         val pipelineDescription = buildList {
