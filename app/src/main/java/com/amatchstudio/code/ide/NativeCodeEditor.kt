@@ -863,6 +863,9 @@ internal class NativeCodeEditorController(
         }
     }
     private fun scheduleHighlight() {
+        // Interrompe o lexer anterior assim que o utilizador edita, não apenas após o debounce.
+        syntaxGeneration++
+        syntaxJob?.cancel(true)
         pendingHighlight?.let(handler::removeCallbacks)
         val task = Runnable { applyHighlight() }
         pendingHighlight = task
@@ -960,52 +963,6 @@ internal class NativeCodeEditorController(
         syntaxExecutor.shutdownNow()
     }
 
-    private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
-        source.startsWith("//", index) ||
-            (extension in setOf(
-                "py", "pyi", "sh", "bash", "zsh", "fish", "yaml", "yml", "toml", "pro",
-                "properties", "cmake", "rb", "r", "pl", "pm", "ex", "exs", "make", "mk",
-                "dockerfile", "conf", "ini", "tf", "hcl",
-            ) && source[index] == '#') ||
-            (extension in setOf("sql", "lua", "hs", "haskell") && source.startsWith("--", index))
-
-    private fun keywordsFor(extension: String): Set<String> = when (extension) {
-        "kt", "kts" -> KOTLIN_KEYWORDS
-        "java" -> JAVA_KEYWORDS
-        "c", "h" -> C_KEYWORDS
-        "cpp", "cc", "cxx", "hpp", "hh", "hxx" -> CPP_KEYWORDS
-        "json", "jsonc" -> setOf("true", "false", "null")
-        "xml", "html", "htm", "svg", "vue", "svelte" -> setOf(
-            "xmlns", "android", "tools", "manifest", "application", "activity", "uses-sdk", "uses-permission",
-            "html", "head", "body", "title", "meta", "link", "script", "style", "div", "span", "main",
-            "section", "article", "header", "footer", "nav", "button", "input", "form", "label", "table",
-            "thead", "tbody", "tr", "td", "th", "ul", "ol", "li", "a", "img", "p", "h1", "h2", "h3",
-        )
-        "gradle" -> KOTLIN_KEYWORDS
-        "cmake" -> CMAKE_ARGUMENTS
-        "js", "jsx", "mjs", "cjs" -> JAVASCRIPT_KEYWORDS
-        "ts", "tsx", "mts", "cts" -> TYPESCRIPT_KEYWORDS
-        "py", "pyi" -> PYTHON_KEYWORDS
-        "rs" -> RUST_KEYWORDS
-        "go" -> GO_KEYWORDS
-        "swift" -> SWIFT_KEYWORDS
-        "cs", "csharp" -> CSHARP_KEYWORDS
-        "php", "php3", "php4", "php5", "php7", "php8" -> PHP_KEYWORDS
-        "rb", "rake", "gemspec" -> RUBY_KEYWORDS
-        "dart" -> DART_KEYWORDS
-        "sql" -> SQL_KEYWORDS
-        "lua" -> LUA_KEYWORDS
-        "sh", "bash", "zsh", "fish" -> SHELL_KEYWORDS
-        "yaml", "yml" -> setOf("true", "false", "null", "yes", "no", "on", "off")
-        "toml", "ini", "properties" -> setOf("true", "false", "null")
-        "css", "scss", "sass", "less" -> setOf(
-            "important", "inherit", "initial", "unset", "revert", "none", "auto", "block", "inline",
-            "flex", "grid", "absolute", "relative", "fixed", "sticky", "solid", "transparent",
-        )
-        "dockerfile" -> setOf("FROM", "RUN", "CMD", "ENTRYPOINT", "COPY", "ADD", "WORKDIR", "ENV", "ARG", "USER", "EXPOSE", "VOLUME", "LABEL", "HEALTHCHECK", "SHELL", "STOPSIGNAL", "ONBUILD")
-        else -> emptySet()
-    }
-
     private fun languageLabel(name: String): String = when (CodeSyntaxEngine.languageId(name)) {
         "cpp" -> "C/C++"
         "csharp" -> "C#"
@@ -1081,143 +1038,6 @@ internal class NativeCodeEditorController(
         }
     }
 
-    companion object {
-        private val KOTLIN_KEYWORDS = setOf(
-            "abstract", "actual", "annotation", "as", "break", "by", "catch", "class", "companion", "const",
-            "constructor", "continue", "data", "do", "else", "enum", "expect", "external", "false", "field",
-            "file", "final", "finally", "for", "fun", "if", "import", "in", "infix", "init", "inline", "inner",
-            "interface", "internal", "is", "lateinit", "noinline", "object", "open", "operator", "out", "override",
-            "package", "private", "protected", "public", "reified", "return", "sealed", "suspend", "tailrec",
-            "this", "throw", "try", "typealias", "val", "var", "vararg", "when", "while",
-        )
-        private val JAVA_KEYWORDS = setOf(
-            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
-            "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
-            "for", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new",
-            "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super",
-            "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile",
-        )
-        private val C_KEYWORDS = setOf(
-            "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
-            "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
-            "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
-            "volatile", "while", "_Bool",
-        )
-        private val CMAKE_COMMANDS = setOf(
-            "add_compile_definitions", "add_compile_options", "add_custom_command", "add_custom_target",
-            "add_definitions", "add_dependencies", "add_executable", "add_library", "add_subdirectory",
-            "add_test", "aux_source_directory", "cmake_minimum_required", "configure_file", "enable_language",
-            "enable_testing", "execute_process", "export", "file", "find_file", "find_library", "find_package",
-            "find_path", "find_program", "get_cmake_property", "get_directory_property", "get_filename_component",
-            "get_property", "get_target_property", "include", "include_directories", "install", "link_directories",
-            "list", "macro", "message", "option", "project", "return", "separate_arguments", "set", "set_property",
-            "set_target_properties", "source_group", "string", "target_compile_definitions", "target_compile_features",
-            "target_compile_options", "target_include_directories", "target_link_directories", "target_link_libraries",
-            "target_link_options", "target_sources", "unset", "while", "if", "elseif", "else", "endif", "foreach",
-            "endforeach", "function", "endfunction", "block", "endblock",
-        )
-        private val CMAKE_ARGUMENTS = setOf(
-            "PUBLIC", "PRIVATE", "INTERFACE", "SHARED", "STATIC", "MODULE", "OBJECT", "EXECUTABLE",
-            "IMPORTED", "ALIAS", "EXCLUDE_FROM_ALL", "SYSTEM", "BEFORE", "AFTER", "APPEND", "APPEND_STRING",
-            "PREPEND", "PREPEND_STRING", "CACHE", "FORCE", "BOOL", "STRING", "PATH", "FILEPATH",
-            "ON", "OFF", "TRUE", "FALSE", "YES", "NO", "IGNORE", "NOTFOUND", "C", "CXX",
-            "REQUIRED", "QUIET", "CONFIG", "COMPONENTS", "OPTIONAL", "FATAL_ERROR", "SEND_ERROR",
-            "WARNING", "AUTHOR_WARNING", "STATUS", "VERBOSE", "DEBUG", "TRACE",
-        )
-        private val CPP_KEYWORDS = C_KEYWORDS + setOf(
-            "alignas", "alignof", "and", "asm", "bool", "catch", "class", "constexpr", "delete", "dynamic_cast",
-            "explicit", "false", "friend", "mutable", "namespace", "new", "noexcept", "nullptr", "operator",
-            "private", "protected", "public", "reinterpret_cast", "static_cast", "template", "this", "throw",
-            "true", "try", "typename", "using", "virtual", "wchar_t",
-        )
-        private val JAVASCRIPT_KEYWORDS = setOf(
-            "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
-            "delete", "do", "else", "export", "extends", "false", "finally", "for", "from", "function", "if",
-            "import", "in", "instanceof", "let", "new", "null", "of", "return", "static", "super", "switch",
-            "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield",
-        )
-        private val TYPESCRIPT_KEYWORDS = JAVASCRIPT_KEYWORDS + setOf(
-            "abstract", "any", "as", "asserts", "bigint", "boolean", "declare", "enum", "implements",
-            "interface", "keyof", "module", "namespace", "never", "number", "object", "private", "protected",
-            "public", "readonly", "require", "satisfies", "string", "symbol", "type", "unknown", "unique",
-        )
-        private val PYTHON_KEYWORDS = setOf(
-            "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
-            "else", "except", "False", "finally", "for", "from", "global", "if", "import", "in", "is",
-            "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True", "try", "while",
-            "with", "yield", "match", "case",
-        )
-        private val RUST_KEYWORDS = setOf(
-            "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
-            "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
-            "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
-            "use", "where", "while",
-        )
-        private val GO_KEYWORDS = setOf(
-            "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for",
-            "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select",
-            "struct", "switch", "type", "var", "true", "false", "nil", "iota",
-        )
-        private val SWIFT_KEYWORDS = setOf(
-            "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init",
-            "inout", "internal", "let", "open", "operator", "private", "protocol", "public", "rethrows",
-            "static", "struct", "subscript", "typealias", "var", "break", "case", "continue", "default",
-            "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return", "throw",
-            "switch", "where", "while", "as", "catch", "false", "is", "nil", "super", "self", "Self", "true",
-            "try", "throws",
-        )
-        private val CSHARP_KEYWORDS = setOf(
-            "abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch", "char",
-            "checked", "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
-            "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach",
-            "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
-            "new", "null", "object", "operator", "out", "override", "params", "private", "protected", "public",
-            "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string",
-            "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe",
-            "ushort", "using", "var", "virtual", "void", "volatile", "while",
-        )
-        private val PHP_KEYWORDS = setOf(
-            "abstract", "and", "array", "as", "break", "callable", "case", "catch", "class", "clone", "const",
-            "continue", "declare", "default", "die", "do", "echo", "else", "elseif", "empty", "endfor",
-            "endforeach", "endif", "endswitch", "endwhile", "eval", "exit", "extends", "false", "final",
-            "finally", "for", "foreach", "function", "global", "if", "implements", "include", "include_once",
-            "instanceof", "interface", "isset", "list", "namespace", "new", "null", "or", "print", "private",
-            "protected", "public", "require", "require_once", "return", "static", "switch", "throw", "trait",
-            "true", "try", "unset", "use", "var", "while", "yield",
-        )
-        private val RUBY_KEYWORDS = setOf(
-            "alias", "and", "begin", "BEGIN", "break", "case", "class", "def", "defined", "do", "else", "elsif",
-            "end", "END", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
-            "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until", "when",
-            "while", "yield",
-        )
-        private val DART_KEYWORDS = setOf(
-            "abstract", "as", "assert", "async", "await", "break", "case", "catch", "class", "const", "continue",
-            "covariant", "default", "deferred", "do", "dynamic", "else", "enum", "export", "extends", "extension",
-            "external", "factory", "false", "final", "finally", "for", "Function", "get", "hide", "if", "implements",
-            "import", "in", "interface", "is", "late", "library", "mixin", "new", "null", "on", "operator", "part",
-            "required", "rethrow", "return", "sealed", "set", "show", "static", "super", "switch", "sync", "this",
-            "throw", "true", "try", "typedef", "var", "void", "while", "with", "yield",
-        )
-        private val SQL_KEYWORDS = setOf(
-            "add", "all", "alter", "and", "as", "asc", "between", "by", "case", "cast", "check", "column",
-            "commit", "constraint", "create", "cross", "current_date", "database", "default", "delete", "desc",
-            "distinct", "drop", "else", "end", "except", "exists", "foreign", "from", "full", "group", "having",
-            "if", "in", "index", "inner", "insert", "intersect", "into", "is", "join", "key", "left", "like",
-            "limit", "not", "null", "offset", "on", "or", "order", "outer", "primary", "references", "right",
-            "rollback", "select", "set", "table", "then", "true", "union", "unique", "update", "using", "values",
-            "view", "when", "where",
-        )
-        private val LUA_KEYWORDS = setOf(
-            "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
-            "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
-        )
-        private val SHELL_KEYWORDS = setOf(
-            "case", "coproc", "do", "done", "elif", "else", "esac", "export", "fi", "for", "function", "if",
-            "in", "local", "readonly", "return", "select", "set", "shift", "then", "time", "trap", "typeset",
-            "until", "unset", "wait", "while",
-        )
-    }
 }
 
 internal object SyntaxPalette {
