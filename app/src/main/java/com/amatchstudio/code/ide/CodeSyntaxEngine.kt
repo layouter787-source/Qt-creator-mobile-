@@ -130,6 +130,24 @@ internal object CodeSyntaxEngine {
         else -> "" to ""
     }
 
+    /** Recuo CMake considerando blocos de controle e o próximo terminador já existente. */
+    fun cmakeIndent(currentLine: String, nextLine: String, currentIndent: String, tabSize: Int): String {
+        val line = currentLine.trimStart().trimEnd()
+        val unit = " ".repeat(tabSize.coerceIn(1, 8))
+        val opens = Regex("^(if|elseif|else|foreach|while|function|macro|block)\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(line)
+        val closes = Regex("^(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(line)
+        val nextIsCloser = Regex("^\\s*(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(nextLine)
+        return when {
+            closes -> currentIndent.dropLast(minOf(unit.length, currentIndent.length))
+            nextIsCloser -> currentIndent
+            opens -> currentIndent + unit
+            else -> currentIndent
+        }
+    }
+
     fun completionWords(fileName: String): Set<String> = buildSet {
         val id = languageId(fileName)
         addAll(keywords[id].orEmpty()); addAll(types[id].orEmpty())
