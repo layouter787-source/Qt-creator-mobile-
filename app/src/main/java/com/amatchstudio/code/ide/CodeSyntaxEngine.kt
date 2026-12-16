@@ -112,7 +112,7 @@ internal object CodeSyntaxEngine {
     private val cmakeBooleanValues = words("TRUE FALSE ON OFF YES NO IGNORE NOTFOUND")
     private val booleanLiterals = words("true false null none nil undefined nan inf iota")
 
-    private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix")
+    private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "elixir", "graphql")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
     private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "jsonc", "scss", "less")
     private val percentComments = setOf("prolog", "matlab", "erlang", "tex")
@@ -144,17 +144,23 @@ internal object CodeSyntaxEngine {
         }
     }
 
-    fun lineComment(fileName: String): String = when (languageId(fileName)) {
-        "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix" -> "#"
-        "sql", "lua", "haskell", "elm", "ada", "applescript" -> "--"
-        "prolog", "matlab", "erlang", "tex" -> "%"
-        "assembly" -> ";"
-        else -> "//"
+    fun lineComment(fileName: String): String {
+        val id = languageId(fileName)
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        if (id == "css") return if (extension in setOf("scss", "sass", "less")) "//" else ""
+        return when (id) {
+            "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "elixir", "graphql" -> "#"
+            "sql", "lua", "haskell", "elm", "ada", "applescript" -> "--"
+            "prolog", "matlab", "erlang", "tex" -> "%"
+            "assembly" -> ";"
+            "markup", "markdown", "json", "plain" -> ""
+            else -> "//"
+        }
     }
 
     fun blockComments(fileName: String): Pair<String, String> = when (languageId(fileName)) {
-        "markup" -> "<!--" to "-->"
-        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "scss", "less", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "nix", "jsonc" -> "/*" to "*/"
+        "markup", "markdown" -> "<!--" to "-->"
+        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "nix", "jsonc" -> "/*" to "*/"
         else -> "" to ""
     }
 
@@ -284,7 +290,7 @@ internal object CodeSyntaxEngine {
                     add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
                 }
             }
-            if (isLineComment(source, i, lang)) {
+            if (isLineComment(source, i, lang, extension)) {
                 val end = lineEnd(source, i); add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
             }
             if (source.startsWith("/*", i)) {
@@ -498,8 +504,9 @@ internal object CodeSyntaxEngine {
         }
         return maxOf(i, start + 1)
     }
-    private fun isLineComment(s: String, i: Int, lang: String): Boolean =
+    private fun isLineComment(s: String, i: Int, lang: String, extension: String): Boolean =
         (lang in slashComments && s.startsWith("//", i)) ||
+        (lang == "css" && extension in setOf("scss", "sass", "less") && s.startsWith("//", i)) ||
         (lang in hashComments && s[i] == '#') ||
         (lang in dashComments && s.startsWith("--", i)) ||
         (lang in percentComments && s[i] == '%') ||
