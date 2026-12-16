@@ -2,6 +2,7 @@
 #include "../modules/project/project_model.h"
 #include "../modules/workspace/workspace_guard.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
