@@ -1660,6 +1660,23 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val requested = relativePath.trim().ifBlank { "." }
         if (File(requested).isAbsolute) throw SecurityException("Só são permitidos caminhos relativos ao projeto.")
         val canonicalRoot = root.canonicalFile
+
+        // Reject symbolic links in every path component before canonicalizing. Otherwise
+        // canonicalFile would silently follow a symlink and a tree operation could act on
+        // content outside the selected workspace.
+        var cursor = canonicalRoot
+        val segments = requested.replace('\\\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+        for (segment in segments) {
+            cursor = if (segment == "..") {
+                cursor.parentFile ?: canonicalRoot
+            } else {
+                File(cursor, segment)
+            }
+            if (java.nio.file.Files.isSymbolicLink(cursor.toPath())) {
+                throw SecurityException("Caminhos com links simbólicos não são permitidos nas operações do agente.")
+            }
+        }
+
         val target = File(canonicalRoot, requested).canonicalFile
         if (target != canonicalRoot && !target.path.startsWith(canonicalRoot.path + File.separator)) {
             throw SecurityException("O caminho solicitado sai da pasta do projeto.")
