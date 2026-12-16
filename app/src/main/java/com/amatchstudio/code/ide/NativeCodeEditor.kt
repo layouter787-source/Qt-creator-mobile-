@@ -305,20 +305,39 @@ internal class NativeCodeEditorController(
             val linePrefix = before.substring(lineStart, index.coerceAtMost(before.length))
             val baseIndent = linePrefix.takeWhile { it == ' ' || it == '\t' }
             val trimmed = linePrefix.trimEnd()
-            val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
+            val nextLineStart = before.indexOf('\n', index).let { if (it < 0) before.length else it + 1 }
+            val nextLineEnd = before.indexOf('\n', nextLineStart).let { if (it < 0) before.length else it }
+            val nextLine = before.substring(nextLineStart, nextLineEnd)
             val nextChar = before.getOrNull(index)
-            val matchingClose = (trimmed.endsWith("{") && nextChar == '}') ||
-                (trimmed.endsWith("(") && nextChar == ')') ||
-                (trimmed.endsWith("[") && nextChar == ']')
-            val unit = " ".repeat(settings.tabSize)
-            val innerIndent = if (opensBlock) baseIndent + unit else baseIndent
-            val insert = if (matchingClose) innerIndent + "\n" + baseIndent
+            val unit = " ".repeat(settings.tabSize.coerceIn(1, 8))
+            val isCMake = CodeSyntaxEngine.languageId(fileName) == "cmake"
+
+            val insert = if (isCMake) {
+                val opensCMakeBlock = Regex("^(if|elseif|else|foreach|while|function|macro|block)\\b.*", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(trimmed)
+                val closesCMakeBlock = Regex("^(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b.*", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(trimmed)
+                val nextIsCMakeCloser = Regex("^\\s*(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b.*", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(nextLine)
+                when {
+                    closesCMakeBlock -> baseIndent.dropLast(minOf(unit.length, baseIndent.length))
+                    nextIsCMakeCloser -> baseIndent
+                    opensCMakeBlock -> baseIndent + unit
+                    else -> baseIndent
+                }
+            } else {
+                val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
+                val matchingClose = (trimmed.endsWith("{") && nextChar == '}') ||
+                    (trimmed.endsWith("(") && nextChar == ')') ||
+                    (trimmed.endsWith("[") && nextChar == ']')
+                val innerIndent = if (opensBlock) baseIndent + unit else baseIndent
+                if (matchingClose) innerIndent + "\n" + baseIndent
                 else if (nextChar in setOf('}', ')', ']')) baseIndent else innerIndent
+            }
             suppress = true
             try {
                 if (insert.isNotEmpty()) editable.insert(index + 1, insert)
-                val cursor = index + 1 + if (matchingClose) innerIndent.length else insert.length
-                editText.setSelection(cursor.coerceIn(0, editable.length))
+                editText.setSelection((index + 1 + insert.length).coerceIn(0, editable.length))
             } finally {
                 suppress = false
             }
