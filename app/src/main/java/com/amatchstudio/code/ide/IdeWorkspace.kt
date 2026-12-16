@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.amatchstudio.code.ai.AiChatScreen
 import com.amatchstudio.code.ai.AiViewModel
-import com.amatchstudio.code.projectmodel.ProjectFiles
 import com.amatchstudio.code.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
 import java.io.File
@@ -397,7 +396,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     )
                     state.activeFile?.let { file ->
                         Text(
-                            ProjectFiles.relativePath(project, file).replace("/", "  ›  "),
+                            NativeWorkspaceFiles.relativePath(project, file).replace("/", "  ›  "),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp).padding(horizontal = 12.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -691,7 +690,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 title = "Novo arquivo",
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${ProjectFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
                 fieldLabel = "Nome ou caminho relativo",
                 helper = "Também podes escrever subpastas, por exemplo: src/native/engine.cpp",
                 onConfirm = { name -> viewModel.createFile(current.parent, name) },
@@ -701,7 +700,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 title = "Nova pasta",
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${ProjectFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
                 fieldLabel = "Nome ou caminho relativo",
                 helper = "Também podes criar vários níveis, por exemplo: src/native/include",
                 onConfirm = { name -> viewModel.createFolder(current.parent, name) },
@@ -711,7 +710,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 title = current.title,
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${ProjectFiles.relativePath(project, current.parent)}",
+                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent)}",
                 fieldLabel = "Nome",
                 helper = "A extensão ${current.extension} será adicionada automaticamente.",
                 onConfirm = { rawName ->
@@ -733,7 +732,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 source = current.file,
                 copy = current.copy,
                 onConfirm = { destination ->
-                    val relative = ProjectFiles.relativePath(project, destination).ifBlank { "." }
+                    val relative = NativeWorkspaceFiles.relativePath(project, destination).ifBlank { "." }
                     if (current.copy) viewModel.copyEntry(current.file, relative)
                     else viewModel.moveEntry(current.file, relative)
                 },
@@ -987,7 +986,7 @@ private fun DirectoryPickerDialog(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        ProjectFiles.relativePath(root, safeCurrent).ifBlank { projectRoot.name },
+                        NativeWorkspaceFiles.relativePath(root, safeCurrent).ifBlank { projectRoot.name },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
@@ -1270,8 +1269,8 @@ private fun FileTreePanel(
     onOpen: (File) -> Unit,
     onDialog: (TreeDialog) -> Unit,
     onRefresh: () -> Unit,
-    onModeChange: (ProjectFiles.TreeMode) -> Unit,
-    onSortChange: (ProjectFiles.TreeSort) -> Unit,
+    onModeChange: (NativeWorkspaceFiles.TreeMode) -> Unit,
+    onSortChange: (NativeWorkspaceFiles.TreeSort) -> Unit,
     onSetAllExpanded: (Boolean) -> Unit,
     onManageModules: () -> Unit,
     onRevealModule: (File) -> Unit,
@@ -1347,7 +1346,7 @@ private fun FileTreePanel(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
-                        if (state.treeMode == ProjectFiles.TreeMode.PROJECT) "Project" else "All files",
+                        if (state.treeMode == NativeWorkspaceFiles.TreeMode.PROJECT) "Project" else "All files",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -1360,10 +1359,10 @@ private fun FileTreePanel(
                 }
                 DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
                     DropdownMenuItem(text = { Text("Project") }, onClick = {
-                        viewMenu = false; onModeChange(ProjectFiles.TreeMode.PROJECT)
+                        viewMenu = false; onModeChange(NativeWorkspaceFiles.TreeMode.PROJECT)
                     })
                     DropdownMenuItem(text = { Text("All files") }, onClick = {
-                        viewMenu = false; onModeChange(ProjectFiles.TreeMode.ALL_FILES)
+                        viewMenu = false; onModeChange(NativeWorkspaceFiles.TreeMode.ALL_FILES)
                     })
                 }
             }
@@ -1390,11 +1389,11 @@ private fun FileTreePanel(
                     DropdownMenuItem(text = { Text("Recolher todas") }, onClick = {
                         headerMenu = false; onSetAllExpanded(false)
                     })
-                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.NAME) "✓ Ordenar por nome" else "Ordenar por nome") }, onClick = {
-                        headerMenu = false; onSortChange(ProjectFiles.TreeSort.NAME)
+                    DropdownMenuItem(text = { Text(if (state.treeSort == NativeWorkspaceFiles.TreeSort.NAME) "✓ Ordenar por nome" else "Ordenar por nome") }, onClick = {
+                        headerMenu = false; onSortChange(NativeWorkspaceFiles.TreeSort.NAME)
                     })
-                    DropdownMenuItem(text = { Text(if (state.treeSort == ProjectFiles.TreeSort.TYPE) "✓ Ordenar por tipo" else "Ordenar por tipo") }, onClick = {
-                        headerMenu = false; onSortChange(ProjectFiles.TreeSort.TYPE)
+                    DropdownMenuItem(text = { Text(if (state.treeSort == NativeWorkspaceFiles.TreeSort.TYPE) "✓ Ordenar por tipo" else "Ordenar por tipo") }, onClick = {
+                        headerMenu = false; onSortChange(NativeWorkspaceFiles.TreeSort.TYPE)
                     })
                 }
             }
@@ -1650,7 +1649,7 @@ private data class CompactProjectTreeEntry(
  * filho também é um diretório-package; pastas com ficheiros ou vários filhos mantêm-se.
  */
 private fun compactSourcePackageEntries(
-    entries: List<ProjectFiles.Entry>,
+    entries: List<NativeWorkspaceFiles.Entry>,
     sourceRoots: List<File>,
 ): List<CompactProjectTreeEntry> {
     if (entries.isEmpty() || sourceRoots.isEmpty()) {
@@ -1839,7 +1838,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
                 items(matches, key = { it.absolutePath }) { file ->
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(file); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
                         Text(file.name, style = MaterialTheme.typography.bodyMedium)
-                        Text(ProjectFiles.relativePath(project, file), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(NativeWorkspaceFiles.relativePath(project, file), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1855,7 +1854,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(state.findHits) { hit ->
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(hit.file, hit.line); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
-                        Text("${ProjectFiles.relativePath(project, hit.file)}:${hit.line}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("${NativeWorkspaceFiles.relativePath(project, hit.file)}:${hit.line}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(hit.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

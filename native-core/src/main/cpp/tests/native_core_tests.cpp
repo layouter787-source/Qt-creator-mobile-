@@ -1,6 +1,7 @@
 #include "../modules/build/build_graph.h"
 #include "../modules/project/project_model.h"
 #include "../modules/workspace/workspace_guard.h"
+#include "../modules/workspace/workspace_files.h"
 
 #include <algorithm>
 #include <chrono>
@@ -64,6 +65,51 @@ void workspaceTests() {
     }
 }
 
+
+void workspaceFileTests() {
+    TempDirectory temporary;
+    const auto root = temporary.path / "file-project";
+    fs::create_directories(root / "src" / "main");
+    fs::create_directories(root / "build" / "generated");
+    fs::create_directories(root / ".git");
+    {
+        std::ofstream(root / "src" / "main" / "Main.kt") << "package demo\nfun Needle() = 42\n";
+        std::ofstream(root / "README.md") << "  AMATCH workspace core\n";
+        std::ofstream(root / "build" / "generated" / "Generated.kt") << "fun HiddenBuild() = 0\n";
+        std::ofstream(root / ".git" / "config") << "[core]\n";
+        const char binary[] = {'a', '\0', 'b'};
+        std::ofstream out(root / "binary.dat", std::ios::binary);
+        out.write(binary, sizeof(binary));
+    }
+    using namespace amatch::workspace;
+    expect(isValidEntryName("MainActivity.kt"), "workspace accepts valid file names");
+    expect(!isValidEntryName("../escape"), "workspace rejects traversal file names");
+    expect(isEditableText(root / "README.md"), "workspace recognizes editable text files");
+    expect(!isEditableText(root / "binary.dat"), "workspace rejects binary files");
+
+    const auto collapsed = visibleTree(root, {}, TreeMode::Project, TreeSort::Name);
+    bool sawSrc = false, sawBuild = false, sawGit = false;
+    for (const auto& row : collapsed) {
+        if (row.path == (root / "src").string()) sawSrc = row.directory && row.depth == 0;
+        if (row.path.find("/build") != std::string::npos) sawBuild = true;
+        if (row.path.find("/.git") != std::string::npos) sawGit = true;
+    }
+    expect(sawSrc && !sawBuild && !sawGit, "workspace tree filters build and Git internals");
+    const auto expanded = visibleTree(root, {(root / "src").string()}, TreeMode::Project, TreeSort::Name);
+    bool sawMain = false;
+    for (const auto& row : expanded)
+        if (row.path == (root / "src" / "main").string()) sawMain = row.directory && row.depth == 1;
+    expect(sawMain, "workspace tree expands only selected folders");
+
+    const auto hits = searchText(root, "needle");
+    expect(hits.size() == 1 && hits[0].line == 2, "workspace search returns file and one-based line");
+    expect(relativePath(root, root / "src" / "main" / "Main.kt") == "src/main/Main.kt",
+        "workspace returns portable relative paths");
+    const auto files = allTextFiles(root);
+    expect(std::find(files.begin(), files.end(), (root / "build" / "generated" / "Generated.kt").string()) == files.end(),
+        "workspace file index excludes generated build output");
+}
+
 void projectTests() {
     using namespace amatch::project;
     Project valid{
@@ -110,6 +156,7 @@ void buildTests() {
 
 int main() {
     workspaceTests();
+    workspaceFileTests();
     projectTests();
     buildTests();
     if (failures != 0) {

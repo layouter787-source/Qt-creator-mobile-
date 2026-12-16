@@ -13,7 +13,6 @@ import android.os.Process as AndroidProcess
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amatchstudio.code.projectmodel.Language
-import com.amatchstudio.code.projectmodel.ProjectFiles
 import com.amatchstudio.code.projectmodel.ProjectModelLoader
 import com.amatchstudio.code.projectmodel.ProjectNames
 import com.amatchstudio.code.projectmodel.ProjectTemplates
@@ -84,10 +83,10 @@ sealed interface BuildPanelState {
 data class IdeUiState(
     val projects: List<ProjectEntry> = emptyList(),
     val project: File? = null,
-    val tree: List<ProjectFiles.Entry> = emptyList(),
+    val tree: List<NativeWorkspaceFiles.Entry> = emptyList(),
     val expanded: Set<String> = emptySet(),
-    val treeMode: ProjectFiles.TreeMode = ProjectFiles.TreeMode.PROJECT,
-    val treeSort: ProjectFiles.TreeSort = ProjectFiles.TreeSort.NAME,
+    val treeMode: NativeWorkspaceFiles.TreeMode = NativeWorkspaceFiles.TreeMode.PROJECT,
+    val treeSort: NativeWorkspaceFiles.TreeSort = NativeWorkspaceFiles.TreeSort.NAME,
     val tabs: List<File> = emptyList(),
     val activeIndex: Int = -1,
     val activeText: String = "",
@@ -99,7 +98,7 @@ data class IdeUiState(
     val lastApk: File? = null,
     val notice: String? = null,
     val findQuery: String = "",
-    val findHits: List<ProjectFiles.SearchHit> = emptyList(),
+    val findHits: List<NativeWorkspaceFiles.SearchHit> = emptyList(),
     val fileIndex: List<File> = emptyList(),
     val buildLogEntries: List<BuildLogEntry> = emptyList(),
     val buildLogPath: String? = null,
@@ -421,7 +420,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         refreshTree()
-        val first = ProjectFiles.allTextFiles(dir).firstOrNull { it.path.contains("/src/") }
+        val first = NativeWorkspaceFiles.allTextFiles(dir).firstOrNull { it.path.contains("/src/") }
         if (first != null) openFile(first)
     }
 
@@ -463,7 +462,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openFile(file: File, line: Int? = null) {
         syncActive()
-        if (!ProjectFiles.isEditableText(file)) {
+        if (!NativeWorkspaceFiles.isEditableText(file)) {
             notify("Este arquivo não pode ser editado (binário ou maior que 2 MB).")
             return
         }
@@ -563,21 +562,21 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private fun treePreferenceKey(root: File, suffix: String): String =
         "${runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)}::$suffix"
 
-    private fun loadTreeMode(root: File): ProjectFiles.TreeMode =
+    private fun loadTreeMode(root: File): NativeWorkspaceFiles.TreeMode =
         runCatching {
-            ProjectFiles.TreeMode.valueOf(
-                treePreferences.getString(treePreferenceKey(root, "mode"), null) ?: ProjectFiles.TreeMode.PROJECT.name
+            NativeWorkspaceFiles.TreeMode.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "mode"), null) ?: NativeWorkspaceFiles.TreeMode.PROJECT.name
             )
-        }.getOrDefault(ProjectFiles.TreeMode.PROJECT)
+        }.getOrDefault(NativeWorkspaceFiles.TreeMode.PROJECT)
 
-    private fun loadTreeSort(root: File, mode: ProjectFiles.TreeMode): ProjectFiles.TreeSort =
+    private fun loadTreeSort(root: File, mode: NativeWorkspaceFiles.TreeMode): NativeWorkspaceFiles.TreeSort =
         runCatching {
-            ProjectFiles.TreeSort.valueOf(
-                treePreferences.getString(treePreferenceKey(root, "sort.${mode.name}"), null) ?: ProjectFiles.TreeSort.NAME.name
+            NativeWorkspaceFiles.TreeSort.valueOf(
+                treePreferences.getString(treePreferenceKey(root, "sort.${mode.name}"), null) ?: NativeWorkspaceFiles.TreeSort.NAME.name
             )
-        }.getOrDefault(ProjectFiles.TreeSort.NAME)
+        }.getOrDefault(NativeWorkspaceFiles.TreeSort.NAME)
 
-    private fun loadTreeExpansion(root: File, mode: ProjectFiles.TreeMode): Set<String>? {
+    private fun loadTreeExpansion(root: File, mode: NativeWorkspaceFiles.TreeMode): Set<String>? {
         val stored = treePreferences.getStringSet(treePreferenceKey(root, "expanded.${mode.name}"), null)
             ?: return null
         val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return emptySet()
@@ -589,7 +588,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         }.toSet()
     }
 
-    private fun saveTreeExpansion(root: File, mode: ProjectFiles.TreeMode, expanded: Set<String>) {
+    private fun saveTreeExpansion(root: File, mode: NativeWorkspaceFiles.TreeMode, expanded: Set<String>) {
         treePreferences.edit()
             .putStringSet(treePreferenceKey(root, "expanded.${mode.name}"), expanded.toSet())
             .apply()
@@ -608,11 +607,11 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             }.toSet()
     }
 
-    fun setTreeMode(mode: ProjectFiles.TreeMode) {
+    fun setTreeMode(mode: NativeWorkspaceFiles.TreeMode) {
         val root = _state.value.project ?: return
         if (_state.value.treeMode == mode) return
         treePreferences.edit().putString(treePreferenceKey(root, "mode"), mode.name).apply()
-        val expanded = loadTreeExpansion(root, mode) ?: if (mode == ProjectFiles.TreeMode.PROJECT) {
+        val expanded = loadTreeExpansion(root, mode) ?: if (mode == NativeWorkspaceFiles.TreeMode.PROJECT) {
             defaultExpandedTree(root)
         } else {
             emptySet()
@@ -625,7 +624,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         refreshTree()
     }
 
-    fun setTreeSort(sort: ProjectFiles.TreeSort) {
+    fun setTreeSort(sort: NativeWorkspaceFiles.TreeSort) {
         val current = _state.value
         val root = current.project ?: return
         if (current.treeSort == sort) return
@@ -640,7 +639,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshTree() {
         _state.update { s ->
             val root = s.project ?: return@update s
-            s.copy(tree = ProjectFiles.visibleTree(root, s.expanded, s.treeMode, s.treeSort))
+            s.copy(tree = NativeWorkspaceFiles.visibleTree(root, s.expanded, s.treeMode, s.treeSort))
         }
     }
 
@@ -687,7 +686,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val expanded = ProjectFiles.allDirectories(root, mode)
+            val expanded = NativeWorkspaceFiles.allDirectories(root, mode)
             saveTreeExpansion(root, mode, expanded)
             _state.update { latest ->
                 if (latest.project?.absolutePath == root.absolutePath && latest.treeMode == mode) {
@@ -713,7 +712,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val relative = rawName.trim().replace('\\', '/').trim('/')
         if (relative.isEmpty()) return null
         val segments = relative.split('/')
-        if (segments.any { !ProjectFiles.isValidEntryName(it) }) return null
+        if (segments.any { !NativeWorkspaceFiles.isValidEntryName(it) }) return null
         val target = runCatching {
             File(base, segments.joinToString(File.separator)).canonicalFile
         }.getOrNull() ?: return null
@@ -903,7 +902,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rename(file: File, newName: String): String? {
         val clean = newName.trim()
-        if (!ProjectFiles.isValidEntryName(clean)) return "Nome inválido."
+        if (!NativeWorkspaceFiles.isValidEntryName(clean)) return "Nome inválido."
         val target = File(file.parentFile, clean)
         if (target.exists()) return "Já existe um item com esse nome."
         syncActive()
@@ -1073,7 +1072,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     fun loadFileIndex() {
         val root = _state.value.project ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val files = ProjectFiles.allTextFiles(root).sortedBy { it.path.lowercase() }
+            val files = NativeWorkspaceFiles.allTextFiles(root).sortedBy { it.path.lowercase() }
             _state.update { it.copy(fileIndex = files) }
         }
     }
@@ -1089,7 +1088,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         syncActive()
         saveAll()
         searchJob = viewModelScope.launch(Dispatchers.IO) {
-            val hits = ProjectFiles.search(root, query)
+            val hits = NativeWorkspaceFiles.search(root, query)
             _state.update { if (it.findQuery == query) it.copy(findHits = hits) else it }
         }
     }

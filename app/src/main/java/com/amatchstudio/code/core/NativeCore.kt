@@ -48,8 +48,51 @@ internal object NativeCore {
         return nativePlanBuildOrder(taskIds.toTypedArray(), encoded.toTypedArray()).toList()
     }
 
+
+    fun workspaceVisibleTree(root: File, expanded: Set<String>, mode: Int, sort: Int): Array<String> {
+        ensureLoaded()
+        return nativeVisibleTree(root.absolutePath, expanded.toTypedArray(), mode, sort)
+    }
+
+    fun workspaceAllDirectories(root: File, mode: Int, limit: Int): Array<String> {
+        ensureLoaded()
+        return nativeAllDirectories(root.absolutePath, mode, limit)
+    }
+
+    fun workspaceAllTextFiles(root: File, limit: Int): Array<String> {
+        ensureLoaded()
+        return nativeAllTextFiles(root.absolutePath, limit)
+    }
+
+    fun workspaceSearch(root: File, query: String, ignoreCase: Boolean, maxHits: Int): Array<String> {
+        ensureLoaded()
+        return nativeSearchText(root.absolutePath, query, ignoreCase, maxHits)
+    }
+
+    fun workspaceIsValidEntryName(name: String): Boolean {
+        ensureLoaded()
+        return nativeIsValidEntryName(name)
+    }
+
+    fun workspaceIsEditableText(file: File): Boolean {
+        ensureLoaded()
+        return nativeIsEditableText(file.absolutePath)
+    }
+
+    fun workspaceRelativePath(root: File, file: File): String {
+        ensureLoaded()
+        return nativeRelativePath(root.absolutePath, file.absolutePath)
+    }
+
     private external fun nativeAbiVersion(): Int
     private external fun nativeCoreVersion(): String
     private external fun nativeIsSafeWorkspacePath(root: String, relativePath: String): Boolean
     private external fun nativePlanBuildOrder(taskIds: Array<String>, dependencyPairs: Array<String>): Array<String>
+    private external fun nativeIsValidEntryName(name: String): Boolean
+    private external fun nativeIsEditableText(path: String): Boolean
+    private external fun nativeVisibleTree(root: String, expanded: Array<String>, mode: Int, sort: Int): Array<String>
+    private external fun nativeAllDirectories(root: String, mode: Int, limit: Int): Array<String>
+    private external fun nativeAllTextFiles(root: String, limit: Int): Array<String>
+    private external fun nativeSearchText(root: String, query: String, ignoreCase: Boolean, maxHits: Int): Array<String>
+    private external fun nativeRelativePath(root: String, file: String): String
 }
