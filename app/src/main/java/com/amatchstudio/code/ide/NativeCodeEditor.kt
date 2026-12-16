@@ -19,6 +19,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import java.util.ArrayDeque
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Editor nativo do AMATCH STUDIO CODE. Usa o EditText do Android como motor de edição,
@@ -165,6 +168,12 @@ internal class NativeCodeEditorController(
     private val undo = ArrayDeque<String>()
     private val redo = ArrayDeque<String>()
     private val handler = Handler(Looper.getMainLooper())
+    private val syntaxExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "amatch-syntax-highlighter").apply { isDaemon = true }
+    }
+    private var syntaxJob: Future<*>? = null
+    private var syntaxGeneration = 0L
+    @Volatile private var disposed = false
     private var pendingHighlight: Runnable? = null
     private var pendingBracketHighlight: Runnable? = null
     private var before = ""
@@ -512,10 +521,8 @@ internal class NativeCodeEditorController(
         if (prefixStart == cursor) return emptyList()
         val prefix = source.substring(prefixStart, cursor)
         if (prefix.length < 2) return emptyList()
-        val extension = if (fileName.equals("CMakeLists.txt", true)) "cmake"
-            else fileName.substringAfterLast('.', "").lowercase()
         val words = LinkedHashSet<String>()
-        words.addAll(keywordsFor(extension))
+        words.addAll(CodeSyntaxEngine.completionWords(fileName))
         val identifiers = Regex("[A-Za-z_][A-Za-z0-9_]*")
         identifiers.findAll(source).take(20_000).forEach { match ->
             val word = match.value
@@ -569,19 +576,9 @@ internal class NativeCodeEditorController(
         return start to end
     }
 
-    private fun languageLineComment(): String = when (fileName.substringAfterLast('.', "").lowercase()) {
-        "py", "sh", "bash", "yaml", "yml", "toml", "properties", "ini", "conf", "cmake", "pro" -> "#"
-        else -> "//"
-    }
+    private fun languageLineComment(): String = CodeSyntaxEngine.lineComment(fileName)
 
-    private fun blockCommentMarkers(): Pair<String, String> = when (fileName.substringAfterLast('.', "").lowercase()) {
-        "xml", "html", "htm", "svg", "vue", "svelte" -> "<!--" to "-->"
-        "sql", "kt", "kts", "java", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
-        "js", "jsx", "ts", "tsx", "mjs", "cjs", "css", "scss", "sass", "less", "gradle",
-        "groovy", "go", "rs", "swift", "cs", "csharp", "php", "dart", "scala", "php3",
-        "php4", "php5", "php7", "php8", "vue", "svelte" -> "/*" to "*/"
-        else -> "" to ""
-    }
+    private fun blockCommentMarkers(): Pair<String, String> = CodeSyntaxEngine.blockComments(fileName)
 
     fun insertTab() = insert(" ".repeat(settings.tabSize))
 
@@ -871,92 +868,31 @@ internal class NativeCodeEditorController(
     }
 
     private fun applyHighlight() {
-        val editable = editText.text ?: return
-        if (!settings.syntaxHighlight || editable.length > 350_000) {
-            clearSyntax(editable)
+        if (disposed) return
+        val snapshot = text
+        if (!settings.syntaxHighlight || snapshot.length > 750_000) {
+            syntaxGeneration++
+            syntaxJob?.cancel(true)
+            clearSyntax(editText.text ?: return)
             return
         }
-        clearSyntax(editable)
-        val source = editable.toString()
-        val extension = fileName.substringAfterLast('.', "").lowercase()
-        val syntaxExtension = if (fileName.equals("CMakeLists.txt", ignoreCase = true)) "cmake" else extension
-        val colors = SyntaxPalette
-        var i = 0
-        while (i < source.length) {
-            val ch = source[i]
-            if (isLineCommentStart(source, i, syntaxExtension)) {
-                val end = source.indexOf('\n', i).let { if (it < 0) source.length else it }
-                color(editable, i, end, colors.comment)
-                i = end
-            } else if (source.startsWith("/*", i) || (syntaxExtension == "xml" && source.startsWith("<!--", i))) {
-                val marker = if (syntaxExtension == "xml") "-->" else "*/"
-                val found = source.indexOf(marker, i + 2)
-                val end = if (found < 0) source.length else found + marker.length
-                color(editable, i, end, colors.comment)
-                i = end
-            } else if (ch == '"' || ch == '\'' || (ch == '`' && syntaxExtension in setOf("js", "jsx", "ts", "tsx", "mjs", "cjs", "php"))) {
-                val quote = ch
-                val triple = (quote == '"' || quote == '\'') &&
-                    (source.startsWith("\"\"\"", i) || source.startsWith("'''", i))
-                val delimiter = when {
-                    triple && source.startsWith("\"\"\"", i) -> "\"\"\""
-                    triple -> "'''"
-                    else -> quote.toString()
+        val generation = ++syntaxGeneration
+        val targetFile = fileName
+        syntaxJob?.cancel(true)
+        syntaxJob = syntaxExecutor.submit {
+            val tokens = CodeSyntaxEngine.tokenize(targetFile, snapshot)
+            handler.post {
+                if (disposed || generation != syntaxGeneration || targetFile != fileName || snapshot != text) {
+                    return@post
                 }
-                var end = i + delimiter.length
-                var escaped = false
-                while (end < source.length) {
-                    if (triple && source.startsWith(delimiter, end)) {
-                        end += delimiter.length
-                        break
-                    }
-                    val current = source[end]
-                    if (!triple && current == quote && !escaped) { end++; break }
-                    escaped = current == '\\' && !escaped
-                    if (current != '\\') escaped = false
-                    end++
+                val editable = editText.text ?: return@post
+                clearSyntax(editable)
+                tokens.forEach { token ->
+                    color(editable, token.start, token.end, syntaxColor(token.kind))
                 }
-                color(editable, i, end, colors.string)
-                i = end
-            } else if (syntaxExtension == "cmake" && ch == '$' &&
-                (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))
-            ) {
-                val close = source.indexOf('}', i + 2)
-                val end = if (close < 0) source.length else close + 1
-                color(editable, i, end, colors.type)
-                i = end
-            } else if (ch == '@' && syntaxExtension in setOf("kt", "kts", "java")) {
-                var end = i + 1
-                while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_' || source[end] == '.')) end++
-                color(editable, i, end, colors.annotation)
-                i = end
-            } else if (ch.isDigit()) {
-                var end = i + 1
-                while (end < source.length && (source[end].isLetterOrDigit() || source[end] in "._")) end++
-                color(editable, i, end, colors.number)
-                i = end
-            } else if (ch.isLetter() || ch == '_') {
-                var end = i + 1
-                while (end < source.length && (source[end].isLetterOrDigit() || source[end] == '_')) end++
-                val word = source.substring(i, end)
-                val keywordSet = keywordsFor(syntaxExtension)
-                val tokenColor = when {
-                    syntaxExtension == "cmake" && word.lowercase() in CMAKE_COMMANDS -> colors.annotation
-                    syntaxExtension == "cmake" && word.uppercase() in CMAKE_ARGUMENTS -> colors.literal
-                    syntaxExtension == "cmake" && word.startsWith("CMAKE_") -> colors.type
-                    word in keywordSet -> colors.keyword
-                    word in setOf("true", "false", "null", "nullptr", "this", "super") -> colors.literal
-                    word.firstOrNull()?.isUpperCase() == true -> colors.type
-                    else -> null
-                }
-                if (tokenColor != null) color(editable, i, end, tokenColor)
-                i = end
-            } else {
-                if (syntaxExtension == "xml" && ch == '<') color(editable, i, (i + 1).coerceAtMost(source.length), colors.keyword)
-                i++
+                highlightMatchingBracket(editable, snapshot, selectionStart)
             }
         }
-        highlightMatchingBracket(editable, source, selectionStart)
     }
 
     private fun clearSyntax(editable: Editable) {
@@ -1000,10 +936,15 @@ internal class NativeCodeEditorController(
     }
 
     fun dispose() {
+        disposed = true
+        syntaxGeneration++
+        syntaxJob?.cancel(true)
+        syntaxJob = null
         pendingHighlight?.let(handler::removeCallbacks)
         pendingBracketHighlight?.let(handler::removeCallbacks)
         pendingHighlight = null
         pendingBracketHighlight = null
+        syntaxExecutor.shutdownNow()
     }
 
     private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
@@ -1052,36 +993,15 @@ internal class NativeCodeEditorController(
         else -> emptySet()
     }
 
-    private fun languageLabel(name: String): String {
-        if (name.equals("CMakeLists.txt", ignoreCase = true)) return "CMAKE"
-        return when (name.substringAfterLast('.', "").lowercase()) {
-        "kt", "kts" -> "KOTLIN"
-        "java" -> "JAVA"
-        "c" -> "C"
-        "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C/C++"
-        "xml", "html", "htm", "svg" -> "HTML/XML"
-        "json", "jsonc" -> "JSON"
-        "gradle" -> "GRADLE"
-        "yaml", "yml" -> "YAML"
-        "cmake" -> "CMAKE"
-        "js", "jsx", "mjs", "cjs" -> "JAVASCRIPT"
-        "ts", "tsx", "mts", "cts" -> "TYPESCRIPT"
-        "py", "pyi" -> "PYTHON"
-        "rs" -> "RUST"
-        "go" -> "GO"
-        "swift" -> "SWIFT"
-        "cs", "csharp" -> "C#"
-        "php", "php3", "php4", "php5", "php7", "php8" -> "PHP"
-        "rb", "rake", "gemspec" -> "RUBY"
-        "dart" -> "DART"
-        "sql" -> "SQL"
-        "lua" -> "LUA"
-        "sh", "bash", "zsh", "fish" -> "SHELL"
-        "css", "scss", "sass", "less" -> "CSS"
-        "toml" -> "TOML"
-        "dockerfile" -> "DOCKER"
-        else -> "TEXTO"
-        }
+    private fun languageLabel(name: String): String = when (CodeSyntaxEngine.languageId(name)) {
+        "cpp" -> "C/C++"
+        "csharp" -> "C#"
+        "markup" -> "HTML/XML"
+        "javascript" -> "JAVASCRIPT"
+        "typescript" -> "TYPESCRIPT"
+        "objective-c" -> "OBJECTIVE-C"
+        "plain" -> "TEXTO"
+        else -> CodeSyntaxEngine.languageId(name).uppercase()
     }
 
     fun findMatchCount(): Int {
@@ -1287,7 +1207,7 @@ internal class NativeCodeEditorController(
     }
 }
 
-private object SyntaxPalette {
+internal object SyntaxPalette {
     val keyword = 0xFFC6A0F6.toInt()
     val string = 0xFFA6E3A1.toInt()
     val comment = 0xFF7F8B9F.toInt()
@@ -1295,6 +1215,28 @@ private object SyntaxPalette {
     val type = 0xFF89B4FA.toInt()
     val annotation = 0xFFF5A9B8.toInt()
     val literal = 0xFF89DCEB.toInt()
+    val function = 0xFF8BD5CA.toInt()
+    val property = 0xFF94E2D5.toInt()
+    val attribute = 0xFFF9E2AF.toInt()
+    val tag = 0xFF89B4FA.toInt()
+    val macro = 0xFFCBA6F7.toInt()
+    val operator = 0xFFCDD6F4.toInt()
+}
+
+internal fun syntaxColor(kind: CodeTokenKind): Int = when (kind) {
+    CodeTokenKind.KEYWORD -> SyntaxPalette.keyword
+    CodeTokenKind.STRING -> SyntaxPalette.string
+    CodeTokenKind.COMMENT -> SyntaxPalette.comment
+    CodeTokenKind.NUMBER -> SyntaxPalette.number
+    CodeTokenKind.TYPE -> SyntaxPalette.type
+    CodeTokenKind.FUNCTION -> SyntaxPalette.function
+    CodeTokenKind.ANNOTATION -> SyntaxPalette.annotation
+    CodeTokenKind.LITERAL -> SyntaxPalette.literal
+    CodeTokenKind.PROPERTY -> SyntaxPalette.property
+    CodeTokenKind.ATTRIBUTE -> SyntaxPalette.attribute
+    CodeTokenKind.TAG -> SyntaxPalette.tag
+    CodeTokenKind.MACRO -> SyntaxPalette.macro
+    CodeTokenKind.OPERATOR -> SyntaxPalette.operator
 }
 
 private class NativeSyntaxSpan(color: Int) : ForegroundColorSpan(color)
