@@ -1437,7 +1437,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         pendingWriteMessageId = null
         pendingWriteGeneration = null
         updateChat(generation) {
-            it.copy(pendingWrite = null, sending = true, error = null, agentStatus = "A gravar ficheiro após aprovação…")
+            it.copy(pendingWrite = null, sending = true, error = null, agentStatus = "A executar operação aprovada…")
         }
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
@@ -1446,72 +1446,130 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             var backupFile: File? = null
             var targetExisted = false
             var targetCreated = false
+            var operationSource: File? = null
+            var operationDestination: File? = null
+            var operationBackup: File? = null
+            var operationApplied = false
+            val treeOperation = pending.kind in setOf("rename", "move", "copy", "delete")
+
             try {
-                val target = resolveWorkspacePath(root, pending.path)
-                targetFile = target
-                if (pending.kind == "directory") {
-                    if (target.exists()) throw IllegalArgumentException("O caminho já existe.")
-                    target.parentFile?.mkdirs()
-                    if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar as pastas intermédias.")
-                    if (!target.mkdirs()) throw IllegalStateException("Não foi possível criar a pasta.")
-                    targetCreated = true
-                    targetExisted = false
-                    verification = "Pasta criada e verificada no workspace."
-                } else {
-                    if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
-                    target.parentFile?.mkdirs()
-                    if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
-
-                    targetExisted = target.isFile
-                    if (targetExisted) {
-                        val backupRoot = File(getApplication<Application>().filesDir, "agent-rollback").apply { mkdirs() }
-                        val pathHash = java.security.MessageDigest.getInstance("SHA-256")
-                            .digest(pending.path.toByteArray(Charsets.UTF_8))
-                            .take(8).joinToString("") { "%02x".format(it) }
-                        backupFile = File(backupRoot, "${System.currentTimeMillis()}-$pathHash.bak")
-                        target.copyTo(requireNotNull(backupFile), overwrite = false)
+                if (treeOperation) {
+                    val source = resolveWorkspacePath(root, pending.path)
+                    operationSource = source
+                    if (source == root.canonicalFile || !source.exists()) {
+                        throw IllegalArgumentException("A origem não existe ou é a raiz do projeto.")
                     }
-                }
+                    AgentWorkspaceFileOperations.validateTree(source, ::isSensitiveWorkspaceFile)
 
-                if (pending.kind == "directory") {
-                    check(target.isDirectory) { "A pasta não existe após a criação." }
-                } else if (pending.kind == "pdf") {
-                    LocalPdfWriter.write(target, pending.title, pending.content)
-                    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplication<Application>().applicationContext)
-                    com.tom_roush.pdfbox.pdmodel.PDDocument.load(target).use { pdf ->
-                        check(pdf.numberOfPages > 0) { "O PDF criado não contém páginas." }
+                    when (pending.kind) {
+                        "delete" -> {
+                            val trashRoot = File(getApplication<Application>().filesDir, "agent-rollback/deleted")
+                            operationBackup = AgentWorkspaceFileOperations.moveToTrash(source, trashRoot)
+                            operationApplied = true
+                            verification = "Item removido da árvore e preservado para recuperação privada."
+                        }
+                        "rename", "move", "copy" -> {
+                            val destinationPath = pending.destinationPath.trim()
+                            if (destinationPath.isBlank()) throw IllegalArgumentException("O destino está vazio.")
+                            val destination = resolveWorkspacePath(root, destinationPath)
+                            operationDestination = destination
+                            if (destination.exists()) throw IllegalArgumentException("Já existe um item no destino.")
+                            if (source.isDirectory &&
+                                (destination == source || destination.path.startsWith(source.path + File.separator))
+                            ) {
+                                throw IllegalArgumentException("Não podes copiar ou mover uma pasta para dentro dela própria.")
+                            }
+                            destination.parentFile?.mkdirs()
+                            if (destination.parentFile?.isDirectory != true) {
+                                throw IllegalStateException("Não foi possível preparar a pasta de destino.")
+                            }
+                            when (pending.kind) {
+                                "copy" -> {
+                                    // Mark first so a partial recursive copy is removed if a child fails.
+                                    operationApplied = true
+                                    AgentWorkspaceFileOperations.copy(source, destination)
+                                    verification = "Cópia criada; a origem original foi preservada."
+                                }
+                                else -> {
+                                    AgentWorkspaceFileOperations.move(source, destination)
+                                    operationApplied = true
+                                    verification = if (pending.kind == "rename") {
+                                        "Item renomeado e verificado."
+                                    } else {
+                                        "Item movido e verificado."
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
-                    val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.amatch-tmp")
-                    try {
-                        temp.writeText(pending.content, Charsets.UTF_8)
+                    val target = resolveWorkspacePath(root, pending.path)
+                    targetFile = target
+                    if (pending.kind == "directory") {
+                        if (target.exists()) throw IllegalArgumentException("O caminho já existe.")
+                        target.parentFile?.mkdirs()
+                        if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar as pastas intermédias.")
+                        if (!target.mkdirs()) throw IllegalStateException("Não foi possível criar a pasta.")
+                        targetCreated = true
+                        targetExisted = false
+                        verification = "Pasta criada e verificada no workspace."
+                    } else {
+                        if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
+                        target.parentFile?.mkdirs()
+                        if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
+
+                        targetExisted = target.isFile
+                        if (targetExisted) {
+                            val backupRoot = File(getApplication<Application>().filesDir, "agent-rollback").apply { mkdirs() }
+                            val pathHash = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(pending.path.toByteArray(Charsets.UTF_8))
+                                .take(8).joinToString("") { "%02x".format(it) }
+                            backupFile = File(backupRoot, "${System.currentTimeMillis()}-$pathHash.bak")
+                            target.copyTo(requireNotNull(backupFile), overwrite = false)
+                        }
+                    }
+
+                    if (pending.kind == "directory") {
+                        check(target.isDirectory) { "A pasta não existe após a criação." }
+                    } else if (pending.kind == "pdf") {
+                        LocalPdfWriter.write(target, pending.title, pending.content)
+                        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplication<Application>().applicationContext)
+                        com.tom_roush.pdfbox.pdmodel.PDDocument.load(target).use { pdf ->
+                            check(pdf.numberOfPages > 0) { "O PDF criado não contém páginas." }
+                        }
+                    } else {
+                        val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.amatch-tmp")
                         try {
-                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                        } catch (_: Exception) {
-                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                            temp.writeText(pending.content, Charsets.UTF_8)
+                            try {
+                                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                            } catch (_: Exception) {
+                                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                            }
+                        } finally {
+                            temp.delete()
                         }
-                    } finally {
-                        temp.delete()
+                        check(target.readText(Charsets.UTF_8) == pending.content) {
+                            "A validação do conteúdo gravado não corresponde à proposta aprovada."
+                        }
                     }
-                    check(target.readText(Charsets.UTF_8) == pending.content) {
-                        "A validação do conteúdo gravado não corresponde à proposta aprovada."
+
+                    if (pending.kind != "directory") {
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        target.inputStream().buffered().use { input ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                        check(target.isFile && target.length() > 0L) { "O ficheiro não existe após a gravação." }
+                        verification = "Verificado no dispositivo: ${target.length()} bytes · SHA-256 $hash."
                     }
                 }
 
-                if (pending.kind != "directory") {
-                    val digest = java.security.MessageDigest.getInstance("SHA-256")
-                    target.inputStream().buffered().use { input ->
-                        val buffer = ByteArray(16 * 1024)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            digest.update(buffer, 0, count)
-                        }
-                    }
-                    val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                    check(target.isFile && target.length() > 0L) { "O ficheiro não existe após a gravação." }
-                    verification = "Verificado no dispositivo: ${target.length()} bytes · SHA-256 $hash."
-                }
                 backupFile?.let {
                     val oldBackups = it.parentFile?.listFiles().orEmpty().filter { file -> file.isFile }
                         .sortedByDescending { file -> file.lastModified() }
@@ -1520,32 +1578,62 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 failure = error.message ?: error.javaClass.simpleName
                 runCatching {
-                    val target = targetFile
-                    if (target != null) {
-                        val backup = backupFile
-                        if (backup?.isFile == true) {
-                            val restoreTemp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.rollback")
-                            try {
-                                backup.copyTo(restoreTemp, overwrite = true)
-                                Files.move(restoreTemp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                            } finally {
-                                restoreTemp.delete()
+                    if (treeOperation && operationApplied) {
+                        val source = operationSource
+                        when (pending.kind) {
+                            "copy" -> operationDestination?.takeIf { it.exists() }?.deleteRecursively()
+                            "rename", "move" -> {
+                                val destination = operationDestination
+                                if (source != null && destination?.exists() == true && !source.exists()) {
+                                    source.parentFile?.mkdirs()
+                                    AgentWorkspaceFileOperations.move(destination, source)
+                                }
                             }
-                        } else if (!targetExisted && (pending.kind != "directory" || targetCreated)) {
-                            if (pending.kind == "directory") target.deleteRecursively() else target.delete()
+                            "delete" -> {
+                                val backup = operationBackup
+                                if (source != null && backup?.exists() == true && !source.exists()) {
+                                    source.parentFile?.mkdirs()
+                                    AgentWorkspaceFileOperations.move(backup, source)
+                                }
+                            }
+                        }
+                    } else {
+                        val target = targetFile
+                        if (target != null) {
+                            val backup = backupFile
+                            if (backup?.isFile == true) {
+                                val restoreTemp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.rollback")
+                                try {
+                                    backup.copyTo(restoreTemp, overwrite = true)
+                                    Files.move(restoreTemp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                                } finally {
+                                    restoreTemp.delete()
+                                }
+                            } else if (!targetExisted && (pending.kind != "directory" || targetCreated)) {
+                                if (pending.kind == "directory") target.deleteRecursively() else target.delete()
+                            }
                         }
                     }
                 }
             }
+
             updateChat(generation) { current ->
                 val updatedMessages = current.messages.map { message ->
                     if (message.id == messageId) {
                         val result = if (failure == null) {
-                            (if (pending.kind == "directory") "\n\nPasta ${pending.path} criada após aprovação. " else "\n\nFicheiro ${pending.path} gravado e validado após aprovação. ") + verification.orEmpty() +
+                            val operationDescription = when (pending.kind) {
+                                "directory" -> "Pasta ${pending.path} criada após aprovação."
+                                "rename" -> "Item ${pending.path} renomeado para ${pending.destinationPath}."
+                                "move" -> "Item ${pending.path} movido para ${pending.destinationPath}."
+                                "copy" -> "Item ${pending.path} copiado para ${pending.destinationPath}."
+                                "delete" -> "Item ${pending.path} removido da árvore e preservado na área privada de recuperação."
+                                else -> "Ficheiro ${pending.path} gravado e validado após aprovação."
+                            }
+                            "\n\n$operationDescription ${verification.orEmpty()}" +
                                 if (backupFile != null) " Cópia de recuperação anterior preservada em armazenamento privado." else ""
                         } else {
-                            "\n\nFalha ao gravar ${pending.path}: $failure" +
-                                if (backupFile?.isFile == true) " A versão anterior foi restaurada." else ""
+                            "\n\nFalha ao executar a operação em ${pending.path}: $failure. " +
+                                if (operationBackup?.exists() == true) "O item removido continua preservado na área privada de recuperação." else ""
                         }
                         message.copy(text = message.text + result)
                     } else message
@@ -1559,7 +1647,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     sending = false,
                     error = failure,
                     agentPlanStates = statuses,
-                    agentStatus = if (failure == null) (if (pending.kind == "directory") "Pasta criada e verificada" else "Escrita aprovada, verificada e checkpoint concluído") else "Falha na escrita aprovada",
+                    agentStatus = if (failure == null) "Operação aprovada e verificada" else "Falha na operação aprovada",
                 )
             }
             withContext(Dispatchers.Main) {
