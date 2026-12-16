@@ -671,43 +671,62 @@ fun AiChatScreen(
             onDismissRequest = viewModel::rejectWorkspaceWrite,
             title = {
                 Text(
-                    when {
-                        pending.kind == "directory" -> "Criar pasta"
-                        pending.kind == "pdf" && pending.replacing -> "Substituir PDF"
-                        pending.kind == "pdf" -> "Criar PDF"
-                        pending.replacing -> "Confirmar substituição"
-                        else -> "Criar ficheiro"
+                    when (pending.kind) {
+                        "directory" -> "Criar pasta"
+                        "rename" -> "Renomear item"
+                        "move" -> "Mover item"
+                        "copy" -> "Copiar item"
+                        "delete" -> "Remover item"
+                        "pdf" -> if (pending.replacing) "Substituir PDF" else "Criar PDF"
+                        else -> if (pending.replacing) "Confirmar substituição" else "Criar ficheiro"
                     },
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(pending.path, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (pending.destinationPath.isNotBlank()) {
+                        Text("Destino: ${pending.destinationPath}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    }
                     Text(
-                        when {
-                            pending.kind == "directory" -> "O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação."
-                            pending.kind == "pdf" && pending.replacing -> "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar."
-                            pending.kind == "pdf" -> "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
-                            pending.replacing -> "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar."
-                            else -> "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar."
+                        when (pending.kind) {
+                            "directory" -> "O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação."
+                            "rename" -> "O agente vai renomear o item. Confirma que o destino está correto."
+                            "move" -> "O agente vai mover o item e todo o seu conteúdo para o destino indicado."
+                            "copy" -> "O agente vai copiar o item e todo o seu conteúdo. A origem será mantida."
+                            "delete" -> "O item será retirado da árvore e movido para a área privada de recuperação; não será eliminado permanentemente."
+                            "pdf" -> if (pending.replacing) "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar." else "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
+                            else -> if (pending.replacing) "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar." else "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar."
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                        Text(
-                            pending.content.take(1800),
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            maxLines = 14,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (pending.content.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                pending.content.take(1800),
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 14,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
-                    Text(when (pending.kind) { "pdf" -> "Aprovar e criar PDF"; "directory" -> "Aprovar e criar pasta"; else -> "Aprovar e gravar" })
+                    Text(
+                        when (pending.kind) {
+                            "pdf" -> if (pending.replacing) "Aprovar substituição" else "Aprovar e criar PDF"
+                            "directory" -> "Aprovar e criar pasta"
+                            "rename" -> "Aprovar renomeação"
+                            "move" -> "Aprovar movimentação"
+                            "copy" -> "Aprovar cópia"
+                            "delete" -> "Aprovar remoção recuperável"
+                            else -> if (pending.replacing) "Aprovar substituição" else "Aprovar e gravar"
+                        },
+                    )
                 }
             },
             dismissButton = {
