@@ -129,6 +129,8 @@ fun AiChatScreen(
     var activityDetailsExpanded by remember { mutableStateOf(false) }
     var pendingEditorAction by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var showProviders by remember { mutableStateOf(false) }
+    var showWebSearchConfig by remember { mutableStateOf(false) }
+    var webSearchKeyInput by remember { mutableStateOf("") }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
@@ -465,6 +467,10 @@ fun AiChatScreen(
                                 onClick = { plusMenu = false; orchestratorEnabled = !orchestratorEnabled },
                             )
                             DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { plusMenu = false; showProviders = true })
+                            DropdownMenuItem(
+                                text = { Text(if (state.webSearchConfigured) "Pesquisa Web · Brave configurado" else "Configurar pesquisa Web") },
+                                onClick = { plusMenu = false; webSearchKeyInput = ""; showWebSearchConfig = true },
+                            )
                             DropdownMenuItem(text = { Text("Agentes do terminal") }, onClick = { plusMenu = false; showTerminalAgents = true })
                             DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { plusMenu = false; showSkills = true })
                         }
@@ -619,6 +625,57 @@ fun AiChatScreen(
                 TextButton(onClick = { pending.third(); pendingEditorAction = null }) { Text("Confirmar") }
             },
             dismissButton = { TextButton(onClick = { pendingEditorAction = null }) { Text("Cancelar") } },
+        )
+    }
+
+    if (showWebSearchConfig) {
+        AlertDialog(
+            onDismissRequest = { showWebSearchConfig = false },
+            title = { Text("Pesquisa Web") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "A pesquisa nativa OpenAI ou Anthropic é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = webSearchKeyInput,
+                        onValueChange = { webSearchKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Chave Brave Search API") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    Text(
+                        if (state.webSearchConfigured) "Já existe uma chave guardada. Deixa o campo vazio para manter a atual ou usa Remover para apagá-la."
+                        else "A chave é independente da chave do modelo de chat.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = webSearchKeyInput.isNotBlank(),
+                    onClick = {
+                        viewModel.saveBraveSearchApiKey(webSearchKeyInput)
+                        webSearchKeyInput = ""
+                        showWebSearchConfig = false
+                    },
+                ) { Text("Guardar chave") }
+            },
+            dismissButton = {
+                Row {
+                    if (state.webSearchConfigured) {
+                        TextButton(onClick = {
+                            viewModel.saveBraveSearchApiKey("")
+                            webSearchKeyInput = ""
+                            showWebSearchConfig = false
+                        }) { Text("Remover chave") }
+                    }
+                    TextButton(onClick = { showWebSearchConfig = false; webSearchKeyInput = "" }) { Text("Cancelar") }
+                }
+            },
         )
     }
 
