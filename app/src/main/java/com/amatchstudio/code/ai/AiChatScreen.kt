@@ -298,52 +298,9 @@ fun AiChatScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface) }
-                Text("AMATCH STUDIO CODE", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                FilterChip(
-                    selected = voiceConversation,
-                    onClick = {
-                        if (voiceConversation) {
-                            voiceConversation = false
-                            voiceResponsePending = false
-                            liveSpeech?.close()
-                            liveSpeech = null
-                            recorder?.cancel()
-                            recorder = null
-                            speechOutput.stop()
-                        } else if (state.providers.isNotEmpty()) {
-                            voiceConversation = true
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                startVoiceInput()
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text(if (voiceConversation) "Terminar voz" else "Voz ao vivo") },
-                )
-                FilterChip(
-                    selected = orchestratorEnabled,
-                    onClick = {
-                        if (LocalAgentOrchestrator.isApiAvailable(state.providers)) {
-                            orchestratorEnabled = !orchestratorEnabled
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text("Auto") },
-                )
-                Box {
-                    IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = MaterialTheme.colorScheme.onSurface) }
-                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                        DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { moreMenu = false; showProviders = true })
-                        DropdownMenuItem(text = { Text("Agentes do terminal · Codex, Claude, Antigravity") }, onClick = { moreMenu = false; showTerminalAgents = true })
-                        DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { moreMenu = false; showSkills = true })
-                        DropdownMenuItem(text = { Text("Limpar conversa") }, enabled = state.messages.isNotEmpty(), onClick = { moreMenu = false; viewModel.clearChat() })
-                    }
+            Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
@@ -378,9 +335,9 @@ fun AiChatScreen(
                                 onInsert = { code -> pendingEditorAction = Triple("Inserir código no editor", code) { onInsert(code) } },
                                 onReplaceFile = { code -> pendingEditorAction = Triple("Substituir o ficheiro atual", code) { onReplaceFile(code) } },
                                 hasFile = fileName != null,
-                                onSpeak = speakResponse,
-                                speechReady = ttsReady,
-                                speaking = speaking,
+                                onSpeak = {},
+                                speechReady = false,
+                                speaking = false,
                                 onQdlTurn = { prompt -> viewModel.send(prompt, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject, orchestratorEnabled = orchestratorEnabled, openFile = onOpenFile) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
                                 onQdlInsert = { code -> pendingEditorAction = Triple("Inserir conteúdo no editor", code) { onInsert(code) } },
@@ -463,55 +420,54 @@ fun AiChatScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = state.includeWorkspace && projectRoot != null,
-                    onClick = { viewModel.setIncludeWorkspace(!state.includeWorkspace) },
-                    enabled = projectRoot != null,
-                    label = { Text(if (projectRoot != null) "Workspace: " + projectRoot.name else "Sem projeto aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                val selectedDocumentName = documentAttachment?.name
-                val contextFileName = selectedDocumentName ?: fileName
-                FilterChip(
-                    selected = state.includeFile && contextFileName != null,
-                    onClick = { viewModel.setIncludeFile(!state.includeFile) },
-                    enabled = contextFileName != null,
-                    label = {
-                        Text(
-                            when {
-                                documentLoading -> "A analisar documento…"
-                                selectedDocumentName != null -> "Anexo: $selectedDocumentName"
-                                fileName != null -> "Ficheiro: $fileName"
-                                else -> "Sem ficheiro/documento"
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                if (documentAttachment != null) {
-                    TextButton(onClick = { documentAttachment = null }) { Text("Remover anexo") }
-                }
-            }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    IconButton(onClick = { viewModel.clearChat(); input = "" }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(
-                        onClick = { documentPicker.launch(arrayOf("*/*")) },
-                        enabled = !documentLoading && !state.sending,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Anexar documento", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box {
+                        IconButton(onClick = { plusMenu = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Adicionar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Nova conversa") },
+                                onClick = { plusMenu = false; viewModel.clearChat(); input = ""; documentAttachment = null },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (documentAttachment == null) "Anexar documento" else "Trocar documento") },
+                                enabled = !documentLoading && !state.sending,
+                                onClick = { plusMenu = false; documentPicker.launch(arrayOf("*/*")) },
+                            )
+                            if (documentAttachment != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Remover documento") },
+                                    onClick = { plusMenu = false; documentAttachment = null },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (state.includeWorkspace) "Desativar acesso ao projeto" else "Permitir acesso ao projeto") },
+                                enabled = projectRoot != null,
+                                onClick = { plusMenu = false; viewModel.setIncludeWorkspace(!state.includeWorkspace) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (state.includeFile) "Não incluir ficheiro atual" else "Incluir ficheiro atual") },
+                                enabled = fileName != null || documentAttachment != null,
+                                onClick = { plusMenu = false; viewModel.setIncludeFile(!state.includeFile) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (orchestratorEnabled) "Desativar modo Auto" else "Ativar modo Auto") },
+                                enabled = LocalAgentOrchestrator.isApiAvailable(state.providers),
+                                onClick = { plusMenu = false; orchestratorEnabled = !orchestratorEnabled },
+                            )
+                            DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { plusMenu = false; showProviders = true })
+                            DropdownMenuItem(text = { Text("Agentes do terminal") }, onClick = { plusMenu = false; showTerminalAgents = true })
+                            DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { plusMenu = false; showSkills = true })
+                        }
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
@@ -528,73 +484,53 @@ fun AiChatScreen(
                         maxLines = 5,
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Perguntar ao AMATCH STUDIO CODE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                                if (input.isEmpty()) {
+                                    Text(
+                                        if (liveSpeech != null) "A ouvir…" else "Mensagem",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 15.sp,
+                                    )
+                                }
                                 inner()
                             }
                         },
                     )
                     IconButton(
                         onClick = {
-                            val live = liveSpeech
-                            val activeRecorder = recorder
                             when {
-                                live != null -> live.stop()
-                                activeRecorder != null -> {
-                                    recorder = null
-                                    val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
-                                    if (audioFile == null) {
-                                        Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                            if (voiceConversation) {
-                                                voiceResponsePending = true
-                                                viewModel.send(
-                                                    transcript,
-                                                    documentAttachment?.name ?: fileName,
-                                                    documentAttachment?.text ?: fileText(),
-                                                    projectRoot,
-                                                    onBuildProject,
-                                                    orchestratorEnabled = orchestratorEnabled,
-                                                    openFile = onOpenFile,
-                                                )
-                                            } else {
-                                                input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                                            }
-                                        }
-                                    }
+                                state.sending -> viewModel.stop()
+                                input.isNotBlank() && liveSpeech != null -> {
+                                    sendAfterVoice = true
+                                    liveSpeech?.stop()
                                 }
+                                input.isNotBlank() -> submitInput()
+                                liveSpeech != null -> liveSpeech?.stop()
                                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
                                 else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
-                        enabled = !state.transcribing,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(
-                            if (recorder != null || liveSpeech != null) MaterialTheme.colorScheme.error else Color.Transparent,
-                        ),
+                        enabled = state.sending || (state.pendingWrite == null && state.pendingTerminalCommand == null &&
+                            (input.isNotBlank() || state.providers.isNotEmpty())),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
-                            if (recorder != null || liveSpeech != null) Icons.Default.Close else IdeIcons.mic,
+                            when {
+                                state.sending -> Icons.Default.Close
+                                input.isNotBlank() -> Icons.Default.Send
+                                else -> IdeIcons.mic
+                            },
                             contentDescription = when {
-                                liveSpeech != null -> "Terminar ditado"
-                                recorder != null -> "Parar gravação"
+                                state.sending -> "Parar geração"
+                                input.isNotBlank() -> "Enviar mensagem"
+                                liveSpeech != null -> "Ditado ativo"
                                 else -> "Ditado por voz"
                             },
-                            tint = if (recorder != null || liveSpeech != null) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = when {
+                                state.sending -> MaterialTheme.colorScheme.error
+                                input.isNotBlank() -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
-                    }
-                    if (state.transcribing) {
-                        Text("A transcrever…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    }
-                    if (state.sending) {
-                        IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)) {
-                            Icon(Icons.Default.Close, contentDescription = "Parar", tint = MaterialTheme.colorScheme.onError)
-                        }
-                    } else if (input.isNotBlank()) {
-                        IconButton(
-                            onClick = { submitInput() },
-                            enabled = state.providers.isNotEmpty() && state.pendingWrite == null && state.pendingTerminalCommand == null,
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                        ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = MaterialTheme.colorScheme.onPrimary) }
                     }
                 }
             }
@@ -843,9 +779,6 @@ private fun MessageBubble(
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
-                }
-                IconButton(onClick = { onSpeak(message.text) }, enabled = speechReady || speaking, modifier = Modifier.size(34.dp)) {
-                    Text(if (speaking) "■" else "▶", color = if (speaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
