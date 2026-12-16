@@ -37,7 +37,7 @@ internal object CodeSyntaxEngine {
         "zig" to words("addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while"),
         "graphql" to words("query mutation subscription fragment on scalar type interface union enum input extend directive schema implements repeatable"),
         "protobuf" to words("syntax package import option message enum service rpc returns stream reserved extensions to"),
-        "dockerfile" to words("ADD ARG CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER ONBUILD RUN SHELL STOPSIGNAL USER VOLUME WORKDIR"),
+        "dockerfile" to words("add arg cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopSignal user volume workdir"),
         "make" to words("define endef ifeq ifneq ifdef ifndef else endif include -include sinclude override export unexport private vpath"),
         "assembly" to words("section global extern db dw dd dq resb resw resd resq mov lea push pop call ret jmp cmp test add sub mul div inc dec and or xor not shl shr nop syscall"),
         "r" to words("break else for function if in next repeat while"),
