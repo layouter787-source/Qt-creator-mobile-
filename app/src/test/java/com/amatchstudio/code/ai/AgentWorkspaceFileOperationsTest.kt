@@ -52,6 +52,22 @@ class AgentWorkspaceFileOperationsTest {
     }
 
     @Test
+    fun `rejects a symbolic link nested inside a copied directory`() {
+        val root = Files.createTempDirectory("agent-symlink-test").toFile()
+        try {
+            val source = File(root, "source").apply { mkdirs() }
+            val outside = File(root, "outside.txt").apply { writeText("outside") }
+            Files.createSymbolicLink(File(source, "linked.txt").toPath(), outside.toPath())
+
+            assertFailsWith<SecurityException> {
+                AgentWorkspaceFileOperations.validateTree(source) { false }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `rejects sensitive entries and symbolic links before tree operations`() {
         val root = Files.createTempDirectory("agent-safe-tree-test").toFile()
         try {
