@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.core.NativeCore
+
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -934,6 +936,15 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun moveEntry(source: File, destinationRelativePath: String): String? {
         val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val sourceRelative = runCatching {
+            root.toPath().relativize(source.absoluteFile.toPath()).toString().replace(File.separatorChar, '/')
+        }.getOrNull() ?: return "Origem inválida."
+        val sourceAllowed = runCatching { NativeCore.isSafeWorkspacePath(root, sourceRelative) }.getOrDefault(false)
+        if (!sourceAllowed) return "O núcleo C++ rejeitou a origem: caminho fora do projeto ou link simbólico."
+        val destinationAllowed = runCatching {
+            NativeCore.isSafeWorkspacePath(root, destinationRelativePath)
+        }.getOrDefault(false)
+        if (!destinationAllowed) return "O núcleo C++ rejeitou a pasta de destino."
         val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
         if (source.absolutePath != from.absolutePath) return "Operações em links simbólicos não são suportadas."
         val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
@@ -960,6 +971,15 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     /** Copy a file or directory recursively, without following links outside the project. */
     fun copyEntry(source: File, destinationRelativePath: String): String? {
         val root = _state.value.project?.canonicalFile ?: return "Nenhum projeto está aberto."
+        val sourceRelative = runCatching {
+            root.toPath().relativize(source.absoluteFile.toPath()).toString().replace(File.separatorChar, '/')
+        }.getOrNull() ?: return "Origem inválida."
+        val sourceAllowed = runCatching { NativeCore.isSafeWorkspacePath(root, sourceRelative) }.getOrDefault(false)
+        if (!sourceAllowed) return "O núcleo C++ rejeitou a origem: caminho fora do projeto ou link simbólico."
+        val destinationAllowed = runCatching {
+            NativeCore.isSafeWorkspacePath(root, destinationRelativePath)
+        }.getOrDefault(false)
+        if (!destinationAllowed) return "O núcleo C++ rejeitou a pasta de destino."
         val from = runCatching { source.canonicalFile }.getOrNull() ?: return "Origem inválida."
         val destination = resolveWorkspaceDirectory(root, destinationRelativePath)
             ?: return "A pasta de destino não existe ou está fora do projeto."
