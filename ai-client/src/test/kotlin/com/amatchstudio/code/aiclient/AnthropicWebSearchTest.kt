@@ -55,6 +55,23 @@ class AnthropicWebSearchTest {
     }
 
     @Test
+    fun `rejects a custom endpoint before sending the Anthropic API key`() {
+        val transport = FakeTransport("""{"content":[]}""")
+        val config = ProviderConfig(
+            id = "anthropic-proxy",
+            name = "Anthropic proxy",
+            baseUrl = "https://proxy.example.org/v1",
+            format = ApiFormat.ANTHROPIC,
+            model = "claude-sonnet",
+            apiKey = "secret-that-must-not-leak",
+        )
+        kotlin.test.assertFailsWith<AiException> {
+            AnthropicWebSearch(transport).search(config, "query")
+        }
+        assertEquals(null, transport.method)
+    }
+
+    @Test
     fun `rejects a non Anthropic provider without sending a request`() {
         val transport = FakeTransport("""{"content":[]}""")
         val config = ProviderConfig(
