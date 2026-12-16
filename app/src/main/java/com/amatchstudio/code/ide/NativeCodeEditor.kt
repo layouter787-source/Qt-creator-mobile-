@@ -636,6 +636,10 @@ internal class NativeCodeEditorController(
         val (start, end) = selectedLineRange(source)
         if (start >= end) return
         val marker = languageLineComment()
+        if (marker.isEmpty()) {
+            if (blockCommentMarkers().first.isNotEmpty()) toggleBlockComment()
+            return
+        }
         val original = source.substring(start, end)
         val lines = original.split('\n')
         val nonBlank = lines.filter { it.isNotBlank() }
@@ -677,7 +681,8 @@ internal class NativeCodeEditorController(
         val selectionHigh = maxOf(selectionStart, selectionEnd)
         val markers = blockCommentMarkers()
         if (markers.first.isEmpty()) {
-            toggleLineComment()
+            val lineMarker = languageLineComment()
+            if (lineMarker.isNotEmpty()) toggleLineComment()
             return
         }
         val start: Int
