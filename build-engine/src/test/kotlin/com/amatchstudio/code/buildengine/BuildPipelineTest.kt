@@ -145,9 +145,10 @@ class BuildPipelineTest {
             entryPoint = EntryPoint.KOTLIN_WRAPPER,
         )
         var dexInputs = emptyList<String>()
+        val actualClassesDirectory = File(tempDir, "compiler-output/classes")
         val executor = object : TaskExecutor {
             override fun execute(task: CompileTask): TaskResult {
-                val generated = File(task.outputPath).parentFile!!.resolve("com/example/MainActivityKt.class")
+                val generated = actualClassesDirectory.resolve("com/example/MainActivityKt.class")
                 generated.parentFile?.mkdirs()
                 generated.writeBytes(byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
                 return TaskResult(task.id, true, "Kotlin compiled")
@@ -166,6 +167,7 @@ class BuildPipelineTest {
             },
             aapt2Linker = FakeAapt2Linker(),
             apkSigner = AlwaysSucceedsApkSigner(),
+            jvmClassOutputDirectories = listOf(actualClassesDirectory),
         )
 
         val outputApk = File(tempDir, "out/kotlin.apk").absolutePath
