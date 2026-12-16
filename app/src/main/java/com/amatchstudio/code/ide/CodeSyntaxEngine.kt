@@ -37,10 +37,15 @@ internal object CodeSyntaxEngine {
         "zig" to words("addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while"),
         "graphql" to words("query mutation subscription fragment on scalar type interface union enum input extend directive schema implements repeatable"),
         "protobuf" to words("syntax package import option message enum service rpc returns stream reserved extensions to"),
+        "dockerfile" to words("ADD ARG CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER ONBUILD RUN SHELL STOPSIGNAL USER VOLUME WORKDIR"),
+        "make" to words("define endef ifeq ifneq ifdef ifndef else endif include -include sinclude override export unexport private vpath"),
+        "assembly" to words("section global extern db dw dd dq resb resw resd resq mov lea push pop call ret jmp cmp test add sub mul div inc dec and or xor not shl shr nop syscall"),
+        "r" to words("break else for function if in next repeat while"),
     )
 
     private val types = mapOf(
         "c" to words("size_t ptrdiff_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t"),
+        "assembly" to words("byte word dword qword xmmword ymmword zmmword"),
         "kotlin" to words("Any Array Boolean Byte Char Double Float Int List Long Map Nothing Number Pair Sequence Set Short String Triple Unit UByte UInt ULong UShort"),
         "java" to words("Boolean Byte Character Class Double Float Integer Long Object Short String Void Number BigDecimal BigInteger List Map Set Optional"),
         "cpp" to words("bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t size_t string vector map set unordered_map unordered_set unique_ptr shared_ptr optional variant span"),
@@ -83,7 +88,7 @@ internal object CodeSyntaxEngine {
 
     private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
-    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "css", "graphql", "protobuf")
+    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf")
 
     fun languageId(fileName: String): String {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
@@ -144,12 +149,12 @@ internal object CodeSyntaxEngine {
             val ch = source[i]
             if (ch.isWhitespace()) { i++; continue }
 
-            if (lang == "markup" && ch == '<' && looksLikeTag(source, i)) {
-                i = scanTag(source, i, result); continue
-            }
             if (lang == "markup" && source.startsWith("<!--", i)) {
                 val close = source.indexOf("-->", i + 4); val end = if (close < 0) source.length else close + 3
                 add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+            }
+            if (lang == "markup" && ch == '<' && looksLikeTag(source, i)) {
+                i = scanTag(source, i, result); continue
             }
             if (lang == "cmake" && ch == '#' && source.getOrNull(i + 1) == '[') {
                 val bracket = bracketAt(source, i + 1)
