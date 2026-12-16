@@ -138,9 +138,29 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = true
+            // Android HttpURLConnection requests gzip by default and transparently
+            // decompresses the body. That breaks byte offsets when a download is
+            // resumed with Range: the saved .part is decompressed, while the next
+            // Range offset addresses the compressed representation on the server.
+            // Keep the representation byte-for-byte stable for Content-Length,
+            // Content-Range, retries and persisted partial downloads.
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("Cache-Control", "no-transform")
             if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
             control.bind(connection)
             val code = connection.responseCode
+
+            // A server/proxy must not transform a range-download response.
+            // Do not silently save encoded bytes as though they were the original
+            // archive; doing so creates a corrupt .part that cannot be resumed.
+            val contentEncoding = connection.getHeaderField("Content-Encoding")?.trim()
+            if (!contentEncoding.isNullOrEmpty() && !contentEncoding.equals("identity", ignoreCase = true)) {
+                partial.delete()
+                throw IOException(
+                    "O servidor ignorou Accept-Encoding: identity e devolveu Content-Encoding='$contentEncoding'. " +
+                        "Download interrompido para evitar corromper o pacote."
+                )
+            }
 
             if (code == 416 && offset > 0L) {
                 val completeLength = connection.getHeaderField("Content-Range")?.substringAfter("*/")?.toLongOrNull()
