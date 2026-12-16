@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amatchstudio.code.aiclient.AiClient
 import com.amatchstudio.code.aiclient.AiException
+import com.amatchstudio.code.aiclient.AnthropicWebSearch
+import com.amatchstudio.code.aiclient.BraveWebSearch
 import com.amatchstudio.code.aiclient.ChatMessage
 import com.amatchstudio.code.aiclient.ProviderConfig
 import com.amatchstudio.code.aiclient.OpenAiAudioTranscriber
@@ -67,6 +69,7 @@ data class AiUiState(
     val error: String? = null,
     val includeFile: Boolean = false,
     val includeWorkspace: Boolean = true,
+    val webSearchConfigured: Boolean = false,
     val pendingWrite: PendingWorkspaceWrite? = null,
     val pendingTerminalCommand: PendingTerminalCommand? = null,
     val models: List<String> = emptyList(),
@@ -121,7 +124,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val skillStore = AgentSkillStore(application)
     private val continuityStore = AgentContinuityStore(application)
     private val _state = MutableStateFlow(
-        store.load().let { list -> AiUiState(providers = list, activeId = store.activeId ?: list.firstOrNull()?.id) },
+        store.load().let { list ->
+            AiUiState(
+                providers = list,
+                activeId = store.activeId ?: list.firstOrNull()?.id,
+                webSearchConfigured = store.braveSearchApiKey.isNotBlank(),
+            )
+        },
     )
     val state: StateFlow<AiUiState> = _state.asStateFlow()
 
@@ -182,6 +191,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     fun clearModels() {
         _state.update { it.copy(models = emptyList(), modelsError = null, modelsLoading = false) }
     }
+
+    fun saveBraveSearchApiKey(value: String) {
+        store.braveSearchApiKey = value.trim()
+        _state.update { it.copy(webSearchConfigured = value.isNotBlank()) }
+    }
+
+    private fun braveSearchApiKey(): String = store.braveSearchApiKey
 
     // ---------- chat ----------
 
@@ -823,7 +839,25 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             return if (isCurrentConversation(generation)) result else "Turno cancelado após mudar de conversa."
         }
         if (call.name == "web_search") {
-            val result = OpenAiResponsesWebSearch().search(provider, call.query)
+            val configuredSearchKey = braveSearchApiKey()
+            val result = when {
+                provider.format == com.amatchstudio.code.aiclient.ApiFormat.ANTHROPIC -> {
+                    runCatching { AnthropicWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                provider.baseUrl.trimEnd('/').equals("https://api.openai.com/v1", ignoreCase = true) -> {
+                    runCatching { OpenAiResponsesWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                configuredSearchKey.isNotBlank() -> BraveWebSearch().search(configuredSearchKey, call.query)
+                else -> throw AiException(
+                    "Este modelo não disponibiliza pesquisa Web nativa. Configura uma chave Brave Search no menu + para ativar pesquisa com qualquer provedor."
+                )
+            }
             if (!isCurrentConversation(generation)) return "Turno cancelado após mudar de conversa."
             return buildString {
                 append(result.text)
