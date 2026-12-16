@@ -48,6 +48,7 @@ data class PendingWorkspaceWrite(
     val replacing: Boolean,
     val kind: String = "text",
     val title: String = "",
+    val destinationPath: String = "",
 )
 
 data class PendingTerminalCommand(
@@ -92,7 +93,8 @@ private const val SYSTEM_PROMPT =
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
         "Recebes apenas um mapa de caminhos do workspace ativo; lê ficheiros por demanda com read_file e pesquisa com search_files. Nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), open_file (path), search_files (query), " +
-        "write_file (path e content), create_directory (path), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
+        "write_file (path e content), create_directory (path), rename_path/move_path/copy_path (path e destination_path), delete_path (path), " +
+        "create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
         "run_terminal_command (command), " +
         "create_project (project_name, package_name, template_id), verify_file (path), git_status (consulta somente de leitura) e delegate_analysis (query, apenas quando Auto está ativo). " +
         "delegate_analysis envia uma subanálise independente e somente de leitura para outro modelo API já configurado. " +
@@ -100,8 +102,8 @@ private const val SYSTEM_PROMPT =
         "Usa delegate_analyses para dividir análise/revisão em frentes independentes; o agente principal integra os resultados e valida as conclusões. " +
         "Depois de escrever um ficheiro aprovado, chama verify_file para confirmar existência/tamanho; antes de concluir tarefas de código, chama git_status e build_project quando fizer sentido. " +
         "git_status nunca altera o repositório. " +
-        "Para criar ficheiros emite write_file; para criar pastas emite <qt_workspace_tool>{\"name\":\"create_directory\",\"path\":\"src/nova-pasta\"}</qt_workspace_tool>. " +
-        "Para escrever e criar pastas, a aplicação pede aprovação humana. write_file pode criar pastas intermédias automaticamente. " +
+        "Para criar ficheiros emite write_file; para criar pastas usa create_directory. Para renomear ou mover usa rename_path/move_path com path e destination_path; para copiar usa copy_path; para remover do projeto usa delete_path. " +
+        "Todas as operações que alteram a árvore do projeto exigem aprovação humana; eliminações são movidas para uma área privada de recuperação. write_file pode criar pastas intermédias automaticamente. " +
         "Para qualquer escrita emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
         "ou usa create_pdf com path, title e content. " +
         "Para executar um comando no terminal do projeto, emite <qt_workspace_tool>{\"name\":\"run_terminal_command\",\"command\":\"...\"}</qt_workspace_tool>. " +
@@ -785,6 +787,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val packageName: String = "",
         val templateId: String = "",
         val command: String = "",
+        val destinationPath: String = "",
         val tasks: List<String> = emptyList(),
     )
 
@@ -803,13 +806,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 packageName = json.optString("package_name"),
                 templateId = json.optString("template_id"),
                 command = json.optString("command"),
+                destinationPath = json.optString("destination_path"),
                 tasks = json.optJSONArray("tasks")?.let { array ->
                     (0 until minOf(array.length(), 4)).map { array.optString(it).trim() }
                         .filter { it.isNotBlank() && it.length <= 1_200 }
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_directory", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
+            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
         }
     }
 
