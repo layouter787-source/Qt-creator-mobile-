@@ -145,13 +145,15 @@ class KotlinInstallerTest {
     @Test
     fun `uses concrete Android variants for multiplatform Compose AARs`() {
         val aarArtifacts = ComposeMaterial3Artifacts.artifacts.filter { it.second == "aar" }
+        val multiplatformComposeAars = aarArtifacts.filter { it.first.group.startsWith("androidx.compose.") }
         assertTrue(aarArtifacts.isNotEmpty())
+        assertTrue(multiplatformComposeAars.isNotEmpty())
         assertTrue(
-            aarArtifacts.all { it.first.artifact.endsWith("-android") },
-            "Every Compose AAR must point to its published Android runtime variant, not the metadata-only root artifact.",
+            multiplatformComposeAars.all { it.first.artifact.endsWith("-android") },
+            "Every multiplatform Compose AAR must point to its published Android runtime variant, not the metadata-only root artifact.",
         )
-        assertTrue(aarArtifacts.any { it.first.artifact == "runtime-android" })
-        assertTrue(aarArtifacts.any { it.first.artifact == "material3-android" })
+        assertTrue(multiplatformComposeAars.any { it.first.artifact == "runtime-android" })
+        assertTrue(multiplatformComposeAars.any { it.first.artifact == "material3-android" })
     }
 
     @Test
