@@ -85,6 +85,12 @@ internal object CodeSyntaxEngine {
         subdirs target_compile_definitions target_compile_features target_compile_options target_include_directories
         target_link_directories target_link_libraries target_link_options target_precompile_headers target_sources try_compile
         try_run unset
+        add_custom_rule cmake_diagnostic cmake_pkg_config cmake_instrumentation discover_tests variable_watch list
+        ctest_build ctest_configure ctest_coverage ctest_empty_binary_directory ctest_memcheck ctest_read_custom_files
+        ctest_run_script ctest_sleep ctest_start ctest_submit ctest_test ctest_update ctest_upload
+        build_name exec_program export_library_dependencies install_files install_programs install_targets load_command
+        make_directory output_required_files qt_wrap_cpp qt_wrap_ui remove subdir_depends subdirs use_mangled_mesa
+        utility_source variable_requires write_file
     """.trimIndent())
     private val cmakeArguments = words("""
         PUBLIC PRIVATE INTERFACE SHARED STATIC MODULE OBJECT EXECUTABLE IMPORTED ALIAS EXCLUDE_FROM_ALL SYSTEM BEFORE AFTER
@@ -93,6 +99,13 @@ internal object CodeSyntaxEngine {
         STATUS VERBOSE DEBUG TRACE COMMAND CONFIGURE_DEPENDS GENERATED HEADER_FILE_ONLY LANGUAGE LOCATION OUTPUT_NAME PREFIX
         SUFFIX VERSION SOVERSION LANGUAGES DESCRIPTION HOMEPAGE_URL IMPORTED_CONFIGURATIONS
         BUILD_INTERFACE INSTALL_INTERFACE BUILD_SHARED_LIBS C CXX OBJC OBJCXX ASM CUDA
+        PATHS HINTS NAMES NAMES_PER_DIR NO_DEFAULT_PATH NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH
+        NO_SYSTEM_ENVIRONMENT_PATH NO_CMAKE_PACKAGE_REGISTRY NO_CMAKE_SYSTEM_PATH NO_CMAKE_INSTALL_PREFIX
+        NO_CMAKE_FIND_ROOT_PATH ONLY_CMAKE_FIND_ROOT_PATH NO_POLICY_SCOPE NO_SOURCE_PERMISSIONS
+        FILE_PERMISSIONS DIRECTORY_PERMISSIONS USE_SOURCE_PERMISSIONS OUTPUT_VARIABLE RESULT_VARIABLE
+        ERROR_VARIABLE WORKING_DIRECTORY TIMEOUT INPUT_FILE OUTPUT_FILE ERROR_FILE COMMAND_ECHO
+        PRE_BUILD PRE_LINK POST_BUILD TARGET_FILE TARGET_LINKER_FILE TARGET_SONAME_FILE TARGET_PDB_FILE
+        BUNDLE DESTINATION COMPONENT PERMISSIONS RENAME OPTIONAL EXCLUDE_FROM_ALL
     """.trimIndent())
     private val cmakeOperators = words("AND OR NOT XOR STREQUAL STRLESS STRGREATER STRLESS_EQUAL STRGREATER_EQUAL EQUAL LESS GREATER LESS_EQUAL GREATER_EQUAL VERSION_EQUAL VERSION_LESS VERSION_GREATER VERSION_LESS_EQUAL VERSION_GREATER_EQUAL MATCHES IN_LIST IS_DEFINED IS_READABLE IS_WRITABLE IS_EXECUTABLE EXISTS COMMAND DEFINED POLICY TARGET TEST MODULE PROGRAM HOST_PATH PATH_EQUAL")
     private val cmakeFlowKeywords = words("IF ELSEIF ELSE ENDIF FOREACH ENDFOREACH WHILE ENDWHILE FUNCTION ENDFUNCTION MACRO ENDMACRO BLOCK ENDBLOCK BREAK CONTINUE RETURN")
