@@ -99,4 +99,28 @@ class CodeSyntaxEngineTest {
         assertEquals(CodeTokenKind.COMMENT, tokens.first { it.start <= commentText && it.end > commentText }.kind)
         assertEquals(CodeTokenKind.LITERAL, token(source, "Main.kt", "true").kind)
     }
+    @Test
+    fun `HTML comments do not get parsed as tags and attributes`() {
+        val source = """<!-- <fake value="not-attribute"> --> <manifest package="com.example">"""
+        val tokens = CodeSyntaxEngine.tokenize("AndroidManifest.xml", source)
+        val commentStart = source.indexOf("<fake")
+        val comment = tokens.first { it.start <= commentStart && it.end > commentStart }
+        val tagStart = source.indexOf("manifest")
+        val tag = tokens.first { it.start <= tagStart && it.end > tagStart }
+
+        assertEquals(CodeTokenKind.COMMENT, comment.kind)
+        assertEquals(CodeTokenKind.TAG, tag.kind)
+    }
+
+    @Test
+    fun `highlights Dockerfile and Makefile instruction keywords`() {
+        val dockerSource = "FROM alpine:latest\\nRUN echo hello\\nCOPY app /app"
+        val makeSource = "all: app\\ninclude config.mk\\n.PHONY: clean"
+
+        assertEquals(CodeTokenKind.KEYWORD, token(dockerSource, "Dockerfile", "FROM").kind)
+        assertEquals(CodeTokenKind.KEYWORD, token(dockerSource, "Dockerfile", "RUN").kind)
+        assertEquals(CodeTokenKind.KEYWORD, token(makeSource, "Makefile", "include").kind)
+    }
+
+
 }
