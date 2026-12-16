@@ -84,10 +84,17 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
             Language.KOTLIN -> {
                 val root = installRootDir(Language.KOTLIN)
-                File(root, "lib/kotlin-preloader.jar").isFile &&
+                val librariesDir = File(root, "compose-libs")
+                val requiredLibraries = ComposeMaterial3Artifacts.artifacts.map { (coordinate, _, _) ->
+                    File(librariesDir, "${coordinate.artifact}-${coordinate.version}.jar")
+                } + File(
+                    librariesDir,
+                    "${ComposeMaterial3Artifacts.composeCompilerPlugin.artifact}-${ComposeMaterial3Artifacts.composeCompilerPlugin.version}.jar",
+                )
+                File(root, "lib/kotlin-compiler.jar").isFile &&
+                    File(root, "lib/kotlin-preloader.jar").isFile &&
                     File(root, ".kotlin-version").takeIf { it.isFile }?.readText()?.trim() == ComposeMaterial3Artifacts.KOTLIN_VERSION &&
-                    File(root, "compose-libs/kotlin-stdlib-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.jar").isFile &&
-                    File(root, "compose-libs/material3-1.4.0.jar").isFile
+                    requiredLibraries.all { it.isFile && it.length() > 0L }
             }
             Language.JAVA -> isJdkInstalled()
         }
