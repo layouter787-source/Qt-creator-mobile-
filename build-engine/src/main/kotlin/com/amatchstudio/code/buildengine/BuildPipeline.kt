@@ -30,6 +30,7 @@ class BuildPipeline(
     private val aapt2Linker: Aapt2Linker,
     private val apkSigner: ApkSigner,
     private val nativeRuntimeLibraries: Map<String, String> = emptyMap(),
+    private val jvmClassOutputDirectories: List<File> = emptyList(),
 ) {
 
     /** @param buildDir pasta dos artefatos intermediarios (ver [BuildPlanner.plan]). */
@@ -45,10 +46,11 @@ class BuildPipeline(
         // Os compiladores JVM escrevem classes no diretório -d, respeitando o package
         // declarado no fonte. O caminho nominal *.class do BuildPlanner é apenas um
         // destino lógico e não corresponde necessariamente ao ficheiro produzido.
-        val classOutputDirectories = graph.compileTasks
-            .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
-            .mapNotNull { File(it.outputPath).parentFile }
-            .distinctBy { it.absoluteFile.normalize().path }
+        val classOutputDirectories = (jvmClassOutputDirectories.ifEmpty {
+            graph.compileTasks
+                .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
+                .mapNotNull { File(it.outputPath).parentFile }
+        }).distinctBy { it.absoluteFile.normalize().path }
         classOutputDirectories.forEach { directory ->
             directory.deleteRecursively()
             directory.mkdirs()
