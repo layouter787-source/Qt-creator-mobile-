@@ -56,6 +56,28 @@ O renderer nativo suporta:
 
 O texto Markdown e os blocos de código continuam a ser apresentados. O renderer valida e limita tamanhos/quantidades antes de criar elementos e adapta cores ao tema atual da IDE. É uma implementação local baseada no catálogo QDL do projeto; não usa nem reproduz um protocolo privado do ChatGPT. Mapas, gráficos complexos, formulários arbitrários e o estado de cada controlo não são persistidos em todas as conversas.
 
+### Protocolos e arquitetura da Intelligent UI
+
+O nome **Intelligent UI** no AMATCH STUDIO CODE designa a combinação do protocolo de ferramentas do agente, dos estados de execução e do renderer declarativo QDL. Não é uma implementação do protocolo interno DIL do ChatGPT: esse protocolo não é uma especificação pública que possamos prometer reproduzir exatamente.
+
+O QDL é o formato declarativo local e independente do fornecedor do modelo. A implementação atual inclui:
+
+- Parser para árvore de nós, expressões, declarações de estado, variáveis locais, condicionais e listas repetidas.
+- Parser progressivo para conteúdo que chega em streaming, limites de profundidade e quantidade de nós.
+- Runtime com estado local por mensagem, handlers de eventos e ações permitidas pelo host.
+- Renderer Android nativo para contentores, cartões, callouts, tabelas, código, listas, gráficos simples, progresso, timeline, botões, campos, sliders, checkboxes, switches e seletores.
+- Protocolo interno separado para planos do agente e chamadas de ferramentas. As tags de controlo não aparecem como texto normal.
+
+A execução é deliberadamente limitada: não avalia JavaScript, não monta HTML arbitrário, não cria Composables a partir de código enviado pelo modelo e não permite que uma resposta altere o workspace sem passar pelas aprovações da IDE.
+
+**Referências abertas consideradas na auditoria:**
+
+- [A2UI 1.0](https://github.com/a2ui-project/a2ui/blob/main/specification/v1_0/docs/a2ui_protocol.md) é uma especificação JSON para descrever interfaces por mensagens incrementais, separando estrutura visual e dados.
+- [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) é um protocolo de eventos para ligar agentes a aplicações, cobrindo ciclo de execução, texto, chamadas de ferramentas, estado, atividade, subagentes e aprovações.
+- [MCP](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) normaliza ferramentas e contexto disponíveis para modelos; não define por si só a aparência do renderer.
+
+A2UI descreve a interface que o agente quer apresentar; AG-UI transporta eventos da execução do agente; MCP fornece ferramentas e contexto. São conceitos complementares, não três nomes para o mesmo protocolo. O AMATCH usa atualmente QDL e eventos internos. Ainda não anuncia compatibilidade A2UI/AG-UI nem persistência de todos os estados interativos depois de fechar/reabrir uma conversa. Um adaptador futuro deve converter apenas componentes suportados pelo catálogo nativo e manter a mesma política de permissões.
+
 ### Voz
 
 A entrada usa o `SpeechRecognizer` do Android e não uma API de transcrição exclusiva do fornecedor do chat. Quando o serviço de voz disponibiliza resultados parciais, o texto aparece e pode ser editado no próprio campo; o controlo à direita passa de microfone para enviar assim que existe texto. O botão `+` concentra anexos e ações/contexto do chat. O utilizador pode parar o ditado e rever o texto antes de enviar.
@@ -71,7 +93,7 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 - As outras operações de chat continuam a funcionar com provedores compatíveis já suportados pelo cliente atual.
 - PDF com texto embutido e os formatos listados acima são extraídos localmente; OCR para páginas digitalizadas e imagens ainda não está integrado.
 - A geração de PDF é uma saída A4 simples a partir do texto estruturado; não é ainda um motor de publicação com paginação tipográfica avançada, tabelas complexas, imagens ou cabeçalhos/rodapés personalizados.
-- A voz atual depende de rede/API para transcrição. Não é offline.
+- O ditado da caixa de mensagem usa o serviço SpeechRecognizer do Android e não precisa da chave do fornecedor de chat. Não há garantia de reconhecimento offline: isso depende do serviço e do aparelho.
 
 ## Princípios de segurança
 
@@ -80,7 +102,7 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 3. Ficheiros de credenciais, keystores, chaves privadas, `.env` e `local.properties` são excluídos ou protegidos.
 4. Escritas, PDFs, pastas e operações de árvore são propostas até aprovação explícita; remoções são recuperáveis.
 5. O build solicitado pelo agente não inicia instalação do APK.
-6. Pesquisa Web é restrita ao host oficial para não enviar a chave da OpenAI a hosts personalizados.
+6. As chaves OpenAI e Anthropic só são enviadas aos respetivos hosts oficiais. A chave Brave só é enviada a `api.search.brave.com`; gateways personalizados não recebem as chaves de pesquisa nativa.
 7. Conteúdo retornado por uma skill ou por uma página Web não pode sobrepor estas regras.
 
 ## Próximos passos para paridade maior
