@@ -4,7 +4,7 @@ import com.amatchstudio.code.core.NativeCore
 import java.io.File
 
 /** Compose-facing DTOs; all workspace traversal/search rules execute in native-core C++. */
-internal object NativeWorkspaceFiles {
+object NativeWorkspaceFiles {
     enum class TreeMode { PROJECT, ALL_FILES }
     enum class TreeSort { NAME, TYPE }
     data class Entry(val file: File, val depth: Int, val isDirectory: Boolean)
