@@ -21,9 +21,9 @@ bool within(const fs::path& root, const fs::path& candidate) {
     for (; r != root.end(); ++r, ++c) if (c == candidate.end() || *r != *c) return false;
     return true;
 }
-std::string absolute(const fs::path& path) {
+std::string absoluteString(const fs::path& path) {
     std::error_code ec;
-    const auto result = fs::absolute(path, ec);
+    const auto result = fs::absoluteString(path, ec);
     return ec ? path.string() : result.lexically_normal().string();
 }
 bool hidden(const fs::directory_entry& entry, TreeMode mode, bool isDirectory) {
@@ -112,7 +112,7 @@ std::vector<FileEntry> visibleTree(const fs::path& root, const std::vector<std::
         for (const auto& child : visibleChildren(canonical, mode, sort, canonicalRoot)) {
             std::error_code te;
             const bool isDirectory = child.is_directory(te) && !te;
-            const auto path = absolute(child.path());
+            const auto path = absoluteString(child.path());
             rows.push_back({path, depth, isDirectory});
             if (isDirectory && expandedPaths.count(path)) walk(child.path(), depth + 1);
         }
@@ -143,7 +143,7 @@ std::vector<std::string> allDirectories(const fs::path& root, TreeMode mode, std
                 std::error_code childError;
                 const auto childCanonical = fs::canonical(child.path(), childError);
                 if (childError || !within(canonicalRoot, childCanonical)) continue;
-                result.push_back(absolute(child.path()));
+                result.push_back(absoluteString(child.path()));
                 if (result.size() >= limit) break;
                 walk(child.path(), depth + 1);
             }
@@ -174,7 +174,7 @@ std::vector<std::string> allTextFiles(const fs::path& root, std::size_t limit) {
             if (child.is_symlink(se) && !se) continue;
             std::error_code te;
             if (child.is_directory(te) && !te) walk(child.path());
-            else if (!te && isEditableText(child.path())) result.push_back(absolute(child.path()));
+            else if (!te && isEditableText(child.path())) result.push_back(absoluteString(child.path()));
             if (result.size() >= limit) break;
         }
     };
