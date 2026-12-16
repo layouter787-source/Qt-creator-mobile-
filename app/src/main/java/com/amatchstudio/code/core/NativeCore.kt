@@ -49,6 +49,11 @@ internal object NativeCore {
     }
 
 
+    fun validateProject(name: String, packageName: String, targets: Array<String>): List<String> {
+        ensureLoaded()
+        return nativeValidateProject(name, packageName, targets).toList()
+    }
+
     fun workspaceVisibleTree(root: File, expanded: Set<String>, mode: Int, sort: Int): Array<String> {
         ensureLoaded()
         return nativeVisibleTree(root.absolutePath, expanded.toTypedArray(), mode, sort)
@@ -88,6 +93,7 @@ internal object NativeCore {
     private external fun nativeCoreVersion(): String
     private external fun nativeIsSafeWorkspacePath(root: String, relativePath: String): Boolean
     private external fun nativePlanBuildOrder(taskIds: Array<String>, dependencyPairs: Array<String>): Array<String>
+    private external fun nativeValidateProject(name: String, packageName: String, targets: Array<String>): Array<String>
     private external fun nativeIsValidEntryName(name: String): Boolean
     private external fun nativeIsEditableText(path: String): Boolean
     private external fun nativeVisibleTree(root: String, expanded: Array<String>, mode: Int, sort: Int): Array<String>

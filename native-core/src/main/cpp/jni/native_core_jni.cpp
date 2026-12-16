@@ -1,4 +1,5 @@
 #include "../modules/build/build_graph.h"
+#include "../modules/project/project_model.h"
 #include "../modules/workspace/workspace_guard.h"
 #include "../modules/workspace/workspace_files.h"
 
@@ -132,6 +133,72 @@ jobjectArray makeStringArray(JNIEnv* env, const std::vector<std::string>& values
     }
     return result;
 }
+
+namespace {
+std::vector<std::string> split(const std::string& value, char separator) {
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    while (start <= value.size()) {
+        const auto end = value.find(separator, start);
+        parts.push_back(value.substr(start, end == std::string::npos ? end : end - start));
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return parts;
+}
+
+bool parseInteger(const std::string& value, int& output) {
+    try {
+        std::size_t consumed = 0;
+        const int parsed = std::stoi(value, &consumed);
+        if (consumed != value.size()) return false;
+        output = parsed;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_com_amatchstudio_code_core_NativeCore_nativeValidateProject(
+    JNIEnv* env, jobject, jstring name, jstring packageName, jobjectArray encodedTargets) {
+    amatch::project::Project project;
+    project.name = utf8(env, name);
+    project.packageName = utf8(env, packageName);
+    for (const auto& encoded : stringArray(env, encodedTargets)) {
+        const auto fields = split(encoded, '\t');
+        if (fields.size() != 6) {
+            return makeStringArray(env, {"Target serializado inválido: esperado 6 campos."});
+        }
+        amatch::project::Target target;
+        target.id = fields[0];
+        if (!parseInteger(fields[1], target.minSdk) ||
+            !parseInteger(fields[2], target.targetSdk) ||
+            !parseInteger(fields[3], target.compileSdk)) {
+            return makeStringArray(env, {"Target '" + target.id + "' contém níveis SDK inválidos."});
+        }
+        if (fields[4] == "NATIVE_ACTIVITY") {
+            target.entryPoint = amatch::project::EntryPoint::NativeActivity;
+        } else if (fields[4] == "KOTLIN_WRAPPER") {
+            target.entryPoint = amatch::project::EntryPoint::KotlinWrapper;
+        } else {
+            return makeStringArray(env, {"Target '" + target.id + "' contém entryPoint desconhecido."});
+        }
+        for (const auto& language : split(fields[5], ',')) {
+            if (language.empty()) continue;
+            if (language == "C") target.languages.push_back(amatch::project::Language::C);
+            else if (language == "CPP") target.languages.push_back(amatch::project::Language::Cpp);
+            else if (language == "JAVA") target.languages.push_back(amatch::project::Language::Java);
+            else if (language == "KOTLIN") target.languages.push_back(amatch::project::Language::Kotlin);
+            else return makeStringArray(env, {"Target '" + target.id + "' contém linguagem desconhecida."});
+        }
+        project.targets.push_back(std::move(target));
+    }
+    const auto validation = amatch::project::validate(project);
+    return makeStringArray(env, validation.errors);
+}
+
 amatch::workspace::TreeMode workspaceMode(jint value) {
     return value == 1 ? amatch::workspace::TreeMode::AllFiles : amatch::workspace::TreeMode::Project;
 }

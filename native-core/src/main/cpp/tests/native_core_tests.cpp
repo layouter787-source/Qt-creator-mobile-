@@ -127,6 +127,18 @@ void projectTests() {
     invalid = valid;
     invalid.packageName = "com..broken";
     expect(!validate(invalid).ok(), "rejects malformed Android package names");
+
+    invalid = valid;
+    invalid.targets[0].id = "bad target";
+    expect(!validate(invalid).ok(), "rejects invalid target identifiers");
+
+    invalid = valid;
+    invalid.targets[0].targetSdk = 25;
+    expect(!validate(invalid).ok(), "rejects targetSdk below minSdk");
+
+    invalid = valid;
+    invalid.name.clear();
+    expect(!validate(invalid).ok(), "rejects projects without a name");
 }
 
 void buildTests() {

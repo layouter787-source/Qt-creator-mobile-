@@ -42,8 +42,12 @@ ValidationResult validate(const Project& project) {
 
     std::set<std::string> targetIds;
     for (const auto& target : project.targets) {
-        if (target.id.empty() || !targetIds.insert(target.id).second) {
-            result.errors.emplace_back("Existe um target com identificador vazio ou duplicado.");
+        const bool validTargetId = !target.id.empty() &&
+            std::all_of(target.id.begin(), target.id.end(), [](unsigned char ch) {
+                return std::isalnum(ch) != 0 || ch == '_' || ch == '-';
+            });
+        if (!validTargetId || !targetIds.insert(target.id).second) {
+            result.errors.emplace_back("Existe um target com identificador inválido, vazio ou duplicado.");
         }
         if (target.minSdk < 21 || target.minSdk > target.compileSdk) {
             result.errors.emplace_back("O minSdk do target '" + target.id + "' é inválido.");
@@ -54,6 +58,13 @@ ValidationResult validate(const Project& project) {
         }
         if (target.languages.empty()) {
             result.errors.emplace_back("O target '" + target.id + "' não declara linguagens.");
+        }
+        for (const auto language : target.languages) {
+            if (language != Language::C && language != Language::Cpp &&
+                language != Language::Java && language != Language::Kotlin) {
+                result.errors.emplace_back("O target '" + target.id + "' declara uma linguagem desconhecida.");
+                break;
+            }
         }
         if (target.entryPoint == EntryPoint::NativeActivity &&
             (contains(target.languages, Language::Java) || contains(target.languages, Language::Kotlin))) {

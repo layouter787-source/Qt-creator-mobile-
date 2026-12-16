@@ -91,6 +91,7 @@ class ProjectBuilder(private val app: Application) {
         onStage("Lendo o projeto")
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Build ${variant.title} started for ${projectDir.name}."))
         val model = ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(projectDir))
+        NativeProjectValidator.validate(model)
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
         check(declared.minSdk in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
