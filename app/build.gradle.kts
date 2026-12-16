@@ -122,6 +122,7 @@ dependencies {
     implementation(project(":build-engine"))
     implementation(project(":ai-client"))
     implementation(project(":iui-core"))
+    implementation(project(":native-core"))
 
     // Editor de código nativo do AMATCH STUDIO CODE; sem dependência de editor de terceiros.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
