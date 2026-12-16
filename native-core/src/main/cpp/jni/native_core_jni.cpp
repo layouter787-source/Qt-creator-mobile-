@@ -135,7 +135,6 @@ jobjectArray makeStringArray(JNIEnv* env, const std::vector<std::string>& values
     return result;
 }
 
-namespace {
 std::vector<std::string> split(const std::string& value, char separator) {
     std::vector<std::string> parts;
     std::size_t start = 0;
@@ -200,6 +199,7 @@ Java_com_amatchstudio_code_core_NativeCore_nativeValidateProject(
     return makeStringArray(env, validation.errors);
 }
 
+namespace {
 amatch::workspace::TreeMode workspaceMode(jint value) {
     return value == 1 ? amatch::workspace::TreeMode::AllFiles : amatch::workspace::TreeMode::Project;
 }
