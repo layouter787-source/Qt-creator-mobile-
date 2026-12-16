@@ -54,6 +54,7 @@ internal object CodeSyntaxEngine {
     )
 
     private val cmakeCommands = words("""
+        if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro block endblock
         add_compile_definitions add_compile_options add_custom_command add_custom_target add_definitions add_dependencies
         add_executable add_library add_link_options add_link_directories add_subdirectory add_test aux_source_directory
         block build_command cmake_file_api cmake_host_system_information cmake_language cmake_minimum_required
@@ -161,7 +162,7 @@ internal object CodeSyntaxEngine {
                     add(result, i, end, CodeTokenKind.STRING); i = end; continue
                 }
             }
-            if (lang == "cmake" && source.startsWith("$<", i)) {
+            if (lang == "cmake" && source.startsWith("\\$<", i)) {
                 val end = scanGeneratorExpression(source, i); add(result, i, end, CodeTokenKind.MACRO); i = end; continue
             }
             if (lang == "cmake" && ch == '$' && (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))) {
