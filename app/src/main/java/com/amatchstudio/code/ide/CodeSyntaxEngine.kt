@@ -165,7 +165,7 @@ internal object CodeSyntaxEngine {
                     add(result, i, end, CodeTokenKind.STRING); i = end; continue
                 }
             }
-            if (lang == "cmake" && source.startsWith("\\$<", i)) {
+            if (lang == "cmake" && source.startsWith("\$<", i)) {
                 val end = scanGeneratorExpression(source, i); add(result, i, end, CodeTokenKind.MACRO); i = end; continue
             }
             if (lang == "cmake" && ch == '$' && (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))) {
@@ -183,19 +183,19 @@ internal object CodeSyntaxEngine {
                 val begin = p; while (p < source.length && (source[p].isLetterOrDigit() || source[p] == '_')) p++
                 if (p > begin) { add(result, i, p, CodeTokenKind.MACRO); i = p; continue }
             }
-            if (isLineComment(source, i, lang)) {
-                val end = lineEnd(source, i); add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
-            }
-            if (source.startsWith("/*", i)) {
-                val end = scanBlockComment(source, i, lang == "rust" || lang == "kotlin")
-                add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
-            }
             if (lang == "lua" && source.startsWith("--[", i)) {
                 val bracket = bracketAt(source, i + 2)
                 if (bracket != null) {
                     val close = source.indexOf(bracket.second, bracket.first); val end = if (close < 0) source.length else close + bracket.second.length
                     add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
                 }
+            }
+            if (isLineComment(source, i, lang)) {
+                val end = lineEnd(source, i); add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+            }
+            if (source.startsWith("/*", i)) {
+                val end = scanBlockComment(source, i, lang == "rust" || lang == "kotlin")
+                add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
             }
             if (lang == "cpp" && source.startsWith("R\"", i)) {
                 val end = scanCppRawString(source, i)
