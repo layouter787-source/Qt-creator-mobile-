@@ -66,6 +66,21 @@ Limites intencionais da primeira implementação:
 6. Project Model (:project-model) - formato `amatch.project.yaml`.
 7. Gerenciamento local de projetos, explorador e editor Compose (:app).
 
+## Reconstrução do núcleo em C++ (16-12-2026)
+
+A migração começou por uma fronteira nativa separada, em vez de concentrar toda a lógica num único ficheiro ou num único alvo CMake.
+
+- `:native-core` é um módulo Gradle Android Library independente e publica a biblioteca JNI `amatch_core`.
+- `modules/workspace` valida caminhos relativos, raiz canónica, travessia de diretórios e links simbólicos.
+- `modules/project` contém os tipos e as regras básicas do modelo de projetos Android.
+- `modules/build` calcula a ordem determinística das tarefas e rejeita dependências inexistentes ou ciclos.
+- `jni/native_core_jni.cpp` é a fronteira JNI. `NativeCore.kt` limita-se a carregar a biblioteca e expor chamadas tipadas à app.
+- A validação nativa de caminhos já é chamada antes de mover/copiar itens no workspace.
+
+**Estado real da migração:** esta é a primeira fatia funcional, não a reconstrução total. O editor, o orquestrador de IA, o executor de processos, o pipeline Kotlin/Java e o packaging ainda têm implementações Kotlin existentes. O PTY C++ continua no alvo nativo antigo da app para não alterar a sessão de terminal durante esta primeira migração. Não se deve descrever a IDE inteira como C++ até estes módulos serem migrados e os seus testes passarem.
+
+A CI agora compila e executa testes C++ no host antes da build Android. Os módulos seguintes devem continuar separados: runtime de processos, toolchains, integração dos compiladores, packaging Android, editor/lexer e runtime de agentes. Cada módulo deve ter API pública pequena, dependências explícitas e testes nativos; Kotlin fica na UI Android e nos adaptadores das APIs do sistema (Activity, SAF, permissões, Keystore, voz e lifecycle).
+
 ## Bugs encontrados e corrigidos (revisao de integracao)
 
 1. **`CachingToolchainProvisioner` escrevia no diretorio errado.** Derivava o
