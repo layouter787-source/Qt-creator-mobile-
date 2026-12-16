@@ -322,7 +322,7 @@ fun AiChatScreen(
                         Text("Pergunte sobre seu código", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Com \"Arquivo atual\" ligado, a IA lê o arquivo aberto no editor. Nos blocos de código você pode copiar, inserir no cursor ou substituir o arquivo.",
+                            "O agente pode explorar a árvore do projeto, procurar e ler ficheiros quando necessário, e propor alterações para aprovação. Nos blocos de código pode copiar ou inserir no editor.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -601,9 +601,16 @@ fun AiChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Revê o conteúdo antes de alterar o documento aberto. Nada será escrito até confirmares.", style = MaterialTheme.typography.bodySmall)
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                        SelectionContainer {
-                            Text(pending.second.take(12_000), Modifier.fillMaxWidth().padding(10.dp), fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 18, overflow = TextOverflow.Ellipsis)
+                    if (pending.content.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                pending.content.take(1800),
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 14,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -621,6 +628,7 @@ fun AiChatScreen(
             title = {
                 Text(
                     when {
+                        pending.kind == "directory" -> "Criar pasta"
                         pending.kind == "pdf" && pending.replacing -> "Substituir PDF"
                         pending.kind == "pdf" -> "Criar PDF"
                         pending.replacing -> "Confirmar substituição"
@@ -633,6 +641,7 @@ fun AiChatScreen(
                     Text(pending.path, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(
                         when {
+                            pending.kind == "directory" -> "O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação."
                             pending.kind == "pdf" && pending.replacing -> "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar."
                             pending.kind == "pdf" -> "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
                             pending.replacing -> "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar."
@@ -654,7 +663,7 @@ fun AiChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
-                    Text(if (pending.kind == "pdf") "Aprovar e criar PDF" else "Aprovar e gravar")
+                    Text(when (pending.kind) { "pdf" -> "Aprovar e criar PDF"; "directory" -> "Aprovar e criar pasta"; else -> "Aprovar e gravar" })
                 }
             },
             dismissButton = {
