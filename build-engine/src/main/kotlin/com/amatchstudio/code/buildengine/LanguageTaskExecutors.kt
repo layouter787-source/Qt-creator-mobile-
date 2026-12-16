@@ -22,7 +22,7 @@ class JavaTaskExecutor(
         if (config.projectSources.isNotEmpty() && projectCompiled) return TaskResult(task.id, true, "Incluído na compilação conjunta Java.")
         val sources = config.projectSources.ifEmpty { listOf(task.sourcePath) }
         val command = JavaCompileCommandBuilder.build(task, config, sources)
-        File(task.outputPath).parentFile?.mkdirs()
+        File(config.classOutputDir ?: File(task.outputPath).parentFile?.path ?: ".").mkdirs()
 
         val result = processRunner.run(command, workingDir)
         if (result.succeeded && config.projectSources.isNotEmpty()) projectCompiled = true
@@ -58,7 +58,7 @@ class KotlinTaskExecutor(
         if (config.projectSources.isNotEmpty() && projectCompiled) return TaskResult(task.id, true, "Incluído na compilação conjunta Kotlin.")
         val sources = config.projectSources.ifEmpty { listOf(task.sourcePath) }
         val command = KotlinCompileCommandBuilder.build(task, config, sources)
-        File(task.outputPath).parentFile?.mkdirs()
+        File(config.classOutputDir ?: File(task.outputPath).parentFile?.path ?: ".").mkdirs()
 
         val result = processRunner.run(command, workingDir)
         if (result.succeeded && config.projectSources.isNotEmpty()) projectCompiled = true
