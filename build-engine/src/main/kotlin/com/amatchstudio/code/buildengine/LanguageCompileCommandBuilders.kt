@@ -15,7 +15,7 @@ object JavaCompileCommandBuilder {
         require(task.language == Language.JAVA) {
             "JavaCompileCommandBuilder so aceita tarefas de linguagem JAVA, recebeu: ${task.language}"
         }
-        val outputDir = File(task.outputPath).parentFile?.path ?: "."
+        val outputDir = config.classOutputDir?.takeIf { it.isNotBlank() } ?: File(task.outputPath).parentFile?.path ?: ".“
         val classpath = listOfNotNull(config.androidJarPath, config.classOutputDir) + config.classpathJars
 
         return buildList {
