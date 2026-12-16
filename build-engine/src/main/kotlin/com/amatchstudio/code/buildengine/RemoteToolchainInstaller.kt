@@ -66,6 +66,8 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val BUFFER_SIZE = 64 * 1024
+        // Invalidates .part files created by older builds that allowed transparent gzip decoding.
+        private const val PARTIAL_FORMAT_VERSION = "identity-encoding-v1"
 
         /**
          * Um trava por arquivo de destino (compartilhada por todas as instancias): duas chamadas
@@ -90,8 +92,13 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
 
         val partial = File(destination.parentFile ?: File("."), destination.name + ".part")
         val partialSource = File(partial.parentFile ?: File("."), partial.name + ".source")
-        if (partial.exists() && (!partialSource.isFile || partialSource.readText() != url)) partial.delete()
-        partialSource.writeText(url)
+        // A partial produced before identity encoding was enforced may contain transparently
+        // decompressed bytes. Its length is not a valid HTTP Range offset, so discard it once.
+        val partialSourceValue = "$url\n$PARTIAL_FORMAT_VERSION"
+        if (partial.exists() && (!partialSource.isFile || partialSource.readText() != partialSourceValue)) {
+            partial.delete()
+        }
+        partialSource.writeText(partialSourceValue)
 
         var attempt = 0
         while (true) {
