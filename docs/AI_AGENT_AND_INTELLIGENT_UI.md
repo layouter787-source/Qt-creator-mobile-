@@ -24,7 +24,7 @@ Ferramentas ligadas à aplicação:
 | `create_project` | Cria projeto na biblioteca global com um dos modelos incluídos | Só na raiz global Projects; não cria um projeto dentro de outro |
 | `verify_file`, `git_status` | Confirma existência/hash e estado Git | Somente leitura; não afirma que hash prova correção |
 | `delegate_analysis`, `delegate_analyses` | Envia análise independente a outros modelos configurados | Somente leitura; Auto ativo; no máximo duas chamadas em simultâneo |
-| `web_search` | Pesquisa nativa OpenAI Responses, pesquisa nativa Anthropic ou Brave Search como adaptador independente | OpenAI e Anthropic usam os respetivos endpoints oficiais; os outros modelos compatíveis podem usar Brave quando uma chave própria está configurada. As fontes devolvidas são preservadas como citações |
+| `web_search` | Pesquisa nativa OpenAI Responses, Anthropic Messages, xAI Responses ou Brave Search como adaptador independente | As chaves OpenAI, Anthropic e xAI são enviadas apenas aos endpoints oficiais; os outros modelos compatíveis podem usar Brave quando uma chave própria está configurada. As fontes devolvidas são preservadas como citações |
 
 O agente recebe o resultado de cada ferramenta antes de continuar. Por padrão, o contexto do projeto contém um mapa limitado de caminhos, não o conteúdo integral dos ficheiros; o agente usa `list_files`, `search_files` e `read_file` conforme a tarefa. O utilizador pode anexar documentos ou ativar explicitamente o contexto do ficheiro atual. Escritas, criação de pastas, renomeação, movimentação, cópia e remoção exigem aprovação. Remoções vão para uma área privada de recuperação, não são destruição imediata. O build devolve resumo e log limitado para análise. Um comando de terminal só é executado depois da pessoa rever e aprovar o comando e a pasta de trabalho. O processo corre com permissões normais da app, sem root; não há execução remota nem instalação silenciosa de APKs.
 
@@ -86,10 +86,10 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 
 ## Requisitos e limitações externas
 
-- A pesquisa nativa OpenAI usa `https://api.openai.com/v1/responses`; a pesquisa nativa Anthropic usa a ferramenta server-side `web_search` da Messages API.
+- A pesquisa nativa OpenAI usa `https://api.openai.com/v1/responses`; Anthropic usa a ferramenta server-side `web_search` da Messages API; xAI usa `https://api.x.ai/v1/responses` com o tool `web_search`.
 - Para provedores OpenAI-compatible que não tenham pesquisa nativa integrada, o Brave Search é opcional e exige uma chave separada. A chave é cifrada no Android Keystore e não é enviada ao fornecedor do modelo. A ativação do plano Brave exige método de pagamento; os créditos incluídos e preços podem mudar. Consulta as condições atuais antes de ativar.
 - O reconhecimento de voz é delegado ao serviço de voz Android e não depende do fornecedor do modelo de chat. A disponibilidade de resultados parciais e offline varia por dispositivo.
-- Não existe ainda adaptador nativo Gemini/Google Search Grounding nem xAI; esses provedores podem usar o adaptador Brave se o utilizador o configurar.
+- Não existe ainda adaptador nativo Gemini/Google Search Grounding. Outros gateways OpenAI-compatible podem usar o adaptador Brave se o utilizador o configurar.
 - As outras operações de chat continuam a funcionar com provedores compatíveis já suportados pelo cliente atual.
 - PDF com texto embutido e os formatos listados acima são extraídos localmente; OCR para páginas digitalizadas e imagens ainda não está integrado.
 - A geração de PDF é uma saída A4 simples a partir do texto estruturado; não é ainda um motor de publicação com paginação tipográfica avançada, tabelas complexas, imagens ou cabeçalhos/rodapés personalizados.
@@ -102,7 +102,7 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 3. Ficheiros de credenciais, keystores, chaves privadas, `.env` e `local.properties` são excluídos ou protegidos.
 4. Escritas, PDFs, pastas e operações de árvore são propostas até aprovação explícita; remoções são recuperáveis.
 5. O build solicitado pelo agente não inicia instalação do APK.
-6. As chaves OpenAI e Anthropic só são enviadas aos respetivos hosts oficiais. A chave Brave só é enviada a `api.search.brave.com`; gateways personalizados não recebem as chaves de pesquisa nativa.
+6. As chaves OpenAI, Anthropic e xAI só são enviadas aos respetivos hosts oficiais. A chave Brave só é enviada a `api.search.brave.com`; gateways personalizados não recebem as chaves de pesquisa nativa.
 7. Conteúdo retornado por uma skill ou por uma página Web não pode sobrepor estas regras.
 
 ## Próximos passos para paridade maior
