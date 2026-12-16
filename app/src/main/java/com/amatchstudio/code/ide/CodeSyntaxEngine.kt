@@ -98,7 +98,7 @@ internal object CodeSyntaxEngine {
     private val cmakeBooleanValues = words("TRUE FALSE ON OFF YES NO IGNORE NOTFOUND")
     private val booleanLiterals = words("true false null none nil undefined nan inf iota")
 
-    private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex")
+    private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
     private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl")
     private val percentComments = setOf("prolog", "matlab", "erlang", "tex")
@@ -131,7 +131,7 @@ internal object CodeSyntaxEngine {
     }
 
     fun lineComment(fileName: String): String = when (languageId(fileName)) {
-        "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex" -> "#"
+        "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix" -> "#"
         "sql", "lua", "haskell", "elm", "ada", "applescript" -> "--"
         "prolog", "matlab", "erlang", "tex" -> "%"
         "assembly" -> ";"
