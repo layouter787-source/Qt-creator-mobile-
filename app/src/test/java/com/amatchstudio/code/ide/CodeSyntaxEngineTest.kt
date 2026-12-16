@@ -123,4 +123,13 @@ class CodeSyntaxEngineTest {
     }
 
 
+    @Test
+    fun `CMake indentation follows nested control blocks and closing commands`() {
+        assertEquals("    ", CodeSyntaxEngine.cmakeIndent("if(ANDROID)", "", "", 4))
+        assertEquals("        ", CodeSyntaxEngine.cmakeIndent("  if(ANDROID)", "", "    ", 4))
+        assertEquals("", CodeSyntaxEngine.cmakeIndent("    endif()", "", "    ", 4))
+        assertEquals("    ", CodeSyntaxEngine.cmakeIndent("add_library(app STATIC src.cpp)", "endif()", "    ", 4))
+    }
+
+
 }
