@@ -87,7 +87,7 @@ private const val SYSTEM_PROMPT =
         "<qt_agent_plan>{\"steps\":[\"Inspecionar\",\"Implementar\",\"Verificar\"]}</qt_agent_plan>. " +
         "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
-        "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
+        "Recebes apenas um mapa de caminhos do workspace ativo; lê ficheiros por demanda com read_file e pesquisa com search_files. Nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), open_file (path), search_files (query), " +
         "write_file (path e content), create_directory (path), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
         "run_terminal_command (command), " +
@@ -1354,6 +1354,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             var targetFile: File? = null
             var backupFile: File? = null
             var targetExisted = false
+            var targetCreated = false
             try {
                 val target = resolveWorkspacePath(root, pending.path)
                 targetFile = target
@@ -1362,6 +1363,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     target.parentFile?.mkdirs()
                     if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar as pastas intermédias.")
                     if (!target.mkdirs()) throw IllegalStateException("Não foi possível criar a pasta.")
+                    targetCreated = true
                     targetExisted = false
                     verification = "Pasta criada e verificada no workspace."
                 } else {
@@ -1438,7 +1440,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             } finally {
                                 restoreTemp.delete()
                             }
-                        } else if (!targetExisted) {
+                        } else if (!targetExisted && (pending.kind != "directory" || targetCreated)) {
                             if (pending.kind == "directory") target.deleteRecursively() else target.delete()
                         }
                     }
