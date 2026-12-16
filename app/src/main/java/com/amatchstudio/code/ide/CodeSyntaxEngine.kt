@@ -114,7 +114,7 @@ internal object CodeSyntaxEngine {
 
     private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
-    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl")
+    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "jsonc", "scss", "less")
     private val percentComments = setOf("prolog", "matlab", "erlang", "tex")
 
     fun languageId(fileName: String): String {
@@ -132,7 +132,7 @@ internal object CodeSyntaxEngine {
             "py", "pyi" -> "python"; "rs" -> "rust"; "go" -> "go"; "swift" -> "swift"; "cs" -> "csharp"
             "php", "phtml" -> "php"; "rb", "rake", "gemspec" -> "ruby"; "dart" -> "dart"; "sql" -> "sql"
             "lua" -> "lua"; "sh", "bash", "zsh", "fish" -> "shell"; "yaml", "yml" -> "yaml"; "toml" -> "toml"
-            "json", "jsonc", "ndjson", "ipynb" -> "json"
+            "jsonc" -> "jsonc"; "json", "ndjson", "ipynb" -> "json"
             "xml", "html", "htm", "xhtml", "svg", "vue", "svelte" -> "markup"
             "css", "scss", "sass", "less" -> "css"; "properties", "ini", "cfg", "conf" -> "properties"
             "md", "markdown", "mdx" -> "markdown"; "proto" -> "protobuf"; "graphql", "gql" -> "graphql"
@@ -154,7 +154,7 @@ internal object CodeSyntaxEngine {
 
     fun blockComments(fileName: String): Pair<String, String> = when (languageId(fileName)) {
         "markup" -> "<!--" to "-->"
-        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "nix" -> "/*" to "*/"
+        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "scss", "less", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "nix", "jsonc" -> "/*" to "*/"
         else -> "" to ""
     }
 
@@ -302,7 +302,7 @@ internal object CodeSyntaxEngine {
             if (ch == '"' || ch == '\'' || (ch.code == 96 && lang in setOf("javascript", "typescript", "groovy"))) {
                 val end = scanString(source, i, lang)
                 val after = nextNonWhitespace(source, end)
-                val kind = if (lang in setOf("json", "yaml", "toml", "properties") && source.getOrNull(after) in setOf(':', '=')) CodeTokenKind.PROPERTY else CodeTokenKind.STRING
+                val kind = if (lang in setOf("json", "jsonc", "yaml", "toml", "properties") && source.getOrNull(after) in setOf(':', '=')) CodeTokenKind.PROPERTY else CodeTokenKind.STRING
                 add(result, i, end, kind); i = end; continue
             }
             if (lang == "tex" && ch == '\\') {
