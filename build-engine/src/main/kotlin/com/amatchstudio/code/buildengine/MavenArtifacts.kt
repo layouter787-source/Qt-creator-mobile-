@@ -45,11 +45,42 @@ class MavenArtifactDownloader(
  */
 object AarClassesJarExtractor {
     fun extractClassesJar(aarFile: File, destinationJar: File) {
-        val extractionDir = File(destinationJar.parentFile ?: File("."), destinationJar.nameWithoutExtension + "-aar")
-        val contents = AarArtifactExtractor.extract(aarFile, extractionDir)
-        val classesJar = contents.classJars.firstOrNull()
-            ?: throw BuildEngineException("AAR sem classes.jar ou libs/*.jar: " + aarFile.name)
-        destinationJar.parentFile?.mkdirs()
-        classesJar.copyTo(destinationJar, overwrite = true)
+        val parent = destinationJar.parentFile ?: File(".")
+        parent.mkdirs()
+        val extractionDir = File(parent, destinationJar.nameWithoutExtension + "-aar")
+        val stagedJar = File(parent, destinationJar.name + ".installing")
+        extractionDir.deleteRecursively()
+        stagedJar.delete()
+        try {
+            val contents = AarArtifactExtractor.extract(aarFile, extractionDir)
+            val classesJar = contents.classJars.firstOrNull()
+                ?: throw BuildEngineException(
+                    "O artefacto '" + aarFile.name + "' é um AAR válido, mas não contém classes.jar nem libs/*.jar. " +
+                        "Isto normalmente indica que foi descarregada a publicação multiplataforma de metadados " +
+                        "em vez da variante Android. Confirma o artefacto Maven com sufixo '-android'."
+                )
+
+            classesJar.copyTo(stagedJar, overwrite = true)
+            check(stagedJar.isFile && stagedJar.length() > 0L) {
+                "O classes.jar extraído de '" + aarFile.name + "' está vazio."
+            }
+            try {
+                java.nio.file.Files.move(
+                    stagedJar.toPath(),
+                    destinationJar.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: Exception) {
+                java.nio.file.Files.move(
+                    stagedJar.toPath(),
+                    destinationJar.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } finally {
+            stagedJar.delete()
+            extractionDir.deleteRecursively()
+        }
     }
 }
