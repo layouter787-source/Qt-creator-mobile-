@@ -42,6 +42,18 @@ class BuildPipeline(
         val steps = mutableListOf<PipelineStepResult>()
         val graph = BuildPlanner.plan(target, buildDir)
 
+        // Os compiladores JVM escrevem classes no diretório -d, respeitando o package
+        // declarado no fonte. O caminho nominal *.class do BuildPlanner é apenas um
+        // destino lógico e não corresponde necessariamente ao ficheiro produzido.
+        val classOutputDirectories = graph.compileTasks
+            .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
+            .mapNotNull { File(it.outputPath).parentFile }
+            .distinctBy { it.absoluteFile.normalize().path }
+        classOutputDirectories.forEach { directory ->
+            directory.deleteRecursively()
+            directory.mkdirs()
+        }
+
         // 1) Compilar cada arquivo fonte com o executor da linguagem correspondente.
         for (compileTask in graph.compileTasks) {
             val result = taskExecutor.execute(compileTask)
@@ -60,12 +72,27 @@ class BuildPipeline(
             linkedSoPath = linkTask.outputPath
         }
 
-        // 3) Converter .class (Java/Kotlin) em classes.dex, se houver algum.
-        val classFiles = graph.compileTasks
-            .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
-            .map { it.outputPath }
+        // 3) Converter os .class reais (Java/Kotlin) em classes.dex.
+        // Kotlin pode gerar *Kt.class, classes internas e vários ficheiros por fonte;
+        // Java/Kotlin também respeitam o package e criam subpastas. Nunca passar ao D8
+        // os caminhos nominais calculados por BuildPlanner, que podem nem existir.
+        val hasJvmSources = graph.compileTasks.any {
+            it.language.name == "JAVA" || it.language.name == "KOTLIN"
+        }
+        val classFiles = classOutputDirectories
+            .flatMap { directory -> directory.walkTopDown().filter { it.isFile && it.extension == "class" }.toList() }
+            .distinctBy { it.canonicalPath }
+            .sortedBy { it.absolutePath }
         var dexPath: String? = null
-        if (classFiles.isNotEmpty()) {
+        if (hasJvmSources) {
+            if (classFiles.isEmpty()) {
+                steps += PipelineStepResult(
+                    "dex:${target.id}",
+                    false,
+                    "A compilação Java/Kotlin terminou sem produzir ficheiros .class. Verifica o log do compilador e o diretório de saída.",
+                )
+                return BuildPipelineResult(steps, null)
+            }
             val dexOutputDir = File(outputApkPath).parentFile?.resolve("dex")?.path ?: "dex"
             val result = dexer.dex(classFiles, dexOutputDir)
             steps += PipelineStepResult("dex:${target.id}", result.succeeded, result.log)
