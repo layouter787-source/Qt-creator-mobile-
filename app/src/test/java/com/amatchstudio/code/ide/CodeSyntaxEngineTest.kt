@@ -129,6 +129,7 @@ class CodeSyntaxEngineTest {
         assertEquals("        ", CodeSyntaxEngine.cmakeIndent("  if(ANDROID)", "", "    ", 4))
         assertEquals("", CodeSyntaxEngine.cmakeIndent("    endif()", "", "    ", 4))
         assertEquals("    ", CodeSyntaxEngine.cmakeIndent("add_library(app STATIC src.cpp)", "endif()", "    ", 4))
+        assertEquals("    ", CodeSyntaxEngine.cmakeIndent("if(ANDROID)", "endif()", "", 4))
     }
 
 
