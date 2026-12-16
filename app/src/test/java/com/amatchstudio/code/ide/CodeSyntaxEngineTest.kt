@@ -140,10 +140,9 @@ include config.mk
     @Test
     fun `Markdown fenced code uses the nested language grammar` {
         val fence = 96.toChar().toString().repeat(3)
-        val source = "# Native example
-" + fence + "cpp
-int main() { return 0; }
-" + fence
+        val newline = 10.toChar().toString()
+        val source = "# Native example" + newline + fence + "cpp" + newline +
+            "int main() { return 0; }" + newline + fence
         assertEquals(CodeTokenKind.TAG, token(source, "README.md", "# Native example").kind)
         assertEquals(CodeTokenKind.KEYWORD, token(source, "README.md", "return").kind)
         assertEquals(CodeTokenKind.MACRO, token(source, "README.md", fence + "cpp").kind)
