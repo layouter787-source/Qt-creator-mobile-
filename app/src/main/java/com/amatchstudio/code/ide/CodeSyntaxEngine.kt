@@ -164,6 +164,7 @@ internal object CodeSyntaxEngine {
         val result = ArrayList<CodeToken>(source.length / 24)
         var i = 0
         while (i < source.length) {
+            if (Thread.currentThread().isInterrupted) return emptyList()
             val ch = source[i]
             if (ch.isWhitespace()) { i++; continue }
 
@@ -314,6 +315,7 @@ internal object CodeSyntaxEngine {
     private fun scanGeneratorExpression(s: String, start: Int): Int {
         var depth = 0; var i = start
         while (i < s.length) {
+            if (Thread.currentThread().isInterrupted) return s.length
             if (s.startsWith("$<", i)) { depth++; i += 2; continue }
             if (s[i] == '>') { depth--; i++; if (depth <= 0) return i } else i++
         }
@@ -322,12 +324,17 @@ internal object CodeSyntaxEngine {
     private fun scanBrace(s: String, open: Int): Int {
         if (open < 0) return s.length
         var depth = 0; var i = open
-        while (i < s.length) { when (s[i]) { '{' -> depth++; '}' -> { depth--; if (depth == 0) return i + 1 } }; i++ }
+        while (i < s.length) {
+            if (Thread.currentThread().isInterrupted) return s.length
+            when (s[i]) { '{' -> depth++; '}' -> { depth--; if (depth == 0) return i + 1 } }
+            i++
+        }
         return s.length
     }
     private fun scanBlockComment(s: String, start: Int, nested: Boolean): Int {
         var depth = 1; var i = start + 2
         while (i < s.length - 1) {
+            if (Thread.currentThread().isInterrupted) return s.length
             if (nested && s.startsWith("/*", i)) { depth++; i += 2 }
             else if (s.startsWith("*/", i)) { depth--; i += 2; if (depth == 0) return i }
             else i++
@@ -337,6 +344,7 @@ internal object CodeSyntaxEngine {
     private fun scanQuoted(s: String, start: Int, quote: Char): Int {
         var i = start + 1; var escaped = false
         while (i < s.length) {
+            if (Thread.currentThread().isInterrupted) return s.length
             val ch = s[i]
             if (ch == quote && !escaped) return i + 1
             escaped = ch == '\\' && !escaped
