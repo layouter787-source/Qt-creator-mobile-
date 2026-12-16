@@ -5,23 +5,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class CodeSyntaxEngineTest {
+    private val dollar = '$'
+
     private fun token(source: String, file: String, value: String): CodeToken =
         CodeSyntaxEngine.tokenize(file, source).first { source.substring(it.start, it.end) == value }
 
     @Test
     fun `recognizes CMake commands arguments variables and generator expressions`() {
+        val variable = dollar + "{ANDROID_LOG_LIB}"
+        val generator = dollar + "<IF:" + dollar + "<BOOL:" + dollar + "{ANDROID}>,log,>"
         val source = """
             cmake_minimum_required(VERSION 3.22)
             project(AMatch LANGUAGES C CXX)
             set(CMAKE_CXX_STANDARD 20)
-            target_link_libraries(app PRIVATE ${ANDROID_LOG_LIB} $<IF:$<BOOL:${ANDROID}>,log,>)
+            target_link_libraries(app PRIVATE ${dollar}{ANDROID_LOG_LIB} ${dollar}<IF:${dollar}<BOOL:${dollar}{ANDROID}>,log,>)
         """.trimIndent()
 
         assertEquals(CodeTokenKind.FUNCTION, token(source, "CMakeLists.txt", "cmake_minimum_required").kind)
         assertEquals(CodeTokenKind.LITERAL, token(source, "CMakeLists.txt", "VERSION").kind)
+        assertEquals(CodeTokenKind.LITERAL, token(source, "CMakeLists.txt", "LANGUAGES").kind)
         assertEquals(CodeTokenKind.PROPERTY, token(source, "CMakeLists.txt", "CMAKE_CXX_STANDARD").kind)
-        assertEquals(CodeTokenKind.PROPERTY, token(source, "CMakeLists.txt", "${ANDROID_LOG_LIB}").kind)
-        assertEquals(CodeTokenKind.MACRO, token(source, "CMakeLists.txt", "$<IF:$<BOOL:${ANDROID}>,log,>").kind)
+        assertEquals(CodeTokenKind.PROPERTY, token(source, "CMakeLists.txt", variable).kind)
+        assertEquals(CodeTokenKind.MACRO, token(source, "CMakeLists.txt", generator).kind)
     }
 
     @Test
@@ -36,20 +41,20 @@ class CodeSyntaxEngineTest {
             endif()
         """.trimIndent()
         val tokens = CodeSyntaxEngine.tokenize("CMakeLists.txt", source)
-
         val commented = source.indexOf("if(THIS_IS_A_COMMENT)")
         val comment = tokens.first { it.start <= commented && it.end > commented }
-        val realCommand = token(source, "CMakeLists.txt", "add_library")
 
         assertEquals(CodeTokenKind.COMMENT, comment.kind)
-        assertEquals(CodeTokenKind.FUNCTION, realCommand.kind)
+        assertEquals(CodeTokenKind.FUNCTION, token(source, "CMakeLists.txt", "add_library").kind)
+        assertEquals(CodeTokenKind.KEYWORD, token(source, "CMakeLists.txt", "if").kind)
+        assertEquals(CodeTokenKind.KEYWORD, token(source, "CMakeLists.txt", "endif").kind)
     }
 
     @Test
     fun `supports bracket arguments with equals delimiters`() {
-        val source = "set(SCRIPT [==[message(THIS_IS_TEXT)\nnot_a_command]==])"
-        val value = token(source, "CMakeLists.txt", "[==[message(THIS_IS_TEXT)\nnot_a_command]==]")
-        assertEquals(CodeTokenKind.STRING, value.kind)
+        val bracketValue = "[==[message(THIS_IS_TEXT)\nnot_a_command]==]"
+        val source = "set(SCRIPT " + bracketValue + ")"
+        assertEquals(CodeTokenKind.STRING, token(source, "CMakeLists.txt", bracketValue).kind)
     }
 
     @Test
@@ -69,6 +74,8 @@ class CodeSyntaxEngineTest {
         assertEquals("cpp", CodeSyntaxEngine.languageId("native/engine.cpp"))
         assertEquals("typescript", CodeSyntaxEngine.languageId("ui/main.tsx"))
         assertEquals("python", CodeSyntaxEngine.languageId("tools/build.py"))
+        assertEquals("dockerfile", CodeSyntaxEngine.languageId("Dockerfile"))
+        assertEquals("make", CodeSyntaxEngine.languageId("Makefile"))
     }
 
     @Test
