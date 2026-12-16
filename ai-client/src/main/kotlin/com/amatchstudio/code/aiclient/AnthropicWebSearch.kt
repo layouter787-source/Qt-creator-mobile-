@@ -18,6 +18,17 @@ class AnthropicWebSearch(private val transport: HttpTransport = JavaHttpTranspor
         if (cleanQuery.isBlank()) throw AiException("Escreve o que o agente deve pesquisar.")
 
         val base = normalizeBase(config.baseUrl)
+        val endpoint = runCatching { java.net.URL(base) }.getOrElse {
+            throw AiException("URL base Anthropic inválida.")
+        }
+        if (!endpoint.protocol.equals("https", ignoreCase = true) ||
+            !endpoint.host.equals("api.anthropic.com", ignoreCase = true)
+        ) {
+            throw AiException(
+                "A pesquisa nativa Anthropic só envia a chave para https://api.anthropic.com. " +
+                    "Para gateways compatíveis, configura uma chave Brave Search separada.",
+            )
+        }
         val request = JSONObject()
             .put("model", config.model)
             .put("max_tokens", 4096)
