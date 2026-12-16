@@ -653,7 +653,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (!isCurrentConversation(generation)) return@launch
                     val awaitingApproval =
-                        (call.name in setOf("write_file", "create_pdf", "create_directory") && _state.value.pendingWrite != null) ||
+                        (call.name in setOf("write_file", "create_pdf", "create_directory", "rename_path", "move_path", "copy_path", "delete_path") && _state.value.pendingWrite != null) ||
                             (call.name == "run_terminal_command" && _state.value.pendingTerminalCommand != null)
                     if (activePlanIndex >= 0) {
                         val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
@@ -680,10 +680,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             "tool:" + call.name, result.take(1_200),
                         )
                     }
-                    if (call.name in setOf("write_file", "create_pdf", "create_directory") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
+                    if (call.name in setOf("write_file", "create_pdf", "create_directory", "rename_path", "move_path", "copy_path", "delete_path") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
                         updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
-                                if (it.id == replyId) it.copy(text = if (call.name == "create_directory") "Proposta de pasta preparada para ${call.path}. Aguarda a tua aprovação." else "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
+                                if (it.id == replyId) it.copy(text = when (call.name) {
+                                    "create_directory" -> "Proposta de pasta preparada para ${call.path}. Aguarda a tua aprovação."
+                                    "rename_path", "move_path", "copy_path" -> "Proposta de ${call.name} preparada: ${call.path} → ${call.destinationPath}. Aguarda a tua aprovação."
+                                    "delete_path" -> "Proposta para remover ${call.path} preparada. O item será movido para a área de recuperação após aprovação."
+                                    else -> "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro."
+                                })
                                 else it
                             })
                         }
@@ -705,7 +710,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             agentStatus = when (call.name) {
                                 "web_search" -> "A pesquisar na Web…"
                                 "build_project" -> "A compilar o projeto…"
-                                "create_pdf", "write_file", "create_directory", "run_terminal_command" -> "A aguardar aprovação…"
+                                "create_pdf", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "run_terminal_command" -> "A aguardar aprovação…"
                                 else -> when (call.name) {
                                     "list_files" -> "A mapear os ficheiros do projeto"
                                     "read_file" -> "A ler " + detail
@@ -1126,6 +1131,54 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         appendLine("Verificação git diff --check:")
                         appendLine(if (diffResult.first == 0 && diffResult.second.isBlank()) "Sem erros de whitespace no diff." else diffResult.second.ifBlank { "Código ${diffResult.first}." })
                         append("Consulta somente de leitura; nenhuma alteração foi feita no repositório.")
+                    }
+                }
+                "rename_path", "move_path", "copy_path", "delete_path" -> {
+                    val sourcePath = call.path.trim()
+                    if (sourcePath.isBlank() || sourcePath == ".") return@runCatching "Erro: não podes mover ou remover a raiz do projeto."
+                    val source = resolveWorkspacePath(root, sourcePath)
+                    if (!source.exists()) return@runCatching "Erro: a origem não existe."
+                    AgentWorkspaceFileOperations.validateTree(source, ::isSensitiveWorkspaceFile)
+                    val destinationPath = call.destinationPath.trim()
+                    if (call.name != "delete_path") {
+                        if (destinationPath.isBlank() || destinationPath == ".") {
+                            return@runCatching "Erro: indica destination_path relativo ao projeto."
+                        }
+                        val destination = resolveWorkspacePath(root, destinationPath)
+                        if (destination.exists()) return@runCatching "Erro: já existe um item no destino."
+                        if (source.isDirectory &&
+                            (destination == source || destination.path.startsWith(source.path + File.separator))
+                        ) {
+                            return@runCatching "Erro: não podes copiar ou mover uma pasta para dentro dela própria."
+                        }
+                        if (destination == source) return@runCatching "Erro: a origem e o destino são iguais."
+                    }
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
+                    pendingWriteRoot = root
+                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                    pendingWriteGeneration = generation
+                    val kind = when (call.name) {
+                        "rename_path" -> "rename"
+                        "move_path" -> "move"
+                        "copy_path" -> "copy"
+                        else -> "delete"
+                    }
+                    updateChat(generation) {
+                        it.copy(
+                            pendingWrite = PendingWorkspaceWrite(
+                                path = sourcePath,
+                                content = "",
+                                replacing = false,
+                                kind = kind,
+                                destinationPath = destinationPath,
+                            ),
+                        )
+                    }
+                    when (call.name) {
+                        "rename_path" -> "Proposta de renomear $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        "move_path" -> "Proposta de mover $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        "copy_path" -> "Proposta de copiar $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        else -> "Proposta de remoção de $sourcePath preparada. O item será recuperável após aprovação."
                     }
                 }
                 "create_directory" -> {
