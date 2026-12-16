@@ -315,18 +315,7 @@ internal class NativeCodeEditorController(
             val cursorAdvance: Int
 
             if (isCMake) {
-                val opensCMakeBlock = Regex("^(if|elseif|else|foreach|while|function|macro|block)\\b.*", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(trimmed)
-                val closesCMakeBlock = Regex("^(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b.*", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(trimmed)
-                val nextIsCMakeCloser = Regex("^\\s*(endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b.*", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(nextLine)
-                insert = when {
-                    closesCMakeBlock -> baseIndent.dropLast(minOf(unit.length, baseIndent.length))
-                    nextIsCMakeCloser -> baseIndent
-                    opensCMakeBlock -> baseIndent + unit
-                    else -> baseIndent
-                }
+                insert = CodeSyntaxEngine.cmakeIndent(linePrefix, nextLine, baseIndent, settings.tabSize)
                 cursorAdvance = insert.length
             } else {
                 val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
