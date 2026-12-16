@@ -156,8 +156,8 @@ internal object CodeSyntaxEngine {
             .containsMatchIn(nextLine)
         return when {
             closes -> currentIndent.dropLast(minOf(unit.length, currentIndent.length))
-            nextIsCloser -> currentIndent
             opens -> currentIndent + unit
+            nextIsCloser -> currentIndent
             else -> currentIndent
         }
     }
