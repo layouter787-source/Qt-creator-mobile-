@@ -13,7 +13,7 @@ bool validId(const std::string& id) {
     // Task IDs embed user source paths; allow spaces and UTF-8 bytes while
     // rejecting control characters and the tab delimiter used by the JNI wire format.
     return std::all_of(id.begin(), id.end(), [](unsigned char ch) {
-        return ch >= 0x80u || (std::iscntrl(ch) == 0 && ch != '\\t');
+        return ch >= 0x80u || (std::iscntrl(ch) == 0 && ch != '\t');
     });
 }
 
