@@ -1665,7 +1665,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         // canonicalFile would silently follow a symlink and a tree operation could act on
         // content outside the selected workspace.
         var cursor = canonicalRoot
-        val segments = requested.replace('\\\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+        val segments = requested.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
         for (segment in segments) {
             cursor = if (segment == "..") {
                 cursor.parentFile ?: canonicalRoot
