@@ -40,8 +40,23 @@ internal object AgentWorkspaceFileOperations {
         destination.parentFile?.mkdirs()
         try {
             Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return
         } catch (_: Exception) {
-            Files.move(source.toPath(), destination.toPath())
+            // Cross-volume paths (for example app-private storage to shared storage)
+            // cannot be renamed atomically. Copy first, then delete the source only
+            // after the complete destination tree has been created successfully.
+        }
+
+        try {
+            copy(source, destination)
+            check(destination.exists()) { "O destino não foi criado." }
+            if (!source.deleteRecursively()) {
+                destination.deleteRecursively()
+                throw IllegalStateException("Não foi possível remover a origem após a cópia; a cópia parcial foi revertida.")
+            }
+        } catch (error: Exception) {
+            destination.takeIf { it.exists() }?.deleteRecursively()
+            throw error
         }
     }
 
