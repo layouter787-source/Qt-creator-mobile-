@@ -7,6 +7,8 @@ import androidx.compose.ui.text.SpanStyle
 /** Renderiza blocos de código do chat usando o mesmo lexer offline do editor. */
 @Suppress("UNUSED_PARAMETER")
 internal fun nativeSyntaxHighlightedCode(context: android.content.Context, language: String, source: String): AnnotatedString {
+    // Large streamed blocks remain readable without making Compose tokenize huge documents.
+    if (source.length > 150_000) return AnnotatedString(source)
     val builder = AnnotatedString.Builder(source)
     CodeSyntaxEngine.tokenize(previewFileName(language), source).forEach { token ->
         if (token.start in 0 until source.length && token.end > token.start && token.end <= source.length) {
