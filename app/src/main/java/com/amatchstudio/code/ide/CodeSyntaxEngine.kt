@@ -37,6 +37,20 @@ internal object CodeSyntaxEngine {
         "zig" to words("addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while"),
         "graphql" to words("query mutation subscription fragment on scalar type interface union enum input extend directive schema implements repeatable"),
         "protobuf" to words("syntax package import option message enum service rpc returns stream reserved extensions to"),
+        "objective-c" to words("autoreleasepool bycopy byref class dynamic encode end getter implementation in inout interface nonnull nullable null_resettable oneway optional out property protocol required retain self selector setter strong synthesize synchronized unsafe_unretained weak id nil YES NO"),
+        "perl" to words("and cmp continue do else elsif eq exp for foreach ge gt if last le lt m my ne next no not or our package q qq qr qw qx redo ref require return s state sub tr unless until use utime while xor"),
+        "erlang" to words("after begin case catch cond end fun if let of query receive try when"),
+        "julia" to words("abstract baremodule begin break catch const continue do else elseif end export false finally for function global if import let local macro module mutable primitive quote return struct true try using where while"),
+        "hcl" to words("dynamic for_each count depends_on lifecycle moved output provider required_providers required_version resource terraform variable data module locals locals_each"),
+        "nix" to words("assert else false if in inherit let null or rec then true with"),
+        "elm" to words("alias as case exposing if else import in let module of port then type"),
+        "ada" to words("abort abs abstract accept access aliased all and array at begin body case constant declare delay delta digits do else elsif end entry exception exit for function generic goto if in interface is limited loop mod new not null of or others out overriding package pragma private procedure protected raise range record rem renames requeue return reverse select separate subtype synchronized tagged task terminate then type until use when while with xor"),
+        "prolog" to words("dynamic discontiguous initialization meta_predicate module multifile op set_prolog_flag thread_local"),
+        "matlab" to words("break case catch classdef continue else elseif end for function global if otherwise parfor persistent return spmd switch try while"),
+        "julia" to words("abstract baremodule begin break catch const continue do else elseif end export false finally for function global if import let local macro module mutable primitive quote return struct true try using where while"),
+        "assembly" to words("section global extern db dw dd dq resb resw resd resq mov lea push pop call ret jmp cmp test add sub mul div inc dec and or xor not shl shr nop syscall"),
+        "dockerfile" to words("add arg cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopsignal user volume workdir"),
+        "make" to words("define endef ifeq ifneq ifdef ifndef else endif include -include sinclude override export unexport private vpath"),
         "dockerfile" to words("add arg cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopSignal user volume workdir"),
         "make" to words("define endef ifeq ifneq ifdef ifndef else endif include -include sinclude override export unexport private vpath"),
         "assembly" to words("section global extern db dw dd dq resb resw resd resq mov lea push pop call ret jmp cmp test add sub mul div inc dec and or xor not shl shr nop syscall"),
@@ -85,10 +99,13 @@ internal object CodeSyntaxEngine {
     """.trimIndent())
     private val cmakeOperators = words("AND OR NOT XOR STREQUAL STRLESS STRGREATER STRLESS_EQUAL STRGREATER_EQUAL EQUAL LESS GREATER LESS_EQUAL GREATER_EQUAL VERSION_EQUAL VERSION_LESS VERSION_GREATER VERSION_LESS_EQUAL VERSION_GREATER_EQUAL MATCHES IN_LIST IS_DEFINED IS_READABLE IS_WRITABLE IS_EXECUTABLE EXISTS COMMAND DEFINED POLICY TARGET TEST MODULE PROGRAM HOST_PATH PATH_EQUAL")
     private val cmakeFlowKeywords = words("IF ELSEIF ELSE ENDIF FOREACH ENDFOREACH WHILE ENDWHILE FUNCTION ENDFUNCTION MACRO ENDMACRO BLOCK ENDBLOCK BREAK CONTINUE RETURN")
+    private val cmakeBooleanValues = words("TRUE FALSE ON OFF YES NO IGNORE NOTFOUND")
+    private val booleanLiterals = words("true false null none nil undefined nan inf iota")
 
     private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
-    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf")
+    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "graphql", "protobuf", "hcl")
+    private val percentComments = setOf("prolog", "matlab", "erlang", "tex")
 
     fun languageId(fileName: String): String {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
@@ -120,13 +137,14 @@ internal object CodeSyntaxEngine {
     fun lineComment(fileName: String): String = when (languageId(fileName)) {
         "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex" -> "#"
         "sql", "lua", "haskell", "elm", "ada", "applescript" -> "--"
-        "prolog", "matlab" -> "%"
+        "prolog", "matlab", "erlang", "tex" -> "%"
+        "assembly" -> ";"
         else -> "//"
     }
 
     fun blockComments(fileName: String): Pair<String, String> = when (languageId(fileName)) {
         "markup" -> "<!--" to "-->"
-        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "groovy", "scala", "zig", "graphql", "protobuf" -> "/*" to "*/"
+        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "groovy", "scala", "zig", "graphql", "protobuf", "hcl", "nix" -> "/*" to "*/"
         else -> "" to ""
     }
 
@@ -266,7 +284,7 @@ internal object CodeSyntaxEngine {
             if (word.uppercase() in cmakeFlowKeywords) return CodeTokenKind.KEYWORD
             if (lower in cmakeCommands && next == '(') return CodeTokenKind.FUNCTION
             if (lower in cmakeOperators) return CodeTokenKind.KEYWORD
-            if (word.uppercase() in cmakeArguments || lower in words("true false on off yes no ignore notfound")) return CodeTokenKind.LITERAL
+            if (word.uppercase() in cmakeArguments || lower in cmakeBooleanValues) return CodeTokenKind.LITERAL
             if (word.startsWith("CMAKE_", true) || word.startsWith("PROJECT_", true) || word in setOf("BUILD_SHARED_LIBS", "WIN32", "UNIX", "ANDROID", "APPLE", "MSVC")) return CodeTokenKind.PROPERTY
             if (next == '(') return CodeTokenKind.FUNCTION
             if (word.firstOrNull()?.isUpperCase() == true && word.length > 1) return CodeTokenKind.TYPE
@@ -274,7 +292,7 @@ internal object CodeSyntaxEngine {
         }
         if (word in keywords[lang].orEmpty() || lower in keywords[lang].orEmpty()) return CodeTokenKind.KEYWORD
         if (word in types[lang].orEmpty() || lower in types[lang].orEmpty()) return CodeTokenKind.TYPE
-        if (lower in words("true false null none nil undefined nan inf iota")) return CodeTokenKind.LITERAL
+        if (lower in booleanLiterals) return CodeTokenKind.LITERAL
         if (lang == "css" && next == ':') return CodeTokenKind.PROPERTY
         if (lang in setOf("yaml", "toml", "properties", "hcl") && next in setOf(':', '=')) return CodeTokenKind.PROPERTY
         if (lang in setOf("sql", "graphql") && word.uppercase() == word && word.length > 1) return CodeTokenKind.KEYWORD
@@ -392,7 +410,8 @@ internal object CodeSyntaxEngine {
         (lang in slashComments && s.startsWith("//", i)) ||
         (lang in hashComments && s[i] == '#') ||
         (lang in dashComments && s.startsWith("--", i)) ||
-        (lang in setOf("prolog", "matlab") && s[i] == '%')
+        (lang in percentComments && s[i] == '%') ||
+        (lang == "assembly" && s[i] == ';')
     private fun isLineStart(s: String, i: Int): Boolean {
         val p = if (i == 0) 0 else s.lastIndexOf('\n', i - 1) + 1
         return s.substring(p, i).isBlank()
