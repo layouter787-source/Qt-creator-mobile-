@@ -40,6 +40,7 @@ internal object CodeSyntaxEngine {
     )
 
     private val types = mapOf(
+        "c" to words("size_t ptrdiff_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t"),
         "kotlin" to words("Any Array Boolean Byte Char Double Float Int List Long Map Nothing Number Pair Sequence Set Short String Triple Unit UByte UInt ULong UShort"),
         "java" to words("Boolean Byte Character Class Double Float Integer Long Object Short String Void Number BigDecimal BigInteger List Map Set Optional"),
         "cpp" to words("bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t size_t string vector map set unordered_map unordered_set unique_ptr shared_ptr optional variant span"),
@@ -74,9 +75,11 @@ internal object CodeSyntaxEngine {
         APPEND APPEND_STRING PREPEND PREPEND_STRING CACHE FORCE BOOL STRING PATH FILEPATH INTERNAL ON OFF TRUE FALSE YES NO
         IGNORE NOTFOUND REQUIRED QUIET CONFIG COMPONENTS OPTIONAL GLOBAL DIRECTORY FATAL_ERROR SEND_ERROR WARNING AUTHOR_WARNING
         STATUS VERBOSE DEBUG TRACE COMMAND CONFIGURE_DEPENDS GENERATED HEADER_FILE_ONLY LANGUAGE LOCATION OUTPUT_NAME PREFIX
-        SUFFIX VERSION SOVERSION BUILD_INTERFACE INSTALL_INTERFACE BUILD_SHARED_LIBS C CXX OBJC OBJCXX ASM CUDA
+        SUFFIX VERSION SOVERSION LANGUAGES DESCRIPTION HOMEPAGE_URL IMPORTED_CONFIGURATIONS
+        BUILD_INTERFACE INSTALL_INTERFACE BUILD_SHARED_LIBS C CXX OBJC OBJCXX ASM CUDA
     """.trimIndent())
     private val cmakeOperators = words("AND OR NOT XOR STREQUAL STRLESS STRGREATER STRLESS_EQUAL STRGREATER_EQUAL EQUAL LESS GREATER LESS_EQUAL GREATER_EQUAL VERSION_EQUAL VERSION_LESS VERSION_GREATER VERSION_LESS_EQUAL VERSION_GREATER_EQUAL MATCHES IN_LIST IS_DEFINED IS_READABLE IS_WRITABLE IS_EXECUTABLE EXISTS COMMAND DEFINED POLICY TARGET TEST MODULE PROGRAM HOST_PATH PATH_EQUAL")
+    private val cmakeFlowKeywords = words("IF ELSEIF ELSE ENDIF FOREACH ENDFOREACH WHILE ENDWHILE FUNCTION ENDFUNCTION MACRO ENDMACRO BLOCK ENDBLOCK BREAK CONTINUE RETURN")
 
     private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex")
     private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
@@ -236,6 +239,7 @@ internal object CodeSyntaxEngine {
     private fun classify(lang: String, word: String, next: Char?, previous: Char?): CodeTokenKind? {
         val lower = word.lowercase()
         if (lang == "cmake") {
+            if (word.uppercase() in cmakeFlowKeywords) return CodeTokenKind.KEYWORD
             if (lower in cmakeCommands && next == '(') return CodeTokenKind.FUNCTION
             if (lower in cmakeOperators) return CodeTokenKind.KEYWORD
             if (word.uppercase() in cmakeArguments || lower in words("true false on off yes no ignore notfound")) return CodeTokenKind.LITERAL
