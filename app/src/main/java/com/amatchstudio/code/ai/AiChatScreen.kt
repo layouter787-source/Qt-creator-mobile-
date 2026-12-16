@@ -3,12 +3,8 @@ package com.amatchstudio.code.ai
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -105,9 +101,7 @@ import com.amatchstudio.code.ide.copyToClipboard
 import com.amatchstudio.code.ide.IdeIcons
 import com.amatchstudio.code.ide.nativeSyntaxHighlightedCode
 import java.util.UUID
-import java.util.Locale
 import java.io.File
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,78 +125,17 @@ fun AiChatScreen(
     LaunchedEffect(projectRoot?.absolutePath ?: "global-terminal") {
         viewModel.openProject(projectRoot)
     }
-    var voiceConversation by remember { mutableStateOf(false) }
     var showTerminalAgents by remember { mutableStateOf(false) }
     var activityDetailsExpanded by remember { mutableStateOf(false) }
     var pendingEditorAction by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    var voiceResponsePending by remember { mutableStateOf(false) }
-    val restartVoiceInput = remember { AtomicReference<(() -> Unit)?>(null) }
-    var ttsReady by remember { mutableStateOf(false) }
-    var speaking by remember { mutableStateOf(false) }
-    val speechOutput = remember(context) {
-        TextToSpeech(context) { status ->
-            Handler(Looper.getMainLooper()).post {
-                ttsReady = status == TextToSpeech.SUCCESS
-            }
-        }
-    }
-    LaunchedEffect(ttsReady) {
-        if (ttsReady) {
-            val languageStatus = speechOutput.setLanguage(Locale("pt", "PT"))
-            if (languageStatus < TextToSpeech.LANG_AVAILABLE) ttsReady = false
-        }
-    }
-    DisposableEffect(speechOutput) {
-        speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post { speaking = true }
-            }
-            override fun onDone(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-            override fun onError(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-        })
-        onDispose {
-            speechOutput.stop()
-            speechOutput.shutdown()
-        }
-    }
-    val speakResponse: (String) -> Unit = { raw ->
-        if (speechOutput.isSpeaking) {
-            speechOutput.stop()
-            speaking = false
-        } else if (ttsReady) {
-            val spoken = AiUiPayloadParser.parse(raw).text
-                .replace(Regex("(?s)```.*?```"), " bloco de código omitido ")
-                .replace(Regex("[*_#]"), " ")
-                .take(4_000)
-            if (spoken.isNotBlank()) {
-                speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-${UUID.randomUUID()}")
-            }
-        } else {
-            Toast.makeText(context, "A síntese de voz em português ainda não está pronta neste aparelho.", Toast.LENGTH_SHORT).show()
-        }
-    }
     var showProviders by remember { mutableStateOf(false) }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var moreMenu by remember { mutableStateOf(false) }
+    var plusMenu by remember { mutableStateOf(false) }
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
-    var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
     var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
+    var sendAfterVoice by remember { mutableStateOf(false) }
     var liveSpeechBase by remember { mutableStateOf("") }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
@@ -240,93 +173,70 @@ fun AiChatScreen(
             }
         }
     }
-    val startRecording: () -> Unit = {
-        runCatching {
-            NativeVoiceRecorder(context).also { native ->
-                native.start()
-                recorder = native
-            }
-        }.onFailure {
-            Toast.makeText(context, "Não foi possível iniciar o microfone: ${it.message}", Toast.LENGTH_LONG).show()
+    val sendMessage: (String) -> Unit = { rawText ->
+        val clean = rawText.trim()
+        if (clean.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
+            input = ""
+            viewModel.send(
+                clean,
+                documentAttachment?.name ?: fileName,
+                documentAttachment?.text ?: fileText(),
+                projectRoot,
+                onBuildProject,
+                orchestratorEnabled = orchestratorEnabled,
+                openFile = onOpenFile,
+            )
         }
     }
     val startVoiceInput: () -> Unit = {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            startRecording()
+            Toast.makeText(context, "Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema.", Toast.LENGTH_LONG).show()
         } else {
             liveSpeechBase = input.trim()
+            sendAfterVoice = false
             val session = LiveSpeechInput(
                 context = context,
                 onPartial = { partial ->
                     input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
                 },
                 onResult = { finalText ->
+                    val recognized = listOf(liveSpeechBase, finalText.trim()).filter { it.isNotBlank() }.joinToString(" ")
                     liveSpeech?.close()
                     liveSpeech = null
-                    if (voiceConversation) {
-                        voiceResponsePending = true
-                        viewModel.send(
-                            finalText,
-                            documentAttachment?.name ?: fileName,
-                            documentAttachment?.text ?: fileText(),
-                            projectRoot,
-                            onBuildProject,
-                            orchestratorEnabled = orchestratorEnabled,
-                            openFile = onOpenFile,
-                        )
-                    } else {
-                        input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
+                    input = recognized
+                    if (sendAfterVoice) {
+                        sendAfterVoice = false
+                        sendMessage(recognized)
                     }
                 },
                 onError = { message ->
                     liveSpeech?.close()
                     liveSpeech = null
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    sendAfterVoice = false
+                    if (message != "Não foi detetada fala.") Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 },
             )
             liveSpeech = session
             runCatching { session.start("pt-PT") }.onFailure { error ->
                 session.close()
                 liveSpeech = null
-                Toast.makeText(context, "Não foi possível iniciar ditado em tempo real: ${error.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Não foi possível iniciar o ditado: ${error.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
-    restartVoiceInput.set(startVoiceInput)
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput()
-        else {
-            voiceConversation = false
-            Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
-        }
+        else Toast.makeText(context, "É necessária permissão de microfone para ditar texto.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
     LaunchedEffect(state.sending) {
-        if (previousSendState && !state.sending) {
-            onWorkspaceChanged()
-            if (voiceResponsePending && voiceConversation) {
-                voiceResponsePending = false
-                val response = state.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.text.orEmpty()
-                val spoken = AiUiPayloadParser.parse(response).text
-                    .replace(Regex("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60"), " bloco de código omitido ")
-                    .replace(Regex("[*_#]"), " ")
-                    .take(4_000)
-                if (state.error == null && spoken.isNotBlank() && ttsReady) {
-                    speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-live-${UUID.randomUUID()}")
-                } else {
-                    if (state.error != null) {
-                        Toast.makeText(context, "A resposta por voz foi interrompida: ${state.error}", Toast.LENGTH_LONG).show()
-                    }
-                    startVoiceInput()
-                }
-            }
-        }
+        if (previousSendState && !state.sending) onWorkspaceChanged()
         previousSendState = state.sending
     }
 
     DisposableEffect(Unit) {
-        onDispose { recorder?.cancel(); liveSpeech?.close() }
+        onDispose { liveSpeech?.close() }
     }
 
     BackHandler(enabled = showHistory) { showHistory = false }
