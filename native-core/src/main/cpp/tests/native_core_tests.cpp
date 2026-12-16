@@ -167,9 +167,10 @@ void buildTests() {
     const auto sourceBuild = createPlan({
         {"compile:app:src/main/kotlin/Main.kt", {}},
         {"compile:app:src/main/java/Main.java", {}},
-        {"link:app", {"compile:app:src/main/kotlin/Main.kt", "compile:app:src/main/java/Main.java"}}
+        {"compile:app:src/main/kotlin/Olá Mundo.kt", {}},
+        {"link:app", {"compile:app:src/main/kotlin/Main.kt", "compile:app:src/main/java/Main.java", "compile:app:src/main/kotlin/Olá Mundo.kt"}}
     });
-    expect(sourceBuild.ok(), "accepts compiler task IDs containing language and source paths");
+    expect(sourceBuild.ok(), "accepts compiler task IDs containing language, spaces and UTF-8 source paths");
     if (sourceBuild.ok()) {
         const auto link = std::find(sourceBuild.orderedTaskIds.begin(), sourceBuild.orderedTaskIds.end(), "link:app");
         const auto kotlin = std::find(sourceBuild.orderedTaskIds.begin(), sourceBuild.orderedTaskIds.end(), "compile:app:src/main/kotlin/Main.kt");
