@@ -11,7 +11,8 @@ namespace {
 bool validId(const std::string& id) {
     if (id.empty()) return false;
     return std::all_of(id.begin(), id.end(), [](unsigned char ch) {
-        return std::isalnum(ch) != 0 || ch == '_' || ch == '-' || ch == '.';
+        return std::isalnum(ch) != 0 || ch == '_' || ch == '-' || ch == '.' ||
+            ch == ':' || ch == '/';
     });
 }
 

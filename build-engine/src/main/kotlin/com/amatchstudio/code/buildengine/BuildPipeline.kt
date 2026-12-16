@@ -31,6 +31,8 @@ class BuildPipeline(
     private val apkSigner: ApkSigner,
     private val nativeRuntimeLibraries: Map<String, String> = emptyMap(),
     private val jvmClassOutputDirectories: List<File> = emptyList(),
+    /** Optional native topological planner supplied by the Android/JNI adapter. */
+    private val taskOrderResolver: ((List<String>, List<Pair<String, String>>) -> List<String>)? = null,
 ) {
 
     /** @param buildDir pasta dos artefatos intermediarios (ver [BuildPlanner.plan]). */
@@ -42,12 +44,34 @@ class BuildPipeline(
     ): BuildPipelineResult {
         val steps = mutableListOf<PipelineStepResult>()
         val graph = BuildPlanner.plan(target, buildDir)
+        val taskDependencies = buildList {
+            graph.compileTasks.forEach { task ->
+                task.dependsOn.forEach { dependency -> add(task.id to dependency) }
+            }
+            graph.linkTasks.forEach { task ->
+                task.inputTaskIds.forEach { dependency -> add(task.id to dependency) }
+            }
+        }
+        val taskIds = graph.compileTasks.map { it.id } + graph.linkTasks.map { it.id }
+        val executionOrder = taskOrderResolver?.invoke(taskIds, taskDependencies)
+            ?: graph.executionOrder()
+        if (executionOrder.size != taskIds.size || executionOrder.toSet() != taskIds.toSet()) {
+            throw BuildEngineException("O planeador de build devolveu uma ordem de tarefas incompleta ou inválida.")
+        }
+        val orderIndex = executionOrder.withIndex().associate { it.value to it.index }
+        val orderedCompileTasks = graph.compileTasks.sortedBy { orderIndex[it.id] ?: Int.MAX_VALUE }
+        graph.linkTasks.forEach { link ->
+            val linkPosition = orderIndex[link.id] ?: throw BuildEngineException("Tarefa de link ausente no plano.")
+            if (link.inputTaskIds.any { (orderIndex[it] ?: Int.MAX_VALUE) >= linkPosition }) {
+                throw BuildEngineException("O plano coloca o link antes de uma das suas tarefas de compilação.")
+            }
+        }
 
         // Os compiladores JVM escrevem classes no diretório -d, respeitando o package
         // declarado no fonte. O caminho nominal *.class do BuildPlanner é apenas um
         // destino lógico e não corresponde necessariamente ao ficheiro produzido.
         val classOutputDirectories = (jvmClassOutputDirectories.ifEmpty {
-            graph.compileTasks
+            orderedCompileTasks
                 .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
                 .mapNotNull { File(it.outputPath).parentFile }
         }).distinctBy { it.absoluteFile.normalize().path }
@@ -57,7 +81,7 @@ class BuildPipeline(
         }
 
         // 1) Compilar cada arquivo fonte com o executor da linguagem correspondente.
-        for (compileTask in graph.compileTasks) {
+        for (compileTask in orderedCompileTasks) {
             val result = taskExecutor.execute(compileTask)
             steps += PipelineStepResult("compile:${compileTask.sourcePath}", result.succeeded, result.log)
             if (!result.succeeded) return BuildPipelineResult(steps, null)

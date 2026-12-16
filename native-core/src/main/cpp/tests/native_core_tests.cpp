@@ -163,6 +163,18 @@ void buildTests() {
     expect(!createPlan({{"a", {"b"}}, {"b", {"a"}}}).ok(), "rejects cyclic build graphs");
     expect(!createPlan({{"compile", {"missing"}}}).ok(), "rejects missing build dependencies");
     expect(!createPlan({{"compile", {}}, {"compile", {}}}).ok(), "rejects duplicate task IDs");
+
+    const auto sourceBuild = createPlan({
+        {"compile:app:src/main/kotlin/Main.kt", {}},
+        {"compile:app:src/main/java/Main.java", {}},
+        {"link:app", {"compile:app:src/main/kotlin/Main.kt", "compile:app:src/main/java/Main.java"}}
+    });
+    expect(sourceBuild.ok(), "accepts compiler task IDs containing language and source paths");
+    if (sourceBuild.ok()) {
+        const auto link = std::find(sourceBuild.orderedTaskIds.begin(), sourceBuild.orderedTaskIds.end(), "link:app");
+        const auto kotlin = std::find(sourceBuild.orderedTaskIds.begin(), sourceBuild.orderedTaskIds.end(), "compile:app:src/main/kotlin/Main.kt");
+        expect(kotlin < link, "native build planner places source compilation before linking");
+    }
 }
 
 }  // namespace

@@ -27,6 +27,7 @@ import com.amatchstudio.code.buildengine.PackagingStepResult
 import com.amatchstudio.code.buildengine.PipelineStepResult
 import com.amatchstudio.code.buildengine.RealProcessRunner
 import com.amatchstudio.code.buildengine.ToolchainLayout
+import com.amatchstudio.code.core.NativeCore
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import com.amatchstudio.code.projectmodel.EntryPoint
 import com.amatchstudio.code.projectmodel.Language
@@ -320,6 +321,7 @@ class ProjectBuilder(private val app: Application) {
                 emptyMap()
             },
             jvmClassOutputDirectories = if (usesJvm) listOf(classesDir) else emptyList(),
+            taskOrderResolver = { ids, dependencies -> NativeCore.planBuildOrder(ids, dependencies) },
         )
         onStage("Compilando e empacotando")
         val pipelineDescription = buildList {
