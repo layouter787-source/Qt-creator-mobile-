@@ -1138,7 +1138,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (sourcePath.isBlank() || sourcePath == ".") return@runCatching "Erro: não podes mover ou remover a raiz do projeto."
                     val source = resolveWorkspacePath(root, sourcePath)
                     if (!source.exists()) return@runCatching "Erro: a origem não existe."
-                    AgentWorkspaceFileOperations.validateTree(source, ::isSensitiveWorkspaceFile)
+                    AgentWorkspaceFileOperations.validateTree(source) { candidate ->
+                        isSensitiveWorkspaceFile(candidate) ||
+                            candidate.name in setOf(".git", ".gradle", ".idea", "build", "node_modules", ".cxx")
+                    }
                     val destinationPath = call.destinationPath.trim()
                     if (call.name != "delete_path") {
                         if (destinationPath.isBlank() || destinationPath == ".") {
