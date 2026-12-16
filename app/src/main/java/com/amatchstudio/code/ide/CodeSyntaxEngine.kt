@@ -1,0 +1,372 @@
+package com.amatchstudio.code.ide
+
+internal enum class CodeTokenKind { KEYWORD, STRING, COMMENT, NUMBER, TYPE, FUNCTION, ANNOTATION, LITERAL, PROPERTY, ATTRIBUTE, TAG, MACRO, OPERATOR }
+internal data class CodeToken(val start: Int, val end: Int, val kind: CodeTokenKind)
+
+/**
+ * Lexer offline do editor. A análise é independente do Android; a View aplica os intervalos
+ * no thread principal. O modo CMake reconhece comandos, argumentos, variáveis, bracket
+ * arguments/comments e generator expressions aninhadas.
+ */
+internal object CodeSyntaxEngine {
+    private fun words(s: String) = s.trim().split(Regex("\\s+")).filter(String::isNotBlank).toSet()
+
+    private val keywords = mapOf(
+        "kotlin" to words("abstract actual annotation as break by catch class companion const constructor continue data do else enum expect external false final finally for fun if import in infix init inline inner interface internal is lateinit noinline object open operator out override package private protected public reified return sealed super suspend tailrec this throw true try typealias val var vararg when while"),
+        "java" to words("abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while record sealed permits var yield"),
+        "c" to words("auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Alignas _Alignof _Atomic _Bool _Complex _Generic _Imaginary _Noreturn _Static_assert _Thread_local"),
+        "cpp" to words("alignas alignof and asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false final float for friend goto if import inline int long module mutable namespace new noexcept not not_eq nullptr operator or or_eq override private protected public reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq"),
+        "javascript" to words("as async await break case catch class const continue debugger default delete do else export extends false finally for from function get if import in instanceof let new null of return set static super switch this throw true try typeof undefined var void while with yield"),
+        "typescript" to words("abstract any as asserts async await bigint boolean break case catch class const constructor continue declare default delete do else enum export extends false finally for from function get if implements import infer in instanceof interface is keyof let module namespace never new null number object of override package private protected public readonly require return satisfies set static string super switch symbol this throw true try type typeof undefined unique unknown var void while with yield"),
+        "python" to words("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case"),
+        "rust" to words("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while"),
+        "go" to words("break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var false iota nil true"),
+        "swift" to words("associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private protocol public rethrows static struct subscript typealias var break case continue default defer do else fallthrough for guard if in repeat return throw switch where while as catch false is nil super self Self true try throws async await actor nonisolated some any"),
+        "csharp" to words("abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while record required init get set partial yield"),
+        "php" to words("abstract and array as break callable case catch class clone const continue declare default die do echo else elseif empty endfor endforeach endif endswitch endwhile eval exit extends final finally for foreach function global if implements include include_once instanceof interface isset list namespace new or print private protected public require require_once return static switch throw trait true try unset use var while yield"),
+        "ruby" to words("alias and BEGIN begin break case class def defined do else elsif END end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield"),
+        "dart" to words("abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for Function get hide if implements import in interface is late library mixin new null on operator part required rethrow return sealed set show static super switch sync this throw true try typedef var void while with yield"),
+        "sql" to words("add all alter and any as asc between by case cast check column commit constraint create cross current_date database default delete desc distinct drop else end except exists false foreign from full group having if in index inner insert intersect into is join key left like limit not null offset on or order outer primary references right rollback select set table then true union unique update using values view when where"),
+        "lua" to words("and break do else elseif end false for function goto if in local nil not or repeat return then true until while"),
+        "shell" to words("case coproc do done elif else esac export fi for function if in local readonly return select set shift then time trap typeset until unset wait while"),
+        "groovy" to words("as assert break case catch class const continue def default do else enum extends false finally for if implements import in instanceof interface new null package private protected public return static super switch this throw throws trait try true while void"),
+        "scala" to words("abstract case catch class def do else extends false final finally for if implicit import lazy match new null object override package private protected return sealed super this throw trait try true type val var while with yield"),
+        "haskell" to words("case class data default deriving do else foreign if import in infix infixl infixr instance let module newtype of then type where"),
+        "elixir" to words("after alias and catch do else end fn for if import in nil not or quote raise receive rescue try unless unquote use when with true false"),
+        "powershell" to words("begin break catch class continue data define do dynamicparam else elseif end exit filter finally for foreach from function hidden if in param process return static switch throw trap try until using var while workflow"),
+        "zig" to words("addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while"),
+        "graphql" to words("query mutation subscription fragment on scalar type interface union enum input extend directive schema implements repeatable"),
+        "protobuf" to words("syntax package import option message enum service rpc returns stream reserved extensions to"),
+    )
+
+    private val types = mapOf(
+        "kotlin" to words("Any Array Boolean Byte Char Double Float Int List Long Map Nothing Number Pair Sequence Set Short String Triple Unit UByte UInt ULong UShort"),
+        "java" to words("Boolean Byte Character Class Double Float Integer Long Object Short String Void Number BigDecimal BigInteger List Map Set Optional"),
+        "cpp" to words("bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t size_t string vector map set unordered_map unordered_set unique_ptr shared_ptr optional variant span"),
+        "python" to words("bool bytes complex dict float frozenset int list object set str tuple type"),
+        "rust" to words("bool char f32 f64 i8 i16 i32 i64 i128 isize str String u8 u16 u32 u64 u128 usize Vec Option Result Box"),
+        "go" to words("bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr"),
+        "typescript" to words("Array BigInt Boolean Date Map Number Object Promise Record Set String Symbol undefined unknown void"),
+        "javascript" to words("Array BigInt Boolean Date Map Number Object Promise Set String Symbol"),
+        "csharp" to words("bool byte char decimal double float int long object sbyte short string uint ulong ushort void Task List Dictionary"),
+        "swift" to words("Array Bool Character Dictionary Double Float Int Optional Set String UInt"),
+        "dart" to words("bool double int num Object String dynamic List Map Set Future Stream"),
+    )
+
+    private val cmakeCommands = words("""
+        add_compile_definitions add_compile_options add_custom_command add_custom_target add_definitions add_dependencies
+        add_executable add_library add_link_options add_link_directories add_subdirectory add_test aux_source_directory
+        block build_command cmake_file_api cmake_host_system_information cmake_language cmake_minimum_required
+        cmake_parse_arguments cmake_path cmake_policy configure_file create_test_sourcelist define_property enable_language
+        enable_testing exec_program execute_process export file find_file find_library find_package find_path find_program
+        get_cmake_property get_directory_property get_filename_component get_property get_source_file_property get_target_property
+        get_test_property include include_guard include_directories include_external_msproject include_regular_expression
+        install link_directories link_libraries load_cache load_command macro make_directory mark_as_advanced math message
+        option project qt_wrap_cpp qt_wrap_ui remove remove_definitions return separate_arguments set set_directory_properties
+        set_property set_source_files_properties set_target_properties set_tests_properties site_name source_group string
+        subdirs target_compile_definitions target_compile_features target_compile_options target_include_directories
+        target_link_directories target_link_libraries target_link_options target_precompile_headers target_sources try_compile
+        try_run unset
+    """.trimIndent())
+    private val cmakeArguments = words("""
+        PUBLIC PRIVATE INTERFACE SHARED STATIC MODULE OBJECT EXECUTABLE IMPORTED ALIAS EXCLUDE_FROM_ALL SYSTEM BEFORE AFTER
+        APPEND APPEND_STRING PREPEND PREPEND_STRING CACHE FORCE BOOL STRING PATH FILEPATH INTERNAL ON OFF TRUE FALSE YES NO
+        IGNORE NOTFOUND REQUIRED QUIET CONFIG COMPONENTS OPTIONAL GLOBAL DIRECTORY FATAL_ERROR SEND_ERROR WARNING AUTHOR_WARNING
+        STATUS VERBOSE DEBUG TRACE COMMAND CONFIGURE_DEPENDS GENERATED HEADER_FILE_ONLY LANGUAGE LOCATION OUTPUT_NAME PREFIX
+        SUFFIX VERSION SOVERSION BUILD_INTERFACE INSTALL_INTERFACE BUILD_SHARED_LIBS C CXX OBJC OBJCXX ASM CUDA
+    """.trimIndent())
+    private val cmakeOperators = words("AND OR NOT XOR STREQUAL STRLESS STRGREATER STRLESS_EQUAL STRGREATER_EQUAL EQUAL LESS GREATER LESS_EQUAL GREATER_EQUAL VERSION_EQUAL VERSION_LESS VERSION_GREATER VERSION_LESS_EQUAL VERSION_GREATER_EQUAL MATCHES IN_LIST IS_DEFINED IS_READABLE IS_WRITABLE IS_EXECUTABLE EXISTS COMMAND DEFINED POLICY TARGET TEST MODULE PROGRAM HOST_PATH PATH_EQUAL")
+
+    private val hashComments = setOf("python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex")
+    private val dashComments = setOf("sql", "lua", "haskell", "elm", "ada", "applescript")
+    private val slashComments = setOf("kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "groovy", "scala", "zig", "css", "graphql", "protobuf")
+
+    fun languageId(fileName: String): String {
+        val name = fileName.substringAfterLast('/').substringAfterLast('\\')
+        val lower = name.lowercase()
+        if (lower == "cmakelists.txt" || lower.endsWith(".cmake") || lower.endsWith(".cmake.in")) return "cmake"
+        if (lower == "dockerfile" || lower.startsWith("dockerfile.")) return "dockerfile"
+        if (lower == "makefile" || lower == "gnumakefile" || lower.endsWith(".mk") || lower.endsWith(".mak")) return "make"
+        if (lower.endsWith(".gradle.kts")) return "kotlin"
+        if (lower.endsWith(".gradle")) return "groovy"
+        return when (lower.substringAfterLast('.', "")) {
+            "kt", "kts" -> "kotlin"; "java" -> "java"; "c", "h" -> "c"
+            "cc", "cpp", "cxx", "c++", "hh", "hpp", "hxx", "ipp", "tpp", "inl" -> "cpp"
+            "js", "jsx", "mjs", "cjs" -> "javascript"; "ts", "tsx", "mts", "cts" -> "typescript"
+            "py", "pyi" -> "python"; "rs" -> "rust"; "go" -> "go"; "swift" -> "swift"; "cs" -> "csharp"
+            "php", "phtml" -> "php"; "rb", "rake", "gemspec" -> "ruby"; "dart" -> "dart"; "sql" -> "sql"
+            "lua" -> "lua"; "sh", "bash", "zsh", "fish" -> "shell"; "yaml", "yml" -> "yaml"; "toml" -> "toml"
+            "json", "jsonc", "ndjson", "ipynb" -> "json"
+            "xml", "html", "htm", "xhtml", "svg", "vue", "svelte" -> "markup"
+            "css", "scss", "sass", "less" -> "css"; "properties", "ini", "cfg", "conf" -> "properties"
+            "md", "markdown", "mdx" -> "markdown"; "proto" -> "protobuf"; "graphql", "gql" -> "graphql"
+            "scala", "sc" -> "scala"; "hs", "lhs" -> "haskell"; "ex", "exs" -> "elixir"; "erl", "hrl" -> "erlang"
+            "pl", "pm" -> "perl"; "ps1", "psm1", "psd1" -> "powershell"; "zig" -> "zig"; "jl" -> "julia"
+            "m", "mm" -> "objective-c"; "s", "asm" -> "assembly"; "r" -> "r"; "tf", "hcl" -> "hcl"
+            "nix" -> "nix"; "tex", "latex" -> "tex"; "elm" -> "elm"; "adb", "ads" -> "ada"
+            "pro" -> "prolog"; "mat" -> "matlab"; "txt", "log" -> "plain"; else -> "plain"
+        }
+    }
+
+    fun lineComment(fileName: String): String = when (languageId(fileName)) {
+        "python", "shell", "yaml", "toml", "properties", "cmake", "ruby", "perl", "r", "make", "dockerfile", "hcl", "powershell", "nix", "tex" -> "#"
+        "sql", "lua", "haskell", "elm", "ada", "applescript" -> "--"
+        "prolog", "matlab" -> "%"
+        else -> "//"
+    }
+
+    fun blockComments(fileName: String): Pair<String, String> = when (languageId(fileName)) {
+        "markup" -> "<!--" to "-->"
+        "kotlin", "java", "c", "cpp", "objective-c", "javascript", "typescript", "go", "rust", "swift", "csharp", "php", "dart", "sql", "css", "groovy", "scala", "zig", "graphql", "protobuf" -> "/*" to "*/"
+        else -> "" to ""
+    }
+
+    fun completionWords(fileName: String): Set<String> = buildSet {
+        val id = languageId(fileName)
+        addAll(keywords[id].orEmpty()); addAll(types[id].orEmpty())
+        if (id == "cmake") {
+            addAll(cmakeCommands); addAll(cmakeArguments); addAll(cmakeOperators)
+            addAll(words("CMAKE_BUILD_TYPE CMAKE_CXX_STANDARD CMAKE_CXX_COMPILER CMAKE_C_COMPILER CMAKE_CURRENT_BINARY_DIR CMAKE_CURRENT_LIST_DIR CMAKE_CURRENT_SOURCE_DIR CMAKE_INSTALL_PREFIX CMAKE_MODULE_PATH CMAKE_PROJECT_NAME CMAKE_SOURCE_DIR CMAKE_BINARY_DIR PROJECT_BINARY_DIR PROJECT_SOURCE_DIR BUILD_SHARED_LIBS"))
+        }
+    }
+
+    fun tokenize(fileName: String, source: String): List<CodeToken> {
+        if (source.isEmpty()) return emptyList()
+        val lang = languageId(fileName)
+        if (lang == "plain") return emptyList()
+        val result = ArrayList<CodeToken>(source.length / 24)
+        var i = 0
+        while (i < source.length) {
+            val ch = source[i]
+            if (ch.isWhitespace()) { i++; continue }
+
+            if (lang == "markup" && ch == '<' && looksLikeTag(source, i)) {
+                i = scanTag(source, i, result); continue
+            }
+            if (lang == "markup" && source.startsWith("<!--", i)) {
+                val close = source.indexOf("-->", i + 4); val end = if (close < 0) source.length else close + 3
+                add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+            }
+            if (lang == "cmake" && ch == '#' && source.getOrNull(i + 1) == '[') {
+                val bracket = bracketAt(source, i + 1)
+                if (bracket != null) {
+                    val close = source.indexOf(bracket.second, bracket.first); val end = if (close < 0) source.length else close + bracket.second.length
+                    add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+                }
+            }
+            if (lang == "cmake" && ch == '[') {
+                val bracket = bracketAt(source, i)
+                if (bracket != null) {
+                    val close = source.indexOf(bracket.second, bracket.first); val end = if (close < 0) source.length else close + bracket.second.length
+                    add(result, i, end, CodeTokenKind.STRING); i = end; continue
+                }
+            }
+            if (lang == "cmake" && source.startsWith("$<", i)) {
+                val end = scanGeneratorExpression(source, i); add(result, i, end, CodeTokenKind.MACRO); i = end; continue
+            }
+            if (lang == "cmake" && ch == '$' && (source.startsWith("\${", i) || source.startsWith("\$ENV{", i) || source.startsWith("\$CACHE{", i))) {
+                val open = source.indexOf('{', i); val end = scanBrace(source, open)
+                add(result, i, end, CodeTokenKind.PROPERTY); i = end; continue
+            }
+            if (lang == "cmake" && ch == '@') {
+                val close = source.indexOf('@', i + 1)
+                if (close > i + 1 && source.substring(i + 1, close).all { it.isLetterOrDigit() || it == '_' }) {
+                    add(result, i, close + 1, CodeTokenKind.PROPERTY); i = close + 1; continue
+                }
+            }
+            if (lang in setOf("c", "cpp", "objective-c") && ch == '#' && isLineStart(source, i)) {
+                var p = i + 1; while (p < source.length && source[p].isWhitespace() && source[p] != '\n') p++
+                val begin = p; while (p < source.length && (source[p].isLetterOrDigit() || source[p] == '_')) p++
+                if (p > begin) { add(result, i, p, CodeTokenKind.MACRO); i = p; continue }
+            }
+            if (isLineComment(source, i, lang)) {
+                val end = lineEnd(source, i); add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+            }
+            if (source.startsWith("/*", i)) {
+                val end = scanBlockComment(source, i, lang == "rust" || lang == "kotlin")
+                add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+            }
+            if (lang == "lua" && source.startsWith("--[", i)) {
+                val bracket = bracketAt(source, i + 2)
+                if (bracket != null) {
+                    val close = source.indexOf(bracket.second, bracket.first); val end = if (close < 0) source.length else close + bracket.second.length
+                    add(result, i, end, CodeTokenKind.COMMENT); i = end; continue
+                }
+            }
+            if (lang == "cpp" && source.startsWith("R\"", i)) {
+                val end = scanCppRawString(source, i)
+                if (end > i) { add(result, i, end, CodeTokenKind.STRING); i = end; continue }
+            }
+            if (lang == "rust" && ch == 'r') {
+                val end = scanRustRawString(source, i)
+                if (end > i) { add(result, i, end, CodeTokenKind.STRING); i = end; continue }
+            }
+            if (ch == '"' || ch == '\'' || (ch.code == 96 && lang in setOf("javascript", "typescript", "groovy"))) {
+                val end = scanString(source, i, lang)
+                val after = nextNonWhitespace(source, end)
+                val kind = if (lang in setOf("json", "yaml", "toml", "properties") && source.getOrNull(after) in setOf(':', '=')) CodeTokenKind.PROPERTY else CodeTokenKind.STRING
+                add(result, i, end, kind); i = end; continue
+            }
+            if (lang in setOf("python", "shell", "powershell") && ch == '@' && source.getOrNull(i + 1)?.let(::isIdentStart) == true) {
+                var end = i + 2; while (end < source.length && isIdentPart(source[end])) end++
+                add(result, i, end, CodeTokenKind.ANNOTATION); i = end; continue
+            }
+            if (ch.isDigit() || (ch == '.' && source.getOrNull(i + 1)?.isDigit() == true)) {
+                val end = scanNumber(source, i); add(result, i, end, CodeTokenKind.NUMBER); i = end; continue
+            }
+            if (isIdentStart(ch)) {
+                var end = i + 1; while (end < source.length && isIdentPart(source[end])) end++
+                val word = source.substring(i, end); val next = nextNonWhitespace(source, end)
+                val kind = classify(lang, word, source.getOrNull(next), previousNonWhitespace(source, i - 1))
+                if (kind != null) add(result, i, end, kind)
+                i = end; continue
+            }
+            if (ch in "+-*/%=!<>:&|^~?.") {
+                var end = i + 1
+                if (end < source.length && source.substring(i, end + 1) in TWO_CHAR) end++
+                if (end < source.length && source.substring(i, end + 1) in THREE_CHAR) end++
+                add(result, i, end, CodeTokenKind.OPERATOR); i = end; continue
+            }
+            i++
+        }
+        return result
+    }
+
+    private fun classify(lang: String, word: String, next: Char?, previous: Char?): CodeTokenKind? {
+        val lower = word.lowercase()
+        if (lang == "cmake") {
+            if (lower in cmakeCommands && next == '(') return CodeTokenKind.FUNCTION
+            if (lower in cmakeOperators) return CodeTokenKind.KEYWORD
+            if (word.uppercase() in cmakeArguments || lower in words("true false on off yes no ignore notfound")) return CodeTokenKind.LITERAL
+            if (word.startsWith("CMAKE_", true) || word.startsWith("PROJECT_", true) || word in setOf("BUILD_SHARED_LIBS", "WIN32", "UNIX", "ANDROID", "APPLE", "MSVC")) return CodeTokenKind.PROPERTY
+            if (next == '(') return CodeTokenKind.FUNCTION
+            if (word.firstOrNull()?.isUpperCase() == true && word.length > 1) return CodeTokenKind.TYPE
+            return null
+        }
+        if (word in keywords[lang].orEmpty() || lower in keywords[lang].orEmpty()) return CodeTokenKind.KEYWORD
+        if (word in types[lang].orEmpty() || lower in types[lang].orEmpty()) return CodeTokenKind.TYPE
+        if (lower in words("true false null none nil undefined nan inf iota")) return CodeTokenKind.LITERAL
+        if (lang == "css" && next == ':') return CodeTokenKind.PROPERTY
+        if (lang in setOf("yaml", "toml", "properties", "hcl") && next in setOf(':', '=')) return CodeTokenKind.PROPERTY
+        if (lang in setOf("sql", "graphql") && word.uppercase() == word && word.length > 1) return CodeTokenKind.KEYWORD
+        if (next == '(') return CodeTokenKind.FUNCTION
+        if (previous == '.' || (previous == ':' && lang in setOf("rust", "kotlin", "swift"))) return CodeTokenKind.PROPERTY
+        if (word.length > 1 && word.first().isUpperCase()) return CodeTokenKind.TYPE
+        return null
+    }
+
+    private fun scanTag(s: String, start: Int, out: MutableList<CodeToken>): Int {
+        var i = start + 1; add(out, start, i, CodeTokenKind.OPERATOR)
+        if (s.getOrNull(i) == '/') { add(out, i, i + 1, CodeTokenKind.OPERATOR); i++ }
+        if (s.getOrNull(i) == '!' || s.getOrNull(i) == '?') {
+            val p = i; while (i < s.length && !s[i].isWhitespace() && s[i] != '>') i++
+            add(out, p, i, CodeTokenKind.MACRO)
+        } else {
+            val p = i; while (i < s.length && (isIdentPart(s[i]) || s[i] in ":-.")) i++
+            if (i > p) add(out, p, i, CodeTokenKind.TAG)
+        }
+        while (i < s.length && s[i] != '>') {
+            if (s[i].isWhitespace()) { i++; continue }
+            if (s[i] == '"' || s[i] == '\'') { val end = scanQuoted(s, i, s[i]); add(out, i, end, CodeTokenKind.STRING); i = end; continue }
+            if (s[i] == '=' || s[i] == '/') { add(out, i, i + 1, CodeTokenKind.OPERATOR); i++; continue }
+            val p = i; while (i < s.length && !s[i].isWhitespace() && s[i] !in "=>/") i++
+            if (i > p) add(out, p, i, CodeTokenKind.ATTRIBUTE) else i++
+        }
+        if (i < s.length) { add(out, i, i + 1, CodeTokenKind.OPERATOR); i++ }
+        return i
+    }
+
+    private fun looksLikeTag(s: String, i: Int): Boolean = s.getOrNull(i + 1)?.let { it == '/' || it == '!' || it == '?' || it.isLetter() } ?: false
+    private fun bracketAt(s: String, p0: Int): Pair<Int, String>? {
+        if (s.getOrNull(p0) != '[') return null
+        var p = p0 + 1; while (s.getOrNull(p) == '=') p++
+        if (s.getOrNull(p) != '[') return null
+        val eq = s.substring(p0 + 1, p); return (p + 1) to ("]" + eq + "]")
+    }
+    private fun scanGeneratorExpression(s: String, start: Int): Int {
+        var depth = 0; var i = start
+        while (i < s.length) {
+            if (s.startsWith("$<", i)) { depth++; i += 2; continue }
+            if (s[i] == '>') { depth--; i++; if (depth <= 0) return i } else i++
+        }
+        return s.length
+    }
+    private fun scanBrace(s: String, open: Int): Int {
+        if (open < 0) return s.length
+        var depth = 0; var i = open
+        while (i < s.length) { when (s[i]) { '{' -> depth++; '}' -> { depth--; if (depth == 0) return i + 1 } }; i++ }
+        return s.length
+    }
+    private fun scanBlockComment(s: String, start: Int, nested: Boolean): Int {
+        var depth = 1; var i = start + 2
+        while (i < s.length - 1) {
+            if (nested && s.startsWith("/*", i)) { depth++; i += 2 }
+            else if (s.startsWith("*/", i)) { depth--; i += 2; if (depth == 0) return i }
+            else i++
+        }
+        return s.length
+    }
+    private fun scanQuoted(s: String, start: Int, quote: Char): Int {
+        var i = start + 1; var escaped = false
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == quote && !escaped) return i + 1
+            escaped = ch == '\\' && !escaped
+            if (ch != '\\') escaped = false
+            if (ch == '\n' && quote.code != 96) return i
+            i++
+        }
+        return s.length
+    }
+    private fun scanString(s: String, start: Int, lang: String): Int {
+        val quote = s[start]
+        if ((quote == '"' || quote == '\'') && (s.startsWith("\"\"\"", start) || s.startsWith("'''", start))) {
+            val d = if (quote == '"') "\"\"\"" else "'''"; val p = s.indexOf(d, start + 3)
+            return if (p < 0) s.length else p + 3
+        }
+        return scanQuoted(s, start, quote)
+    }
+    private fun scanCppRawString(s: String, start: Int): Int {
+        val open = s.indexOf('(', start + 2); if (open < 0 || open - start > 20) return start
+        val d = s.substring(start + 2, open); if (d.any { it.isWhitespace() || it == ')' || it == '\\' }) return start
+        val close = s.indexOf(")$d\"", open + 1); return if (close < 0) s.length else close + d.length + 2
+    }
+    private fun scanRustRawString(s: String, start: Int): Int {
+        var p = start + 1; while (s.getOrNull(p) == '#') p++
+        if (s.getOrNull(p) != '"') return start
+        val hashes = s.substring(start + 1, p); val close = s.indexOf("\"$hashes", p + 1)
+        return if (close < 0) s.length else close + hashes.length + 1
+    }
+    private fun scanNumber(s: String, start: Int): Int {
+        var i = start
+        if (s.startsWith("0x", i, true) || s.startsWith("0b", i, true) || s.startsWith("0o", i, true)) {
+            i += 2; while (i < s.length && (s[i].isLetterOrDigit() || s[i] == '_')) i++
+        } else {
+            while (i < s.length && (s[i].isDigit() || s[i] == '_')) i++
+            if (s.getOrNull(i) == '.' && s.getOrNull(i + 1)?.isDigit() == true) { i++; while (i < s.length && (s[i].isDigit() || s[i] == '_')) i++ }
+            if (s.getOrNull(i) == 'e' || s.getOrNull(i) == 'E') {
+                val e = i++; if (s.getOrNull(i) == '+' || s.getOrNull(i) == '-') i++
+                val d = i; while (i < s.length && s[i].isDigit()) i++; if (i == d) i = e
+            }
+            while (i < s.length && s[i] in "uUlLfFdDmM") i++
+        }
+        return maxOf(i, start + 1)
+    }
+    private fun isLineComment(s: String, i: Int, lang: String): Boolean =
+        (lang in slashComments && s.startsWith("//", i)) ||
+        (lang in hashComments && s[i] == '#') ||
+        (lang in dashComments && s.startsWith("--", i)) ||
+        (lang in setOf("prolog", "matlab") && s[i] == '%')
+    private fun isLineStart(s: String, i: Int): Boolean {
+        val p = if (i == 0) 0 else s.lastIndexOf('\n', i - 1) + 1
+        return s.substring(p, i).isBlank()
+    }
+    private fun lineEnd(s: String, i: Int) = s.indexOf('\n', i).let { if (it < 0) s.length else it }
+    private fun nextNonWhitespace(s: String, p0: Int): Int { var p = p0; while (p < s.length && s[p].isWhitespace()) p++; return p }
+    private fun previousNonWhitespace(s: String, p0: Int): Char? { var p = p0; while (p >= 0 && s[p].isWhitespace()) p--; return s.getOrNull(p) }
+    private fun isIdentStart(c: Char) = c == '_' || Character.isUnicodeIdentifierStart(c)
+    private fun isIdentPart(c: Char) = c == '_' || Character.isUnicodeIdentifierPart(c)
+    private val TWO_CHAR = setOf("==", "!=", "<=", ">=", "=>", "->", "::", "?.", "??", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>", "..", "!!")
+    private val THREE_CHAR = setOf("===", "!==", ">>>", "...", "??=")
+    private fun add(out: MutableList<CodeToken>, start: Int, end: Int, kind: CodeTokenKind) { if (end > start) out += CodeToken(start, end, kind) }
+}
