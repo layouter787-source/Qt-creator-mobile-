@@ -184,19 +184,26 @@ include config.mk
 
     @Test
     fun `SCSS line comments do not leak into CSS syntax`() {
-        val scss = ".card { // hide this rule\\n color: red; }"
-        val css = ".card { // not a CSS comment\\n color: red; }"
+        val scss = """.card { // hide this rule
+ color: red; }"""
+        val css = """.card { // not a CSS comment
+ color: red; }"""
         assertEquals(CodeTokenKind.COMMENT, token(scss, "theme.scss", "// hide this rule").kind)
         assertTrue(CodeSyntaxEngine.tokenize("theme.css", css).none { css.substring(it.start, it.end) == "// not a CSS comment" })
     }
 
     @Test
     fun `JSONC comments are recognized while strict JSON remains strict`() {
-        val jsonc = "{\\n // optional comment\\n \\"enabled\\": true\\n}"
-        val json = "{\\n // invalid in strict JSON\\n \\"enabled\\": true\\n}"
+        val jsonc = """{
+ // optional comment
+ "enabled": true
+}"""
+        val json = """{
+ // invalid in strict JSON
+ "enabled": true
+}"""
         assertEquals(CodeTokenKind.COMMENT, token(jsonc, "settings.jsonc", "// optional comment").kind)
         assertTrue(CodeSyntaxEngine.tokenize("settings.json", json).none { json.substring(it.start, it.end) == "// invalid in strict JSON" })
     }
-
 
 }
