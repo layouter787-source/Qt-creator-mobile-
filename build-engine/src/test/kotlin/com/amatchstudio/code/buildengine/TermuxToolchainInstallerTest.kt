@@ -103,10 +103,11 @@ class TermuxToolchainInstallerTest {
 
     @Test
     fun `downloads every dependency, extracts and patches the termux prefix with the short alias`() {
+        val debs = bothDebs()
         val installRoot = File(tempDir, "cpp")
         val installer = TermuxToolchainInstaller(
-            indexResolver = fakeIndexResolver(),
-            downloader = CountingDownloader(bothDebs()),
+            indexResolver = fakeIndexResolver(debs),
+            downloader = CountingDownloader(debs),
             prefixAlias = alias,
             linkAlias = false, // nao criar /data/data/... na maquina de CI
         )
@@ -130,10 +131,11 @@ class TermuxToolchainInstallerTest {
 
     @Test
     fun `reports extraction between each package download`() {
+        val debs = bothDebs()
         val stages = mutableListOf<ToolchainStage>()
         val installer = TermuxToolchainInstaller(
-            indexResolver = fakeIndexResolver(),
-            downloader = CountingDownloader(bothDebs()),
+            indexResolver = fakeIndexResolver(debs),
+            downloader = CountingDownloader(debs),
             prefixAlias = alias,
             linkAlias = false,
             stageListener = ToolchainStageListener { stages += it },
@@ -175,10 +177,11 @@ class TermuxToolchainInstallerTest {
 
     @Test
     fun `cleans up every downloaded deb file after extracting`() {
+        val debs = bothDebs()
         val installRoot = File(tempDir, "cpp")
         val installer = TermuxToolchainInstaller(
-            indexResolver = fakeIndexResolver(),
-            downloader = CountingDownloader(bothDebs()),
+            indexResolver = fakeIndexResolver(debs),
+            downloader = CountingDownloader(debs),
             prefixAlias = alias,
             linkAlias = false,
         )
