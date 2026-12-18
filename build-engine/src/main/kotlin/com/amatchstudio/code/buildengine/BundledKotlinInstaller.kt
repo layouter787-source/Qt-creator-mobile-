@@ -16,8 +16,8 @@ fun interface BundledAssetSource {
  * Layout do Kotlin embutido no APK, gerado em tempo de build pelo Gradle (`:app`):
  *
  * ```
- * kotlin-toolchain/kotlin-compiler-<versao>.zip      distribuicao oficial do compilador (com kotlinc/lib/*.jar)
- * kotlin-toolchain/compose-libs/<artefato>-<v>.jar   classes.jar de cada biblioteca Compose/AndroidX
+ * kotlin-toolchain/kotlin-compiler-<versao>.zip      distribuicao oficial do compilador (com os JARs de kotlinc/lib)
+ * kotlin-toolchain (arquivo do compilador); compose-libs/<artefato>-<v>.jar (bibliotecas Compose/AndroidX)
  * kotlin-toolchain/SHA256SUMS                        "<sha256>  <tamanho>  <caminho>" por linha
  * ```
  *

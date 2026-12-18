@@ -1,5 +1,6 @@
 package com.amatchstudio.code.buildengine
 
+import java.io.File
 import java.io.InputStream
 
 /**
@@ -71,7 +72,17 @@ class KotlinInstaller(
         val bundledArchive = bundledCompilerArchive
         if (bundledArchive != null) {
             stageListener.onStageChanged(ToolchainStage.EXTRACTING)
-            ZipArchiveExtractor().extract(bundledArchive(), installRootDir)
+            val archiveDirectory = installRootDir.absoluteFile.parentFile ?: installRootDir.absoluteFile
+            archiveDirectory.mkdirs()
+            val temporaryArchive = File.createTempFile("kotlin-compiler-", ".zip", archiveDirectory)
+            try {
+                bundledArchive().use { input ->
+                    temporaryArchive.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                ZipArchiveExtractor().extract(temporaryArchive, installRootDir)
+            } finally {
+                temporaryArchive.delete()
+            }
             DirectoryFlattener.flattenSingleRoot(installRootDir)
             reportStep(0, DownloadProgress(1L, 1L))
         } else {
