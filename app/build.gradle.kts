@@ -1,11 +1,13 @@
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.File
+import java.io.IOException
 
 plugins {
     id("com.android.application")
@@ -79,9 +81,9 @@ abstract class BundleKotlinToolchain : DefaultTask() {
                     connection.readTimeout = 120_000
                     connection.instanceFollowRedirects = true
                     val code = connection.responseCode
-                    if (code !in 200..299) throw java.io.IOException("HTTP $code")
+                    if (code !in 200..299) throw IOException("HTTP $code")
                     connection.inputStream.use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
-                    if (partial.length() == 0L) throw java.io.IOException("arquivo vazio")
+                    if (partial.length() == 0L) throw IOException("arquivo vazio")
                     Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     return
                 } catch (error: Exception) {
@@ -200,7 +202,7 @@ val bundledKotlinCompiler = bundledKotlinAssets.map {
 }
 
 fun sha256Of(file: File): String {
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().buffered().use { input ->
         val buffer = ByteArray(64 * 1024)
         while (true) {
@@ -225,7 +227,7 @@ val prepareBundledKotlinCompiler by tasks.registering {
         output.parentFile.mkdirs()
         temporary.delete()
         val url = "https://github.com/JetBrains/kotlin/releases/download/v$bundledKotlinCompilerVersion/kotlin-compiler-$bundledKotlinCompilerVersion.zip"
-        val connection = java.net.URI(url).toURL().openConnection().apply {
+        val connection = URI(url).toURL().openConnection().apply {
             connectTimeout = 30_000
             readTimeout = 120_000
             setRequestProperty("Accept-Encoding", "identity")
@@ -241,21 +243,21 @@ val prepareBundledKotlinCompiler by tasks.registering {
                 )
             }
             try {
-                java.nio.file.Files.move(
+                Files.move(
                     temporary.toPath(), output.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
                 )
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                java.nio.file.Files.move(
-                    temporary.toPath(), output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING,
                 )
             }
         } catch (error: Exception) {
             temporary.delete()
             throw error
         } finally {
-            (connection as? java.net.HttpURLConnection)?.disconnect()
+            (connection as? HttpURLConnection)?.disconnect()
         }
     }
 }
