@@ -8,6 +8,8 @@ import android.net.NetworkRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amatchstudio.code.buildengine.Aapt2TermuxInstaller
+import com.amatchstudio.code.buildengine.BundledKotlin
+import com.amatchstudio.code.buildengine.BundledKotlinInstaller
 import com.amatchstudio.code.buildengine.CachingToolchainProvisioner
 import com.amatchstudio.code.buildengine.ComposeMaterial3Artifacts
 import com.amatchstudio.code.buildengine.DownloadControl
@@ -71,6 +73,8 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         runCatching { connectivity.registerNetworkCallback(request, networkCallback) }
         refreshNetworkPause()
+        // O Kotlin vem dentro do APK: instala sozinho, sem rede e sem o usuario tocar em nada.
+        autoInstallBundledKotlin()
     }
 
     fun state(language: Language): StateFlow<ToolchainUiState> =
@@ -84,10 +88,17 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
             Language.KOTLIN -> {
                 val root = installRootDir(Language.KOTLIN)
-                File(root, "lib/kotlin-preloader.jar").isFile &&
+                val librariesDir = File(root, "compose-libs")
+                val requiredLibraries = ComposeMaterial3Artifacts.artifacts.map { (coordinate, _, _) ->
+                    File(librariesDir, "${coordinate.artifact}-${coordinate.version}.jar")
+                } + File(
+                    librariesDir,
+                    "${ComposeMaterial3Artifacts.composeCompilerPlugin.artifact}-${ComposeMaterial3Artifacts.composeCompilerPlugin.version}.jar",
+                )
+                File(root, "lib/kotlin-compiler.jar").isFile &&
+                    File(root, "lib/kotlin-preloader.jar").isFile &&
                     File(root, ".kotlin-version").takeIf { it.isFile }?.readText()?.trim() == ComposeMaterial3Artifacts.KOTLIN_VERSION &&
-                    File(root, "compose-libs/kotlin-stdlib-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.jar").isFile &&
-                    File(root, "compose-libs/material3-1.4.0.jar").isFile
+                    requiredLibraries.all { it.isFile && it.length() > 0L }
             }
             Language.JAVA -> isJdkInstalled()
         }
@@ -182,13 +193,21 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startKotlinSetup() {
         if (states.getValue(Language.KOTLIN).value is ToolchainUiState.Downloading || activeJob?.isActive == true) return
-        launchSetup(Language.KOTLIN) { stateFlow, progress, stages ->
-            val installer = KotlinInstaller(
-                downloader = downloader,
-                mavenDownloader = MavenArtifactDownloader(downloader),
-                progressListener = progress,
-                stageListener = stages,
-            )
+        launchSetup(Language.KOTLIN) { _, progress, stages ->
+            // Preferencia: o Kotlin embutido no APK (copia verificada, sem rede). So se este APK
+            // nao trouxer o bundle completo cai no instalador por rede.
+            val assets = AndroidAssetSource(getApplication<Application>().assets)
+            val bundled = BundledKotlin.isAvailable(assets)
+            val installer: ToolchainInstaller = if (bundled) {
+                BundledKotlinInstaller(assets, progress, stages)
+            } else {
+                KotlinInstaller(
+                    downloader = downloader,
+                    mavenDownloader = MavenArtifactDownloader(downloader),
+                    progressListener = progress,
+                    stageListener = stages,
+                )
+            }
             val kotlinRoot = installRootDir(Language.KOTLIN)
             val versionMarker = File(kotlinRoot, ".kotlin-version")
             if (!versionMarker.isFile || versionMarker.readText().trim() != ComposeMaterial3Artifacts.KOTLIN_VERSION) {
@@ -201,7 +220,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             val manifest = ManifestSpec(
                 toolId = "kotlin-cli",
                 version = ComposeMaterial3Artifacts.KOTLIN_VERSION,
-                source = "github.com/JetBrains/kotlin",
+                source = if (bundled) "embutido no APK (kotlin-compiler zip oficial)" else "github.com/JetBrains/kotlin",
                 requiredFiles = required,
             )
             CachingToolchainProvisioner(
@@ -211,6 +230,16 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                 stages,
                 manifest,
             ).ensureAvailable()
+        }
+    }
+
+    /** Se o APK traz o Kotlin embutido e ele ainda nao esta instalado, instala agora (offline). */
+    private fun autoInstallBundledKotlin() {
+        if (states.getValue(Language.KOTLIN).value !is ToolchainUiState.NotInstalled) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val available = runCatching { BundledKotlin.isAvailable(AndroidAssetSource(getApplication<Application>().assets)) }
+                .getOrDefault(false)
+            if (available) startKotlinSetup()
         }
     }
 
@@ -318,6 +347,8 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                 activeLanguage = null
                 setupRunning.set(false)
             }
+            // Terminou o C/C++: se o Kotlin embutido ainda nao foi instalado, instala agora.
+            if (language == Language.CPP) autoInstallBundledKotlin()
         }
     }
 

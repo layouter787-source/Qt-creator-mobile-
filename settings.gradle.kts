@@ -14,9 +14,10 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AMATCH STUDIO CODE"
+rootProject.name = "AMATCHStudioCode"
 include(":app")
 include(":project-model")
 include(":build-engine")
 include(":ai-client")
 include(":iui-core")
+include(":native-core")

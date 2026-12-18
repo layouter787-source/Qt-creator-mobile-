@@ -133,13 +133,60 @@ class KotlinInstallerTest {
             assertTrue(jansi.getEntry("org/fusesource/jansi/AnsiConsole.class") != null)
         }
         val libsDir = File(installRoot, "compose-libs")
-        assertTrue(File(libsDir, "runtime-1.12.0.jar").exists())
-        assertTrue(File(libsDir, "material3-1.4.0.jar").exists())
+        assertTrue(File(libsDir, "runtime-android-1.12.0.jar").exists())
+        assertTrue(File(libsDir, "material3-android-1.4.0.jar").exists())
         assertTrue(File(libsDir, "kotlin-stdlib-2.5.0.jar").exists())
         assertTrue(File(libsDir, "kotlin-compose-compiler-plugin-embeddable-2.5.0.jar").exists())
         assertTrue(progress.zipWithNext().all { (before, after) -> after >= before })
         assertTrue(stages.indexOf(ToolchainStage.DOWNLOADING) < stages.indexOf(ToolchainStage.EXTRACTING))
         assertTrue(stages.lastIndexOf(ToolchainStage.DOWNLOADING) > stages.indexOf(ToolchainStage.EXTRACTING))
+    }
+
+    @Test
+    fun `uses concrete Android variants for multiplatform Compose AARs`() {
+        val aarArtifacts = ComposeMaterial3Artifacts.artifacts.filter { it.second == "aar" }
+        val multiplatformComposeAars = aarArtifacts.filter { it.first.group.startsWith("androidx.compose.") }
+        assertTrue(aarArtifacts.isNotEmpty())
+        assertTrue(multiplatformComposeAars.isNotEmpty())
+        assertTrue(
+            multiplatformComposeAars.all { it.first.artifact.endsWith("-android") },
+            "Every multiplatform Compose AAR must point to its published Android runtime variant, not the metadata-only root artifact.",
+        )
+        assertTrue(multiplatformComposeAars.any { it.first.artifact == "runtime-android" })
+        assertTrue(multiplatformComposeAars.any { it.first.artifact == "material3-android" })
+    }
+
+    @Test
+    fun `removes invalid downloaded AAR after extraction failure so retry cannot reuse it`() {
+        val compilerZip = zipBytes(
+            mapOf(
+                "kotlinc/lib/kotlin-preloader.jar" to "preloader",
+                "kotlinc/lib/kotlin-compiler.jar" to "compiler",
+            )
+        )
+        val invalidAar = zipBytes(mapOf("AndroidManifest.xml" to "<manifest/>"))
+        val downloader = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) {
+                val bytes = when {
+                    url.endsWith("kotlin-compiler-2.5.0.zip") -> compilerZip
+                    url.contains("runtime-android-1.12.0.aar") -> invalidAar
+                    url.endsWith(".aar") -> aarBytes("classes for " + url.substringAfterLast('/'))
+                    else -> "jar bytes".toByteArray()
+                }
+                destination.writeBytes(bytes)
+                listener.onProgress(DownloadProgress(bytes.size.toLong(), bytes.size.toLong()))
+            }
+        }
+        val installer = KotlinInstaller(
+            releaseResolver = GitHubReleaseResolver(TextFetcher { fakeKotlinRelease }),
+            mavenDownloader = MavenArtifactDownloader(downloader),
+            downloader = downloader,
+        )
+        val root = File(tempDir, "broken-aar")
+        kotlin.test.assertFailsWith<BuildEngineException> { installer.install(root) }
+        val aar = File(root, "compose-libs/runtime-android-1.12.0.aar.tmp")
+        assertTrue(!aar.exists(), "The completed invalid AAR must not remain on disk.")
+        assertTrue(!File(aar.parentFile, aar.name + ".source").exists(), "The completed source marker must also be removed.")
     }
 
     @Test

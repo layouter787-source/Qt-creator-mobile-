@@ -16,21 +16,21 @@ object ComposeMaterial3Artifacts {
         Triple(MavenCoordinate("org.jetbrains.kotlin", "kotlin-stdlib", KOTLIN_VERSION), "jar", MavenArtifactDownloader.MAVEN_CENTRAL),
         Triple(MavenCoordinate("androidx.annotation", "annotation-jvm", ANDROIDX_ANNOTATION_VERSION), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.collection", "collection-jvm", ANDROIDX_COLLECTION_VERSION), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.runtime", "runtime", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-graphics", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-unit", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.ui", "ui-text", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.foundation", "foundation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.animation", "animation", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material3", "material3", "1.4.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material", "material-ripple", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.runtime", "runtime-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-graphics-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-unit-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.ui", "ui-text-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.foundation", "foundation-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.foundation", "foundation-layout-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.animation", "animation-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material3", "material3-android", "1.4.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material", "material-ripple-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.compose.material", "material-icons-core-android", "1.12.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.activity", "activity-compose", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
         Triple(MavenCoordinate("androidx.activity", "activity", "1.13.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime", "2.10.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
-        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-common", "2.10.0"), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-runtime-android", "2.10.0"), "aar", MavenArtifactDownloader.GOOGLE_MAVEN),
+        Triple(MavenCoordinate("androidx.lifecycle", "lifecycle-common-jvm", "2.10.0"), "jar", MavenArtifactDownloader.GOOGLE_MAVEN),
     )
 
     val composeCompilerPlugin = MavenCoordinate("org.jetbrains.kotlin", "kotlin-compose-compiler-plugin-embeddable", KOTLIN_VERSION)
@@ -117,14 +117,16 @@ class KotlinInstaller(
             mavenDownloader.download(repo, coordinate, "jar", finalJar, progressListener)
         } else {
             val aarFile = java.io.File(libsDir, "${coordinate.artifact}-${coordinate.version}.aar.tmp")
-            var extracted = false
             try {
                 mavenDownloader.download(repo, coordinate, "aar", aarFile, progressListener)
                 stageListener.onStageChanged(ToolchainStage.EXTRACTING)
                 AarClassesJarExtractor.extractClassesJar(aarFile, finalJar)
-                extracted = true
             } finally {
-                if (extracted) aarFile.delete()
+                // The final AAR is only an intermediate input. Never keep a completed but
+                // invalid AAR after extraction failure: the downloader would otherwise reuse
+                // that same file on the next install and repeat the identical failure.
+                aarFile.delete()
+                java.io.File(aarFile.parentFile, aarFile.name + ".source").delete()
             }
         }
     }

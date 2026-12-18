@@ -5,10 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amatchstudio.code.aiclient.AiClient
 import com.amatchstudio.code.aiclient.AiException
+import com.amatchstudio.code.aiclient.AnthropicWebSearch
+import com.amatchstudio.code.aiclient.BraveWebSearch
 import com.amatchstudio.code.aiclient.ChatMessage
 import com.amatchstudio.code.aiclient.ProviderConfig
 import com.amatchstudio.code.aiclient.OpenAiAudioTranscriber
 import com.amatchstudio.code.aiclient.OpenAiResponsesWebSearch
+import com.amatchstudio.code.aiclient.XaiResponsesWebSearch
 import com.amatchstudio.code.projectmodel.ProjectFiles
 import com.amatchstudio.code.projectmodel.ProjectNames
 import com.amatchstudio.code.projectmodel.ProjectTemplates
@@ -46,6 +49,7 @@ data class PendingWorkspaceWrite(
     val replacing: Boolean,
     val kind: String = "text",
     val title: String = "",
+    val destinationPath: String = "",
 )
 
 data class PendingTerminalCommand(
@@ -65,8 +69,9 @@ data class AiUiState(
     val conversationsLoading: Boolean = false,
     val sending: Boolean = false,
     val error: String? = null,
-    val includeFile: Boolean = true,
+    val includeFile: Boolean = false,
     val includeWorkspace: Boolean = true,
+    val webSearchConfigured: Boolean = false,
     val pendingWrite: PendingWorkspaceWrite? = null,
     val pendingTerminalCommand: PendingTerminalCommand? = null,
     val models: List<String> = emptyList(),
@@ -87,9 +92,10 @@ private const val SYSTEM_PROMPT =
         "<qt_agent_plan>{\"steps\":[\"Inspecionar\",\"Implementar\",\"Verificar\"]}</qt_agent_plan>. " +
         "Depois recolhe contexto, usa ferramentas reais, analisa os resultados e verifica o que fizeste. " +
         "Não digas que executaste um passo sem o resultado da ferramenta. " +
-        "Contexto do workspace é limitado a ficheiros de texto não sensíveis; nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
+        "Recebes apenas um mapa de caminhos do workspace ativo; lê ficheiros por demanda com read_file e pesquisa com search_files. Nunca peças nem exponhas chaves, tokens, passwords ou keystores. " +
         "Ferramentas: list_files (path opcional), read_file (path), open_file (path), search_files (query), " +
-        "write_file (path e content), create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
+        "write_file (path e content), create_directory (path), rename_path/move_path/copy_path (path e destination_path), delete_path (path), " +
+        "create_pdf (path .pdf, title, content), build_project (variant debug ou release), " +
         "run_terminal_command (command), " +
         "create_project (project_name, package_name, template_id), verify_file (path), git_status (consulta somente de leitura) e delegate_analysis (query, apenas quando Auto está ativo). " +
         "delegate_analysis envia uma subanálise independente e somente de leitura para outro modelo API já configurado. " +
@@ -97,8 +103,10 @@ private const val SYSTEM_PROMPT =
         "Usa delegate_analyses para dividir análise/revisão em frentes independentes; o agente principal integra os resultados e valida as conclusões. " +
         "Depois de escrever um ficheiro aprovado, chama verify_file para confirmar existência/tamanho; antes de concluir tarefas de código, chama git_status e build_project quando fizer sentido. " +
         "git_status nunca altera o repositório. " +
-        "Para qualquer escrita, emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
-        "ou usa create_pdf com path, title e content. A aplicação pede aprovação humana antes de gravar. " +
+        "Para criar ficheiros emite write_file; para criar pastas usa create_directory. Para renomear ou mover usa rename_path/move_path com path e destination_path; para copiar usa copy_path; para remover do projeto usa delete_path. " +
+        "Todas as operações que alteram a árvore do projeto exigem aprovação humana; eliminações são movidas para uma área privada de recuperação. write_file pode criar pastas intermédias automaticamente. " +
+        "Para qualquer escrita emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
+        "ou usa create_pdf com path, title e content. " +
         "Para executar um comando no terminal do projeto, emite <qt_workspace_tool>{\"name\":\"run_terminal_command\",\"command\":\"...\"}</qt_workspace_tool>. " +
         "A aplicação mostra o comando completo e a pasta de trabalho e exige confirmação explícita antes de executar; nunca afirmes que correu antes do resultado. " +
         "Para compilar usa <qt_workspace_tool>{\"name\":\"build_project\",\"variant\":\"debug\"}</qt_workspace_tool>. A compilação é executada pela IDE sem instalar o APK. " +
@@ -106,7 +114,7 @@ private const val SYSTEM_PROMPT =
         "Os template_id disponíveis são kotlin, java, cpp-native, java-cpp, kotlin-cpp e kotlin-java-cpp. Usa o modelo Kotlin por defeito. " +
         "Esta ferramenta só funciona na raiz global Projects; nunca tentes criar um projeto dentro de outro projeto. " +
         "Para pesquisar usa <qt_workspace_tool>{\"name\":\"web_search\",\"query\":\"...\"}</qt_workspace_tool>. " +
-        "A pesquisa Web integrada só está disponível com o provedor oficial OpenAI configurado. " +
+        "Pesquisa Web pode usar a ferramenta nativa do fornecedor ativo quando suportada ou um fornecedor externo de pesquisa configurado na IDE; nunca inventes resultados nem cites páginas não devolvidas pela ferramenta. " +
         "Quando uma resposta beneficiar visualmente, usa o QDL da Intelligent UI dentro de <qtui>...</qtui>; o compilador aceita apenas componentes nativos catalogados e ações seguras. " +
         "Escolhe texto simples quando for suficiente; usa card, callout, table, metric, chart, progress, timeline, step, badge e codeblock para conteúdo estruturado. " +
         "Para interação usa button, input, slider, checkbox, switch, select ou choice apenas quando melhorarem a tarefa. O estado interativo fica local ao bloco. " +
@@ -119,7 +127,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val skillStore = AgentSkillStore(application)
     private val continuityStore = AgentContinuityStore(application)
     private val _state = MutableStateFlow(
-        store.load().let { list -> AiUiState(providers = list, activeId = store.activeId ?: list.firstOrNull()?.id) },
+        store.load().let { list ->
+            AiUiState(
+                providers = list,
+                activeId = store.activeId ?: list.firstOrNull()?.id,
+                webSearchConfigured = store.braveSearchApiKey.isNotBlank(),
+            )
+        },
     )
     val state: StateFlow<AiUiState> = _state.asStateFlow()
 
@@ -180,6 +194,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     fun clearModels() {
         _state.update { it.copy(models = emptyList(), modelsError = null, modelsLoading = false) }
     }
+
+    fun saveBraveSearchApiKey(value: String) {
+        store.braveSearchApiKey = value.trim()
+        _state.update { it.copy(webSearchConfigured = value.isNotBlank()) }
+    }
+
+    private fun braveSearchApiKey(): String = store.braveSearchApiKey
 
     // ---------- chat ----------
 
@@ -633,7 +654,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (!isCurrentConversation(generation)) return@launch
                     val awaitingApproval =
-                        (call.name in setOf("write_file", "create_pdf") && _state.value.pendingWrite != null) ||
+                        (call.name in setOf("write_file", "create_pdf", "create_directory", "rename_path", "move_path", "copy_path", "delete_path") && _state.value.pendingWrite != null) ||
                             (call.name == "run_terminal_command" && _state.value.pendingTerminalCommand != null)
                     if (activePlanIndex >= 0) {
                         val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
@@ -660,10 +681,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             "tool:" + call.name, result.take(1_200),
                         )
                     }
-                    if (call.name in setOf("write_file", "create_pdf") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
+                    if (call.name in setOf("write_file", "create_pdf", "create_directory", "rename_path", "move_path", "copy_path", "delete_path") && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingWrite != null) {
                         updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
-                                if (it.id == replyId) it.copy(text = "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro.")
+                                if (it.id == replyId) it.copy(text = when (call.name) {
+                                    "create_directory" -> "Proposta de pasta preparada para ${call.path}. Aguarda a tua aprovação."
+                                    "rename_path", "move_path", "copy_path" -> "Proposta de ${call.name} preparada: ${call.path} → ${call.destinationPath}. Aguarda a tua aprovação."
+                                    "delete_path" -> "Proposta para remover ${call.path} preparada. O item será movido para a área de recuperação após aprovação."
+                                    else -> "Proposta de escrita preparada para ${call.path}. Aguarda a tua aprovação para alterar o ficheiro."
+                                })
                                 else it
                             })
                         }
@@ -685,7 +711,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             agentStatus = when (call.name) {
                                 "web_search" -> "A pesquisar na Web…"
                                 "build_project" -> "A compilar o projeto…"
-                                "create_pdf", "write_file", "run_terminal_command" -> "A aguardar aprovação…"
+                                "create_pdf", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "run_terminal_command" -> "A aguardar aprovação…"
                                 else -> when (call.name) {
                                     "list_files" -> "A mapear os ficheiros do projeto"
                                     "read_file" -> "A ler " + detail
@@ -767,6 +793,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val packageName: String = "",
         val templateId: String = "",
         val command: String = "",
+        val destinationPath: String = "",
         val tasks: List<String> = emptyList(),
     )
 
@@ -785,13 +812,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 packageName = json.optString("package_name"),
                 templateId = json.optString("template_id"),
                 command = json.optString("command"),
+                destinationPath = json.optString("destination_path"),
                 tasks = json.optJSONArray("tasks")?.let { array ->
                     (0 until minOf(array.length(), 4)).map { array.optString(it).trim() }
                         .filter { it.isNotBlank() && it.length <= 1_200 }
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
+            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
         }
     }
 
@@ -821,7 +849,31 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             return if (isCurrentConversation(generation)) result else "Turno cancelado após mudar de conversa."
         }
         if (call.name == "web_search") {
-            val result = OpenAiResponsesWebSearch().search(provider, call.query)
+            val configuredSearchKey = braveSearchApiKey()
+            val result = when {
+                provider.format == com.amatchstudio.code.aiclient.ApiFormat.ANTHROPIC -> {
+                    runCatching { AnthropicWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                provider.baseUrl.trimEnd('/').equals("https://api.openai.com/v1", ignoreCase = true) -> {
+                    runCatching { OpenAiResponsesWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                provider.baseUrl.trimEnd('/').equals("https://api.x.ai/v1", ignoreCase = true) -> {
+                    runCatching { XaiResponsesWebSearch().search(provider, call.query) }.getOrElse { nativeError ->
+                        if (configuredSearchKey.isBlank()) throw nativeError
+                        BraveWebSearch().search(configuredSearchKey, call.query)
+                    }
+                }
+                configuredSearchKey.isNotBlank() -> BraveWebSearch().search(configuredSearchKey, call.query)
+                else -> throw AiException(
+                    "Este modelo não disponibiliza pesquisa Web nativa. Configura uma chave Brave Search no menu + para ativar pesquisa com qualquer provedor."
+                )
+            }
             if (!isCurrentConversation(generation)) return "Turno cancelado após mudar de conversa."
             return buildString {
                 append(result.text)
@@ -1088,6 +1140,71 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         append("Consulta somente de leitura; nenhuma alteração foi feita no repositório.")
                     }
                 }
+                "rename_path", "move_path", "copy_path", "delete_path" -> {
+                    val sourcePath = call.path.trim()
+                    if (sourcePath.isBlank() || sourcePath == ".") return@runCatching "Erro: não podes mover ou remover a raiz do projeto."
+                    val source = resolveWorkspacePath(root, sourcePath)
+                    if (!source.exists()) return@runCatching "Erro: a origem não existe."
+                    AgentWorkspaceFileOperations.validateTree(source) { candidate ->
+                        isSensitiveWorkspaceFile(candidate) ||
+                            candidate.name in setOf(".git", ".gradle", ".idea", "build", "node_modules", ".cxx")
+                    }
+                    val destinationPath = call.destinationPath.trim()
+                    if (call.name != "delete_path") {
+                        if (destinationPath.isBlank() || destinationPath == ".") {
+                            return@runCatching "Erro: indica destination_path relativo ao projeto."
+                        }
+                        val destination = resolveWorkspacePath(root, destinationPath)
+                        if (destination.exists()) return@runCatching "Erro: já existe um item no destino."
+                        if (source.isDirectory &&
+                            (destination == source || destination.path.startsWith(source.path + File.separator))
+                        ) {
+                            return@runCatching "Erro: não podes copiar ou mover uma pasta para dentro dela própria."
+                        }
+                        if (destination == source) return@runCatching "Erro: a origem e o destino são iguais."
+                    }
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
+                    pendingWriteRoot = root
+                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                    pendingWriteGeneration = generation
+                    val kind = when (call.name) {
+                        "rename_path" -> "rename"
+                        "move_path" -> "move"
+                        "copy_path" -> "copy"
+                        else -> "delete"
+                    }
+                    updateChat(generation) {
+                        it.copy(
+                            pendingWrite = PendingWorkspaceWrite(
+                                path = sourcePath,
+                                content = "",
+                                replacing = false,
+                                kind = kind,
+                                destinationPath = destinationPath,
+                            ),
+                        )
+                    }
+                    when (call.name) {
+                        "rename_path" -> "Proposta de renomear $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        "move_path" -> "Proposta de mover $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        "copy_path" -> "Proposta de copiar $sourcePath para $destinationPath preparada. Aguarda aprovação."
+                        else -> "Proposta de remoção de $sourcePath preparada. O item será recuperável após aprovação."
+                    }
+                }
+                "create_directory" -> {
+                    val path = call.path.trim()
+                    if (path.isBlank() || path == ".") return@runCatching "Erro: indica o caminho relativo da nova pasta."
+                    val target = resolveWorkspacePath(root, path)
+                    if (target.exists()) return@runCatching "Erro: já existe um ficheiro ou pasta nesse caminho."
+                    if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
+                    pendingWriteRoot = root
+                    pendingWriteMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                    pendingWriteGeneration = generation
+                    updateChat(generation) {
+                        it.copy(pendingWrite = PendingWorkspaceWrite(path, "", replacing = false, kind = "directory"))
+                    }
+                    "Proposta de criação de pasta preparada. Aguarda aprovação antes de alterar a árvore do projeto."
+                }
                 "write_file" -> {
                     val path = call.path.trim()
                     if (path.isBlank()) return@runCatching "Erro: path vazio."
@@ -1330,7 +1447,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         pendingWriteMessageId = null
         pendingWriteGeneration = null
         updateChat(generation) {
-            it.copy(pendingWrite = null, sending = true, error = null, agentStatus = "A gravar ficheiro após aprovação…")
+            it.copy(pendingWrite = null, sending = true, error = null, agentStatus = "A executar operação aprovada…")
         }
         viewModelScope.launch(Dispatchers.IO) {
             var failure: String? = null
@@ -1338,58 +1455,131 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             var targetFile: File? = null
             var backupFile: File? = null
             var targetExisted = false
+            var targetCreated = false
+            var operationSource: File? = null
+            var operationDestination: File? = null
+            var operationBackup: File? = null
+            var operationApplied = false
+            val treeOperation = pending.kind in setOf("rename", "move", "copy", "delete")
+
             try {
-                val target = resolveWorkspacePath(root, pending.path)
-                targetFile = target
-                if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
-                target.parentFile?.mkdirs()
-                if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
+                if (treeOperation) {
+                    val source = resolveWorkspacePath(root, pending.path)
+                    operationSource = source
+                    if (source == root.canonicalFile || !source.exists()) {
+                        throw IllegalArgumentException("A origem não existe ou é a raiz do projeto.")
+                    }
+                    AgentWorkspaceFileOperations.validateTree(source, ::isSensitiveWorkspaceFile)
 
-                targetExisted = target.isFile
-                if (targetExisted) {
-                    val backupRoot = File(getApplication<Application>().filesDir, "agent-rollback").apply { mkdirs() }
-                    val pathHash = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(pending.path.toByteArray(Charsets.UTF_8))
-                        .take(8).joinToString("") { "%02x".format(it) }
-                    backupFile = File(backupRoot, "${System.currentTimeMillis()}-$pathHash.bak")
-                    target.copyTo(requireNotNull(backupFile), overwrite = false)
-                }
-
-                if (pending.kind == "pdf") {
-                    LocalPdfWriter.write(target, pending.title, pending.content)
-                    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplication<Application>().applicationContext)
-                    com.tom_roush.pdfbox.pdmodel.PDDocument.load(target).use { pdf ->
-                        check(pdf.numberOfPages > 0) { "O PDF criado não contém páginas." }
+                    when (pending.kind) {
+                        "delete" -> {
+                            val trashRoot = File(getApplication<Application>().filesDir, "agent-rollback/deleted")
+                            operationBackup = AgentWorkspaceFileOperations.moveToTrash(source, trashRoot)
+                            operationApplied = true
+                            verification = "Item removido da árvore e preservado para recuperação privada."
+                        }
+                        "rename", "move", "copy" -> {
+                            val destinationPath = pending.destinationPath.trim()
+                            if (destinationPath.isBlank()) throw IllegalArgumentException("O destino está vazio.")
+                            val destination = resolveWorkspacePath(root, destinationPath)
+                            operationDestination = destination
+                            if (destination.exists()) throw IllegalArgumentException("Já existe um item no destino.")
+                            if (source.isDirectory &&
+                                (destination == source || destination.path.startsWith(source.path + File.separator))
+                            ) {
+                                throw IllegalArgumentException("Não podes copiar ou mover uma pasta para dentro dela própria.")
+                            }
+                            destination.parentFile?.mkdirs()
+                            if (destination.parentFile?.isDirectory != true) {
+                                throw IllegalStateException("Não foi possível preparar a pasta de destino.")
+                            }
+                            when (pending.kind) {
+                                "copy" -> {
+                                    // Mark first so a partial recursive copy is removed if a child fails.
+                                    operationApplied = true
+                                    AgentWorkspaceFileOperations.copy(source, destination)
+                                    verification = "Cópia criada; a origem original foi preservada."
+                                }
+                                else -> {
+                                    AgentWorkspaceFileOperations.move(source, destination)
+                                    operationApplied = true
+                                    verification = if (pending.kind == "rename") {
+                                        "Item renomeado e verificado."
+                                    } else {
+                                        "Item movido e verificado."
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
-                    val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.amatch-tmp")
-                    try {
-                        temp.writeText(pending.content, Charsets.UTF_8)
-                        try {
-                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                        } catch (_: Exception) {
-                            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    val target = resolveWorkspacePath(root, pending.path)
+                    targetFile = target
+                    if (pending.kind == "directory") {
+                        if (target.exists()) throw IllegalArgumentException("O caminho já existe.")
+                        target.parentFile?.mkdirs()
+                        if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar as pastas intermédias.")
+                        if (!target.mkdirs()) throw IllegalStateException("Não foi possível criar a pasta.")
+                        targetCreated = true
+                        targetExisted = false
+                        verification = "Pasta criada e verificada no workspace."
+                    } else {
+                        if (target.isDirectory) throw IllegalArgumentException("O destino é uma pasta.")
+                        target.parentFile?.mkdirs()
+                        if (target.parentFile?.isDirectory != true) throw IllegalStateException("Não foi possível criar a pasta de destino.")
+
+                        targetExisted = target.isFile
+                        if (targetExisted) {
+                            val backupRoot = File(getApplication<Application>().filesDir, "agent-rollback").apply { mkdirs() }
+                            val pathHash = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(pending.path.toByteArray(Charsets.UTF_8))
+                                .take(8).joinToString("") { "%02x".format(it) }
+                            backupFile = File(backupRoot, "${System.currentTimeMillis()}-$pathHash.bak")
+                            target.copyTo(requireNotNull(backupFile), overwrite = false)
                         }
-                    } finally {
-                        temp.delete()
                     }
-                    check(target.readText(Charsets.UTF_8) == pending.content) {
-                        "A validação do conteúdo gravado não corresponde à proposta aprovada."
+
+                    if (pending.kind == "directory") {
+                        check(target.isDirectory) { "A pasta não existe após a criação." }
+                    } else if (pending.kind == "pdf") {
+                        LocalPdfWriter.write(target, pending.title, pending.content)
+                        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplication<Application>().applicationContext)
+                        com.tom_roush.pdfbox.pdmodel.PDDocument.load(target).use { pdf ->
+                            check(pdf.numberOfPages > 0) { "O PDF criado não contém páginas." }
+                        }
+                    } else {
+                        val temp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.amatch-tmp")
+                        try {
+                            temp.writeText(pending.content, Charsets.UTF_8)
+                            try {
+                                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                            } catch (_: Exception) {
+                                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                            }
+                        } finally {
+                            temp.delete()
+                        }
+                        check(target.readText(Charsets.UTF_8) == pending.content) {
+                            "A validação do conteúdo gravado não corresponde à proposta aprovada."
+                        }
+                    }
+
+                    if (pending.kind != "directory") {
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        target.inputStream().buffered().use { input ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                        check(target.isFile && target.length() > 0L) { "O ficheiro não existe após a gravação." }
+                        verification = "Verificado no dispositivo: ${target.length()} bytes · SHA-256 $hash."
                     }
                 }
 
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                target.inputStream().buffered().use { input ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        digest.update(buffer, 0, count)
-                    }
-                }
-                val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                check(target.isFile && target.length() > 0L) { "O ficheiro não existe após a gravação." }
-                verification = "Verificado no dispositivo: ${target.length()} bytes · SHA-256 $hash."
                 backupFile?.let {
                     val oldBackups = it.parentFile?.listFiles().orEmpty().filter { file -> file.isFile }
                         .sortedByDescending { file -> file.lastModified() }
@@ -1398,19 +1588,40 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 failure = error.message ?: error.javaClass.simpleName
                 runCatching {
-                    val target = targetFile
-                    if (target != null) {
-                        val backup = backupFile
-                        if (backup?.isFile == true) {
-                            val restoreTemp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.rollback")
-                            try {
-                                backup.copyTo(restoreTemp, overwrite = true)
-                                Files.move(restoreTemp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                            } finally {
-                                restoreTemp.delete()
+                    if (treeOperation && operationApplied) {
+                        val source = operationSource
+                        when (pending.kind) {
+                            "copy" -> operationDestination?.takeIf { it.exists() }?.deleteRecursively()
+                            "rename", "move" -> {
+                                val destination = operationDestination
+                                if (source != null && destination?.exists() == true && !source.exists()) {
+                                    source.parentFile?.mkdirs()
+                                    AgentWorkspaceFileOperations.move(destination, source)
+                                }
                             }
-                        } else if (!targetExisted) {
-                            target.delete()
+                            "delete" -> {
+                                val backup = operationBackup
+                                if (source != null && backup?.exists() == true && !source.exists()) {
+                                    source.parentFile?.mkdirs()
+                                    AgentWorkspaceFileOperations.move(backup, source)
+                                }
+                            }
+                        }
+                    } else {
+                        val target = targetFile
+                        if (target != null) {
+                            val backup = backupFile
+                            if (backup?.isFile == true) {
+                                val restoreTemp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.rollback")
+                                try {
+                                    backup.copyTo(restoreTemp, overwrite = true)
+                                    Files.move(restoreTemp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                                } finally {
+                                    restoreTemp.delete()
+                                }
+                            } else if (!targetExisted && (pending.kind != "directory" || targetCreated)) {
+                                if (pending.kind == "directory") target.deleteRecursively() else target.delete()
+                            }
                         }
                     }
                 }
@@ -1419,11 +1630,19 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val updatedMessages = current.messages.map { message ->
                     if (message.id == messageId) {
                         val result = if (failure == null) {
-                            "\n\nFicheiro ${pending.path} gravado e validado após aprovação. ${verification.orEmpty()}" +
+                            val operationDescription = when (pending.kind) {
+                                "directory" -> "Pasta ${pending.path} criada após aprovação."
+                                "rename" -> "Item ${pending.path} renomeado para ${pending.destinationPath}."
+                                "move" -> "Item ${pending.path} movido para ${pending.destinationPath}."
+                                "copy" -> "Item ${pending.path} copiado para ${pending.destinationPath}."
+                                "delete" -> "Item ${pending.path} removido da árvore e preservado na área privada de recuperação."
+                                else -> "Ficheiro ${pending.path} gravado e validado após aprovação."
+                            }
+                            "\n\n$operationDescription ${verification.orEmpty()}" +
                                 if (backupFile != null) " Cópia de recuperação anterior preservada em armazenamento privado." else ""
                         } else {
-                            "\n\nFalha ao gravar ${pending.path}: $failure" +
-                                if (backupFile?.isFile == true) " A versão anterior foi restaurada." else ""
+                            "\n\nFalha ao executar a operação em ${pending.path}: $failure. " +
+                                if (operationBackup?.exists() == true) "O item removido continua preservado na área privada de recuperação." else ""
                         }
                         message.copy(text = message.text + result)
                     } else message
@@ -1437,7 +1656,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     sending = false,
                     error = failure,
                     agentPlanStates = statuses,
-                    agentStatus = if (failure == null) "Escrita aprovada, verificada e checkpoint concluído" else "Falha na escrita aprovada",
+                    agentStatus = if (failure == null) "Operação aprovada e verificada" else "Falha na operação aprovada",
                 )
             }
             withContext(Dispatchers.Main) {
@@ -1450,6 +1669,23 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val requested = relativePath.trim().ifBlank { "." }
         if (File(requested).isAbsolute) throw SecurityException("Só são permitidos caminhos relativos ao projeto.")
         val canonicalRoot = root.canonicalFile
+
+        // Reject symbolic links in every path component before canonicalizing. Otherwise
+        // canonicalFile would silently follow a symlink and a tree operation could act on
+        // content outside the selected workspace.
+        var cursor = canonicalRoot
+        val segments = requested.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+        for (segment in segments) {
+            cursor = if (segment == "..") {
+                cursor.parentFile ?: canonicalRoot
+            } else {
+                File(cursor, segment)
+            }
+            if (java.nio.file.Files.isSymbolicLink(cursor.toPath())) {
+                throw SecurityException("Caminhos com links simbólicos não são permitidos nas operações do agente.")
+            }
+        }
+
         val target = File(canonicalRoot, requested).canonicalFile
         if (target != canonicalRoot && !target.path.startsWith(canonicalRoot.path + File.separator)) {
             throw SecurityException("O caminho solicitado sai da pasta do projeto.")
@@ -1481,40 +1717,28 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private fun buildWorkspaceSnapshot(root: File): String {
         if (!root.isDirectory) return ""
         val excludedDirs = setOf(".git", ".gradle", ".idea", "build", "node_modules", ".kotlin", ".cxx")
-        val secretNameParts = listOf(".env", "secret", "credential", "token", "password", "keystore", "private")
-        val files = ProjectFiles.allTextFiles(root, limit = 240).filter { file ->
-            val name = file.name.lowercase()
-            val relative = runCatching { file.relativeTo(root).path.lowercase() }.getOrDefault(name)
-            val excludedPath = relative.split(File.separatorChar).any { it in excludedDirs }
-            val sensitive = secretNameParts.any { name.contains(it) } ||
-                name.endsWith(".jks") || name.endsWith(".keystore") || name.endsWith(".pem") ||
-                name.endsWith(".p12") || name.endsWith(".pfx") || name == "local.properties"
-            !excludedPath && !sensitive
-        }
-        val output = StringBuilder()
-        output.append("CONTEXTO DO WORKSPACE (snapshot de leitura; caminhos relativos à raiz):\n")
-        var included = 0
-        var omitted = 0
-        for (file in files) {
-            if (output.length >= 46_000) { omitted++; continue }
-            val source = runCatching {
-                file.inputStream().reader().use { reader ->
-                    val buffer = CharArray(3_000)
-                    val count = reader.read(buffer)
-                    if (count <= 0) "" else String(buffer, 0, count)
-                }
-            }.getOrNull() ?: continue
-            val safe = redactWorkspaceSecrets(source).take(3_000)
-            if (safe.isBlank()) continue
-            val relative = runCatching { file.relativeTo(root).path.replace(File.separatorChar, '/') }.getOrDefault(file.name)
-            val block = "\n--- $relative ---\n```\n$safe\n```\n"
-            if (output.length + block.length > 48_000) { omitted++; continue }
-            output.append(block)
-            included++
-        }
-        output.append("\nFicheiros incluídos: ").append(included)
-        if (omitted > 0) output.append("; ficheiros omitidos por limite de contexto: ").append(omitted)
-        output.append(". Ficheiros de credenciais e pastas de build/cache não são enviados.")
-        return output.toString()
+        val entries = root.walkTopDown()
+            .onEnter { file ->
+                file == root || (file.name !in excludedDirs && !isSensitiveWorkspaceFile(file))
+            }
+            .filter { file ->
+                file == root || file.isDirectory || (file.isFile && ProjectFiles.isEditableText(file) && !isSensitiveWorkspaceFile(file))
+            }
+            .take(500)
+            .map { file ->
+                val relative = runCatching {
+                    if (file == root) "." else file.relativeTo(root).path.replace(File.separatorChar, '/')
+                }.getOrDefault(file.name)
+                if (file.isDirectory) "$relative/" else relative
+            }
+            .toList()
+
+        return buildString {
+            appendLine("MAPA DO WORKSPACE ATIVO (apenas caminhos; nenhum conteúdo de ficheiro é anexado automaticamente):")
+            entries.forEach { appendLine(it) }
+            append("Entradas listadas: ").append(entries.size)
+                .append(". Para ler conteúdo usa read_file; para procurar usa search_files; para explorar subpastas usa list_files. ")
+                .append("Pastas de build/cache e caminhos sensíveis foram excluídos.")
+        }.take(24_000)
     }
 }

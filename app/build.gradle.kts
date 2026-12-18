@@ -1,9 +1,178 @@
+import java.net.HttpURLConnection
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kotlin embutido no APK.
+//
+// O app compila projetos Kotlin no proprio aparelho, e antes baixava o compilador (~85 MB) e as
+// bibliotecas Compose em tempo de execucao - com falhas de rede e AARs incompletos. Agora o build
+// baixa tudo UMA vez (na CI/maquina de build), valida e coloca nos assets do APK; no aparelho
+// a instalacao e so uma copia verificada por SHA-256 (BundledKotlinInstaller), sem rede.
+//
+// A lista de bibliotecas deve ficar igual a ComposeMaterial3Artifacts (build-engine). Se divergir,
+// o app percebe (BundledKotlin.isAvailable) e usa o instalador por rede como reserva.
+// ---------------------------------------------------------------------------------------------
+
+abstract class BundleKotlinToolchain : DefaultTask() {
+    @get:Input
+    abstract val kotlinVersion: Property<String>
+
+    /** Linhas `grupo:artefato:versao:jar|aar:central|google`. */
+    @get:Input
+    abstract val libraries: ListProperty<String>
+
+    /** Cache dos downloads; reutilizado entre as variantes debug e release. */
+    @get:Internal
+    abstract val cacheDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val version = kotlinVersion.get()
+        val assetsRoot = outputDir.get().asFile
+        val root = File(assetsRoot, "kotlin-toolchain")
+        root.deleteRecursively()
+        File(root, "compose-libs").mkdirs()
+        val cache = cacheDir.get().asFile
+        cache.mkdirs()
+        val checksums = StringBuilder()
+
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        fun record(file: File, assetPath: String) {
+            checksums.append(sha256(file)).append("  ").append(file.length()).append("  ").append(assetPath).append('\n')
+        }
+
+        fun download(url: String, target: File) {
+            if (target.isFile && target.length() > 0L) return
+            var failure: Exception? = null
+            for (attempt in 1..4) {
+                try {
+                    val partial = File(target.parentFile, target.name + ".part")
+                    val connection = URI(url).toURL().openConnection() as HttpURLConnection
+                    connection.connectTimeout = 30_000
+                    connection.readTimeout = 120_000
+                    connection.instanceFollowRedirects = true
+                    val code = connection.responseCode
+                    if (code !in 200..299) throw java.io.IOException("HTTP $code")
+                    connection.inputStream.use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
+                    if (partial.length() == 0L) throw java.io.IOException("arquivo vazio")
+                    Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    return
+                } catch (error: Exception) {
+                    failure = error
+                    Thread.sleep(2_000L * attempt)
+                }
+            }
+            throw GradleException("Nao foi possivel baixar $url para embutir o Kotlin no APK: ${failure?.message}", failure)
+        }
+
+        // 1) Distribuicao oficial do compilador.
+        val archiveName = "kotlin-compiler-$version.zip"
+        val archiveCache = File(cache, archiveName)
+        download("https://github.com/JetBrains/kotlin/releases/download/v$version/$archiveName", archiveCache)
+        ZipFile(archiveCache).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            val required = listOf("kotlinc/lib/kotlin-compiler.jar", "kotlinc/lib/kotlin-preloader.jar")
+            val missing = required.filterNot { it in names }
+            if (missing.isNotEmpty()) {
+                archiveCache.delete()
+                throw GradleException("$archiveName nao tem ${missing.joinToString()}; download corrompido ou layout novo.")
+            }
+        }
+        val archiveTarget = File(root, archiveName)
+        Files.copy(archiveCache.toPath(), archiveTarget.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        record(archiveTarget, "kotlin-toolchain/$archiveName")
+
+        // 2) Bibliotecas: jar copiado; aar -> classes.jar (falha ALTO se o AAR nao tiver classes).
+        for (spec in libraries.get()) {
+            val (group, artifact, libVersion, packaging, repository) = spec.split(":").let { parts ->
+                require(parts.size == 5) { "Especificacao invalida: $spec" }
+                parts
+            }
+            val base = if (repository == "google") "https://dl.google.com/dl/android/maven2" else "https://repo.maven.apache.org/maven2"
+            val url = "$base/${group.replace('.', '/')}/$artifact/$libVersion/$artifact-$libVersion.$packaging"
+            val cached = File(cache, "$artifact-$libVersion.$packaging")
+            download(url, cached)
+            val target = File(root, "compose-libs/$artifact-$libVersion.jar")
+            if (packaging == "jar") {
+                Files.copy(cached.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } else {
+                ZipFile(cached).use { zip ->
+                    val entry = zip.getEntry("classes.jar")
+                    if (entry == null) {
+                        val found = zip.entries().asSequence().map { it.name }.take(25).toList()
+                        cached.delete()
+                        throw GradleException("O AAR $artifact-$libVersion.aar nao tem classes.jar (entradas: $found).")
+                    }
+                    zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                }
+            }
+            record(target, "kotlin-toolchain/compose-libs/${target.name}")
+        }
+
+        File(root, "SHA256SUMS").writeText(checksums.toString())
+    }
+}
+
+val bundledKotlinVersion = "2.5.0"
+val bundledKotlinLibraries = listOf(
+    "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:$bundledKotlinVersion:jar:central",
+    "org.jetbrains.kotlin:kotlin-stdlib:$bundledKotlinVersion:jar:central",
+    "androidx.annotation:annotation-jvm:1.9.1:jar:google",
+    "androidx.collection:collection-jvm:1.5.0:jar:google",
+    "androidx.compose.runtime:runtime-android:1.12.0:aar:google",
+    "androidx.compose.ui:ui-android:1.12.0:aar:google",
+    "androidx.compose.ui:ui-graphics-android:1.12.0:aar:google",
+    "androidx.compose.ui:ui-unit-android:1.12.0:aar:google",
+    "androidx.compose.ui:ui-text-android:1.12.0:aar:google",
+    "androidx.compose.foundation:foundation-android:1.12.0:aar:google",
+    "androidx.compose.foundation:foundation-layout-android:1.12.0:aar:google",
+    "androidx.compose.animation:animation-android:1.12.0:aar:google",
+    "androidx.compose.material3:material3-android:1.4.0:aar:google",
+    "androidx.compose.material:material-ripple-android:1.12.0:aar:google",
+    "androidx.compose.material:material-icons-core-android:1.12.0:aar:google",
+    "androidx.activity:activity-compose:1.13.0:aar:google",
+    "androidx.activity:activity:1.13.0:aar:google",
+    "androidx.lifecycle:lifecycle-runtime-android:2.10.0:aar:google",
+    "androidx.lifecycle:lifecycle-common-jvm:2.10.0:jar:google",
+)
+
+androidComponents {
+    onVariants { variant ->
+        val bundleTask = tasks.register<BundleKotlinToolchain>(
+            "bundle" + variant.name.replaceFirstChar { it.uppercase() } + "KotlinToolchain",
+        ) {
+            kotlinVersion.set(bundledKotlinVersion)
+            libraries.set(bundledKotlinLibraries)
+            cacheDir.set(layout.buildDirectory.dir("kotlin-toolchain-cache"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleTask, BundleKotlinToolchain::outputDir)
+    }
 }
 
 // A chave nunca fica no repositório. Os valores são fornecidos por Gradle properties
@@ -74,6 +243,12 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // O Kotlin embutido (zip + jars) ja vem compactado: guardar sem recompressao deixa a
+    // instalacao no aparelho (copia dos assets) rapida.
+    androidResources {
+        noCompress += listOf("zip", "jar")
     }
 
     externalNativeBuild {

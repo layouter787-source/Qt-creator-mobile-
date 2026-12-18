@@ -22,6 +22,7 @@ import com.amatchstudio.code.buildengine.QBuildJvmToolchain
 import com.amatchstudio.code.buildengine.QBuildModuleOutput
 import com.amatchstudio.code.buildengine.RealProcessRunner
 import com.amatchstudio.code.buildengine.ToolchainLayout
+import com.amatchstudio.code.core.NativeCore
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import com.amatchstudio.code.projectmodel.BuildDependencyKind
 import com.amatchstudio.code.projectmodel.BuildModule
@@ -123,7 +124,22 @@ internal class QBuildProjectBuilder(private val app: Application) {
             )
 
             stage("A preparar manifesto, recursos e R.java")
-            val appDependencyPlan = com.amatchstudio.code.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
+            val kotlinModulePlan = com.amatchstudio.code.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
+            val selectedModules = kotlinModulePlan.orderedModules.associateBy { it.id }
+            val moduleIds = kotlinModulePlan.orderedModules.map { it.id }
+            val moduleDependencies = kotlinModulePlan.orderedModules.flatMap { module ->
+                module.dependencies
+                    .filter { it.kind == BuildDependencyKind.PROJECT }
+                    .map { module.id to it.notation }
+            }
+            val nativeModuleOrder = NativeCore.planBuildOrder(moduleIds, moduleDependencies)
+            require(nativeModuleOrder.size == selectedModules.size &&
+                nativeModuleOrder.toSet() == selectedModules.keys) {
+                "O núcleo C++ devolveu um plano de módulos incompleto ou inválido."
+            }
+            val appDependencyPlan = kotlinModulePlan.copy(
+                orderedModules = nativeModuleOrder.map { selectedModules.getValue(it) },
+            )
             val scanned = appDependencyPlan.orderedModules.associate { module ->
                 module.id to com.amatchstudio.code.buildengine.QBuildModuleSourceScanner.scan(root, module)
             }

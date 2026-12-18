@@ -42,9 +42,11 @@ object ProviderPresets {
     val ANTHROPIC = ProviderPreset("anthropic", "Anthropic", "https://api.anthropic.com/v1", ApiFormat.ANTHROPIC, "claude-sonnet-4-5", "sk-ant-...")
     val OPENROUTER = ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", ApiFormat.OPENAI_COMPATIBLE, "openai/gpt-4o-mini", "sk-or-...")
     val NVIDIA = ProviderPreset("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", ApiFormat.OPENAI_COMPATIBLE, "meta/llama-3.1-70b-instruct", "nvapi-...")
+    val XAI = ProviderPreset("xai", "xAI", "https://api.x.ai/v1", ApiFormat.OPENAI_COMPATIBLE, "grok-4.7", "xai-...")
+    val DEEPSEEK = ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com", ApiFormat.OPENAI_COMPATIBLE, "deepseek-flash", "sk-...")
     val CUSTOM = ProviderPreset("custom", "Gateway personalizado", "", ApiFormat.OPENAI_COMPATIBLE, "", "chave da API")
 
-    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NVIDIA, CUSTOM)
+    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NVIDIA, XAI, DEEPSEEK, CUSTOM)
 }
 
 /** Erro de rede, de protocolo ou devolvido pelo provedor, com mensagem pronta para mostrar. */

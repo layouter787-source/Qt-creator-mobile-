@@ -27,6 +27,7 @@ import com.amatchstudio.code.buildengine.PackagingStepResult
 import com.amatchstudio.code.buildengine.PipelineStepResult
 import com.amatchstudio.code.buildengine.RealProcessRunner
 import com.amatchstudio.code.buildengine.ToolchainLayout
+import com.amatchstudio.code.core.NativeCore
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import com.amatchstudio.code.projectmodel.EntryPoint
 import com.amatchstudio.code.projectmodel.Language
@@ -91,6 +92,7 @@ class ProjectBuilder(private val app: Application) {
         onStage("Lendo o projeto")
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Build ${variant.title} started for ${projectDir.name}."))
         val model = ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(projectDir))
+        NativeProjectValidator.validate(model)
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
         check(declared.id.matches(Regex("[A-Za-z0-9_-]+"))) { "ID de target inválido: ${declared.id}" }
         check(declared.minSdk in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
@@ -318,6 +320,8 @@ class ProjectBuilder(private val app: Application) {
             } else {
                 emptyMap()
             },
+            jvmClassOutputDirectories = if (usesJvm) listOf(classesDir) else emptyList(),
+            taskOrderResolver = { ids, dependencies -> NativeCore.planBuildOrder(ids, dependencies) },
         )
         onStage("Compilando e empacotando")
         val pipelineDescription = buildList {

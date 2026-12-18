@@ -1,14 +1,7 @@
 package com.amatchstudio.code.ai
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import android.provider.OpenableColumns
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -77,7 +70,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,9 +97,7 @@ import com.amatchstudio.code.ide.copyToClipboard
 import com.amatchstudio.code.ide.IdeIcons
 import com.amatchstudio.code.ide.nativeSyntaxHighlightedCode
 import java.util.UUID
-import java.util.Locale
 import java.io.File
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,79 +121,17 @@ fun AiChatScreen(
     LaunchedEffect(projectRoot?.absolutePath ?: "global-terminal") {
         viewModel.openProject(projectRoot)
     }
-    var voiceConversation by remember { mutableStateOf(false) }
     var showTerminalAgents by remember { mutableStateOf(false) }
     var activityDetailsExpanded by remember { mutableStateOf(false) }
     var pendingEditorAction by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    var voiceResponsePending by remember { mutableStateOf(false) }
-    val restartVoiceInput = remember { AtomicReference<(() -> Unit)?>(null) }
-    var ttsReady by remember { mutableStateOf(false) }
-    var speaking by remember { mutableStateOf(false) }
-    val speechOutput = remember(context) {
-        TextToSpeech(context) { status ->
-            Handler(Looper.getMainLooper()).post {
-                ttsReady = status == TextToSpeech.SUCCESS
-            }
-        }
-    }
-    LaunchedEffect(ttsReady) {
-        if (ttsReady) {
-            val languageStatus = speechOutput.setLanguage(Locale("pt", "PT"))
-            if (languageStatus < TextToSpeech.LANG_AVAILABLE) ttsReady = false
-        }
-    }
-    DisposableEffect(speechOutput) {
-        speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post { speaking = true }
-            }
-            override fun onDone(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-            override fun onError(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post {
-                    speaking = false
-                    if (utteranceId?.startsWith("amatch-live-") == true && voiceConversation) {
-                        restartVoiceInput.get()?.invoke()
-                    }
-                }
-            }
-        })
-        onDispose {
-            speechOutput.stop()
-            speechOutput.shutdown()
-        }
-    }
-    val speakResponse: (String) -> Unit = { raw ->
-        if (speechOutput.isSpeaking) {
-            speechOutput.stop()
-            speaking = false
-        } else if (ttsReady) {
-            val spoken = AiUiPayloadParser.parse(raw).text
-                .replace(Regex("(?s)```.*?```"), " bloco de código omitido ")
-                .replace(Regex("[*_#]"), " ")
-                .take(4_000)
-            if (spoken.isNotBlank()) {
-                speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-${UUID.randomUUID()}")
-            }
-        } else {
-            Toast.makeText(context, "A síntese de voz em português ainda não está pronta neste aparelho.", Toast.LENGTH_SHORT).show()
-        }
-    }
     var showProviders by remember { mutableStateOf(false) }
+    var showWebSearchConfig by remember { mutableStateOf(false) }
+    var webSearchKeyInput by remember { mutableStateOf("") }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var moreMenu by remember { mutableStateOf(false) }
+    var plusMenu by remember { mutableStateOf(false) }
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
-    var recorder by remember { mutableStateOf<NativeVoiceRecorder?>(null) }
-    var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
-    var liveSpeechBase by remember { mutableStateOf("") }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -224,6 +152,7 @@ fun AiChatScreen(
                 documentLoading = false
                 result.onSuccess { extracted ->
                     documentAttachment = extracted
+                    viewModel.setIncludeFile(true)
                     Toast.makeText(
                         context,
                         "Documento extraído localmente: ${extracted.format} · ${extracted.text.length} caracteres" +
@@ -240,93 +169,26 @@ fun AiChatScreen(
             }
         }
     }
-    val startRecording: () -> Unit = {
-        runCatching {
-            NativeVoiceRecorder(context).also { native ->
-                native.start()
-                recorder = native
-            }
-        }.onFailure {
-            Toast.makeText(context, "Não foi possível iniciar o microfone: ${it.message}", Toast.LENGTH_LONG).show()
-        }
-    }
-    val startVoiceInput: () -> Unit = {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            startRecording()
-        } else {
-            liveSpeechBase = input.trim()
-            val session = LiveSpeechInput(
-                context = context,
-                onPartial = { partial ->
-                    input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
-                },
-                onResult = { finalText ->
-                    liveSpeech?.close()
-                    liveSpeech = null
-                    if (voiceConversation) {
-                        voiceResponsePending = true
-                        viewModel.send(
-                            finalText,
-                            documentAttachment?.name ?: fileName,
-                            documentAttachment?.text ?: fileText(),
-                            projectRoot,
-                            onBuildProject,
-                            orchestratorEnabled = orchestratorEnabled,
-                            openFile = onOpenFile,
-                        )
-                    } else {
-                        input = listOf(liveSpeechBase, finalText).filter { it.isNotBlank() }.joinToString(" ")
-                    }
-                },
-                onError = { message ->
-                    liveSpeech?.close()
-                    liveSpeech = null
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                },
+    val sendMessage: (String) -> Unit = { rawText ->
+        val clean = rawText.trim()
+        if (clean.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
+            input = ""
+            viewModel.send(
+                clean,
+                documentAttachment?.name ?: fileName,
+                documentAttachment?.text ?: fileText(),
+                projectRoot,
+                onBuildProject,
+                orchestratorEnabled = orchestratorEnabled,
+                openFile = onOpenFile,
             )
-            liveSpeech = session
-            runCatching { session.start("pt-PT") }.onFailure { error ->
-                session.close()
-                liveSpeech = null
-                Toast.makeText(context, "Não foi possível iniciar ditado em tempo real: ${error.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-    restartVoiceInput.set(startVoiceInput)
-    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceInput()
-        else {
-            voiceConversation = false
-            Toast.makeText(context, "É necessária permissão para usar o microfone.", Toast.LENGTH_SHORT).show()
         }
     }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
     LaunchedEffect(state.sending) {
-        if (previousSendState && !state.sending) {
-            onWorkspaceChanged()
-            if (voiceResponsePending && voiceConversation) {
-                voiceResponsePending = false
-                val response = state.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.text.orEmpty()
-                val spoken = AiUiPayloadParser.parse(response).text
-                    .replace(Regex("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60"), " bloco de código omitido ")
-                    .replace(Regex("[*_#]"), " ")
-                    .take(4_000)
-                if (state.error == null && spoken.isNotBlank() && ttsReady) {
-                    speechOutput.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "amatch-live-${UUID.randomUUID()}")
-                } else {
-                    if (state.error != null) {
-                        Toast.makeText(context, "A resposta por voz foi interrompida: ${state.error}", Toast.LENGTH_LONG).show()
-                    }
-                    startVoiceInput()
-                }
-            }
-        }
+        if (previousSendState && !state.sending) onWorkspaceChanged()
         previousSendState = state.sending
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { recorder?.cancel(); liveSpeech?.close() }
     }
 
     BackHandler(enabled = showHistory) { showHistory = false }
@@ -364,21 +226,7 @@ fun AiChatScreen(
         return
     }
 
-    val submitInput: () -> Unit = {
-        val text = input.trim()
-        if (text.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
-            input = ""
-            viewModel.send(
-                text,
-                documentAttachment?.name ?: fileName,
-                documentAttachment?.text ?: fileText(),
-                projectRoot,
-                onBuildProject,
-                orchestratorEnabled = orchestratorEnabled,
-                openFile = onOpenFile,
-            )
-        }
-    }
+    val submitInput: () -> Unit = { sendMessage(input) }
 
     val lastLength = state.messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(state.messages.size, lastLength) {
@@ -388,52 +236,9 @@ fun AiChatScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface) }
-                Text("AMATCH STUDIO CODE", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                FilterChip(
-                    selected = voiceConversation,
-                    onClick = {
-                        if (voiceConversation) {
-                            voiceConversation = false
-                            voiceResponsePending = false
-                            liveSpeech?.close()
-                            liveSpeech = null
-                            recorder?.cancel()
-                            recorder = null
-                            speechOutput.stop()
-                        } else if (state.providers.isNotEmpty()) {
-                            voiceConversation = true
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                startVoiceInput()
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text(if (voiceConversation) "Terminar voz" else "Voz ao vivo") },
-                )
-                FilterChip(
-                    selected = orchestratorEnabled,
-                    onClick = {
-                        if (LocalAgentOrchestrator.isApiAvailable(state.providers)) {
-                            orchestratorEnabled = !orchestratorEnabled
-                        } else {
-                            showProviders = true
-                        }
-                    },
-                    label = { Text("Auto") },
-                )
-                Box {
-                    IconButton(onClick = { moreMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções", tint = MaterialTheme.colorScheme.onSurface) }
-                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                        DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { moreMenu = false; showProviders = true })
-                        DropdownMenuItem(text = { Text("Agentes do terminal · Codex, Claude, Antigravity") }, onClick = { moreMenu = false; showTerminalAgents = true })
-                        DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { moreMenu = false; showSkills = true })
-                        DropdownMenuItem(text = { Text("Limpar conversa") }, enabled = state.messages.isNotEmpty(), onClick = { moreMenu = false; viewModel.clearChat() })
-                    }
+            Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
@@ -443,7 +248,7 @@ fun AiChatScreen(
                         Text("Conecte uma IA", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
+                            "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -455,7 +260,7 @@ fun AiChatScreen(
                         Text("Pergunte sobre seu código", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Com \"Arquivo atual\" ligado, a IA lê o arquivo aberto no editor. Nos blocos de código você pode copiar, inserir no cursor ou substituir o arquivo.",
+                            "O agente pode explorar a árvore do projeto, procurar e ler ficheiros quando necessário, e propor alterações para aprovação. Nos blocos de código pode copiar ou inserir no editor.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -468,9 +273,9 @@ fun AiChatScreen(
                                 onInsert = { code -> pendingEditorAction = Triple("Inserir código no editor", code) { onInsert(code) } },
                                 onReplaceFile = { code -> pendingEditorAction = Triple("Substituir o ficheiro atual", code) { onReplaceFile(code) } },
                                 hasFile = fileName != null,
-                                onSpeak = speakResponse,
-                                speechReady = ttsReady,
-                                speaking = speaking,
+                                onSpeak = {},
+                                speechReady = false,
+                                speaking = false,
                                 onQdlTurn = { prompt -> viewModel.send(prompt, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject, orchestratorEnabled = orchestratorEnabled, openFile = onOpenFile) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
                                 onQdlInsert = { code -> pendingEditorAction = Triple("Inserir conteúdo no editor", code) { onInsert(code) } },
@@ -553,55 +358,58 @@ fun AiChatScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = state.includeWorkspace && projectRoot != null,
-                    onClick = { viewModel.setIncludeWorkspace(!state.includeWorkspace) },
-                    enabled = projectRoot != null,
-                    label = { Text(if (projectRoot != null) "Workspace: " + projectRoot.name else "Sem projeto aberto", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                val selectedDocumentName = documentAttachment?.name
-                val contextFileName = selectedDocumentName ?: fileName
-                FilterChip(
-                    selected = state.includeFile && contextFileName != null,
-                    onClick = { viewModel.setIncludeFile(!state.includeFile) },
-                    enabled = contextFileName != null,
-                    label = {
-                        Text(
-                            when {
-                                documentLoading -> "A analisar documento…"
-                                selectedDocumentName != null -> "Anexo: $selectedDocumentName"
-                                fileName != null -> "Ficheiro: $fileName"
-                                else -> "Sem ficheiro/documento"
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                if (documentAttachment != null) {
-                    TextButton(onClick = { documentAttachment = null }) { Text("Remover anexo") }
-                }
-            }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    IconButton(onClick = { viewModel.clearChat(); input = "" }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(
-                        onClick = { documentPicker.launch(arrayOf("*/*")) },
-                        enabled = !documentLoading && !state.sending,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Anexar documento", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box {
+                        IconButton(onClick = { plusMenu = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Adicionar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Nova conversa") },
+                                onClick = { plusMenu = false; viewModel.clearChat(); input = ""; documentAttachment = null },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (documentAttachment == null) "Anexar documento" else "Trocar documento") },
+                                enabled = !documentLoading && !state.sending,
+                                onClick = { plusMenu = false; documentPicker.launch(arrayOf("*/*")) },
+                            )
+                            if (documentAttachment != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Remover documento") },
+                                    onClick = { plusMenu = false; documentAttachment = null },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (state.includeWorkspace) "Desativar acesso ao projeto" else "Permitir acesso ao projeto") },
+                                enabled = projectRoot != null,
+                                onClick = { plusMenu = false; viewModel.setIncludeWorkspace(!state.includeWorkspace) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (state.includeFile) "Não incluir ficheiro atual" else "Incluir ficheiro atual") },
+                                enabled = fileName != null || documentAttachment != null,
+                                onClick = { plusMenu = false; viewModel.setIncludeFile(!state.includeFile) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (orchestratorEnabled) "Desativar modo Auto" else "Ativar modo Auto") },
+                                enabled = LocalAgentOrchestrator.isApiAvailable(state.providers),
+                                onClick = { plusMenu = false; orchestratorEnabled = !orchestratorEnabled },
+                            )
+                            DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { plusMenu = false; showProviders = true })
+                            DropdownMenuItem(
+                                text = { Text(if (state.webSearchConfigured) "Pesquisa Web · Brave configurado" else "Configurar pesquisa Web") },
+                                onClick = { plusMenu = false; webSearchKeyInput = ""; showWebSearchConfig = true },
+                            )
+                            DropdownMenuItem(text = { Text("Agentes do terminal") }, onClick = { plusMenu = false; showTerminalAgents = true })
+                            DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { plusMenu = false; showSkills = true })
+                        }
                     }
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
@@ -618,73 +426,29 @@ fun AiChatScreen(
                         maxLines = 5,
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Perguntar ao AMATCH STUDIO CODE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                                if (input.isEmpty()) {
+                                    Text("Mensagem", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                                }
                                 inner()
                             }
                         },
                     )
                     IconButton(
                         onClick = {
-                            val live = liveSpeech
-                            val activeRecorder = recorder
-                            when {
-                                live != null -> live.stop()
-                                activeRecorder != null -> {
-                                    recorder = null
-                                    val audioFile = runCatching { activeRecorder.stop() }.getOrNull()
-                                    if (audioFile == null) {
-                                        Toast.makeText(context, "A gravação não foi concluída.", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        viewModel.transcribeVoiceRecording(audioFile) { transcript ->
-                                            if (voiceConversation) {
-                                                voiceResponsePending = true
-                                                viewModel.send(
-                                                    transcript,
-                                                    documentAttachment?.name ?: fileName,
-                                                    documentAttachment?.text ?: fileText(),
-                                                    projectRoot,
-                                                    onBuildProject,
-                                                    orchestratorEnabled = orchestratorEnabled,
-                                                    openFile = onOpenFile,
-                                                )
-                                            } else {
-                                                input = listOf(input.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                                            }
-                                        }
-                                    }
-                                }
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
-                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
+                            if (state.sending) viewModel.stop() else submitInput()
                         },
-                        enabled = !state.transcribing,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(
-                            if (recorder != null || liveSpeech != null) MaterialTheme.colorScheme.error else Color.Transparent,
-                        ),
+                        enabled = state.sending || (state.pendingWrite == null && state.pendingTerminalCommand == null &&
+                            input.isNotBlank()),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
-                            if (recorder != null || liveSpeech != null) Icons.Default.Close else IdeIcons.mic,
-                            contentDescription = when {
-                                liveSpeech != null -> "Terminar ditado"
-                                recorder != null -> "Parar gravação"
-                                else -> "Ditado por voz"
+                            imageVector = if (state.sending) Icons.Default.Close else Icons.Default.Send,
+                            contentDescription = if (state.sending) "Parar geração" else "Enviar mensagem",
+                            tint = when {
+                                state.sending -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
                             },
-                            tint = if (recorder != null || liveSpeech != null) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    if (state.transcribing) {
-                        Text("A transcrever…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    }
-                    if (state.sending) {
-                        IconButton(onClick = viewModel::stop, modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)) {
-                            Icon(Icons.Default.Close, contentDescription = "Parar", tint = MaterialTheme.colorScheme.onError)
-                        }
-                    } else if (input.isNotBlank()) {
-                        IconButton(
-                            onClick = { submitInput() },
-                            enabled = state.providers.isNotEmpty() && state.pendingWrite == null && state.pendingTerminalCommand == null,
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                        ) { Icon(Icons.Default.Send, contentDescription = "Enviar", tint = MaterialTheme.colorScheme.onPrimary) }
                     }
                 }
             }
@@ -755,9 +519,16 @@ fun AiChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Revê o conteúdo antes de alterar o documento aberto. Nada será escrito até confirmares.", style = MaterialTheme.typography.bodySmall)
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                        SelectionContainer {
-                            Text(pending.second.take(12_000), Modifier.fillMaxWidth().padding(10.dp), fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 18, overflow = TextOverflow.Ellipsis)
+                    if (pending.second.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                pending.second.take(1800),
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 14,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -769,46 +540,118 @@ fun AiChatScreen(
         )
     }
 
+    if (showWebSearchConfig) {
+        AlertDialog(
+            onDismissRequest = { showWebSearchConfig = false },
+            title = { Text("Pesquisa Web") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "A pesquisa nativa OpenAI, Anthropic ou xAI é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA, DeepSeek e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = webSearchKeyInput,
+                        onValueChange = { webSearchKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Chave Brave Search API") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    Text(
+                        if (state.webSearchConfigured) "Já existe uma chave guardada. Deixa o campo vazio para manter a atual ou usa Remover para apagá-la."
+                        else "A chave é independente da chave do modelo de chat.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = webSearchKeyInput.isNotBlank(),
+                    onClick = {
+                        viewModel.saveBraveSearchApiKey(webSearchKeyInput)
+                        webSearchKeyInput = ""
+                        showWebSearchConfig = false
+                    },
+                ) { Text("Guardar chave") }
+            },
+            dismissButton = {
+                Row {
+                    if (state.webSearchConfigured) {
+                        TextButton(onClick = {
+                            viewModel.saveBraveSearchApiKey("")
+                            webSearchKeyInput = ""
+                            showWebSearchConfig = false
+                        }) { Text("Remover chave") }
+                    }
+                    TextButton(onClick = { showWebSearchConfig = false; webSearchKeyInput = "" }) { Text("Cancelar") }
+                }
+            },
+        )
+    }
+
     state.pendingWrite?.let { pending ->
         AlertDialog(
             onDismissRequest = viewModel::rejectWorkspaceWrite,
             title = {
                 Text(
-                    when {
-                        pending.kind == "pdf" && pending.replacing -> "Substituir PDF"
-                        pending.kind == "pdf" -> "Criar PDF"
-                        pending.replacing -> "Confirmar substituição"
-                        else -> "Criar ficheiro"
+                    when (pending.kind) {
+                        "directory" -> "Criar pasta"
+                        "rename" -> "Renomear item"
+                        "move" -> "Mover item"
+                        "copy" -> "Copiar item"
+                        "delete" -> "Remover item"
+                        "pdf" -> if (pending.replacing) "Substituir PDF" else "Criar PDF"
+                        else -> if (pending.replacing) "Confirmar substituição" else "Criar ficheiro"
                     },
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(pending.path, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (pending.destinationPath.isNotBlank()) {
+                        Text("Destino: ${pending.destinationPath}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    }
                     Text(
-                        when {
-                            pending.kind == "pdf" && pending.replacing -> "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar."
-                            pending.kind == "pdf" -> "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
-                            pending.replacing -> "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar."
-                            else -> "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar."
+                        when (pending.kind) {
+                            "directory" -> "O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação."
+                            "rename" -> "O agente vai renomear o item. Confirma que o destino está correto."
+                            "move" -> "O agente vai mover o item e todo o seu conteúdo para o destino indicado."
+                            "copy" -> "O agente vai copiar o item e todo o seu conteúdo. A origem será mantida."
+                            "delete" -> "O item será retirado da árvore e movido para a área privada de recuperação; não será eliminado permanentemente."
+                            "pdf" -> if (pending.replacing) "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar." else "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
+                            else -> if (pending.replacing) "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar." else "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar."
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-                        Text(
-                            pending.content.take(1800),
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            maxLines = 14,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (pending.second.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                pending.second.take(1800),
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 14,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
-                    Text(if (pending.kind == "pdf") "Aprovar e criar PDF" else "Aprovar e gravar")
+                    Text(
+                        when (pending.kind) {
+                            "pdf" -> if (pending.replacing) "Aprovar substituição" else "Aprovar e criar PDF"
+                            "directory" -> "Aprovar e criar pasta"
+                            "rename" -> "Aprovar renomeação"
+                            "move" -> "Aprovar movimentação"
+                            "copy" -> "Aprovar cópia"
+                            "delete" -> "Aprovar remoção recuperável"
+                            else -> if (pending.replacing) "Aprovar substituição" else "Aprovar e gravar"
+                        },
+                    )
                 }
             },
             dismissButton = {
@@ -934,9 +777,6 @@ private fun MessageBubble(
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
                 }
-                IconButton(onClick = { onSpeak(message.text) }, enabled = speechReady || speaking, modifier = Modifier.size(34.dp)) {
-                    Text(if (speaking) "■" else "▶", color = if (speaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                }
                 IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
                 }
@@ -1009,7 +849,7 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                 Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Nenhum provedor ainda", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("OpenAI, Anthropic, OpenRouter, NVIDIA ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { creating = true }) { Text("Adicionar provedor") }
                 }

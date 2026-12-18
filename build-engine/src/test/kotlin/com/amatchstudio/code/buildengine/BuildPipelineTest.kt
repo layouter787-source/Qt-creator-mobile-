@@ -16,13 +16,30 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private class AlwaysSucceedsTaskExecutor : TaskExecutor {
-    override fun execute(task: CompileTask) = TaskResult(task.id, true, "ok")
+    override fun execute(task: CompileTask): TaskResult {
+        if (task.language.name == "JAVA" || task.language.name == "KOTLIN") {
+            File(task.outputPath).apply {
+                parentFile?.mkdirs()
+                writeBytes(byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
+            }
+        }
+        return TaskResult(task.id, true, "ok")
+    }
 }
 
 private class FailingTaskExecutor(private val failingSourcePath: String) : TaskExecutor {
-    override fun execute(task: CompileTask) =
-        if (task.sourcePath == failingSourcePath) TaskResult(task.id, false, "erro de compilacao simulado no teste")
-        else TaskResult(task.id, true, "ok")
+    override fun execute(task: CompileTask): TaskResult {
+        if (task.sourcePath == failingSourcePath) {
+            return TaskResult(task.id, false, "erro de compilacao simulado no teste")
+        }
+        if (task.language.name == "JAVA" || task.language.name == "KOTLIN") {
+            File(task.outputPath).apply {
+                parentFile?.mkdirs()
+                writeBytes(byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
+            }
+        }
+        return TaskResult(task.id, true, "ok")
+    }
 }
 
 /** Cria o .so de verdade no disco, como o linker real faria (o pipeline le esse arquivo depois). */
@@ -116,6 +133,50 @@ class BuildPipelineTest {
             assertTrue(zip.getEntry("lib/arm64-v8a/libapp.so") != null)
             assertTrue(zip.getEntry("classes.dex") != null)
         }
+    }
+
+    @Test
+    fun `D8 receives actual packaged class files including Kotlin package output`() {
+        val kotlinTarget = Target(
+            id = "app",
+            type = "android-app",
+            minSdk = 26,
+            sources = TargetSources(kotlin = listOf("src/Main.kt")),
+            entryPoint = EntryPoint.KOTLIN_WRAPPER,
+        )
+        var dexInputs = emptyList<String>()
+        val actualClassesDirectory = File(tempDir, "compiler-output/classes")
+        val executor = object : TaskExecutor {
+            override fun execute(task: CompileTask): TaskResult {
+                val generated = actualClassesDirectory.resolve("com/example/MainActivityKt.class")
+                generated.parentFile?.mkdirs()
+                generated.writeBytes(byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
+                return TaskResult(task.id, true, "Kotlin compiled")
+            }
+        }
+        val pipeline = BuildPipeline(
+            taskExecutor = executor,
+            linkExecutor = WritingLinkExecutor(),
+            dexer = object : Dexer {
+                override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
+                    dexInputs = classFilePaths
+                    File(outputDir).mkdirs()
+                    File(outputDir, "classes.dex").writeText("fake dex")
+                    return PackagingStepResult(true, "dexed")
+                }
+            },
+            aapt2Linker = FakeAapt2Linker(),
+            apkSigner = AlwaysSucceedsApkSigner(),
+            jvmClassOutputDirectories = listOf(actualClassesDirectory),
+        )
+
+        val outputApk = File(tempDir, "out/kotlin.apk").absolutePath
+        val result = pipeline.build(kotlinTarget, "AndroidManifest.xml", outputApk, buildDir())
+
+        assertTrue(result.succeeded, result.steps.joinToString("\\n") { it.log })
+        assertEquals(1, dexInputs.size)
+        assertTrue(dexInputs.single().endsWith("com/example/MainActivityKt.class"))
+        assertTrue(File(dexInputs.single()).isFile)
     }
 
     @Test

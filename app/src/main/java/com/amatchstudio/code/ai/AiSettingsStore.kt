@@ -91,6 +91,13 @@ class AiSettingsStore(context: Context) {
         prefs.edit().putString("providers", array.toString()).apply()
     }
 
+    /** Chave separada do motor de pesquisa; cifrada pelo mesmo Android Keystore que as chaves LLM. */
+    var braveSearchApiKey: String
+        get() = KeyCipher.decrypt(prefs.getString("brave_search_key", "").orEmpty())
+        set(value) {
+            prefs.edit().putString("brave_search_key", runCatching { KeyCipher.encrypt(value.trim()) }.getOrDefault("")).apply()
+        }
+
     var activeId: String?
         get() = prefs.getString("active", null)
         set(value) { prefs.edit().putString("active", value).apply() }

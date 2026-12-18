@@ -82,6 +82,14 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      - name: Build and test modular C++ core on host
+        run: |
+          set -euo pipefail
+          cmake -S native-core/src/main/cpp -B "$RUNNER_TEMP/amatch-native-core-build" \
+            -DAMATCH_NATIVE_CORE_HOST_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/amatch-native-core-build" --parallel
+          ctest --test-dir "$RUNNER_TEMP/amatch-native-core-build" --output-on-failure
+
       - name: Run project, PTY and app unit tests
         run: |
           gradle :project-model:test :build-engine:test :iui-core:test :ai-client:test :app:testDebugUnitTest --no-daemon --console=plain

@@ -12,7 +12,7 @@ class JavaCompileCommandBuilderTest {
         val config = JavaToolchainConfig(
             javaPath = "/toolchain/java/bin/java",
             androidJarPath = "/toolchain/packaging/android.jar",
-            classOutputDir = "build/app/classes",
+            classOutputDir = "build/app/compiler-output/classes",
         )
         val task = CompileTask(
             id = "compile:app:Main.java",
@@ -30,7 +30,7 @@ class JavaCompileCommandBuilderTest {
         assertEquals("17", command[command.indexOf("--release") + 1])
         assertTrue(command.contains("-classpath"))
         assertTrue(command[command.indexOf("-classpath") + 1].contains("android.jar"))
-        assertEquals("build/app/classes", command[command.indexOf("-d") + 1])
+        assertEquals("build/app/compiler-output/classes", command[command.indexOf("-d") + 1])
         assertEquals("src/Main.java", command.last())
     }
 
@@ -74,6 +74,15 @@ class KotlinCompileCommandBuilderTest {
         assertTrue(command.contains("/toolchain/kotlin/lib/kotlin-compiler.jar"))
         assertEquals("build/app/classes", command[command.indexOf("-d") + 1])
         assertTrue(command.contains("src/Main.kt"))
+    }
+
+    @Test
+    fun `uses the explicitly configured Kotlin class output directory`() {
+        val config = plainConfig.copy(classOutputDir = "build/intermediates/app/classes")
+        val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "src/Main.kt", "build/app/classes/Main.class")
+        val command = KotlinCompileCommandBuilder.build(task, config)
+
+        assertEquals("build/intermediates/app/classes", command[command.indexOf("-d") + 1])
     }
 
     @Test
