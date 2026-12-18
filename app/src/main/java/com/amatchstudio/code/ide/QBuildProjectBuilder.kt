@@ -127,12 +127,12 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val kotlinModulePlan = com.amatchstudio.code.buildengine.ModuleBuildPlanner.plan(workspace, appModule.id)
             val selectedModules = kotlinModulePlan.orderedModules.associateBy { it.id }
             val moduleIds = kotlinModulePlan.orderedModules.map { it.id }
-            val moduleDependencies = kotlinModulePlan.orderedModules.flatMap { module ->
+            val buildOrderDependencies = kotlinModulePlan.orderedModules.flatMap { module ->
                 module.dependencies
                     .filter { it.kind == BuildDependencyKind.PROJECT }
                     .map { module.id to it.notation }
             }
-            val nativeModuleOrder = NativeCore.planBuildOrder(moduleIds, moduleDependencies)
+            val nativeModuleOrder = NativeCore.planBuildOrder(moduleIds, buildOrderDependencies)
             require(nativeModuleOrder.size == selectedModules.size &&
                 nativeModuleOrder.toSet() == selectedModules.keys) {
                 "O núcleo C++ devolveu um plano de módulos incompleto ou inválido."
