@@ -157,11 +157,12 @@ class DeepSearchEngine(
                 stoppedEarly = true
                 break
             }
-            round++
             val fresh = pending.map { it.trim() }
                 .filter { it.isNotEmpty() && it.length <= 300 && doneQueries.add(it.lowercase()) }
                 .take(config.queriesPerRound)
+            // Uma rodada so conta se trouxe consultas novas.
             if (fresh.isEmpty()) break
+            round++
 
             val collected = ArrayList<Pair<SearchHit, String>>()
             for (query in fresh) {
