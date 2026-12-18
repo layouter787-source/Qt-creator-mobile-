@@ -40,7 +40,7 @@ tasks.withType<Test>().configureEach {
 // O nucleo nao depende de JNI, entao roda aqui e cobre: ida-e-volta de dados, codigo de saida, falha
 // de exec reportada, fechamento rapido e backpressure com retomada da escrita parcial.
 // O helper e compilado no mesmo diretorio do teste antes da execucao.
-// sempre). Fica ligado a ':build-engine:test' para a CI existente o executar sem mudar o workflow.
+// Fica ligado a ':build-engine:test' para a CI existente o executar sem mudar o workflow.
 // Sem g++ ou fora do Linux a tarefa e simplesmente ignorada.
 val ptyCoreHostTest by tasks.registering(Exec::class) {
     group = "verification"
@@ -65,7 +65,8 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
     }
 }
 
-// A CI roda ':build-engine:test'; o nucleo do Intelligent UI (modulo puro :iui-core) entra por aqui.
+// A CI roda ':build-engine:test'; os modulos puros :iui-core (Intelligent UI) e :ai-client
+// (Deep Search, provedores) entram por aqui.
 tasks.named("test") {
-    dependsOn(ptyCoreHostTest, ":iui-core:test")
+    dependsOn(ptyCoreHostTest, ":iui-core:test", ":ai-client:test")
 }
