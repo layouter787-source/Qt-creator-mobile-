@@ -594,10 +594,10 @@ fun AiChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Revê o conteúdo antes de alterar o documento aberto. Nada será escrito até confirmares.", style = MaterialTheme.typography.bodySmall)
-                    if (pending.content.isNotBlank()) {
+                    if (pending.second.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
                             Text(
-                                pending.content.take(1800),
+                                pending.second.take(1800),
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
@@ -700,10 +700,10 @@ fun AiChatScreen(
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    if (pending.second.isNotBlank()) {
+                    if (pending.content.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
                             Text(
-                                pending.second.take(1800),
+                                pending.content.take(1800),
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
