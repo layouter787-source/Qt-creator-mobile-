@@ -46,6 +46,20 @@ object IdeUiMetrics {
     object Layout {
         val touchTarget = 44.dp
         val topBar = 52.dp
+        val workspaceToolbarButton = 34.dp
+        val compactActionButton = 32.dp
+        val workspaceDrawerMaxWidth = 320.dp
+        val workspaceEditorReveal = 56.dp
+        val editorTabStrip = 40.dp
+        val editorTab = 32.dp
+        val workspaceNavPillSelected = 76.dp
+        val workspaceNavPillIdle = 52.dp
+        val workspaceNavPillHeight = 34.dp
+        val treeToolbar = 40.dp
+        val treeDisclosureSlot = 18.dp
+        val treeIndent = 12.dp
+        val dialogMaxWidth = 520.dp
+        val dialogPadding = 20.dp
         val wideHomeBreakpoint = 840.dp
         val homeSidebarWidth = 220.dp
         val homeSidebarItemHeight = 40.dp

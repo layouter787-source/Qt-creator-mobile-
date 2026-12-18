@@ -53,6 +53,25 @@ object IdeIcons {
     }
 
     val add = outline("add", "M12 5V19", "M5 12H19")
+    val folderPlus = outline(
+        "folder-plus",
+        "M3.5 7V6.5A1.5 1.5 0 0 1 5 5H9L11 7H19A1.5 1.5 0 0 1 20.5 8.5V17.5A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5Z",
+        "M16.5 12.5V18.5",
+        "M13.5 15.5H19.5",
+    )
+    val filePlus = outline(
+        "file-plus",
+        "M6.5 3.5H14L18.5 8V19A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5",
+        "M14 3.5V8H18.5",
+        "M15 13V19",
+        "M12 16H18",
+    )
+    val rename = outline(
+        "rename",
+        "M4.5 16.5V20H8L19.5 8.5L16 5Z",
+        "M14.5 6.5L18 10",
+        "M4.5 20L10 18.5",
+    )
     val arrowBack = outline("arrow-back", "M19 12H5", "M11 6L5 12L11 18")
     val close = outline("close", "M6 6L18 18", "M18 6L6 18")
     val more = filled(
