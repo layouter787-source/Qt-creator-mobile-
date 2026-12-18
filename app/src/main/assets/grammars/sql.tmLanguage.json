@@ -1,0 +1,29 @@
+{
+  "scopeName": "source.sql",
+  "fileTypes": ["sql", "ddl", "dml"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#quoted-identifiers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#constants" },
+    { "include": "#parameters" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "--", "end": "$", "name": "comment.line.double-dash.sql", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.sql" }] },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.sql" },
+    "strings": { "patterns": [{ "include": "#string" }] },
+    "string": { "begin": "'", "end": "'", "name": "string.quoted.single.sql", "patterns": [{ "match": "''", "name": "constant.character.escape.sql" }] },
+    "quoted-identifiers": { "patterns": [{ "begin": "\"", "end": "\"", "name": "variable.other.quoted.sql" }, { "begin": "`", "end": "`", "name": "variable.other.quoted.sql" }, { "begin": "\\[", "end": "\\]", "name": "variable.other.quoted.sql" }] },
+    "keywords": { "match": "\\b(add|all|alter|and|any|as|asc|begin|between|by|case|check|column|commit|constraint|create|cross|database|default|delete|desc|distinct|drop|else|end|except|exists|foreign|from|full|function|group|having|in|index|inner|insert|intersect|into|is|join|key|left|like|limit|not|null|offset|on|or|order|outer|primary|procedure|references|right|rollback|select|set|table|then|transaction|trigger|union|unique|update|values|view|when|where|with)\\b", "name": "keyword.control.sql" },
+    "types": { "match": "\\b(bigint|binary|bit|blob|bool|boolean|char|date|datetime|decimal|double|float|int|integer|json|nchar|numeric|nvarchar|real|serial|smallint|text|time|timestamp|tinyint|uuid|varchar)\\b", "name": "storage.type.sql" },
+    "functions": { "match": "\\b(count|sum|avg|min|max|coalesce|concat|lower|upper|length|now|dateadd|datediff|cast|convert|round|abs)\\s*(?=\\()", "name": "support.function.sql" },
+    "numbers": { "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b", "name": "constant.numeric.sql" },
+    "constants": { "match": "\\b(true|false|null|current_date|current_timestamp)\\b", "name": "constant.language.sql" },
+    "parameters": { "match": "[:@$][A-Za-z_][A-Za-z0-9_]*|\\$[0-9]+", "name": "variable.parameter.sql" }
+  }
+}

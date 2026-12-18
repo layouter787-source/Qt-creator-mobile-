@@ -5,6 +5,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -188,6 +189,77 @@ val hasReleaseSigning = listOf(
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
 
+// O compilador CLI Kotlin fica dentro do APK; plugin Compose e bibliotecas do projeto continuam
+// opcionais e são transferidos pelo instalador quando o utilizador ativa Kotlin.
+// Atualizar junto com ComposeMaterial3Artifacts.KOTLIN_VERSION e rever o hash do release oficial.
+val bundledKotlinCompilerVersion = "2.5.0"
+val bundledKotlinCompilerSha256 = "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
+val bundledKotlinAssets = layout.buildDirectory.dir("generated/bundled-kotlin-assets")
+val bundledKotlinCompiler = bundledKotlinAssets.map {
+    it.file("bundled-toolchains/kotlin-compiler-$bundledKotlinCompilerVersion.zip")
+}
+
+fun sha256Of(file: File): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+}
+
+val prepareBundledKotlinCompiler by tasks.registering {
+    val output = bundledKotlinCompiler.get().asFile
+    inputs.property("compilerVersion", bundledKotlinCompilerVersion)
+    inputs.property("compilerSha256", bundledKotlinCompilerSha256)
+    outputs.file(output)
+    outputs.upToDateWhen { output.isFile && sha256Of(output) == bundledKotlinCompilerSha256 }
+
+    doLast {
+        if (output.isFile && sha256Of(output) == bundledKotlinCompilerSha256) return@doLast
+        val temporary = File(output.parentFile, output.name + ".part")
+        output.parentFile.mkdirs()
+        temporary.delete()
+        val url = "https://github.com/JetBrains/kotlin/releases/download/v$bundledKotlinCompilerVersion/kotlin-compiler-$bundledKotlinCompilerVersion.zip"
+        val connection = java.net.URI(url).toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 120_000
+            setRequestProperty("Accept-Encoding", "identity")
+        }
+        try {
+            connection.getInputStream().use { input ->
+                temporary.outputStream().buffered().use { destination -> input.copyTo(destination, 64 * 1024) }
+            }
+            val actualSha256 = sha256Of(temporary)
+            if (actualSha256 != bundledKotlinCompilerSha256) {
+                throw GradleException(
+                    "SHA-256 inválido para o compilador Kotlin $bundledKotlinCompilerVersion: $actualSha256"
+                )
+            }
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(), output.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(), output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        } finally {
+            (connection as? java.net.HttpURLConnection)?.disconnect()
+        }
+    }
+}
+
 android {
     // O codigo continua nos pacotes com.amatchstudio.code.*; so o applicationId e curto.
     namespace = "com.amatchstudio.code"
@@ -250,6 +322,7 @@ android {
     androidResources {
         noCompress += listOf("zip", "jar")
     }
+    sourceSets.getByName("main").assets.srcDir(bundledKotlinAssets)
 
     externalNativeBuild {
         cmake {
@@ -285,6 +358,10 @@ android {
             )
         }
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(prepareBundledKotlinCompiler)
 }
 
 kotlin {

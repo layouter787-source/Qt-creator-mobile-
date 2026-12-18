@@ -1,0 +1,16 @@
+{
+  "id": "monokai",
+  "tokenColors": [
+    { "scope": ["keyword.control", "storage.modifier"], "settings": { "foreground": "#F92672" } },
+    { "scope": ["storage.type", "entity.name.type", "entity.name.class"], "settings": { "foreground": "#A6E22E" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#A6E22E" } },
+    { "scope": ["variable.parameter", "variable.interpolation"], "settings": { "foreground": "#FD971F" } },
+    { "scope": ["string"], "settings": { "foreground": "#E6DB74" } },
+    { "scope": ["constant.numeric"], "settings": { "foreground": "#AE81FF" } },
+    { "scope": ["constant.language"], "settings": { "foreground": "#AE81FF" } },
+    { "scope": ["comment"], "settings": { "foreground": "#75715E", "fontStyle": "italic" } },
+    { "scope": ["keyword.other.todo", "keyword.other.documentation"], "settings": { "foreground": "#E6DB74", "fontStyle": "bold" } },
+    { "scope": ["entity.name.tag"], "settings": { "foreground": "#F92672" } },
+    { "scope": ["entity.other.attribute-name"], "settings": { "foreground": "#A6E22E" } }
+  ]
+}

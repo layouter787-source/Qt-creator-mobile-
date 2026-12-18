@@ -14,6 +14,7 @@ data class EditorSettings(
     val autoSave: Boolean = true,
     /** Desligar usa um editor sem realce de sintaxe (modo seguro). */
     val syntaxHighlight: Boolean = true,
+    val syntaxThemeId: String = "dark_plus",
 )
 
 /** Guarda as preferencias em SharedPreferences e expoe o valor atual como fluxo. */
@@ -33,6 +34,7 @@ class IdeSettings(context: Context) {
         tabSize = prefs.getInt("tab_size", 4).coerceIn(2, 8),
         autoSave = prefs.getBoolean("auto_save", true),
         syntaxHighlight = prefs.getBoolean("syntax_highlight", true),
+        syntaxThemeId = prefs.getString("syntax_theme", "dark_plus") ?: "dark_plus",
     )
 
     private fun loadAppearance(): AppearanceSettings = AppearanceSettings(
@@ -51,6 +53,7 @@ class IdeSettings(context: Context) {
             .putInt("tab_size", next.tabSize)
             .putBoolean("auto_save", next.autoSave)
             .putBoolean("syntax_highlight", next.syntaxHighlight)
+            .putString("syntax_theme", next.syntaxThemeId)
             .apply()
     }
 

@@ -1,0 +1,15 @@
+{
+  "id": "one_dark",
+  "tokenColors": [
+    { "scope": ["keyword.control", "storage.modifier"], "settings": { "foreground": "#C678DD" } },
+    { "scope": ["storage.type", "entity.name.type", "entity.name.class"], "settings": { "foreground": "#E5C07B" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#61AFEF" } },
+    { "scope": ["variable.parameter", "variable.interpolation"], "settings": { "foreground": "#E06C75" } },
+    { "scope": ["string"], "settings": { "foreground": "#98C379" } },
+    { "scope": ["constant.numeric", "constant.language"], "settings": { "foreground": "#D19A66" } },
+    { "scope": ["comment"], "settings": { "foreground": "#5C6370", "fontStyle": "italic" } },
+    { "scope": ["keyword.other.todo", "keyword.other.documentation"], "settings": { "foreground": "#E5C07B", "fontStyle": "bold" } },
+    { "scope": ["entity.name.tag"], "settings": { "foreground": "#E06C75" } },
+    { "scope": ["entity.other.attribute-name"], "settings": { "foreground": "#D19A66" } }
+  ]
+}

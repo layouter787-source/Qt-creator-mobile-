@@ -1,0 +1,15 @@
+{
+  "id": "dracula",
+  "tokenColors": [
+    { "scope": ["keyword.control", "storage.modifier"], "settings": { "foreground": "#FF79C6" } },
+    { "scope": ["storage.type", "entity.name.type", "entity.name.class"], "settings": { "foreground": "#8BE9FD" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#50FA7B" } },
+    { "scope": ["variable.parameter", "variable.interpolation"], "settings": { "foreground": "#F8F8F2" } },
+    { "scope": ["string"], "settings": { "foreground": "#F1FA8C" } },
+    { "scope": ["constant.numeric", "constant.language"], "settings": { "foreground": "#BD93F9" } },
+    { "scope": ["comment"], "settings": { "foreground": "#6272A4", "fontStyle": "italic" } },
+    { "scope": ["keyword.other.todo", "keyword.other.documentation"], "settings": { "foreground": "#F1FA8C", "fontStyle": "bold" } },
+    { "scope": ["entity.name.tag"], "settings": { "foreground": "#FF79C6" } },
+    { "scope": ["entity.other.attribute-name"], "settings": { "foreground": "#8BE9FD" } }
+  ]
+}

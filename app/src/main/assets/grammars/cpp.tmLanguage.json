@@ -1,0 +1,31 @@
+{
+  "scopeName": "source.cpp",
+  "fileTypes": ["h", "cc", "cpp", "cxx", "hpp", "hxx"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#preprocessor" },
+    { "include": "#numbers" },
+    { "include": "#types" },
+    { "include": "#keywords" },
+    { "include": "#functions" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#doc-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.cpp", "patterns": [{ "include": "#todo" }] },
+    "doc-comment": { "begin": "/\\*\\*", "end": "\\*/", "name": "comment.block.documentation.cpp", "patterns": [{ "include": "#todo" }, { "include": "#doc-tags" }] },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.cpp", "patterns": [{ "include": "#todo" }] },
+    "todo": { "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.cpp" },
+    "doc-tags": { "match": "@(param|return|throws|see|deprecated)\\b", "captures": { "1": { "name": "keyword.other.documentation.cpp" } } },
+    "strings": { "patterns": [{ "include": "#double-string" }, { "include": "#character" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.cpp", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.cpp" }] },
+    "character": { "begin": "'", "end": "'", "name": "string.quoted.single.cpp", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.cpp" }] },
+    "preprocessor": { "match": "^\\s*#\\s*(include|define|if|ifdef|ifndef|elif|else|endif|pragma|undef|error|warning)\\b", "name": "meta.preprocessor.cpp", "captures": { "1": { "name": "keyword.control.directive.cpp" } } },
+    "numbers": { "match": "\\b0[xX][0-9A-Fa-f']+[uUlL]*\\b|\\b[0-9]+(?:\\.[0-9]*)?(?:[eE][+-]?[0-9]+)?[uUlLfF]*\\b", "name": "constant.numeric.cpp" },
+    "types": { "match": "\\b(bool|char|char8_t|char16_t|char32_t|double|float|int|long|short|signed|unsigned|void|wchar_t|size_t|std)\\b", "name": "storage.type.cpp" },
+    "keywords": { "match": "\\b(alignas|alignof|asm|auto|break|case|catch|class|concept|const|constexpr|consteval|constinit|continue|co_await|co_return|co_yield|decltype|default|delete|do|else|enum|explicit|export|extern|for|friend|goto|if|inline|mutable|namespace|new|noexcept|operator|private|protected|public|requires|return|sizeof|static|static_assert|struct|switch|template|this|throw|try|typedef|typename|union|using|virtual|volatile|while)\\b", "name": "keyword.control.cpp" },
+    "functions": { "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()", "name": "meta.function.cpp", "captures": { "1": { "name": "entity.name.function.cpp" } } },
+    "constants": { "match": "\\b(true|false|nullptr|NULL|[A-Z][A-Z0-9_]{2,})\\b", "name": "constant.language.cpp" }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "scopeName": "source.json",
+  "fileTypes": ["json", "jsonc"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#constants" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.json" },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.json" },
+    "strings": { "patterns": [{ "include": "#string-key" }, { "include": "#string-value" }] },
+    "string-key": { "match": "\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:)", "name": "string.quoted.double.key.json" },
+    "string-value": { "begin": "\"", "end": "\"", "name": "string.quoted.double.json", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.json" }] },
+    "numbers": { "match": "-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", "name": "constant.numeric.json" },
+    "constants": { "match": "\\b(true|false|null)\\b", "name": "constant.language.json" },
+    "punctuation": { "match": "[{}\\[\\],:]", "name": "punctuation.separator.json" }
+  }
+}

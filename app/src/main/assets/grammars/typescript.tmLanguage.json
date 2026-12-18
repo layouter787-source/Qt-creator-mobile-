@@ -1,0 +1,31 @@
+{
+  "scopeName": "source.ts",
+  "fileTypes": ["ts", "tsx", "mts", "cts"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#decorators" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.ts", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.ts" }] },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.ts" },
+    "strings": { "patterns": [{ "include": "#template-string" }, { "include": "#double-string" }, { "include": "#single-string" }] },
+    "template-string": { "begin": "`", "end": "`", "name": "string.template.ts", "patterns": [{ "match": "\\$\\{[^}]*\\}", "name": "variable.interpolation.ts" }, { "match": "\\\\.", "name": "constant.character.escape.ts" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.ts", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.ts" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.ts", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.ts" }] },
+    "decorators": { "match": "@[A-Za-z_$][A-Za-z0-9_$.]*", "name": "storage.annotation.ts" },
+    "declarations": { "match": "\\b(class|interface|type|enum|namespace)\\s+([A-Za-z_$][A-Za-z0-9_$]*)", "name": "meta.declaration.ts", "captures": { "1": { "name": "keyword.control.ts" }, "2": { "name": "entity.name.type.ts" } } },
+    "keywords": { "match": "\\b(abstract|as|asserts|async|await|break|case|catch|class|const|continue|debugger|declare|default|delete|do|else|export|extends|finally|for|from|function|get|if|implements|import|in|infer|instanceof|interface|is|keyof|let|module|namespace|new|of|private|protected|public|readonly|return| satisfies|set|static|switch|this|throw|try|type|typeof|var|void|while|with|yield)\\b", "name": "keyword.control.ts" },
+    "types": { "match": "\\b(any|bigint|boolean|never|number|object|string|symbol|unknown|void|Array|Date|Map|Promise|Record|Set|Partial|Readonly|Pick|Omit)\\b", "name": "storage.type.ts" },
+    "functions": { "match": "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "name": "meta.function.ts", "captures": { "1": { "name": "entity.name.function.ts" } } },
+    "numbers": { "match": "\\b0[xX][0-9A-Fa-f_]+|\\b0[bB][01_]+|\\b0[oO][0-7_]+|\\b[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?n?", "name": "constant.numeric.ts" },
+    "constants": { "match": "\\b(true|false|null|undefined|NaN|Infinity)\\b", "name": "constant.language.ts" }
+  }
+}

@@ -41,7 +41,7 @@ A expansão é guardada por projeto e por vista. O cabeçalho oferece atualizaç
 
 O CodeAssist permite criar ficheiros e diretórios no nó selecionado. O nome pode conter subpastas. Em raízes Java/Kotlin, disponibiliza modelos de classes/ficheiros e resolve o pacote a partir da pasta. Em `res/`, apresenta modelos de recursos XML e de imagem.
 
-**Adaptação no AMATCH STUDIO CODE:** a criação suporta caminhos aninhados e validação do destino dentro do projeto. Ficheiros `.java`, `.kt`, `.c`, `.cpp`, `.h/.hpp` e `.xml` recebem conteúdo inicial básico por extensão. Ainda faltam os modelos tipados de Java/Kotlin (interface, enum, data class, object), assistente de recursos Android, escolha de pacote intermédio e gestor de imagens de `res/`.
+**Adaptação no AMATCH STUDIO CODE:** a criação suporta caminhos aninhados e validação do destino dentro do projeto. Ficheiros `.java`, `.kt`, `.c`, `.cpp`, `.h/.hpp` e `.xml` recebem conteúdo inicial por extensão, com quebras de linha reais. O diff atual oferece classe/interface/enum Java, class/interface/enum/data class/object Kotlin e XML básico apenas em `src/<sourceSet>/res/layout` ou `res/values`. O criador valida projeto/modelo antes de criar e apaga o alvo se a escrita inicial falhar; aguarda validação de CI. Ainda faltam escolha de pacote intermédio, mais modelos de recursos Android (drawables, menus, navigation, strings e dimensões) e gestor de imagens de `res/`.
 
 ### Editor e painéis
 
@@ -189,7 +189,7 @@ A tipografia global do AMATCH STUDIO CODE passou a usar a escala verificada de `
 | Expandir/recolher tudo; ordenar por nome/tipo | Implementado |
 | Criar ficheiro/pasta com caminhos aninhados | Implementado |
 | Scaffolding básico por extensão | Implementado |
-| Modelos Java/Kotlin tipados e recursos Android | Pendente |
+| Modelos Java/Kotlin tipados e recursos Android | No diff atual, parcial: class/interface/enum Java; class/interface/enum/data class/object Kotlin; layout e values XML. Aguarda CI; sem seletor de pacote nem os restantes tipos de recurso |
 | Árvore semântica de módulos/source roots/facetas | Pendente; requer ampliar o modelo de projeto |
 | Mover/copiar/colar, importação/exportação e seleção múltipla na árvore | Pendente |
 | SDK e Toolchains atuais com estado/progresso/reintento | Implementado |
@@ -198,8 +198,14 @@ A tipografia global do AMATCH STUDIO CODE passou a usar a escala verificada de `
 | Painel Problems com navegação para ficheiro/linha | Pendente |
 | Painéis acopláveis e grupos de editor | Pendente |
 | Pesquisa no editor, substituição, linha atual, atalhos físicos | Implementado; a validar na compilação do commit atual |
-| Completar código | Parcial: sugestões locais por palavras-chave/identificadores do ficheiro; não é IntelliSense semântico |
+| Completar código | No diff atual, parcial: motor C++ local com palavras do documento, keywords e ranking fuzzy; consulta assíncrona, mas latência abaixo de 50 ms não foi demonstrada. Aguarda CI. Sem LSP, índice de projeto, documentação ou membros semânticos |
 | Análise semântica e ações de código | Pendente |
+
+### Estado do núcleo do editor no workspace de 17/12/2026
+
+O núcleo C++20 guarda o documento numa piece table e executa undo/redo, pesquisa literal, tokenização e sugestões locais. O undo/redo tem limites padrão por pilha de 4 Mi unidades UTF-16 e 10.000 transações; os testes host cobrem o descarte dos dois lados do histórico. O motor próprio de gramáticas JSON agora tem 19 assets locais para C, C++, Java, Kotlin, Python, CMake, Gradle Groovy, JSON, XML/HTML, YAML, TOML, Markdown, Properties/INI, Shell, Makefile, JavaScript, TypeScript, CSS/SCSS/Less e SQL, com `match`, `begin/end`, captures, repository/includes locais e cache de estados por linha. A seleção também reconhece `CMakeLists.txt`; `.h` permanece associado a C++ por ser ambíguo. A UI resolve scopes contra sete temas JSON com cores e estilos. O subconjunto de regex usa `std::regex` ECMAScript e não promete compatibilidade Oniguruma. O highlight ignora documentos acima de 350.000 unidades e as sugestões acima de 500.000 antes da cópia JNI; cada executor mantém no máximo um trabalho pendente além do trabalho em execução.
+
+Esta é uma fundação parcial: `EditText` ainda controla layout, desenho, seleção e IME e mantém uma cópia do texto. Os assets adicionados são regras compactas de highlighting e não parsers completos; várias construções avançadas e dialetos continuam fora do escopo. A tokenização ainda compara/snapshot o documento e remonta todos os intervalos a cada edição, mesmo quando reusa os estados/regex das linhas estáveis. Includes de outras gramáticas, lookbehind, end dinâmico, parser TextMate completo, renderer C++ próprio e resultados de CI/dispositivo ainda faltam. Não declarar paridade com VS Code.
 
 ### Dimensões da implementação recente do editor
 

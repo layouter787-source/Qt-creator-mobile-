@@ -1,0 +1,27 @@
+{
+  "scopeName": "source.css",
+  "fileTypes": ["css", "scss", "less"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#at-rules" },
+    { "include": "#variables" },
+    { "include": "#properties" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#selectors" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.css", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.css" }] },
+    "strings": { "patterns": [{ "include": "#double-string" }, { "include": "#single-string" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.css", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.css" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.css", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.css" }] },
+    "at-rules": { "match": "@[A-Za-z-]+", "name": "keyword.control.at-rule.css" },
+    "variables": { "match": "\\$[A-Za-z_-][A-Za-z0-9_-]*|--[A-Za-z_-][A-Za-z0-9_-]*", "name": "variable.other.css" },
+    "properties": { "match": "(?:^|[;{])\\s*([A-Za-z_-][A-Za-z0-9_-]*)(?=\\s*:)", "name": "meta.property-name.css", "captures": { "1": { "name": "support.type.property-name.css" } } },
+    "colors": { "match": "#[0-9A-Fa-f]{3,8}\\b", "name": "constant.other.color.css" },
+    "numbers": { "match": "[-+]?[0-9]+(?:\\.[0-9]+)?(?:px|em|rem|vh|vw|%|s|ms|deg)?\\b", "name": "constant.numeric.css" },
+    "selectors": { "match": "[.#][A-Za-z_-][A-Za-z0-9_-]*|:[A-Za-z-]+|::[A-Za-z-]+", "name": "entity.name.selector.css" }
+  }
+}

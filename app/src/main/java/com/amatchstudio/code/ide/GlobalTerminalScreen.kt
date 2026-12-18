@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,16 +77,8 @@ internal fun WorkspaceTerminalPanel(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = !agentMode,
-                onClick = { agentMode = false },
-                label = { Text("Terminal") },
-            )
-            FilterChip(
-                selected = agentMode,
-                onClick = { agentMode = true },
-                label = { Text("Agentes") },
-            )
+            TerminalCompactChip("Terminal", !agentMode, { agentMode = false })
+            TerminalCompactChip("Agentes", agentMode, { agentMode = true })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (agentMode) {

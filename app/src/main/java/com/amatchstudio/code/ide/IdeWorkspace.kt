@@ -88,7 +88,13 @@ private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, BUILD, TERMINAL }
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
     data class NewFolder(val parent: File) : TreeDialog
-    data class NewTypedFile(val parent: File, val extension: String, val title: String) : TreeDialog
+    data class NewTypedFile(
+        val parent: File,
+        val extension: String,
+        val title: String,
+        val templateKind: String = "",
+        val relativeDirectory: String = "",
+    ) : TreeDialog
     data class Rename(val file: File) : TreeDialog
     data class Delete(val file: File) : TreeDialog
     data class Transfer(val file: File, val copy: Boolean) : TreeDialog
@@ -711,12 +717,18 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 initial = "",
                 confirmLabel = "Criar",
                 location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent)}",
-                fieldLabel = "Nome",
-                helper = "A extensão ${current.extension} será adicionada automaticamente.",
+                fieldLabel = if (current.relativeDirectory.isBlank()) "Nome" else "Nome do recurso",
+                helper = "A extensão ${current.extension} será adicionada automaticamente. " +
+                    if (current.relativeDirectory.isBlank()) "" else "Será criado dentro de res/${current.relativeDirectory.removeSuffix("/")}/.",
                 onConfirm = { rawName ->
                     val clean = rawName.trim()
-                    val fileName = if (clean.endsWith(current.extension, ignoreCase = true)) clean else clean + current.extension
-                    viewModel.createFile(current.parent, fileName)
+                    if (clean.isBlank()) {
+                        "Introduz um nome para o arquivo."
+                    } else {
+                        val relativeName = current.relativeDirectory + clean
+                        val fileName = if (relativeName.endsWith(current.extension, ignoreCase = true)) relativeName else relativeName + current.extension
+                        viewModel.createFile(current.parent, fileName, current.templateKind)
+                    }
                 },
                 onDismiss = { dialog = null },
             )
@@ -1596,17 +1608,38 @@ private fun FileTreePanel(
                                     })
                                     if (insideJavaSourceRoot) {
                                         DropdownMenuItem(text = { Text("Nova classe Java") }, onClick = {
-                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Nova classe Java"))
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Nova classe Java", "class"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Nova interface Java") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Nova interface Java", "interface"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Novo enum Java") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".java", "Novo enum Java", "enum"))
                                         })
                                     }
                                     if (insideKotlinSourceRoot) {
-                                        DropdownMenuItem(text = { Text("Novo ficheiro Kotlin") }, onClick = {
-                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Novo ficheiro Kotlin"))
+                                        DropdownMenuItem(text = { Text("Nova classe Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Nova classe Kotlin", "class"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Nova data class Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Nova data class Kotlin", "data-class"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Novo object Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Novo object Kotlin", "object"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Nova interface Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Nova interface Kotlin", "interface"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Novo enum Kotlin") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".kt", "Novo enum Kotlin", "enum"))
                                         })
                                     }
-                                    if (entry.file.name.equals("res", ignoreCase = true)) {
-                                        DropdownMenuItem(text = { Text("Novo recurso XML") }, onClick = {
-                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".xml", "Novo recurso XML"))
+                                    if (isAndroidResourceDirectory(project, entry.file)) {
+                                        DropdownMenuItem(text = { Text("Novo layout XML") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".xml", "Novo layout XML", "xml-layout", "layout/"))
+                                        })
+                                        DropdownMenuItem(text = { Text("Novo XML de valores") }, onClick = {
+                                            menu = false; onDialog(TreeDialog.NewTypedFile(entry.file, ".xml", "Novo XML de valores", "xml-values", "values/"))
                                         })
                                     }
                                 } else {

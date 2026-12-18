@@ -1,7 +1,10 @@
 package com.amatchstudio.code.ai
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,6 +136,9 @@ fun AiChatScreen(
     var plusMenu by remember { mutableStateOf(false) }
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
+    var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
+    var sendAfterVoice by remember { mutableStateOf(false) }
+    var liveSpeechBase by remember { mutableStateOf("") }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -184,11 +191,55 @@ fun AiChatScreen(
             )
         }
     }
+    val startVoiceInput: () -> Unit = {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            Toast.makeText(context, "Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema.", Toast.LENGTH_LONG).show()
+        } else {
+            liveSpeechBase = input.trim()
+            sendAfterVoice = false
+            val session = LiveSpeechInput(
+                context = context,
+                onPartial = { partial ->
+                    input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
+                },
+                onResult = { finalText ->
+                    val recognized = listOf(liveSpeechBase, finalText.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                    liveSpeech?.close()
+                    liveSpeech = null
+                    input = recognized
+                    if (sendAfterVoice) {
+                        sendAfterVoice = false
+                        sendMessage(recognized)
+                    }
+                },
+                onError = { message ->
+                    liveSpeech?.close()
+                    liveSpeech = null
+                    sendAfterVoice = false
+                    if (message != "Não foi detetada fala.") Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                },
+            )
+            liveSpeech = session
+            runCatching { session.start("pt-PT") }.onFailure { error ->
+                session.close()
+                liveSpeech = null
+                Toast.makeText(context, "Não foi possível iniciar o ditado: ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceInput()
+        else Toast.makeText(context, "É necessária permissão de microfone para ditar texto.", Toast.LENGTH_SHORT).show()
+    }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
     LaunchedEffect(state.sending) {
         if (previousSendState && !state.sending) onWorkspaceChanged()
         previousSendState = state.sending
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { liveSpeech?.close() }
     }
 
     BackHandler(enabled = showHistory) { showHistory = false }
@@ -427,7 +478,11 @@ fun AiChatScreen(
                         decorationBox = { inner ->
                             Box {
                                 if (input.isEmpty()) {
-                                    Text("Mensagem", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                                    Text(
+                                        if (liveSpeech != null) "A ouvir…" else "Mensagem",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 15.sp,
+                                    )
                                 }
                                 inner()
                             }
@@ -435,18 +490,38 @@ fun AiChatScreen(
                     )
                     IconButton(
                         onClick = {
-                            if (state.sending) viewModel.stop() else submitInput()
+                            when {
+                                state.sending -> viewModel.stop()
+                                input.isNotBlank() && liveSpeech != null -> {
+                                    sendAfterVoice = true
+                                    liveSpeech?.stop()
+                                }
+                                input.isNotBlank() -> submitInput()
+                                liveSpeech != null -> liveSpeech?.stop()
+                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
+                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         },
                         enabled = state.sending || (state.pendingWrite == null && state.pendingTerminalCommand == null &&
-                            input.isNotBlank()),
+                            (input.isNotBlank() || state.providers.isNotEmpty())),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
-                            imageVector = if (state.sending) Icons.Default.Close else Icons.Default.Send,
-                            contentDescription = if (state.sending) "Parar geração" else "Enviar mensagem",
+                            when {
+                                state.sending -> Icons.Default.Close
+                                input.isNotBlank() -> Icons.Default.Send
+                                else -> IdeIcons.mic
+                            },
+                            contentDescription = when {
+                                state.sending -> "Parar geração"
+                                input.isNotBlank() -> "Enviar mensagem"
+                                liveSpeech != null -> "Ditado ativo"
+                                else -> "Ditado por voz"
+                            },
                             tint = when {
                                 state.sending -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.primary
+                                input.isNotBlank() -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                     }

@@ -1,0 +1,15 @@
+{
+  "id": "solarized",
+  "tokenColors": [
+    { "scope": ["keyword.control", "storage.modifier"], "settings": { "foreground": "#859900" } },
+    { "scope": ["storage.type", "entity.name.type", "entity.name.class"], "settings": { "foreground": "#268BD2" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#B58900" } },
+    { "scope": ["variable.parameter", "variable.interpolation"], "settings": { "foreground": "#839496" } },
+    { "scope": ["string"], "settings": { "foreground": "#2AA198" } },
+    { "scope": ["constant.numeric", "constant.language"], "settings": { "foreground": "#D33682" } },
+    { "scope": ["comment"], "settings": { "foreground": "#586E75", "fontStyle": "italic" } },
+    { "scope": ["keyword.other.todo", "keyword.other.documentation"], "settings": { "foreground": "#CB4B16", "fontStyle": "bold" } },
+    { "scope": ["entity.name.tag"], "settings": { "foreground": "#268BD2" } },
+    { "scope": ["entity.other.attribute-name"], "settings": { "foreground": "#93A1A1" } }
+  ]
+}

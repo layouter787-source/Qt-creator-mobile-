@@ -8,6 +8,7 @@ import android.text.Spannable
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
@@ -18,15 +19,16 @@ import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import java.util.ArrayDeque
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+private const val MAX_NATIVE_HIGHLIGHT_UNITS = 350_000
+private const val MAX_NATIVE_COMPLETION_UNITS = 500_000
 
 /**
- * Editor nativo do AMATCH STUDIO CODE. Usa o EditText do Android como motor de edição,
- * sem bibliotecas de editor externas. O documento, histórico, pesquisa e realce pertencem
- * ao próprio aplicativo.
+ * Interface Android própria do editor. O núcleo documental, undo/redo, pesquisa,
+ * tokenização e ranking de sugestões estão em C++20; EditText ainda fornece desenho e IME.
  */
 internal class NativeCodeEditorView(
     context: Context,
@@ -37,6 +39,7 @@ internal class NativeCodeEditorView(
     val code = CursorAwareEditText(context)
     private val gutter = TextView(context)
     private val status = TextView(context)
+    private lateinit var editorRow: LinearLayout
     val controller = NativeCodeEditorController(code, gutter, status, onChanged)
     private var appliedSettings: EditorSettings? = null
 
@@ -44,7 +47,7 @@ internal class NativeCodeEditorView(
         orientation = VERTICAL
         setBackgroundColor(0xFF1B1C1F.toInt())
 
-        val editorRow = LinearLayout(context).apply {
+        editorRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             setBackgroundColor(0xFF101727.toInt())
         }
@@ -129,6 +132,9 @@ internal class NativeCodeEditorView(
     fun applySettings(settings: EditorSettings) {
         if (appliedSettings == settings) return
         appliedSettings = settings
+        val theme = syntaxTheme(settings.syntaxThemeId)
+        setBackgroundColor(theme.background)
+        editorRow.setBackgroundColor(theme.gutterBackground)
         controller.applySettings(settings)
     }
 
@@ -165,18 +171,40 @@ internal class NativeCodeEditorController(
     private val status: TextView,
     private val onChanged: () -> Unit,
 ) : TextWatcher {
-    private val undo = ArrayDeque<String>()
-    private val redo = ArrayDeque<String>()
-    private val handler = Handler(Looper.getMainLooper())
-    private val syntaxExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "amatch-syntax-highlighter").apply { isDaemon = true }
+    private val documentHandle = NativeDocumentBridge.create().also {
+        check(it != 0L) { "Não foi possível criar o documento nativo." }
     }
-    private var syntaxJob: Future<*>? = null
-    private var syntaxGeneration = 0L
-    @Volatile private var disposed = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val syntaxExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(1),
+        { task -> Thread(task, "amatch-syntax").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
+    private val completionExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(1),
+        { task -> Thread(task, "amatch-completion").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
+    @Volatile private var syntaxGeneration = 0
+    @Volatile private var completionRequestKey = ""
+    private var completionCacheKey = ""
+    private var completionCache: List<String> = emptyList()
     private var pendingHighlight: Runnable? = null
     private var pendingBracketHighlight: Runnable? = null
-    private var before = ""
+    private var replacedText = ""
+    private var insertedText = ""
+    private var deletedCharacter: Char? = null
+    private var selectedTextBeforeChange = ""
+    private var linePrefixBeforeChange = ""
+    private var nextCharacterBeforeChange: Char? = null
     private var changeStart = 0
     private var replacedCount = 0
     private var insertedCount = 0
@@ -190,32 +218,73 @@ internal class NativeCodeEditorController(
     private var searchRegex = false
     private var searchWholeWord = false
     private var settings = EditorSettings()
+    private var theme: SyntaxThemePreset = syntaxTheme(settings.syntaxThemeId)
+    @Volatile private var disposed = false
+
+    init {
+        NativeSyntaxAssets.ensureLoaded(editText.context)
+    }
 
     val text: String get() = editText.text?.toString().orEmpty()
     val selectionStart: Int get() = editText.selectionStart.coerceAtLeast(0)
     val selectionEnd: Int get() = editText.selectionEnd.coerceAtLeast(0)
 
     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
-        before = s?.toString().orEmpty()
+        val source = s ?: ""
+        val safeStart = start.coerceIn(0, source.length)
+        val safeEnd = (start + count).coerceIn(safeStart, source.length)
+        replacedText = source.subSequence(safeStart, safeEnd).toString()
+        deletedCharacter = source.getOrNull(safeStart)
         beforeSelectionStart = selectionStart
         beforeSelectionEnd = selectionEnd
+        val selectedStart = minOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(0, source.length)
+        val selectedEnd = maxOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(selectedStart, source.length)
+        selectedTextBeforeChange = source.subSequence(selectedStart, selectedEnd).toString()
+        val lineStart = if (safeStart == 0) 0 else source.lastIndexOf('\n', safeStart - 1) + 1
+        linePrefixBeforeChange = source.subSequence(lineStart.coerceAtLeast(0), safeStart).toString()
+        nextCharacterBeforeChange = source.getOrNull(safeStart)
     }
 
     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
         changeStart = start
         replacedCount = before
         insertedCount = count
+        val source = s ?: ""
+        val safeStart = start.coerceIn(0, source.length)
+        val safeEnd = (start + count).coerceIn(safeStart, source.length)
+        insertedText = source.subSequence(safeStart, safeEnd).toString()
     }
 
     override fun afterTextChanged(editable: Editable?) {
         if (suppress || editable == null) return
-        val next = editable.toString()
-        if (next == before) return
-        pushBounded(undo, before)
-        redo.clear()
+        if (insertedText == replacedText) return
+        var transactionOpen = NativeDocumentBridge.beginTypingTransaction(documentHandle)
+        if (!transactionOpen) {
+            NativeDocumentBridge.reset(documentHandle, editable.toString())
+            transactionOpen = NativeDocumentBridge.beginTypingTransaction(documentHandle)
+        }
+        if (transactionOpen && !NativeDocumentBridge.replace(
+                documentHandle,
+                changeStart,
+                changeStart + replacedCount,
+                insertedText,
+            )
+        ) {
+            NativeDocumentBridge.cancelTransaction(documentHandle)
+            NativeDocumentBridge.reset(documentHandle, editable.toString())
+            transactionOpen = NativeDocumentBridge.beginTransaction(documentHandle)
+        }
         applyTypingAssist(editable)
+        if (transactionOpen) {
+            if (!NativeDocumentBridge.endTransaction(documentHandle)) {
+                NativeDocumentBridge.reset(documentHandle, editable.toString())
+            }
+        } else {
+            NativeDocumentBridge.reset(documentHandle, editable.toString())
+        }
         updateGutter()
         updateCursor(selectionStart)
+        invalidateCompletionCache()
         scheduleHighlight()
         onChanged()
     }
@@ -224,8 +293,8 @@ internal class NativeCodeEditorController(
         val index = changeStart.coerceIn(0, editable.length)
 
         // Backspace over an empty auto-pair removes both characters as one edit.
-        if (insertedCount == 0 && replacedCount == 1 && changeStart < before.length) {
-            val deleted = before[changeStart]
+        if (insertedCount == 0 && replacedCount == 1 && deletedCharacter != null) {
+            val deleted = deletedCharacter
             val partner = when (deleted) {
                 '(' -> ')'; '[' -> ']'; '{' -> '}'; '"' -> '"'; '\'' -> '\''
                 else -> null
@@ -233,7 +302,7 @@ internal class NativeCodeEditorController(
             if (partner != null && editable.getOrNull(index) == partner) {
                 suppress = true
                 try {
-                    editable.delete(index, index + 1)
+                    replaceSuppressed(editable, index, index + 1, "")
                     editText.setSelection(index)
                 } finally {
                     suppress = false
@@ -246,19 +315,17 @@ internal class NativeCodeEditorController(
         val typed = editable[index]
 
         // Wrap an existing selection instead of replacing it when an opener is typed.
-        val oldStart = minOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(0, before.length)
-        val oldEnd = maxOf(beforeSelectionStart, beforeSelectionEnd).coerceIn(oldStart, before.length)
-        if (replacedCount > 0 && oldEnd > oldStart) {
+        if (replacedCount > 0 && selectedTextBeforeChange.isNotEmpty()) {
+            val selectedText = selectedTextBeforeChange
             val pair = when (typed) {
                 '(' -> ")"; '[' -> "]"; '{' -> "}"; '"' -> 34.toChar().toString(); '\'' -> "'"
                 else -> null
             }
             if (pair != null) {
-                val selected = before.substring(oldStart, oldEnd)
                 suppress = true
                 try {
-                    editable.replace(index, index + 1, typed.toString() + selected + pair)
-                    editText.setSelection(index + 1, index + 1 + selected.length)
+                    replaceSuppressed(editable, index, index + 1, typed.toString() + selectedText + pair)
+                    editText.setSelection(index + 1, index + 1 + selectedText.length)
                 } finally {
                     suppress = false
                 }
@@ -271,7 +338,7 @@ internal class NativeCodeEditorController(
         if (replacedCount == 0 && typed in closingChars && editable.getOrNull(index + 1) == typed) {
             suppress = true
             try {
-                editable.delete(index, index + 1)
+                replaceSuppressed(editable, index, index + 1, "")
                 editText.setSelection((index + 1).coerceAtMost(editable.length))
             } finally {
                 suppress = false
@@ -291,7 +358,7 @@ internal class NativeCodeEditorController(
             if (closing != null && shouldPair && (typed !in setOf('"', '\'') || quoteAllowed)) {
                 suppress = true
                 try {
-                    editable.insert(index + 1, closing)
+                    replaceSuppressed(editable, index + 1, index + 1, closing)
                     editText.setSelection(index + 1)
                 } finally {
                     suppress = false
@@ -301,53 +368,46 @@ internal class NativeCodeEditorController(
         }
 
         if (typed == '\n') {
-            val lineStart = if (index <= 0) 0 else before.lastIndexOf('\n', (index - 1).coerceAtMost(before.lastIndex)) + 1
-            val linePrefix = before.substring(lineStart, index.coerceAtMost(before.length))
+            val linePrefix = linePrefixBeforeChange
             val baseIndent = linePrefix.takeWhile { it == ' ' || it == '\t' }
             val trimmed = linePrefix.trimEnd()
-            val nextLineStart = before.indexOf('\n', index).let { if (it < 0) before.length else it + 1 }
-            val nextLineEnd = before.indexOf('\n', nextLineStart).let { if (it < 0) before.length else it }
-            val nextLine = before.substring(nextLineStart, nextLineEnd)
-            val nextChar = before.getOrNull(index)
-            val unit = " ".repeat(settings.tabSize.coerceIn(1, 8))
-            val isCMake = CodeSyntaxEngine.languageId(fileName) == "cmake"
-            val insert: String
-            val cursorAdvance: Int
-
-            if (isCMake) {
-                insert = CodeSyntaxEngine.cmakeIndent(linePrefix, nextLine, baseIndent, settings.tabSize)
-                cursorAdvance = insert.length
-            } else {
-                val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
-                val matchingClose = (trimmed.endsWith("{") && nextChar == '}') ||
-                    (trimmed.endsWith("(") && nextChar == ')') ||
-                    (trimmed.endsWith("[") && nextChar == ']')
-                val innerIndent = if (opensBlock) baseIndent + unit else baseIndent
-                insert = if (matchingClose) innerIndent + "\n" + baseIndent
-                    else if (nextChar in setOf('}', ')', ']')) baseIndent else innerIndent
-                cursorAdvance = if (matchingClose) innerIndent.length else insert.length
-            }
-
+            val opensBlock = trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")
+            val nextChar = nextCharacterBeforeChange
+            val matchingClose = (trimmed.endsWith("{") && nextChar == '}') ||
+                (trimmed.endsWith("(") && nextChar == ')') ||
+                (trimmed.endsWith("[") && nextChar == ']')
+            val unit = " ".repeat(settings.tabSize)
+            val innerIndent = if (opensBlock) baseIndent + unit else baseIndent
+            val insert = if (matchingClose) innerIndent + "\n" + baseIndent
+                else if (nextChar in setOf('}', ')', ']')) baseIndent else innerIndent
             suppress = true
             try {
-                if (insert.isNotEmpty()) editable.insert(index + 1, insert)
-                editText.setSelection((index + 1 + cursorAdvance).coerceIn(0, editable.length))
+                if (insert.isNotEmpty()) replaceSuppressed(editable, index + 1, index + 1, insert)
+                val cursor = index + 1 + if (matchingClose) innerIndent.length else insert.length
+                editText.setSelection(cursor.coerceIn(0, editable.length))
             } finally {
                 suppress = false
             }
         }
     }
+
+    private fun replaceSuppressed(editable: Editable, start: Int, end: Int, inserted: String) {
+        editable.replace(start, end, inserted)
+        if (!NativeDocumentBridge.replace(documentHandle, start, end, inserted)) {
+            NativeDocumentBridge.reset(documentHandle, editable.toString())
+        }
+    }
     fun load(name: String, value: String) {
         fileName = name
+        check(NativeDocumentBridge.reset(documentHandle, value)) { "Não foi possível carregar o documento nativo." }
+        invalidateCompletionCache()
         suppress = true
         try {
             editText.setText(value)
             editText.setSelection(0)
-            undo.clear()
-            redo.clear()
             updateGutter()
             updateCursor(0)
-            applyHighlight()
+            scheduleHighlight()
         } finally {
             suppress = false
         }
@@ -356,15 +416,18 @@ internal class NativeCodeEditorController(
     fun setText(value: String) {
         val old = text
         if (old == value) return
-        pushBounded(undo, old)
-        redo.clear()
+        val recorded = NativeDocumentBridge.beginTransaction(documentHandle) &&
+            NativeDocumentBridge.replace(documentHandle, 0, old.length, value) &&
+            NativeDocumentBridge.endTransaction(documentHandle)
+        if (!recorded) NativeDocumentBridge.reset(documentHandle, value)
+        invalidateCompletionCache()
         suppress = true
         try {
             editText.setText(value)
             editText.setSelection(value.length)
             updateGutter()
             updateCursor(value.length)
-            applyHighlight()
+            scheduleHighlight()
         } finally {
             suppress = false
         }
@@ -380,39 +443,32 @@ internal class NativeCodeEditorController(
     }
 
     fun undo() {
-        if (undo.isEmpty()) return
-        val previous = undo.removeLast()
-        pushBounded(redo, text)
-        restore(previous)
+        if (!NativeDocumentBridge.undo(documentHandle)) return
+        restoreFromNative()
     }
 
     fun redo() {
-        if (redo.isEmpty()) return
-        val next = redo.removeLast()
-        pushBounded(undo, text)
-        restore(next)
+        if (!NativeDocumentBridge.redo(documentHandle)) return
+        restoreFromNative()
     }
 
-    fun canUndo(): Boolean = undo.isNotEmpty()
-    fun canRedo(): Boolean = redo.isNotEmpty()
+    fun canUndo(): Boolean = NativeDocumentBridge.canUndo(documentHandle)
+    fun canRedo(): Boolean = NativeDocumentBridge.canRedo(documentHandle)
 
-    private fun restore(value: String) {
+    private fun restoreFromNative() {
+        val value = NativeDocumentBridge.snapshot(documentHandle) ?: return
+        invalidateCompletionCache()
         suppress = true
         try {
             editText.setText(value)
             editText.setSelection(value.length)
             updateGutter()
             updateCursor(value.length)
-            applyHighlight()
+            scheduleHighlight()
         } finally {
             suppress = false
         }
         onChanged()
-    }
-
-    private fun pushBounded(stack: ArrayDeque<String>, value: String) {
-        if (stack.size >= 100) stack.removeFirst()
-        stack.addLast(value)
     }
 
     fun find(query: String, ignoreCase: Boolean = true, regex: Boolean = false, wholeWord: Boolean = false) {
@@ -522,31 +578,58 @@ internal class NativeCodeEditorController(
     }
 
     fun completionSuggestions(limit: Int = 18): List<String> {
-        val source = text
-        if (source.length > 500_000) return emptyList()
-        val cursor = selectionStart.coerceIn(0, source.length)
+        if (disposed) return emptyList()
+        val editable = editText.text ?: return emptyList()
+        if (editable.length > MAX_NATIVE_COMPLETION_UNITS) {
+            invalidateCompletionCache()
+            return emptyList()
+        }
+        val cursor = selectionStart.coerceIn(0, editable.length)
         var prefixStart = cursor
         while (prefixStart > 0) {
-            val c = source[prefixStart - 1]
-            if (!(c.isLetterOrDigit() || c == '_')) break
+            val c = editable[prefixStart - 1]
+            if (!(c.isLetterOrDigit() || c == '_' || c == '$')) break
             prefixStart--
         }
-        if (prefixStart == cursor) return emptyList()
-        val prefix = source.substring(prefixStart, cursor)
-        if (prefix.length < 2) return emptyList()
-        val words = LinkedHashSet<String>()
-        words.addAll(CodeSyntaxEngine.completionWords(fileName))
-        val identifiers = Regex("[A-Za-z_][A-Za-z0-9_]*")
-        identifiers.findAll(source).take(20_000).forEach { match ->
-            val word = match.value
-            if (word != prefix && word.startsWith(prefix, ignoreCase = true)) words.add(word)
+        if (prefixStart == cursor) {
+            invalidateCompletionCache()
+            return emptyList()
         }
-        return words.asSequence()
-            .filter { it != prefix && it.startsWith(prefix, ignoreCase = true) }
-            .distinctBy { it.lowercase() }
-            .sortedWith(compareBy<String>({ !it.startsWith(prefix) }, { it.length }, { it.lowercase() }))
-            .take(limit.coerceIn(1, 50))
-            .toList()
+        val prefix = editable.subSequence(prefixStart, cursor).toString()
+        if (prefix.length < 2) {
+            invalidateCompletionCache()
+            return emptyList()
+        }
+        val revision = NativeDocumentBridge.revision(documentHandle)
+        val requestKey = "$revision:$cursor:$prefix:$fileName:${limit.coerceIn(1, 50)}"
+        if (completionCacheKey == requestKey) return completionCache
+        if (completionRequestKey != requestKey) {
+            completionRequestKey = requestKey
+            completionExecutor.execute {
+                if (disposed || completionRequestKey != requestKey) return@execute
+                val results = runCatching {
+                    NativeDocumentBridge.complete(documentHandle, fileName, cursor, prefix, limit.coerceIn(1, 50))
+                        ?.toList().orEmpty()
+                }.getOrDefault(emptyList())
+                handler.post {
+                    if (!disposed && completionRequestKey == requestKey &&
+                        NativeDocumentBridge.revision(documentHandle) == revision
+                    ) {
+                        completionCacheKey = requestKey
+                        completionCache = results
+                        completionRequestKey = ""
+                        onChanged()
+                    }
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun invalidateCompletionCache() {
+        completionRequestKey = ""
+        completionCacheKey = ""
+        completionCache = emptyList()
     }
 
     fun applyCompletion(completion: String) {
@@ -561,6 +644,7 @@ internal class NativeCodeEditorController(
         }
         editText.text?.replace(prefixStart, selectionEnd, completion)
         editText.setSelection((prefixStart + completion.length).coerceIn(0, text.length))
+        NativeDocumentBridge.noteCompletion(completion)
     }
 
     fun stopFind() {
@@ -589,9 +673,19 @@ internal class NativeCodeEditorController(
         return start to end
     }
 
-    private fun languageLineComment(): String = CodeSyntaxEngine.lineComment(fileName)
+    private fun languageLineComment(): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "py", "sh", "bash", "yaml", "yml", "toml", "properties", "ini", "conf", "cmake", "pro" -> "#"
+        else -> "//"
+    }
 
-    private fun blockCommentMarkers(): Pair<String, String> = CodeSyntaxEngine.blockComments(fileName)
+    private fun blockCommentMarkers(): Pair<String, String> = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "xml", "html", "htm", "svg", "vue", "svelte" -> "<!--" to "-->"
+        "sql", "kt", "kts", "java", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
+        "js", "jsx", "ts", "tsx", "mjs", "cjs", "css", "scss", "sass", "less", "gradle",
+        "groovy", "go", "rs", "swift", "cs", "csharp", "php", "dart", "scala", "php3",
+        "php4", "php5", "php7", "php8", "vue", "svelte" -> "/*" to "*/"
+        else -> "" to ""
+    }
 
     fun insertTab() = insert(" ".repeat(settings.tabSize))
 
@@ -636,10 +730,6 @@ internal class NativeCodeEditorController(
         val (start, end) = selectedLineRange(source)
         if (start >= end) return
         val marker = languageLineComment()
-        if (marker.isEmpty()) {
-            if (blockCommentMarkers().first.isNotEmpty()) toggleBlockComment()
-            return
-        }
         val original = source.substring(start, end)
         val lines = original.split('\n')
         val nonBlank = lines.filter { it.isNotBlank() }
@@ -681,8 +771,7 @@ internal class NativeCodeEditorController(
         val selectionHigh = maxOf(selectionStart, selectionEnd)
         val markers = blockCommentMarkers()
         if (markers.first.isEmpty()) {
-            val lineMarker = languageLineComment()
-            if (lineMarker.isNotEmpty()) toggleLineComment()
+            toggleLineComment()
             return
         }
         val start: Int
@@ -819,19 +908,29 @@ internal class NativeCodeEditorController(
 
     fun applySettings(value: EditorSettings) {
         settings = value
+        theme = syntaxTheme(value.syntaxThemeId)
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
+        editText.setTextColor(theme.foreground)
+        editText.setHintTextColor(theme.muted)
+        editText.setBackgroundColor(theme.background)
+        editText.background = ColorDrawable(theme.background)
         editText.setHorizontallyScrolling(!value.wordWrap)
         editText.isHorizontalScrollBarEnabled = !value.wordWrap
         editText.isVerticalScrollBarEnabled = true
         gutter.visibility = if (value.lineNumbers) View.VISIBLE else View.GONE
         gutter.setTextSize(TypedValue.COMPLEX_UNIT_SP, value.fontSizeSp)
+        gutter.setTextColor(theme.muted)
+        gutter.setBackgroundColor(theme.gutterBackground)
         gutter.setLineSpacing(editText.lineSpacingExtra, editText.lineSpacingMultiplier)
+        status.setTextColor(theme.muted)
+        status.setBackgroundColor(theme.statusBackground)
         editText.setPadding(
             editText.paddingLeft,
             editText.paddingTop,
             editText.paddingRight,
             editText.paddingBottom,
         )
+        updateCursor(selectionStart)
         scheduleHighlight()
     }
 
@@ -864,15 +963,31 @@ internal class NativeCodeEditorController(
         editable.getSpans(0, editable.length, NativeCurrentLineSpan::class.java).forEach(editable::removeSpan)
         val end = source.indexOf('\n', lineStart).let { if (it < 0) source.length else it }
         if (end > lineStart) {
-            editable.setSpan(NativeCurrentLineSpan(0x0BFFFFFF), lineStart, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            editable.setSpan(NativeCurrentLineSpan(theme.currentLine), lineStart, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
     private fun scheduleHighlight() {
-        // Interrompe o lexer anterior assim que o utilizador edita, não apenas após o debounce.
-        syntaxGeneration++
-        syntaxJob?.cancel(true)
         pendingHighlight?.let(handler::removeCallbacks)
-        val task = Runnable { applyHighlight() }
+        val generation = ++syntaxGeneration
+        val editable = editText.text ?: return
+        if (!settings.syntaxHighlight || editable.length > MAX_NATIVE_HIGHLIGHT_UNITS) {
+            clearSyntax(editable)
+            pendingHighlight = null
+            return
+        }
+        val task = Runnable {
+            if (disposed || generation != syntaxGeneration ||
+                (editText.text?.length ?: 0) > MAX_NATIVE_HIGHLIGHT_UNITS
+            ) return@Runnable
+            syntaxExecutor.execute {
+                if (disposed || generation != syntaxGeneration) return@execute
+                val tokens = runCatching { NativeDocumentBridge.tokenize(documentHandle, fileName) }
+                    .getOrNull() ?: NativeTokenBatch(IntArray(0), emptyArray())
+                handler.post {
+                    if (!disposed && generation == syntaxGeneration) applySyntaxTokens(tokens)
+                }
+            }
+        }
         pendingHighlight = task
         handler.postDelayed(task, 90L)
     }
@@ -888,36 +1003,43 @@ internal class NativeCodeEditorController(
         handler.postDelayed(task, 35L)
     }
 
-    private fun applyHighlight() {
-        if (disposed) return
-        val snapshot = text
-        if (!settings.syntaxHighlight || snapshot.length > 750_000) {
-            syntaxGeneration++
-            syntaxJob?.cancel(true)
-            clearSyntax(editText.text ?: return)
+    private fun applySyntaxTokens(batch: NativeTokenBatch) {
+        val editable = editText.text ?: return
+        if (!settings.syntaxHighlight || editable.length > MAX_NATIVE_HIGHLIGHT_UNITS) {
+            clearSyntax(editable)
             return
         }
-        val generation = ++syntaxGeneration
-        val targetFile = fileName
-        syntaxJob?.cancel(true)
-        syntaxJob = syntaxExecutor.submit {
-            val tokens = CodeSyntaxEngine.tokenize(targetFile, snapshot)
-            handler.post {
-                if (disposed || generation != syntaxGeneration || targetFile != fileName || snapshot != text) {
-                    return@post
+        clearSyntax(editable)
+        val source = editable.toString()
+        val colors = theme
+        val tokens = batch.tokens
+        var index = 0
+        while (index + 3 < tokens.size) {
+            val start = tokens[index]
+            val end = tokens[index + 1]
+            val scope = batch.scopes.getOrNull(tokens[index + 3]).orEmpty()
+            val style = syntaxTokenStyle(colors, tokens[index + 2], scope)
+            val tokenColor = style.foreground
+            if (start >= 0 && end <= source.length && start < end) {
+                if (tokenColor != null) color(editable, start, end, tokenColor)
+                val fontStyle = when {
+                    "bold" in style.fontStyle && "italic" in style.fontStyle -> android.graphics.Typeface.BOLD_ITALIC
+                    "bold" in style.fontStyle -> android.graphics.Typeface.BOLD
+                    "italic" in style.fontStyle -> android.graphics.Typeface.ITALIC
+                    else -> android.graphics.Typeface.NORMAL
                 }
-                val editable = editText.text ?: return@post
-                clearSyntax(editable)
-                tokens.forEach { token ->
-                    color(editable, token.start, token.end, syntaxColor(token.kind))
+                if (fontStyle != android.graphics.Typeface.NORMAL) {
+                    editable.setSpan(NativeSyntaxStyleSpan(fontStyle), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                highlightMatchingBracket(editable, snapshot, selectionStart)
             }
+            index += 4
         }
+        highlightMatchingBracket(editable, source, selectionStart)
     }
 
     private fun clearSyntax(editable: Editable) {
         editable.getSpans(0, editable.length, NativeSyntaxSpan::class.java).forEach(editable::removeSpan)
+        editable.getSpans(0, editable.length, NativeSyntaxStyleSpan::class.java).forEach(editable::removeSpan)
         editable.getSpans(0, editable.length, NativeBracketSpan::class.java).forEach(editable::removeSpan)
     }
 
@@ -948,8 +1070,8 @@ internal class NativeCodeEditorController(
             if (source[p] == ch) depth++
             if (source[p] == target) depth--
             if (depth == 0) {
-                editable.setSpan(NativeBracketSpan(0xFF314B62.toInt()), index, index + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                editable.setSpan(NativeBracketSpan(0xFF314B62.toInt()), p, p + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                editable.setSpan(NativeBracketSpan(theme.bracket), index, index + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                editable.setSpan(NativeBracketSpan(theme.bracket), p, p + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 return
             }
             p += direction
@@ -957,30 +1079,104 @@ internal class NativeCodeEditorController(
     }
 
     fun dispose() {
+        if (disposed) return
         disposed = true
-        syntaxGeneration++
-        syntaxJob?.cancel(true)
-        syntaxJob = null
         pendingHighlight?.let(handler::removeCallbacks)
         pendingBracketHighlight?.let(handler::removeCallbacks)
         pendingHighlight = null
         pendingBracketHighlight = null
+        syntaxGeneration++
         syntaxExecutor.shutdownNow()
+        completionExecutor.shutdownNow()
+        completionRequestKey = ""
+        completionCacheKey = ""
+        completionCache = emptyList()
+        NativeDocumentBridge.close(documentHandle)
     }
 
-    private fun languageLabel(name: String): String = when (CodeSyntaxEngine.languageId(name)) {
-        "cpp" -> "C/C++"
-        "csharp" -> "C#"
-        "markup" -> "HTML/XML"
-        "javascript" -> "JAVASCRIPT"
-        "typescript" -> "TYPESCRIPT"
-        "objective-c" -> "OBJECTIVE-C"
-        "plain" -> "TEXTO"
-        else -> CodeSyntaxEngine.languageId(name).uppercase()
+    private fun isLineCommentStart(source: String, index: Int, extension: String): Boolean =
+        source.startsWith("//", index) ||
+            (extension in setOf(
+                "py", "pyi", "sh", "bash", "zsh", "fish", "yaml", "yml", "toml", "pro",
+                "properties", "cmake", "rb", "r", "pl", "pm", "ex", "exs", "make", "mk",
+                "dockerfile", "conf", "ini", "tf", "hcl",
+            ) && source[index] == '#') ||
+            (extension in setOf("sql", "lua", "hs", "haskell") && source.startsWith("--", index))
+
+    private fun keywordsFor(extension: String): Set<String> = when (extension) {
+        "kt", "kts" -> KOTLIN_KEYWORDS
+        "java" -> JAVA_KEYWORDS
+        "c", "h" -> C_KEYWORDS
+        "cpp", "cc", "cxx", "hpp", "hh", "hxx" -> CPP_KEYWORDS
+        "json", "jsonc" -> setOf("true", "false", "null")
+        "xml", "html", "htm", "svg", "vue", "svelte" -> setOf(
+            "xmlns", "android", "tools", "manifest", "application", "activity", "uses-sdk", "uses-permission",
+            "html", "head", "body", "title", "meta", "link", "script", "style", "div", "span", "main",
+            "section", "article", "header", "footer", "nav", "button", "input", "form", "label", "table",
+            "thead", "tbody", "tr", "td", "th", "ul", "ol", "li", "a", "img", "p", "h1", "h2", "h3",
+        )
+        "gradle" -> KOTLIN_KEYWORDS
+        "cmake" -> CMAKE_ARGUMENTS
+        "js", "jsx", "mjs", "cjs" -> JAVASCRIPT_KEYWORDS
+        "ts", "tsx", "mts", "cts" -> TYPESCRIPT_KEYWORDS
+        "py", "pyi" -> PYTHON_KEYWORDS
+        "rs" -> RUST_KEYWORDS
+        "go" -> GO_KEYWORDS
+        "swift" -> SWIFT_KEYWORDS
+        "cs", "csharp" -> CSHARP_KEYWORDS
+        "php", "php3", "php4", "php5", "php7", "php8" -> PHP_KEYWORDS
+        "rb", "rake", "gemspec" -> RUBY_KEYWORDS
+        "dart" -> DART_KEYWORDS
+        "sql" -> SQL_KEYWORDS
+        "lua" -> LUA_KEYWORDS
+        "sh", "bash", "zsh", "fish" -> SHELL_KEYWORDS
+        "yaml", "yml" -> setOf("true", "false", "null", "yes", "no", "on", "off")
+        "toml", "ini", "properties" -> setOf("true", "false", "null")
+        "css", "scss", "sass", "less" -> setOf(
+            "important", "inherit", "initial", "unset", "revert", "none", "auto", "block", "inline",
+            "flex", "grid", "absolute", "relative", "fixed", "sticky", "solid", "transparent",
+        )
+        "dockerfile" -> setOf("FROM", "RUN", "CMD", "ENTRYPOINT", "COPY", "ADD", "WORKDIR", "ENV", "ARG", "USER", "EXPOSE", "VOLUME", "LABEL", "HEALTHCHECK", "SHELL", "STOPSIGNAL", "ONBUILD")
+        else -> emptySet()
+    }
+
+    private fun languageLabel(name: String): String {
+        if (name.equals("CMakeLists.txt", ignoreCase = true)) return "CMAKE"
+        return when (name.substringAfterLast('.', "").lowercase()) {
+        "kt", "kts" -> "KOTLIN"
+        "java" -> "JAVA"
+        "c" -> "C"
+        "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C/C++"
+        "xml", "html", "htm", "svg" -> "HTML/XML"
+        "json", "jsonc" -> "JSON"
+        "gradle" -> "GRADLE"
+        "yaml", "yml" -> "YAML"
+        "cmake" -> "CMAKE"
+        "js", "jsx", "mjs", "cjs" -> "JAVASCRIPT"
+        "ts", "tsx", "mts", "cts" -> "TYPESCRIPT"
+        "py", "pyi" -> "PYTHON"
+        "rs" -> "RUST"
+        "go" -> "GO"
+        "swift" -> "SWIFT"
+        "cs", "csharp" -> "C#"
+        "php", "php3", "php4", "php5", "php7", "php8" -> "PHP"
+        "rb", "rake", "gemspec" -> "RUBY"
+        "dart" -> "DART"
+        "sql" -> "SQL"
+        "lua" -> "LUA"
+        "sh", "bash", "zsh", "fish" -> "SHELL"
+        "css", "scss", "sass", "less" -> "CSS"
+        "toml" -> "TOML"
+        "dockerfile" -> "DOCKER"
+        else -> "TEXTO"
+        }
     }
 
     fun findMatchCount(): Int {
         if (searchQuery.isEmpty()) return 0
+        if (!searchRegex && !searchIgnoreCase && !searchWholeWord) {
+            return NativeDocumentBridge.findAll(documentHandle, searchQuery, true).size
+        }
         val source = text
         return runCatching {
             if (searchRegex) {
@@ -1017,6 +1213,15 @@ internal class NativeCodeEditorController(
         wholeWord: Boolean = false,
     ): IntRange? {
         if (query.isEmpty()) return null
+        if (!regex && !ignoreCase && !wholeWord) {
+            val matches = NativeDocumentBridge.findAll(documentHandle, query, true)
+            val start = if (forward) {
+                matches.firstOrNull { it >= from }
+            } else {
+                matches.lastOrNull { it <= from }
+            } ?: return null
+            return start until (start + query.length)
+        }
         return try {
             if (regex) {
                 val pattern = Regex(query, if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet())
@@ -1043,40 +1248,146 @@ internal class NativeCodeEditorController(
         }
     }
 
-}
-
-internal object SyntaxPalette {
-    val keyword = 0xFFC6A0F6.toInt()
-    val string = 0xFFA6E3A1.toInt()
-    val comment = 0xFF7F8B9F.toInt()
-    val number = 0xFFF2CD83.toInt()
-    val type = 0xFF89B4FA.toInt()
-    val annotation = 0xFFF5A9B8.toInt()
-    val literal = 0xFF89DCEB.toInt()
-    val function = 0xFF8BD5CA.toInt()
-    val property = 0xFF94E2D5.toInt()
-    val attribute = 0xFFF9E2AF.toInt()
-    val tag = 0xFF89B4FA.toInt()
-    val macro = 0xFFCBA6F7.toInt()
-    val operator = 0xFFCDD6F4.toInt()
-}
-
-internal fun syntaxColor(kind: CodeTokenKind): Int = when (kind) {
-    CodeTokenKind.KEYWORD -> SyntaxPalette.keyword
-    CodeTokenKind.STRING -> SyntaxPalette.string
-    CodeTokenKind.COMMENT -> SyntaxPalette.comment
-    CodeTokenKind.NUMBER -> SyntaxPalette.number
-    CodeTokenKind.TYPE -> SyntaxPalette.type
-    CodeTokenKind.FUNCTION -> SyntaxPalette.function
-    CodeTokenKind.ANNOTATION -> SyntaxPalette.annotation
-    CodeTokenKind.LITERAL -> SyntaxPalette.literal
-    CodeTokenKind.PROPERTY -> SyntaxPalette.property
-    CodeTokenKind.ATTRIBUTE -> SyntaxPalette.attribute
-    CodeTokenKind.TAG -> SyntaxPalette.tag
-    CodeTokenKind.MACRO -> SyntaxPalette.macro
-    CodeTokenKind.OPERATOR -> SyntaxPalette.operator
+    companion object {
+        private val KOTLIN_KEYWORDS = setOf(
+            "abstract", "actual", "annotation", "as", "break", "by", "catch", "class", "companion", "const",
+            "constructor", "continue", "data", "do", "else", "enum", "expect", "external", "false", "field",
+            "file", "final", "finally", "for", "fun", "if", "import", "in", "infix", "init", "inline", "inner",
+            "interface", "internal", "is", "lateinit", "noinline", "object", "open", "operator", "out", "override",
+            "package", "private", "protected", "public", "reified", "return", "sealed", "suspend", "tailrec",
+            "this", "throw", "try", "typealias", "val", "var", "vararg", "when", "while",
+        )
+        private val JAVA_KEYWORDS = setOf(
+            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+            "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
+            "for", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new",
+            "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super",
+            "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile",
+        )
+        private val C_KEYWORDS = setOf(
+            "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+            "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
+            "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+            "volatile", "while", "_Bool",
+        )
+        private val CMAKE_COMMANDS = setOf(
+            "add_compile_definitions", "add_compile_options", "add_custom_command", "add_custom_target",
+            "add_definitions", "add_dependencies", "add_executable", "add_library", "add_subdirectory",
+            "add_test", "aux_source_directory", "cmake_minimum_required", "configure_file", "enable_language",
+            "enable_testing", "execute_process", "export", "file", "find_file", "find_library", "find_package",
+            "find_path", "find_program", "get_cmake_property", "get_directory_property", "get_filename_component",
+            "get_property", "get_target_property", "include", "include_directories", "install", "link_directories",
+            "list", "macro", "message", "option", "project", "return", "separate_arguments", "set", "set_property",
+            "set_target_properties", "source_group", "string", "target_compile_definitions", "target_compile_features",
+            "target_compile_options", "target_include_directories", "target_link_directories", "target_link_libraries",
+            "target_link_options", "target_sources", "unset", "while", "if", "elseif", "else", "endif", "foreach",
+            "endforeach", "function", "endfunction", "block", "endblock",
+        )
+        private val CMAKE_ARGUMENTS = setOf(
+            "PUBLIC", "PRIVATE", "INTERFACE", "SHARED", "STATIC", "MODULE", "OBJECT", "EXECUTABLE",
+            "IMPORTED", "ALIAS", "EXCLUDE_FROM_ALL", "SYSTEM", "BEFORE", "AFTER", "APPEND", "APPEND_STRING",
+            "PREPEND", "PREPEND_STRING", "CACHE", "FORCE", "BOOL", "STRING", "PATH", "FILEPATH",
+            "ON", "OFF", "TRUE", "FALSE", "YES", "NO", "IGNORE", "NOTFOUND", "C", "CXX",
+            "REQUIRED", "QUIET", "CONFIG", "COMPONENTS", "OPTIONAL", "FATAL_ERROR", "SEND_ERROR",
+            "WARNING", "AUTHOR_WARNING", "STATUS", "VERBOSE", "DEBUG", "TRACE",
+        )
+        private val CPP_KEYWORDS = C_KEYWORDS + setOf(
+            "alignas", "alignof", "and", "asm", "bool", "catch", "class", "constexpr", "delete", "dynamic_cast",
+            "explicit", "false", "friend", "mutable", "namespace", "new", "noexcept", "nullptr", "operator",
+            "private", "protected", "public", "reinterpret_cast", "static_cast", "template", "this", "throw",
+            "true", "try", "typename", "using", "virtual", "wchar_t",
+        )
+        private val JAVASCRIPT_KEYWORDS = setOf(
+            "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+            "delete", "do", "else", "export", "extends", "false", "finally", "for", "from", "function", "if",
+            "import", "in", "instanceof", "let", "new", "null", "of", "return", "static", "super", "switch",
+            "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield",
+        )
+        private val TYPESCRIPT_KEYWORDS = JAVASCRIPT_KEYWORDS + setOf(
+            "abstract", "any", "as", "asserts", "bigint", "boolean", "declare", "enum", "implements",
+            "interface", "keyof", "module", "namespace", "never", "number", "object", "private", "protected",
+            "public", "readonly", "require", "satisfies", "string", "symbol", "type", "unknown", "unique",
+        )
+        private val PYTHON_KEYWORDS = setOf(
+            "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
+            "else", "except", "False", "finally", "for", "from", "global", "if", "import", "in", "is",
+            "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True", "try", "while",
+            "with", "yield", "match", "case",
+        )
+        private val RUST_KEYWORDS = setOf(
+            "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+            "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+            "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
+            "use", "where", "while",
+        )
+        private val GO_KEYWORDS = setOf(
+            "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for",
+            "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select",
+            "struct", "switch", "type", "var", "true", "false", "nil", "iota",
+        )
+        private val SWIFT_KEYWORDS = setOf(
+            "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init",
+            "inout", "internal", "let", "open", "operator", "private", "protocol", "public", "rethrows",
+            "static", "struct", "subscript", "typealias", "var", "break", "case", "continue", "default",
+            "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return", "throw",
+            "switch", "where", "while", "as", "catch", "false", "is", "nil", "super", "self", "Self", "true",
+            "try", "throws",
+        )
+        private val CSHARP_KEYWORDS = setOf(
+            "abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch", "char",
+            "checked", "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
+            "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach",
+            "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+            "new", "null", "object", "operator", "out", "override", "params", "private", "protected", "public",
+            "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string",
+            "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe",
+            "ushort", "using", "var", "virtual", "void", "volatile", "while",
+        )
+        private val PHP_KEYWORDS = setOf(
+            "abstract", "and", "array", "as", "break", "callable", "case", "catch", "class", "clone", "const",
+            "continue", "declare", "default", "die", "do", "echo", "else", "elseif", "empty", "endfor",
+            "endforeach", "endif", "endswitch", "endwhile", "eval", "exit", "extends", "false", "final",
+            "finally", "for", "foreach", "function", "global", "if", "implements", "include", "include_once",
+            "instanceof", "interface", "isset", "list", "namespace", "new", "null", "or", "print", "private",
+            "protected", "public", "require", "require_once", "return", "static", "switch", "throw", "trait",
+            "true", "try", "unset", "use", "var", "while", "yield",
+        )
+        private val RUBY_KEYWORDS = setOf(
+            "alias", "and", "begin", "BEGIN", "break", "case", "class", "def", "defined", "do", "else", "elsif",
+            "end", "END", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
+            "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until", "when",
+            "while", "yield",
+        )
+        private val DART_KEYWORDS = setOf(
+            "abstract", "as", "assert", "async", "await", "break", "case", "catch", "class", "const", "continue",
+            "covariant", "default", "deferred", "do", "dynamic", "else", "enum", "export", "extends", "extension",
+            "external", "factory", "false", "final", "finally", "for", "Function", "get", "hide", "if", "implements",
+            "import", "in", "interface", "is", "late", "library", "mixin", "new", "null", "on", "operator", "part",
+            "required", "rethrow", "return", "sealed", "set", "show", "static", "super", "switch", "sync", "this",
+            "throw", "true", "try", "typedef", "var", "void", "while", "with", "yield",
+        )
+        private val SQL_KEYWORDS = setOf(
+            "add", "all", "alter", "and", "as", "asc", "between", "by", "case", "cast", "check", "column",
+            "commit", "constraint", "create", "cross", "current_date", "database", "default", "delete", "desc",
+            "distinct", "drop", "else", "end", "except", "exists", "foreign", "from", "full", "group", "having",
+            "if", "in", "index", "inner", "insert", "intersect", "into", "is", "join", "key", "left", "like",
+            "limit", "not", "null", "offset", "on", "or", "order", "outer", "primary", "references", "right",
+            "rollback", "select", "set", "table", "then", "true", "union", "unique", "update", "using", "values",
+            "view", "when", "where",
+        )
+        private val LUA_KEYWORDS = setOf(
+            "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+            "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
+        )
+        private val SHELL_KEYWORDS = setOf(
+            "case", "coproc", "do", "done", "elif", "else", "esac", "export", "fi", "for", "function", "if",
+            "in", "local", "readonly", "return", "select", "set", "shift", "then", "time", "trap", "typeset",
+            "until", "unset", "wait", "while",
+        )
+    }
 }
 
 private class NativeSyntaxSpan(color: Int) : ForegroundColorSpan(color)
+private class NativeSyntaxStyleSpan(style: Int) : StyleSpan(style)
 private class NativeBracketSpan(color: Int) : BackgroundColorSpan(color)
 private class NativeCurrentLineSpan(color: Int) : BackgroundColorSpan(color)

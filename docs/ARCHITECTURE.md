@@ -23,14 +23,15 @@ nao e falha do processo - e o processo funcionando.
 
 ## Principio de UX (importante)
 
-O unico trabalho que o usuario tem em qualquer setup de toolchain e ESPERAR.
-O setup obrigatorio (`startCppSetup`) encadeia CINCO downloads internos -
-clang + dependencias (Termux), sysroot (NDK oficial), JDK, e as ferramentas
-de packaging (aapt2 + build-tools + platform) - tudo como um UNICO fluxo
-silencioso. O setup opcional do Kotlin baixa kotlinc, o plugin Compose e um conjunto curado
-de bibliotecas Compose/Material3. Isso nao e um resolvedor Maven completo e o
-pipeline ainda nao mescla recursos Android dessas bibliotecas. A UI mostra o
-progresso de cada setup; URLs e versoes sao mantidas no codigo.
+O setup de compiladores instala clang + dependencias Termux, JDK e ferramentas
+de packaging num fluxo unico. O NDK oficial completo (cerca de 700 MB) e
+baixado fora do app pelo usuario; o app localiza/importa o ZIP e extrai apenas
+o sysroot necessario. O pacote pequeno `ndk-sysroot` do Termux fornece runtimes
+do clang e nao substitui o NDK oficial. O setup opcional do Kotlin extrai o
+compilador CLI 2.5.0 que o build inclui no APK; o plugin Compose e as bibliotecas
+Android Compose/Material3 selecionadas continuam a ser descarregados. O asset
+oficial tem 87,3 MB antes do empacotamento e o tamanho final do APK ainda precisa
+de ser confirmado na CI. A UI mostra o progresso; URLs e versoes ficam no codigo.
 
 ## Limites do pipeline atual
 
@@ -38,28 +39,17 @@ O motor executa compiladores locais e produz APKs simples para um target por pro
 
 ## Terminal integrado
 
-O painel Terminal e uma consola de comandos do projeto que executa cada linha com
-`/system/bin/sh -c`, usando a pasta do projeto como diretório inicial. A saída
-de stdout/stderr é apresentada enquanto o processo corre; o diretório de trabalho
-é recuperado entre comandos. Há interrupção de processo e sugestões simples de
-comandos/nomes de ficheiros.
-
-Limites intencionais da primeira implementação:
-- Não é ainda um emulador PTY/TTY completo; aplicações de ecrã inteiro como
-  editores de terminal e ferramentas que dependem de um terminal real não são
-  suportadas.
-- Cada comando é executado num processo shell separado. O diretório atual é
-  preservado, mas variáveis/exportações, aliases, funções e outros estados de
-  shell não persistem entre comandos.
-- O ambiente herda o PATH do processo Android; as toolchains privadas do IDE
-  ainda não são automaticamente acrescentadas ao PATH da consola.
-- O shell corre com o UID e as permissões da aplicação Android. Não é root nem
-  tem acesso irrestrito aos dados de outras aplicações.
+`TerminalShellSession` mantem um shell interativo sobre o PTY nativo em C++
+(`pty_core.cpp`), com emulador ConnectBot, sessoes por workspace,
+redimensionamento, sinais e clipboard. Filas limitadas com contrapressao evitam
+prender a thread da UI durante E/S volumosa. O shell usa o UID e as permissoes
+da aplicacao Android; nao e root. O `PATH` herda o ambiente do app e nao inclui
+automaticamente todas as toolchains privadas do IDE.
 
 ## Modulos
 
 1. UI/Editor (:app) - Jetpack Compose.
-2. Editor nativo (`NativeCodeEditor`): realce lexical com cores e suporte aos grupos Kotlin/Java, C/C++, JavaScript/TypeScript, Python, Rust, Go, Swift, C#, PHP, Ruby, Dart, SQL, Lua, Shell, XML/HTML, JSON, YAML, TOML, CSS e CMake. A conclusao atual e local (palavras-chave + identificadores do ficheiro); LSP, resolucao de tipos e diagnosticos semanticos ainda nao estao integrados.
+2. Editor (`NativeCodeEditor`): `EditText` ainda apresenta e recebe edições, enquanto `document_core.cpp` guarda o documento UTF-16 numa piece table de implicit treap, com transações undo/redo e busca literal exata. O histórico limita cada pilha a 4 Mi unidades UTF-16 de payload e 10.000 transações por padrão; `setHistoryLimits` permite ajustar os valores e zero significa ilimitado. O tokenizador lexical, completions e engine de gramáticas ficam em C++20; as chamadas rodam em executores Kotlin separados e usam JNI. `grammar_engine.cpp` carrega 19 gramáticas JSON locais para C, C++, Java, Kotlin, Python, CMake, Gradle Groovy, JSON, XML/HTML, YAML, TOML, Markdown, Properties/INI, Shell, Makefile, JavaScript, TypeScript, CSS/SCSS/Less e SQL; reconhece nomes especiais como `CMakeLists.txt` e mantém estado de escopo por linha para reutilizar linhas sem alterações após a estabilização. São regras de highlighting comuns, não parsers completos; `.h` usa C++ por ser ambíguo. O subconjunto inclui `match`, `begin/end`, captures e includes de `#repository`/`$self`, com `std::regex` ECMAScript; não inclui Oniguruma, includes de outros scopes, substitutions ou paridade total TextMate. Sete temas JSON associam seletores de scope a cores/estilos e são usados também na prévia de código. O processamento ainda tira snapshot e reconstrói os intervalos do documento inteiro, e por isso não representa uma atualização total incremental por edição. O highlight ignora documentos acima de 350.000 unidades e as sugestões acima de 500.000 antes de criar snapshots JNI; cada fila tem no máximo um trabalho pendente. Layout, renderização, seleção e IME continuam no `EditText`; não há renderer nativo nem garantia de desempenho em arquivos grandes. O limite documental é 64 Mi unidades UTF-16.
 3. Toolchains nativas on-device (dentro de :build-engine) - binarios reais rodando no ARM64 do aparelho.
 4. Build Engine (:build-engine) - `BuildPlanner` + `BuildPipeline` orquestrando tudo fim-a-fim.
 5. Packaging (dentro de :build-engine) - aapt2, D8, apksigner.
@@ -109,13 +99,16 @@ A CI agora compila e executa testes C++ no host antes da build Android. Os módu
   `FilteredZipExtractor.buildToolsJarsOnly()`.
 - **android.jar (RESOLVIDO E LIGADO)**: `AndroidRepositoryResolver.resolvePlatformUrl(34)`
   + `FilteredZipExtractor.platformAndroidJarOnly()`.
-- **kotlinc + Compose + Material3 (RESOLVIDO E LIGADO)**: distribuicao
-  oficial JetBrains (`kotlinc`) via `GitHubReleaseResolver`, MAIS o plugin
-  compilador do Compose e as bibliotecas `androidx.compose.*`/`material3`
-  baixadas via `MavenArtifactDownloader` (Google Maven / Maven Central - o
-  mesmo repositorio que o Gradle usa), extraindo `classes.jar` de cada
-  `.aar` com `AarClassesJarExtractor`. Versoes reais confirmadas: Kotlin
-  2.4.0, Compose runtime/ui/foundation 1.12.0, Material3 1.4.0.
+- **kotlinc + Compose + Material3 (ligacao em validação)**: o diff atual gera
+  no build o ZIP oficial JetBrains do compilador CLI Kotlin 2.5.0 e verifica o
+  SHA-256 antes de o empacotar no APK; `KotlinInstaller` extrai o asset em vez
+  de descarregar novamente o ZIP. Plugin Compose e um conjunto selecionado de
+  artefactos Android continuam a vir via `MavenArtifactDownloader`.
+  As coordenadas seguem o BOM `2025.12.01`: Kotlin 2.5.0, UI/runtime/foundation
+  1.10.0, icones Android 1.7.8 e Material3 1.4.0. Um marcador do BOM invalida
+  toolchains Compose anteriores. A lista continua curada, sem resolucao
+  transitiva completa nem merge dos recursos Android no pipeline. Build/CI e
+  tamanho final do APK ainda nao foram confirmados para o asset embutido.
   `KotlinTaskExecutor` passa `JAVA_HOME` via `EnvironmentProcessRunner`
   (o script oficial `kotlinc` exige isso no ambiente, nao aceita como
   argumento).
@@ -131,8 +124,8 @@ resolvedor transitivo de verdade existir.
 
 ## Decisao: distribuicao do toolchain (CONFIRMADA)
 
-- **Setup obrigatorio (`startCppSetup`)**: clang+dependencias, sysroot, JDK e ferramentas de packaging - sequencia silenciosa, sem perguntar nada.
-- **Kotlin (`startKotlinSetup`, opcional)**: kotlinc, plugin Compose e conjunto curado de bibliotecas; sem suporte geral a dependencias transitivas e recursos Android.
+- **Setup obrigatorio (`startCppSetup`)**: clang+dependencias Termux, JDK e ferramentas de packaging. O NDK oficial e obtido fora do app e importado na tela propria.
+- **Kotlin (`startKotlinSetup`, opcional)**: extrai o compilador CLI empacotado no APK, depois descarrega o plugin Compose e o conjunto curado de bibliotecas; sem suporte geral a dependencias transitivas e recursos Android. A extração/empacotamento deste diff aguarda CI.
 - Cada linguagem/ferramenta e extraida no seu proprio subdiretorio (`toolchain/cpp`, `toolchain/java`, `toolchain/kotlin`, `toolchain/packaging`).
 
 ## Estado atual
@@ -144,7 +137,8 @@ resolvedor transitivo de verdade existir.
 - [x] `BuildPipeline`: orquestrador fim-a-fim, para na primeira falha.
 - [x] Resolvedores dinamicos reais: `GitHubReleaseResolver`, `TermuxPackageIndexResolver` (+ `AptIndexParser`), `AndroidRepositoryResolver`, `MavenArtifactDownloader`.
 - [x] Formatos de arquivo: `ZipArchiveExtractor`, `FilteredZipExtractor`, `TarXzExtractor`, `TarGzExtractor`, `DebPackageExtractor`, `DirectoryFlattener`, `AarClassesJarExtractor`, `ArchiveExtractors.forUrl`.
-- [x] `PackagingToolsInstaller`, `JdkInstaller`, `KotlinInstaller` (com bibliotecas Compose/Material3 curadas) implementados, testados, e ligados em `ToolchainViewModel`.
+- [x] `PackagingToolsInstaller`, `JdkInstaller`, `KotlinInstaller` (bibliotecas Compose/Material3 curadas e alinhadas ao BOM do app) ligados em `ToolchainViewModel`; regressao de versoes coberta na CI.
+- [x] Fundacao documental C++20 ligada ao editor por JNI, com testes host adicionados ao workflow e teste instrumentado Android; resultados precisam ser confirmados na CI.
 - [x] Cadeia de C/C++ + JDK + packaging + Kotlin/Compose/Material3, com os bugs de integracao corrigidos, ligada no `:app`.
 - [x] UI de setup 100% automatica (C/C++ obrigatorio) + popup opcional (Kotlin) + `HomeScreen`.
 - [ ] Keystore de RELEASE nao existe - decisao do usuario, o app nao pode gerar isso sozinho com seguranca.

@@ -36,18 +36,21 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-// Compila e executa, no host Linux, os testes do nucleo C++ do terminal (PTY) em app/src/main/cpp.
-// O nucleo nao depende de JNI, entao roda aqui e cobre: ida-e-volta de dados, codigo de saida, falha
-// de exec reportada, fechamento rapido e backpressure com retomada da escrita parcial.
-// O helper e compilado no mesmo diretorio do teste antes da execucao.
-// Fica ligado a ':build-engine:test' para a CI existente o executar sem mudar o workflow.
+// Compila e executa, no host Linux, testes dos nucleos C++ PTY e documental em app/src/main/cpp.
+// Os modelos nao dependem de JNI; a tarefa cobre transporte/backpressure, edicoes UTF-16,
+// transacoes, undo/redo e pesquisa, e fica ligada a ':build-engine:test' na CI existente.
 // Sem g++ ou fora do Linux a tarefa e simplesmente ignorada.
 val ptyCoreHostTest by tasks.registering(Exec::class) {
     group = "verification"
     description = "Compila e roda os testes do nucleo C++ do PTY no host Linux."
     val cppDir = rootProject.file("app/src/main/cpp")
     val outputDir = layout.buildDirectory.dir("pty-host-test").get().asFile
-    inputs.files(fileTree(cppDir) { include("pty_core.h", "pty_core.cpp", "pty_core_test.cpp", "pty_stall_child.cpp") })
+    inputs.files(fileTree(cppDir) {
+        include(
+            "pty_core.h", "pty_core.cpp", "pty_core_test.cpp", "pty_stall_child.cpp",
+            "document_core.h", "document_core.cpp", "document_core_test.cpp",
+        )
+    })
     outputs.dir(outputDir)
     workingDir = cppDir
     commandLine(
@@ -55,8 +58,10 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
         "set -euo pipefail; mkdir -p '${outputDir.absolutePath}'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_core.cpp pty_core_test.cpp -o '${outputDir.absolutePath}/pty_core_test'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_stall_child.cpp -o '${outputDir.absolutePath}/pty_stall_child'; " +
+            "g++ -std=c++20 -O1 -Wall -Wextra -Werror -pthread document_core.cpp document_core_test.cpp -o '${outputDir.absolutePath}/document_core_test'; " +
             "test -x '${outputDir.absolutePath}/pty_stall_child'; " +
-            "timeout 180 '${outputDir.absolutePath}/pty_core_test'",
+            "timeout 180 '${outputDir.absolutePath}/pty_core_test'; " +
+            "timeout 30 '${outputDir.absolutePath}/document_core_test'",
     )
     onlyIf {
         System.getProperty("os.name").lowercase().contains("linux") &&

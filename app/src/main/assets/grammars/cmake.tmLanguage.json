@@ -1,0 +1,22 @@
+{
+  "scopeName": "source.cmake",
+  "fileTypes": ["cmake", "cmakelists.txt"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#variables" },
+    { "include": "#keywords" },
+    { "include": "#commands" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "#", "end": "$", "name": "comment.line.number-sign.cmake", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.cmake" }] },
+    "strings": { "patterns": [{ "include": "#quoted-string" }] },
+    "quoted-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.cmake", "patterns": [{ "include": "#variables" }, { "match": "\\\\.", "name": "constant.character.escape.cmake" }] },
+    "variables": { "match": "\\$\\{[^}]+\\}|\\$ENV\\{[^}]+\\}|\\$<[^>]+>", "name": "variable.other.cmake" },
+    "keywords": { "match": "\\b(if|IF|If|elseif|ELSEIF|ElseIf|else|ELSE|Else|endif|ENDIF|EndIf|foreach|FOREACH|ForEach|endforeach|ENDFOREACH|EndForEach|while|WHILE|While|endwhile|ENDWHILE|EndWhile|function|FUNCTION|Function|endfunction|ENDFUNCTION|EndFunction|macro|MACRO|Macro|endmacro|ENDMACRO|EndMacro|return|RETURN|Return|break|BREAK|Break|continue|CONTINUE|Continue|include|INCLUDE|Include|project|PROJECT|Project|cmake_minimum_required|CMAKE_MINIMUM_REQUIRED)\\b", "name": "keyword.control.cmake" },
+    "commands": { "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()", "name": "meta.function-call.cmake", "captures": { "1": { "name": "support.function.cmake" } } },
+    "constants": { "match": "\\b(ON|on|Off|OFF|off|TRUE|True|true|FALSE|False|false|YES|Yes|yes|NO|No|no|IGNORE|Ignore|ignore|NOTFOUND|NotFound|notfound)\\b", "name": "constant.language.cmake" }
+  }
+}

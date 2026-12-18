@@ -1,0 +1,20 @@
+{
+  "scopeName": "source.properties",
+  "fileTypes": ["properties", "ini", "cfg", "conf", "env"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#sections" },
+    { "include": "#keys" },
+    { "include": "#values" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#hash-comment" }, { "include": "#bang-comment" }] },
+    "hash-comment": { "begin": "^\\s*#", "end": "$", "name": "comment.line.number-sign.properties", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.properties" }] },
+    "bang-comment": { "begin": "^\\s*!", "end": "$", "name": "comment.line.exclamation.properties" },
+    "sections": { "match": "^\\s*\\[(?:[^\\]\\n]+)\\]", "name": "entity.name.section.properties" },
+    "keys": { "match": "^\\s*([^:=\\s]+)(?=\\s*[:=])", "name": "meta.mapping.properties", "captures": { "1": { "name": "entity.name.tag.properties" } } },
+    "values": { "match": "(?:^|[=:])\\s*([^\\r\\n]+)", "name": "meta.value.properties", "captures": { "1": { "name": "string.unquoted.value.properties" } } },
+    "punctuation": { "match": "[:=]", "name": "punctuation.separator.key-value.properties" }
+  }
+}

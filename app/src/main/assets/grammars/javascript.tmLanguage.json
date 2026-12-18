@@ -1,0 +1,27 @@
+{
+  "scopeName": "source.js",
+  "fileTypes": ["js", "jsx", "mjs", "cjs"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.js", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.js" }] },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.js" },
+    "strings": { "patterns": [{ "include": "#template-string" }, { "include": "#double-string" }, { "include": "#single-string" }] },
+    "template-string": { "begin": "`", "end": "`", "name": "string.template.js", "patterns": [{ "match": "\\$\\{[^}]*\\}", "name": "variable.interpolation.js" }, { "match": "\\\\.", "name": "constant.character.escape.js" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.js", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.js" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.js", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.js" }] },
+    "keywords": { "match": "\\b(as|async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|finally|for|from|function|get|if|import|in|instanceof|let|new|of|return|set|static|super|switch|this|throw|try|typeof|var|void|while|with|yield)\\b", "name": "keyword.control.js" },
+    "types": { "match": "\\b(Array|BigInt|Boolean|Date|Error|Function|Map|Number|Object|Promise|RegExp|Set|String|Symbol|WeakMap|WeakSet)\\b", "name": "support.type.js" },
+    "functions": { "match": "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "name": "meta.function.js", "captures": { "1": { "name": "entity.name.function.js" } } },
+    "numbers": { "match": "\\b0[xX][0-9A-Fa-f_]+|\\b0[bB][01_]+|\\b0[oO][0-7_]+|\\b[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?n?", "name": "constant.numeric.js" },
+    "constants": { "match": "\\b(true|false|null|undefined|NaN|Infinity)\\b", "name": "constant.language.js" }
+  }
+}

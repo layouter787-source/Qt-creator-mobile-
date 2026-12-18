@@ -173,7 +173,44 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
 
 @Composable
 fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -> EditorSettings) -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val previewSource = "fun greet(name: String) = \"Hello, \$name\" // TODO: customize"
+    val previewCode = remember(context, settings.syntaxThemeId) {
+        nativeSyntaxHighlightedCode(context, "kotlin", previewSource, settings.syntaxThemeId)
+    }
+    val previewTheme = syntaxTheme(settings.syntaxThemeId)
     ScreenScaffold("Editor", onBack) {
+        SectionTitle("Tema de sintaxe")
+        SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SyntaxThemePresets.forEach { preset ->
+                        FilterChip(
+                            selected = settings.syntaxThemeId == preset.id,
+                            onClick = { onChange { it.copy(syntaxThemeId = preset.id) } },
+                            label = { Text(preset.name) },
+                        )
+                    }
+                }
+                Text("A paleta muda imediatamente no editor. O realce atual usa categorias lexicais; temas por escopos TextMate ainda estão em desenvolvimento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SectionTitle("Prévia do código")
+        SettingsGroup {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                color = Color(previewTheme.background),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text(
+                    text = previewCode,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(12.dp),
+                    color = Color(previewTheme.foreground),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                )
+            }
+        }
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column {
@@ -276,7 +313,7 @@ fun AboutScreen(onBack: () -> Unit) {
         SectionTitle("Editor e componentes")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("• Editor próprio AMATCH STUDIO CODE, baseado no componente nativo EditText e no tokenizador local.")
+                Text("• Editor próprio AMATCH STUDIO CODE: documento, histórico, tokenizer e sugestões locais em C++20; EditText ainda fornece a entrada e o desenho do texto.")
                 Text("• ConnectBot termlib e libvterm para emulação do terminal.")
                 Text("• Clang, AAPT2, OpenJDK e Kotlin — toolchains instaladas separadamente no armazenamento privado da app.")
                 Text("• D8, apksigner e android.jar para compilar e empacotar projetos Android.")

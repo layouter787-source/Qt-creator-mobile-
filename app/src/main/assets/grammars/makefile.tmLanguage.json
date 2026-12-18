@@ -1,0 +1,25 @@
+{
+  "scopeName": "source.makefile",
+  "fileTypes": ["makefile", "gnumakefile", "mk", "mak"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#directives" },
+    { "include": "#variables" },
+    { "include": "#targets" },
+    { "include": "#functions" },
+    { "include": "#automatic" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "#", "end": "$", "name": "comment.line.number-sign.makefile", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.makefile" }] },
+    "strings": { "patterns": [{ "include": "#double-string" }, { "include": "#single-string" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.makefile" },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.makefile" },
+    "directives": { "match": "^\\s*(include|sinclude|-include|export|unexport|override|define|endef|ifeq|ifneq|ifdef|ifndef|else|endif)\\b", "name": "keyword.control.makefile", "captures": { "1": { "name": "keyword.control.makefile" } } },
+    "variables": { "match": "\\$\\([A-Za-z_][A-Za-z0-9_.-]*\\)|\\$\\{[^}]+\\}|\\$[A-Za-z@<?^+*%]", "name": "variable.other.makefile" },
+    "targets": { "match": "^([^:=#\\s][^:=#]*)(?=\\s*:)", "name": "meta.target.makefile", "captures": { "1": { "name": "entity.name.function.target.makefile" } } },
+    "functions": { "match": "\\$\\((shell|wildcard|patsubst|subst|strip|findstring|filter|sort|word|words|firstword|lastword|dir|notdir|suffix|basename|addprefix|addsuffix|join|realpath|abspath|if|or|and|foreach|call|value|eval|origin|flavor|info|warning|error)\\b", "name": "support.function.makefile" },
+    "automatic": { "match": "\\$[@%<^+?*]", "name": "variable.language.makefile" }
+  }
+}

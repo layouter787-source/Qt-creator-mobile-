@@ -1,0 +1,29 @@
+{
+  "scopeName": "source.python",
+  "fileTypes": ["py", "pyw"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#decorators" },
+    { "include": "#definitions" },
+    { "include": "#keywords" },
+    { "include": "#builtins" },
+    { "include": "#numbers" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "#", "end": "$", "name": "comment.line.number-sign.python", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.python" }] },
+    "strings": { "patterns": [{ "include": "#triple-double" }, { "include": "#triple-single" }, { "include": "#double-string" }, { "include": "#single-string" }] },
+    "triple-double": { "begin": "[rRuUbBfF]{0,2}\"\"\"", "end": "\"\"\"", "name": "string.quoted.triple.double.python", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.python" }] },
+    "triple-single": { "begin": "[rRuUbBfF]{0,2}'''", "end": "'''", "name": "string.quoted.triple.single.python", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.python" }] },
+    "double-string": { "begin": "[rRuUbBfF]{0,2}\"", "end": "\"", "name": "string.quoted.double.python", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.python" }] },
+    "single-string": { "begin": "[rRuUbBfF]{0,2}'", "end": "'", "name": "string.quoted.single.python", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.python" }] },
+    "decorators": { "match": "@[A-Za-z_][A-Za-z0-9_.]*", "name": "storage.type.decorator.python" },
+    "definitions": { "match": "\\b(class|def)\\s+([A-Za-z_][A-Za-z0-9_]*)", "name": "meta.function.python", "captures": { "1": { "name": "keyword.control.python" }, "2": { "name": "entity.name.function.python" } } },
+    "keywords": { "match": "\\b(and|as|assert|async|await|break|case|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|match|nonlocal|not|or|pass|raise|return|try|while|with|yield)\\b", "name": "keyword.control.python" },
+    "builtins": { "match": "\\b(abs|all|any|bool|dict|enumerate|float|int|len|list|map|max|min|open|print|range|set|sorted|str|sum|tuple|type|zip|Exception|ValueError|NoneType)\\b", "name": "support.function.builtin.python" },
+    "numbers": { "match": "\\b0[xX][0-9A-Fa-f_]+|\\b0[bB][01_]+|\\b0[oO][0-7_]+|\\b[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?[jJ]?", "name": "constant.numeric.python" },
+    "constants": { "match": "\\b(True|False|None|NotImplemented|Ellipsis)\\b", "name": "constant.language.python" }
+  }
+}

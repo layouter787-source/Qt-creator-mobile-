@@ -1,6 +1,12 @@
 package com.amatchstudio.code.aiclient
 
 import org.json.JSONObject
+import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -97,6 +103,53 @@ class AiClientTest {
         assertTrue(error.message!!.contains("401"))
         assertTrue(error.message!!.contains("Incorrect API key"))
         assertTrue(error.message!!.contains("chave"))
+    }
+
+    @Test
+    fun `java transport disconnects a blocked stream when cancelled`() {
+        val server = ServerSocket(0)
+        val responseStarted = CountDownLatch(1)
+        val acceptedSocket = AtomicReference<java.net.Socket?>()
+        val serverThread = Thread {
+            runCatching {
+                val socket = server.accept()
+                acceptedSocket.set(socket)
+                val reader = socket.getInputStream().bufferedReader()
+                while (reader.readLine()?.isNotEmpty() == true) Unit
+                socket.getOutputStream().apply {
+                    write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".toByteArray())
+                    flush()
+                }
+                responseStarted.countDown()
+                Thread.sleep(5_000)
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        val stopped = AtomicBoolean(false)
+
+        try {
+            val result = executor.submit<HttpResult> {
+                JavaHttpTransport(connectTimeoutMs = 1_000, readTimeoutMs = 10_000).send(
+                    method = "GET",
+                    url = "http://127.0.0.1:${server.localPort}/stream",
+                    headers = emptyMap(),
+                    body = null,
+                    onLine = {},
+                    shouldStop = { stopped.get() },
+                )
+            }
+            assertTrue(responseStarted.await(2, TimeUnit.SECONDS))
+            stopped.set(true)
+            assertEquals(499, result.get(2, TimeUnit.SECONDS).status)
+        } finally {
+            acceptedSocket.getAndSet(null)?.close()
+            server.close()
+            serverThread.interrupt()
+            executor.shutdownNow()
+        }
     }
 
     @Test

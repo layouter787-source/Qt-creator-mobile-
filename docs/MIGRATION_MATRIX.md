@@ -5,26 +5,28 @@ com teste, depois de revisado. Esta matriz cobre só `build-engine/.../buildengi
 
 > Metodologia e limite: a comparação de arquivos foi feita listando as duas branches e, nos itens
 > marcados "lido", abrindo o código. Itens marcados "não lido" só indicam que o arquivo mudou (diferença
-> de tamanho); **não foram revisados**. Nada foi executado em aparelho; a validação é a CI do push.
+> de tamanho); **não foram revisados**. Nada foi executado em aparelho. A CI do estado atual não foi
+> observada; nesta sessão não houve build/teste local nem push.
 
-### Revisão posterior no commit `0c6b667`
+### Revisão estática posterior no workspace `b7010aa` (17/12/2026)
 
 A tabela acima preserva o retrato histórico da migração. Na revisão posterior deste branch, os seguintes
 estados foram confirmados diretamente no código:
 
-- `TermuxToolchainInstaller` interrompe antes do download quando `DependencyClosure.unresolved` não está vazio; `TermuxToolchainInstallerTest` cobre o caso.
-- Kotlin usa `CachingToolchainProvisioner` e manifesto com ficheiros obrigatórios e versão `2.5.0`; isto verifica presença/identidade local, mas não autentica o ZIP remoto por hash.
+- `TermuxToolchainInstaller` interrompe antes de descarregar quando `DependencyClosure.unresolved` não está vazio; há teste unitário, ainda sem resultado de CI deste workspace.
+- Quando o índice APT fornece `Size` e/ou `SHA256`, o `.deb` é conferido antes da extração. Se o repositório omitir esses campos, não há uma verificação independente equivalente.
+- Kotlin usa `CachingToolchainProvisioner`, ficheiros obrigatórios e manifesto SHA-256. O diff atual também adiciona o ZIP oficial do compilador Kotlin 2.5.0 como asset gerado no build, com checksum fixo; o instalador passa a extraí-lo localmente. Plugin Compose e bibliotecas continuam a ser descarregados. Essa alteração ainda aguarda CI e inspeção do APK.
 - `NdkRuntimeLibrariesInstaller` verifica `libunwind.a` e `libatomic.a` depois de instalar `ndk-sysroot`. A própria implementação regista que a entrega desses ficheiros pelo repositório Termux ainda precisa de validação em aparelho.
 - O NDK oficial completo continua a ser obtido fora do app; o app importa somente o sysroot escolhido pelo utilizador. Não é o mesmo pacote `ndk-sysroot` do repositório Termux.
 
-Continuam pendentes a autenticação do download do JDK, a instalação transacional de todos os toolchains e a validação física dos runtimes/artefactos Android. CI verde não elimina essas limitações.
+Continuam pendentes uma transação única para ativar toolchains, validação física dos runtimes/artefactos Android e confirmação do tamanho real do APK. O JDK usa pacotes Termux e a validação de integridade depende dos campos SHA/tamanho presentes no índice. CI verde não elimina as limitações de aparelho.
 
 ## Arquivos novos na branch codex
 
 | Arquivo | Estado | Decisão |
 |---|---|---|
-| `NdkRuntimeLibrariesInstaller.kt` | não lido | Revisar; útil para runtime C++ no APK (sysroot ≠ runtime). |
-| `ToolchainRequirements.kt` | não lido | Revisar; provável base da matriz de dependências por projeto. |
+| `NdkRuntimeLibrariesInstaller.kt` | lido | Verifica `libunwind.a`/`libatomic.a`; falta confirmar a entrega física pelo pacote Termux no aparelho. |
+| `ToolchainRequirements.kt` | ausente neste checkout | Não há arquivo para rever; não inferir que exista uma matriz de requisitos por projeto. |
 
 ## Arquivos alterados (tamanho main → codex)
 
@@ -61,11 +63,11 @@ ProjectBuilder, BundledKotlinInstaller), `ai-client/`, `project-model/`, workflo
 
 | # | Lacuna | Estado |
 |---|---|---|
-| 1 | `CachingToolchainProvisioner` só checava `exists()` | **Tratado.** Manifesto SHA-256 por ferramenta (`.install-manifest-<toolId>`), ligado em `ToolchainViewModel.runStep` para clang, jdk, aapt2 e android-jar (`4663a506`). Registra o hash só do binário principal; versão fica "nao registrada". Manifesto inválido remove apenas os arquivos do manifesto e os marcadores de pacote Termux (não apaga o sysroot do NDK que mora em `cpp/`). Kotlin **não** foi ligado. |
+| 1 | `CachingToolchainProvisioner` só checava `exists()` | **Tratado no código atual.** Manifesto SHA-256 por ferramenta com ficheiros obrigatórios; o fluxo Kotlin também declara runtime jars, versão e BOM. A alteração atual do ZIP bundled ainda precisa de CI. |
 | 2 | `ZipArchiveExtractor` sem proteção zip-slip | **Corrigido** (`30e8841`). A codex também não tinha. |
 | 3 | `NdkSysrootImporter`: apagava o sysroot antigo antes de trocar | **Corrigido** (`63d42e3`): backup `.old`, restauração em falha e recuperação se o app morrer no meio. |
-| 4 | `TermuxToolchainInstaller` ignora `DependencyClosure.unresolved` | **Pendente** (precisa de teste em aparelho). |
-| 5 | JDK baixado sem hash | **Pendente.** |
+| 4 | `TermuxToolchainInstaller` ignora `DependencyClosure.unresolved` | **Corrigido no código atual**: interrompe antes do download; há teste unitário. Resultado de CI/dispositivo ainda não confirmado. |
+| 5 | JDK baixado sem hash | **Reformulado**: JDK vem do APT Termux; SHA/tamanho são verificados quando o índice os publica. A garantia cai quando esses metadados faltam; não há validação física nesta revisão. |
 | 6 | Instalação sem staging/ativação atômica | **Pendente** (o manifesto detecta corrupção, mas não torna a instalação transacional). |
 
 ## Efeitos a observar no primeiro uso em aparelho

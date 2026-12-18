@@ -37,9 +37,12 @@ data class AgentExecutableState(
     val agent: ExternalAgent,
     val executable: File? = null,
     val available: Boolean = false,
+    val compatible: Boolean? = null,
     val authenticated: Boolean? = null,
     val detail: String = "A verificar…",
-)
+) {
+    val readyToRun: Boolean get() = available && compatible == true
+}
 
 data class AgentInvocation(
     val command: List<String>,
@@ -300,27 +303,30 @@ class AgentContinuityStore(context: Context) {
     }
 }
 
-/** Só deteta binários existentes. Encontrar o ficheiro não prova ABI compatível nem autenticação. */
 /** Verifica autenticação sem ler nem apresentar tokens ou credenciais. */
 object AgentAuthProbe {
     fun check(
         state: AgentExecutableState,
         environment: Map<String, String> = emptyMap(),
     ): AgentExecutableState {
+        if (!state.readyToRun) return state.copy(authenticated = null)
         val executable = state.executable ?: return state.copy(authenticated = null)
         val command = when (state.agent) {
             ExternalAgent.CODEX -> listOf(executable.absolutePath, "login", "status")
             ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath, "auth", "status")
             ExternalAgent.ANTIGRAVITY -> listOf(executable.absolutePath, "login", "--status")
         }
+        var process: Process? = null
+        var outputDrainer: Thread? = null
         return try {
             val builder = ProcessBuilder(command).redirectErrorStream(true)
             builder.environment().putAll(environment)
-            val process = builder.start()
+            val child = builder.start()
+            process = child
             // Descartar a saída em paralelo impede que o buffer do processo bloqueie o probe.
-            val outputDrainer = Thread {
+            val drainer = Thread {
                 runCatching {
-                    process.inputStream.use { input ->
+                    child.inputStream.use { input ->
                         val buffer = ByteArray(2_048)
                         while (input.read(buffer) >= 0) Unit
                     }
@@ -330,21 +336,17 @@ object AgentAuthProbe {
                 isDaemon = true
                 start()
             }
-            val completed = process.waitFor(7, java.util.concurrent.TimeUnit.SECONDS)
+            outputDrainer = drainer
+            val completed = child.waitFor(7, java.util.concurrent.TimeUnit.SECONDS)
             if (!completed) {
-                process.destroy()
-                if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                    process.destroyForcibly()
-                    process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                }
-                runCatching { outputDrainer.join(300) }
+                terminateAgentProbeProcess(child, drainer)
                 state.copy(
                     authenticated = null,
                     detail = "CLI encontrado; não foi possível confirmar a autenticação dentro do limite de tempo.",
                 )
             } else {
-                runCatching { outputDrainer.join(300) }
-                val authenticated = process.exitValue() == 0
+                drainer.join(300)
+                val authenticated = child.exitValue() == 0
                 state.copy(
                     authenticated = authenticated,
                     detail = if (authenticated) {
@@ -354,7 +356,22 @@ object AgentAuthProbe {
                     },
                 )
             }
+        } catch (interrupted: InterruptedException) {
+            forceStopAgentProbeProcess(process, outputDrainer)
+            Thread.currentThread().interrupt()
+            throw interrupted
         } catch (error: Exception) {
+            process?.let { child ->
+                try {
+                    terminateAgentProbeProcess(child, outputDrainer)
+                } catch (interrupted: InterruptedException) {
+                    forceStopAgentProbeProcess(child, outputDrainer)
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                } catch (_: Exception) {
+                    forceStopAgentProbeProcess(child, outputDrainer)
+                }
+            }
             state.copy(
                 authenticated = null,
                 detail = "CLI encontrado, mas o estado da autenticação não pôde ser verificado: " +
@@ -364,6 +381,118 @@ object AgentAuthProbe {
     }
 }
 
+private fun terminateAgentProbeProcess(process: Process, outputDrainer: Thread?) {
+    try {
+        if (process.isAlive) {
+            process.destroy()
+            if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly()
+                process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
+        outputDrainer?.join(300)
+    } catch (interrupted: InterruptedException) {
+        process.destroyForcibly()
+        outputDrainer?.interrupt()
+        throw interrupted
+    } finally {
+        if (process.isAlive) process.destroyForcibly()
+    }
+}
+
+private fun forceStopAgentProbeProcess(process: Process?, outputDrainer: Thread?) {
+    process?.let { child ->
+        child.destroyForcibly()
+        try {
+            if (!child.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                child.destroyForcibly()
+                child.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        } catch (interrupted: InterruptedException) {
+            child.destroyForcibly()
+            Thread.currentThread().interrupt()
+        }
+    }
+    outputDrainer?.interrupt()
+}
+
+/** Executar --version confirma ABI/runtime antes de tentar autenticar ou abrir uma TUI. */
+object AgentCompatibilityProbe {
+    fun check(
+        state: AgentExecutableState,
+        environment: Map<String, String> = emptyMap(),
+        timeoutMs: Long = 5_000,
+    ): AgentExecutableState {
+        val executable = state.executable ?: return state
+        var process: Process? = null
+        var outputDrainer: Thread? = null
+        return try {
+            val builder = ProcessBuilder(executable.absolutePath, "--version").redirectErrorStream(true)
+            builder.environment().putAll(environment)
+            val child = builder.start()
+            process = child
+            val drainer = Thread {
+                runCatching {
+                    child.inputStream.use { input ->
+                        val buffer = ByteArray(1_024)
+                        while (input.read(buffer) >= 0) Unit
+                    }
+                }
+            }.apply {
+                name = "amatch-agent-version-probe"
+                isDaemon = true
+                start()
+            }
+            outputDrainer = drainer
+            val completed = child.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!completed) {
+                terminateAgentProbeProcess(child, drainer)
+                state.copy(
+                    compatible = false,
+                    authenticated = null,
+                    detail = "Executável encontrado, mas --version excedeu o limite. Compatibilidade Android não confirmada.",
+                )
+            } else {
+                drainer.join(300)
+                val compatible = child.exitValue() == 0
+                state.copy(
+                    compatible = compatible,
+                    authenticated = null,
+                    detail = if (compatible) {
+                        "Executável encontrado e iniciado neste dispositivo; autenticação ainda por verificar."
+                    } else {
+                        "Executável encontrado, mas --version terminou com código ${child.exitValue()}. Incompatível neste ambiente."
+                    },
+                )
+            }
+        } catch (interrupted: InterruptedException) {
+            forceStopAgentProbeProcess(process, outputDrainer)
+            Thread.currentThread().interrupt()
+            throw interrupted
+        } catch (error: Exception) {
+            process?.let { child ->
+                try {
+                    terminateAgentProbeProcess(child, outputDrainer)
+                } catch (interrupted: InterruptedException) {
+                    forceStopAgentProbeProcess(child, outputDrainer)
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                } catch (_: Exception) {
+                    forceStopAgentProbeProcess(child, outputDrainer)
+                }
+            }
+            state.copy(
+                compatible = false,
+                authenticated = null,
+                detail = "Executável encontrado, mas não iniciou neste Android: " +
+                    (error.message ?: error.javaClass.simpleName),
+            )
+        }
+    }
+
+}
+
+/** Só localiza o ficheiro. A ABI e autenticação são verificadas em passos separados. */
 object AgentCliLocator {
     fun find(context: Context, agent: ExternalAgent): AgentExecutableState {
         val privateBin = File(context.filesDir, "agents/bin")
@@ -380,14 +509,16 @@ object AgentCliLocator {
                 agent = agent,
                 executable = executable,
                 available = true,
+                compatible = null,
                 authenticated = null,
-                detail = "Executável encontrado. Compatibilidade da ABI e autenticação ainda não verificadas.",
+                detail = "Executável encontrado; a compatibilidade e autenticação ainda não foram verificadas.",
             )
         } else {
             AgentExecutableState(
                 agent = agent,
                 executable = null,
                 available = false,
+                compatible = if (agent == ExternalAgent.CLAUDE_CODE) false else null,
                 authenticated = false,
                 detail = if (agent == ExternalAgent.CLAUDE_CODE) {
                     "Runtime Claude Code para Android ainda não instalado ou incompleto. Usa Instalar Claude Code."
@@ -636,15 +767,16 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                 ExternalAgent.entries.map { agent ->
                     async(Dispatchers.IO) {
                         val executable = AgentCliLocator.find(app, agent)
-                        if (agent != ExternalAgent.CLAUDE_CODE || !executable.available) {
-                            AgentAuthProbe.check(executable)
-                        } else {
+                        if (agent == ExternalAgent.CLAUDE_CODE && executable.available) {
                             val lease = ClaudeCodeAndroidProxyManager.open()
                             try {
-                                AgentAuthProbe.check(executable, lease.environment)
+                                val compatible = AgentCompatibilityProbe.check(executable, lease.environment)
+                                AgentAuthProbe.check(compatible, lease.environment)
                             } finally {
                                 ClaudeCodeAndroidProxyManager.close(lease.id)
                             }
+                        } else {
+                            AgentAuthProbe.check(AgentCompatibilityProbe.check(executable))
                         }
                     }
                 }.map { it.await() }
@@ -692,7 +824,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
 
     fun setAutoMode(enabled: Boolean) {
         _state.update { current ->
-            val ready = current.providers.any { it.available && it.authenticated == true }
+            val ready = current.providers.any { it.readyToRun && it.authenticated == true }
             if (enabled && !ready) {
                 current.copy(
                     autoMode = false,
@@ -769,7 +901,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         }
         val selected = _state.value.selectedExecutable
         val executable = selected?.executable
-        if (selected == null || !selected.available || executable == null) {
+        if (selected == null || !selected.readyToRun || executable == null) {
             _state.update { it.copy(error = "O CLI deste agente não está instalado neste ambiente.") }
             return null
         }
@@ -815,7 +947,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         }
 
         val authenticated = current.providers
-            .filter { it.available && it.authenticated == true }
+            .filter { it.readyToRun && it.authenticated == true }
             .map { it.agent.id }
             .toSet()
         val agentId = if (current.autoMode) {
@@ -830,7 +962,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         val executableState = agent?.let { selected ->
             current.providers.firstOrNull { it.agent == selected }
         }?.takeIf {
-            it.available && it.executable != null &&
+            it.readyToRun && it.executable != null &&
                 (!current.autoMode || it.authenticated == true)
         }
         val executable = executableState?.executable
@@ -938,7 +1070,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
         if (prompt.isEmpty() || current.running) return
 
         val authenticatedIds = current.providers
-            .filter { it.available && it.authenticated == true }
+            .filter { it.readyToRun && it.authenticated == true }
             .map { it.agent.id }
             .toSet()
         val agentCandidates = if (current.autoMode) {
@@ -960,7 +1092,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
 
         val selectedState = current.providers.firstOrNull { it.agent == selectedAgent }
         val executableState: AgentExecutableState = selectedState?.takeIf {
-            it.available && it.authenticated == true && it.executable != null
+            it.readyToRun && it.authenticated == true && it.executable != null
         } ?: run {
             _state.update {
                 it.copy(error = selectedState?.detail ?: "O agente selecionado não está instalado e autenticado neste ambiente.")
@@ -1040,7 +1172,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                     val candidate = ExternalAgent.fromId(candidateId) ?: continue
                     val candidateState = current.providers.firstOrNull { it.agent == candidate } ?: continue
                     val executable = candidateState.executable ?: continue
-                    if (candidateState.authenticated != true) continue
+                    if (!candidateState.readyToRun || candidateState.authenticated != true) continue
 
                     val invocation = if (candidate == selectedAgent && candidateIndex == 0) {
                         initialInvocation

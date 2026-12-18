@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.amatchstudio.code.ide.TerminalShellSession
@@ -66,6 +70,7 @@ fun AgentTuiScreen(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var historyExpanded by remember(workspace.absolutePath) { mutableStateOf(false) }
+    var showAgentSetupGuide by remember { mutableStateOf(false) }
     var nativeSession by remember(workspace.absolutePath) { mutableStateOf<TerminalShellSession?>(null) }
     var nativeLaunch by remember(workspace.absolutePath) { mutableStateOf<AgentInteractiveLaunch?>(null) }
     var nativeOpening by remember(workspace.absolutePath) { mutableStateOf(false) }
@@ -79,6 +84,10 @@ fun AgentTuiScreen(
         )
     }
     val nativeStatus by nativeStatusFlow.collectAsStateWithLifecycle()
+
+    if (showAgentSetupGuide) {
+        AgentSetupGuideDialog(onDismiss = { showAgentSetupGuide = false })
+    }
 
     DisposableEffect(nativeSession) {
         val session = nativeSession
@@ -252,8 +261,8 @@ fun AgentTuiScreen(
                 Spacer(Modifier.width(5.dp))
                 OutlinedButton(
                     enabled = !state.running && (
-                        if (state.autoMode) state.providers.any { it.available && it.authenticated == true }
-                        else state.selectedExecutable?.available == true
+                        if (state.autoMode) state.providers.any { it.readyToRun && it.authenticated == true }
+                        else state.selectedExecutable?.readyToRun == true
                     ),
                     onClick = {
                         val needsLogin = !state.autoMode &&
@@ -312,15 +321,17 @@ fun AgentTuiScreen(
                         Column {
                             Text(provider.agent.label, fontSize = 11.sp)
                             val status = when {
-                                !provider.available -> "Indisponível"
+                                !provider.available -> "Não instalado"
+                                provider.compatible == false -> "Incompatível"
+                                provider.compatible == null -> "A verificar"
                                 provider.authenticated == true -> "Autenticado"
                                 provider.authenticated == false -> "Sem login"
-                                else -> "A verificar"
+                                else -> "Login não verificado"
                             }
                             Text(
                                 status,
                                 fontSize = 8.sp,
-                                color = if (provider.authenticated == true) Color(0xFF64B98A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (provider.readyToRun && provider.authenticated == true) Color(0xFF64B98A) else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
@@ -343,6 +354,10 @@ fun AgentTuiScreen(
                 selected?.executable?.let { Text(it.absolutePath, fontFamily = FontFamily.Monospace, fontSize = 9.sp) }
             }
         }
+        TextButton(
+            onClick = { showAgentSetupGuide = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Instalação e compatibilidade") }
 
         if (state.selectedAgentId == ExternalAgent.CLAUDE_CODE.id) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -368,7 +383,9 @@ fun AgentTuiScreen(
                     )
                 }
                 Text(
-                    "Instala o CLI oficial ARM64, o runtime musl e ferramentas locais (Bash, Git, Node/npm, SSH, Python e utilitários) para shell, MCP e tarefas de desenvolvimento. A atualização é gerida aqui porque o updater do CLI não pode substituir o binário musl por uma versão glibc.",
+                    "Prepara o pacote oficial do CLI com o runtime ARM64 específico do AMATCH (musl) e ferramentas locais. " +
+                        "Este caminho é uma adaptação para Android, não uma plataforma oficialmente suportada pela Anthropic. " +
+                        "A atualização é gerida aqui para preservar o runtime validado.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -483,9 +500,9 @@ fun AgentTuiScreen(
             enabled = !state.running,
         )
         val agentReady = if (state.autoMode) {
-            state.providers.any { it.available && it.authenticated == true }
+            state.providers.any { it.readyToRun && it.authenticated == true }
         } else {
-            selected?.available == true && selected.authenticated == true
+            selected?.readyToRun == true && selected.authenticated == true
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
@@ -496,4 +513,63 @@ fun AgentTuiScreen(
         }
     }
     }
+}
+
+@Composable
+private fun AgentSetupGuideDialog(onDismiss: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Agentes externos no Android") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "O painel separa três verificações: encontrado (ficheiro executável no PATH ou na pasta privada), " +
+                        "compatível (o comando --version iniciou neste dispositivo) e autenticado (o CLI confirmou a sessão). " +
+                        "A verificação de versão confirma o arranque básico; não garante todas as funções do fornecedor.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Codex", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "O instalador oficial documenta macOS/Linux e Windows. Node/npm é uma alternativa oficial em sistemas " +
+                        "compatíveis: npm install -g @openai/codex@latest. No primeiro arranque, use codex e entre com ChatGPT. " +
+                        "Termux/Android não é uma plataforma oficialmente listada; o AMATCH só permite executar o binário se --version passar.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Claude Code", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "O fornecedor lista macOS, Windows e distribuições Linux, não Android. Neste app existe uma preparação " +
+                        "ARM64 específica do AMATCH; ela é uma adaptação para Android e só fica disponível depois de validar " +
+                        "claude --version. Para entrar, abra a TUI e use /login.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Google Antigravity", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "O CLI oficial agy lista macOS, Linux com glibc e Googlebook. Android usa Bionic, portanto um executável " +
+                        "Linux encontrado no PATH pode ser incompatível. A autenticação oficial usa agy login; o estado é " +
+                        "consultado por agy login --status. Para acesso móvel, consulte a opção web oficial.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Se um agente aparecer como incompatível, atualize a lista, confirme o executável no ambiente correto e " +
+                        "consulte os requisitos oficiais. A IDE não instala Codex nem Antigravity silenciosamente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { uriHandler.openUri("https://developers.openai.com/codex/cli") }) {
+                    Text("Documentação oficial do Codex")
+                }
+                TextButton(onClick = { uriHandler.openUri("https://code.claude.com/docs/en/setup") }) {
+                    Text("Documentação oficial do Claude Code")
+                }
+                TextButton(onClick = { uriHandler.openUri("https://antigravity.google/docs/getting-started/?tab=cli") }) {
+                    Text("Documentação oficial do Antigravity")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
 }

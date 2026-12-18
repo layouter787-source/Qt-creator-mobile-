@@ -1,0 +1,30 @@
+{
+  "scopeName": "source.gradle",
+  "fileTypes": ["gradle"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#annotations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#doc-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.gradle", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.gradle" }] },
+    "doc-comment": { "begin": "/\\*\\*", "end": "\\*/", "name": "comment.block.documentation.gradle" },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.gradle" },
+    "strings": { "patterns": [{ "include": "#triple-string" }, { "include": "#double-string" }, { "include": "#single-string" }] },
+    "triple-string": { "begin": "'''", "end": "'''", "name": "string.quoted.triple.gradle" },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.gradle", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.gradle" }, { "match": "\\$\\{?[A-Za-z_][A-Za-z0-9_.]*}?", "name": "variable.interpolation.gradle" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.gradle", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.gradle" }] },
+    "annotations": { "match": "@[A-Za-z_][A-Za-z0-9_.]*", "name": "storage.annotation.gradle" },
+    "keywords": { "match": "\\b(as|assert|break|case|catch|class|const|continue|def|default|do|else|enum|extends|final|finally|for|if|implements|import|in|instanceof|interface|new|package|private|protected|public|return|static|super|switch|this|throw|throws|trait|try|while)\\b", "name": "keyword.control.gradle" },
+    "types": { "match": "\\b(boolean|byte|char|double|float|int|long|short|void|String|Object|List|Map|Set)\\b", "name": "storage.type.gradle" },
+    "functions": { "match": "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "name": "meta.function.gradle", "captures": { "1": { "name": "entity.name.function.gradle" } } },
+    "numbers": { "match": "\\b[0-9]+(?:\\.[0-9]+)?[lLfFdD]?\\b", "name": "constant.numeric.gradle" },
+    "constants": { "match": "\\b(true|false|null)\\b", "name": "constant.language.gradle" }
+  }
+}

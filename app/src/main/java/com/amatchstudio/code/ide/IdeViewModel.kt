@@ -37,6 +37,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** True only for conventional Android resource source sets inside this project. */
+internal fun isAndroidResourceDirectory(projectRoot: File, candidate: File): Boolean = runCatching {
+    val root = projectRoot.canonicalFile.toPath()
+    val resources = candidate.canonicalFile
+    val folder = resources.toPath()
+    val sourceSet = resources.parentFile ?: return@runCatching false
+    val srcRoot = sourceSet.parentFile ?: return@runCatching false
+    resources.isDirectory && resources.name == "res" && folder.startsWith(root) &&
+        sourceSet.name != "res" && srcRoot.name == "src"
+}.getOrDefault(false)
+
 data class BuildLogEntry(
     val id: Long,
     val timestampMillis: Long,
@@ -739,7 +750,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
      * Starter content for common source/resource extensions. Java and Kotlin package names come from
      * the destination path under src/java or src/kotlin, so nested names keep the package in sync.
      */
-    private fun scaffoldNewFileContent(projectRoot: File, target: File): String {
+    private fun scaffoldNewFileContent(projectRoot: File, target: File, templateKind: String? = null): String {
         val extension = target.extension.lowercase()
         val typeName = target.nameWithoutExtension
         val validType = typeName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))
@@ -778,44 +789,110 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             "java" -> {
                 if (!validType) return ""
                 val packageName = packageUnder("java").orEmpty()
-                (if (packageName.isEmpty()) "" else "package $packageName;\\n\\n") +
-                    "public class $typeName {\\n}\\n"
+                val declaration = when (templateKind) {
+                    "interface" -> "public interface $typeName {\n}\n"
+                    "enum" -> "public enum $typeName {\n}\n"
+                    else -> "public class $typeName {\n}\n"
+                }
+                (if (packageName.isEmpty()) "" else "package $packageName;\n\n") + declaration
             }
             "kt" -> {
                 if (!validType) return ""
                 val packageName = packageUnder("kotlin").orEmpty()
-                (if (packageName.isEmpty()) "" else "package $packageName\\n\\n") +
-                    "class $typeName {\\n}\\n"
+                val declaration = when (templateKind) {
+                    "interface" -> "interface $typeName {\n}\n"
+                    "enum" -> "enum class $typeName {\n}\n"
+                    "data-class" -> "data class $typeName(val value: String)\n"
+                    "object" -> "object $typeName {\n}\n"
+                    else -> "class $typeName {\n}\n"
+                }
+                (if (packageName.isEmpty()) "" else "package $packageName\n\n") + declaration
             }
-            "xml" -> "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<root>\\n</root>\\n"
+            "xml" -> when (templateKind) {
+                "xml-layout" ->
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                        "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+                        "    android:layout_width=\"match_parent\"\n" +
+                        "    android:layout_height=\"match_parent\">\n" +
+                        "</LinearLayout>\n"
+                "xml-values" ->
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n</resources>\n"
+                else -> "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n</root>\n"
+            }
             "c" -> {
                 val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
-                "/* C source created by AMATCH STUDIO CODE. */\\nint ${symbol}_init(void) {\\n    return 0;\\n}\\n"
+                "/* C source created by AMATCH STUDIO CODE. */\nint " + symbol + "_init(void) {\n    return 0;\n}\n"
             }
             "cpp", "cc", "cxx" -> {
                 val symbol = typeName.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "new_source" }
-                "// C++ source created by AMATCH STUDIO CODE.\\nint ${symbol}_init() {\\n    return 0;\\n}\\n"
+                "// C++ source created by AMATCH STUDIO CODE.\nint " + symbol + "_init() {\n    return 0;\n}\n"
             }
-            "h", "hpp" -> "#pragma once\\n\\n// Add shared declarations here.\\n"
+            "h", "hpp" -> "#pragma once\n\n// Add shared declarations here.\n"
             else -> ""
         }
     }
 
-    fun createFile(parent: File, name: String): String? {
+    fun createFile(parent: File, name: String, templateKind: String? = null): String? {
+        val projectRoot = _state.value.project?.canonicalFile
+            ?: return "Nenhum projeto está aberto."
+        if (!projectRoot.isDirectory) return "A pasta do projeto não está disponível."
         val target = nestedEntryTarget(parent, name)
             ?: return "Caminho inválido. Use nomes válidos e / para separar subpastas."
+        when (templateKind) {
+            null -> Unit
+            "class", "interface", "enum" -> {
+                if (target.extension.lowercase() !in setOf("java", "kt")) {
+                    return "Esse modelo só pode criar ficheiros Java ou Kotlin."
+                }
+                if (!target.nameWithoutExtension.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
+                    return "Usa um nome de tipo válido, sem espaços nem símbolos."
+                }
+            }
+            "data-class", "object" -> {
+                if (target.extension.lowercase() != "kt") return "Esse modelo só pode criar ficheiros Kotlin."
+                if (!target.nameWithoutExtension.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
+                    return "Usa um nome de tipo válido, sem espaços nem símbolos."
+                }
+            }
+            "xml-layout", "xml-values" -> {
+                val expectedFolder = if (templateKind == "xml-layout") "layout" else "values"
+                val resourceRoot = target.parentFile?.parentFile
+                if (target.extension.lowercase() != "xml" || target.parentFile?.name != expectedFolder ||
+                    resourceRoot == null || !isAndroidResourceDirectory(projectRoot, resourceRoot)
+                ) {
+                    return "Modelos XML só podem ser criados em res/$expectedFolder de um source set Android."
+                }
+                if (!target.nameWithoutExtension.matches(Regex("[a-z][a-z0-9_]*"))) {
+                    return "Usa um nome de recurso em minúsculas, com letras, números e underscore."
+                }
+            }
+            else -> return "Modelo de ficheiro desconhecido."
+        }
         if (target.exists()) return "Já existe um item com esse nome."
         return try {
             val targetParent = target.parentFile ?: return "Pasta de destino inválida."
+            val starterContent = scaffoldNewFileContent(
+                projectRoot = projectRoot,
+                target = target,
+                templateKind = templateKind,
+            )
             if (!targetParent.exists() && !targetParent.mkdirs()) return "Não foi possível criar as pastas intermédias."
             if (!target.createNewFile()) return "Não foi possível criar o arquivo."
-            val starterContent = scaffoldNewFileContent(projectRoot = _state.value.project ?: return "Nenhum projeto está aberto.", target = target)
-            if (starterContent.isNotEmpty()) target.writeText(starterContent)
+            if (starterContent.isNotEmpty()) {
+                try {
+                    target.writeText(starterContent)
+                } catch (e: Exception) {
+                    if (!target.delete() && target.exists()) {
+                        throw IOException("Falha ao remover o ficheiro incompleto após erro de escrita.", e)
+                    }
+                    throw e
+                }
+            }
             expandCreatedPath(parent, targetParent)
             refreshTree()
             openFile(target)
             null
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             e.message ?: "Falha ao criar o arquivo."
         }
     }

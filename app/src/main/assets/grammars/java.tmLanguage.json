@@ -1,0 +1,32 @@
+{
+  "scopeName": "source.java",
+  "fileTypes": ["java"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#annotations" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#line-comment" }, { "include": "#doc-comment" }, { "include": "#block-comment" }] },
+    "line-comment": { "begin": "//", "end": "$", "name": "comment.line.double-slash.java", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.java" }] },
+    "doc-comment": { "begin": "/\\*\\*", "end": "\\*/", "name": "comment.block.documentation.java" },
+    "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.java" },
+    "strings": { "patterns": [{ "include": "#text-block" }, { "include": "#double-string" }, { "include": "#character" }] },
+    "text-block": { "begin": "\"\"\"", "end": "\"\"\"", "name": "string.quoted.triple.java", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.java" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.java", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.java" }] },
+    "character": { "begin": "'", "end": "'", "name": "string.quoted.single.java", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.java" }] },
+    "annotations": { "match": "@[A-Za-z_][A-Za-z0-9_.]*", "name": "storage.annotation.java" },
+    "declarations": { "match": "\\b(class|interface|enum|record)\\s+([A-Za-z_$][A-Za-z0-9_$]*)", "name": "meta.declaration.java", "captures": { "1": { "name": "keyword.control.java" }, "2": { "name": "entity.name.type.java" } } },
+    "keywords": { "match": "\\b(abstract|assert|break|case|catch|const|continue|default|do|else|extends|final|finally|for|if|implements|import|instanceof|native|new|package|permits|private|protected|public|return|sealed|static|strictfp|super|switch|synchronized|this|throw|throws|to|transient|try|var|volatile|while|yield)\\b", "name": "keyword.control.java" },
+    "types": { "match": "\\b(boolean|byte|char|double|float|int|long|short|void|String|Object|Integer|Long|Boolean|List|Map|Set|var)\\b", "name": "storage.type.java" },
+    "functions": { "match": "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "name": "meta.function.java", "captures": { "1": { "name": "entity.name.function.java" } } },
+    "numbers": { "match": "\\b0[xX][0-9A-Fa-f_]+[lL]?\\b|\\b[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?[fFdDlL]?\\b", "name": "constant.numeric.java" },
+    "constants": { "match": "\\b(true|false|null)\\b", "name": "constant.language.java" }
+  }
+}

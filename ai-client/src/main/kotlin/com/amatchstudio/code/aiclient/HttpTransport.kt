@@ -3,6 +3,7 @@ package com.amatchstudio.code.aiclient
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class HttpResult(val status: Int, val body: String)
 
@@ -40,7 +41,33 @@ class JavaHttpTransport(
         } catch (e: Exception) {
             throw AiException("URL inválida: $url")
         }
+        if (isStopped(shouldStop)) {
+            connection.disconnect()
+            return HttpResult(499, "")
+        }
+        val finished = AtomicBoolean(false)
+        val cancelled = AtomicBoolean(false)
+        val cancellationMonitor = Thread {
+            while (!finished.get()) {
+                if (isStopped(shouldStop)) {
+                    if (finished.compareAndSet(false, true)) {
+                        cancelled.set(true)
+                        connection.disconnect()
+                    }
+                    break
+                }
+                try {
+                    Thread.sleep(CANCEL_POLL_INTERVAL_MS)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }.apply {
+            name = "amatch-http-cancel"
+            isDaemon = true
+        }
         try {
+            cancellationMonitor.start()
             connection.requestMethod = method
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = readTimeoutMs
@@ -53,23 +80,34 @@ class JavaHttpTransport(
             if (status in 200..299 && onLine != null) {
                 connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                     while (true) {
-                        if (shouldStop()) break
+                        if (isStopped(shouldStop)) return HttpResult(499, "")
                         val line = reader.readLine() ?: break
                         onLine(line)
                     }
                 }
+                if (cancelled.get() || isStopped(shouldStop)) return HttpResult(499, "")
                 return HttpResult(status, "")
             }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (cancelled.get() || isStopped(shouldStop)) return HttpResult(499, "")
             return HttpResult(status, text)
         } catch (e: AiException) {
             throw e
         } catch (e: IOException) {
-            if (shouldStop()) return HttpResult(499, "")
+            if (cancelled.get() || isStopped(shouldStop)) return HttpResult(499, "")
             throw AiException("Falha de rede: ${e.message ?: e.javaClass.simpleName}")
         } finally {
+            finished.set(true)
+            if (cancellationMonitor.isAlive) cancellationMonitor.interrupt()
             connection.disconnect()
         }
     }
+
+    private companion object {
+        const val CANCEL_POLL_INTERVAL_MS = 50L
+    }
+
+    private fun isStopped(shouldStop: () -> Boolean): Boolean =
+        runCatching(shouldStop).getOrDefault(true)
 }

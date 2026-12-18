@@ -1,0 +1,23 @@
+{
+  "scopeName": "text.html.markdown",
+  "fileTypes": ["md", "markdown", "mdown", "mkd"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#fenced-code" },
+    { "include": "#headings" },
+    { "include": "#inline-code" },
+    { "include": "#links" },
+    { "include": "#emphasis" },
+    { "include": "#lists" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "<!--", "end": "-->", "name": "comment.block.markdown" },
+    "fenced-code": { "begin": "^\\s*(```|~~~)[^\\n]*$", "end": "^\\s*(```|~~~)\\s*$", "name": "markup.raw.block.markdown", "beginCaptures": { "1": { "name": "punctuation.definition.fence.markdown" } }, "endCaptures": { "1": { "name": "punctuation.definition.fence.markdown" } } },
+    "headings": { "match": "^\\s{0,3}(#{1,6})\\s+([^\\n]+)", "name": "markup.heading.markdown", "captures": { "1": { "name": "punctuation.definition.heading.markdown" }, "2": { "name": "entity.name.section.markdown" } } },
+    "inline-code": { "begin": "`+", "end": "`+", "name": "markup.inline.raw.markdown" },
+    "links": { "match": "!?\\[([^\\]]+)\\]\\(([^)]+)\\)", "name": "meta.link.inline.markdown", "captures": { "1": { "name": "string.other.link.title.markdown" }, "2": { "name": "markup.underline.link.markdown" } } },
+    "emphasis": { "match": "(\\*\\*|__)([^*\\n]+)(\\*\\*|__)|([*_])([^*_\\n]+)([*_])", "name": "markup.italic.markdown", "captures": { "1": { "name": "punctuation.definition.bold.markdown" }, "2": { "name": "markup.bold.markdown" }, "3": { "name": "punctuation.definition.bold.markdown" }, "4": { "name": "punctuation.definition.italic.markdown" }, "5": { "name": "markup.italic.markdown" }, "6": { "name": "punctuation.definition.italic.markdown" } } },
+    "lists": { "match": "^\\s{0,3}([-+*]|[0-9]+[.)])\\s+", "name": "punctuation.definition.list.markdown" }
+  }
+}

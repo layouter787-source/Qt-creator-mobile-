@@ -1,0 +1,23 @@
+{
+  "scopeName": "source.shell",
+  "fileTypes": ["sh", "bash", "zsh", "ksh"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#variables" },
+    { "include": "#keywords" },
+    { "include": "#builtins" },
+    { "include": "#numbers" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "#", "end": "$", "name": "comment.line.number-sign.shell", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.shell" }] },
+    "strings": { "patterns": [{ "include": "#double-string" }, { "include": "#single-string" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.shell", "patterns": [{ "include": "#variables" }, { "match": "\\\\.", "name": "constant.character.escape.shell" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.shell" },
+    "variables": { "match": "\\$\\{[^}]+\\}|\\$[A-Za-z_][A-Za-z0-9_]*|\\$[0-9@#?*!$-]", "name": "variable.other.shell" },
+    "keywords": { "match": "\\b(case|do|done|elif|else|esac|fi|for|function|if|in|select|then|time|until|while)\\b", "name": "keyword.control.shell" },
+    "builtins": { "match": "\\b(break|cd|continue|echo|eval|exec|exit|export|printf|pwd|read|return|set|shift|source|test|trap|umask|unset|wait)\\b", "name": "support.function.builtin.shell" },
+    "numbers": { "match": "\\b[0-9]+\\b", "name": "constant.numeric.shell" }
+  }
+}

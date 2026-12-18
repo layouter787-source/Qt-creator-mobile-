@@ -98,7 +98,10 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                 File(root, "lib/kotlin-compiler.jar").isFile &&
                     File(root, "lib/kotlin-preloader.jar").isFile &&
                     File(root, ".kotlin-version").takeIf { it.isFile }?.readText()?.trim() == ComposeMaterial3Artifacts.KOTLIN_VERSION &&
-                    requiredLibraries.all { it.isFile && it.length() > 0L }
+                    requiredLibraries.all { it.isFile && it.length() > 0L } &&
+                    File(root, ".compose-bom-version").takeIf { it.isFile }?.readText()?.trim() == ComposeMaterial3Artifacts.COMPOSE_BOM_VERSION &&
+                    File(root, "compose-libs/kotlin-stdlib-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.jar").isFile &&
+                    File(root, "compose-libs/material3-android-${ComposeMaterial3Artifacts.MATERIAL3_VERSION}.jar").isFile
             }
             Language.JAVA -> isJdkInstalled()
         }
@@ -210,10 +213,13 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val kotlinRoot = installRootDir(Language.KOTLIN)
             val versionMarker = File(kotlinRoot, ".kotlin-version")
-            if (!versionMarker.isFile || versionMarker.readText().trim() != ComposeMaterial3Artifacts.KOTLIN_VERSION) {
+            val composeBomMarker = File(kotlinRoot, ".compose-bom-version")
+            if (!versionMarker.isFile || versionMarker.readText().trim() != ComposeMaterial3Artifacts.KOTLIN_VERSION ||
+                !composeBomMarker.isFile || composeBomMarker.readText().trim() != ComposeMaterial3Artifacts.COMPOSE_BOM_VERSION
+            ) {
                 kotlinRoot.deleteRecursively()
             }
-            val required = listOf(".kotlin-version", "lib/kotlin-compiler.jar", "lib/kotlin-preloader.jar") +
+            val required = listOf(".kotlin-version", ".compose-bom-version", "lib/kotlin-compiler.jar", "lib/kotlin-preloader.jar") +
                 ComposeMaterial3Artifacts.artifacts.map { (coordinate, _, _) ->
                     "compose-libs/${coordinate.artifact}-${coordinate.version}.jar"
                 } + "compose-libs/${ComposeMaterial3Artifacts.composeCompilerPlugin.artifact}-${ComposeMaterial3Artifacts.composeCompilerPlugin.version}.jar"

@@ -28,6 +28,8 @@ Ferramentas ligadas à aplicação:
 
 O agente recebe o resultado de cada ferramenta antes de continuar. Por padrão, o contexto do projeto contém um mapa limitado de caminhos, não o conteúdo integral dos ficheiros; o agente usa `list_files`, `search_files` e `read_file` conforme a tarefa. O utilizador pode anexar documentos ou ativar explicitamente o contexto do ficheiro atual. Escritas, criação de pastas, renomeação, movimentação, cópia e remoção exigem aprovação. Remoções vão para uma área privada de recuperação, não são destruição imediata. O build devolve resumo e log limitado para análise. Um comando de terminal só é executado depois da pessoa rever e aprovar o comando e a pasta de trabalho. O processo corre com permissões normais da app, sem root; não há execução remota nem instalação silenciosa de APKs.
 
+As verificações de compatibilidade (`--version`) e autenticação drenam a saída, aplicam timeout e encerram o subprocesso em caso de falha. Uma interrupção é propagada com a flag da thread restaurada. Foram adicionados testes unitários de limpeza do processo, mas ainda não há resultado de CI/dispositivo desta revisão.
+
 ### Skills
 
 As skills ficam em `files/agent-skills/<nome>/SKILL.md`, com front matter YAML simples (`name` e `description`) e instruções Markdown. As seis skills integradas são:
@@ -108,7 +110,7 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 ## Próximos passos para paridade maior
 
 - Backend de sessão efémera + WebRTC para voz contínua bidirecional.
-- Extração segura de texto PDF/DOCX/XLSX e análise com referências a páginas/linhas.
+- Referências mais precisas a páginas/linhas na análise de documentos Office e trechos; o PDF com texto embutido já é extraído por página e recebe marcadores `[PDF page N]`, sem OCR.
 - Importar/exportar skills, validação de metadados mais completa e seleção manual de skills.
 - Aprovação por categoria, histórico de ações, undo/checkpoints e recuperação depois de falhas.
 - Mais ferramentas do projeto (testes disponíveis, inspeção de build, procura de símbolos) e integração com diagnósticos.

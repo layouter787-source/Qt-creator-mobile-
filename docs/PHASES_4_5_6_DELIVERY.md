@@ -61,3 +61,11 @@ Este documento é o registo de implementação. Uma funcionalidade só passa a c
 3. Validar no Android real; CI não substitui teste de dispositivo.
 4. Não apresentar como concluída uma função que apenas tenha interface, deteção ou placeholder.
 5. O applicationId atual é `com.amatch`; mantê-lo estável após publicar, pois uma mudança futura exige migração de dados e assinatura.
+
+## Revisão estática do workspace de 17/12/2026
+
+- Foi corrigido o ciclo de vida dos subprocessos de autenticação e compatibilidade (`--version`) dos CLIs: timeout/falhas encerram-nos e interrupções são propagadas com a flag da thread restaurada. Ainda aguarda CI.
+- A criação de tipos Java/Kotlin e XML básico em `res/layout`/`res/values` está no diff atual. Não foi validada por build Android.
+- O diff atual inclui o ZIP oficial do compilador Kotlin 2.5.0 no APK via asset gerado e checksum fixo (~87,3 MB de asset); plugin Compose e bibliotecas continuam baixados no setup opcional. CI ainda precisa confirmar a tarefa, extração e tamanho final.
+- O diff atual inclui o núcleo documental C++20, tokenização, completions e uma engine limitada de gramáticas/temas por escopo. O workflow contém testes host e um teste instrumentado JNI que verifica scope e cor de tema, mas ainda não foi executado. O conjunto de assets agora cobre regras comuns para C, C++, Java, Kotlin, Python, CMake, Gradle Groovy, JSON, XML/HTML, YAML, TOML, Markdown, Properties/INI, Shell, Makefile, JavaScript, TypeScript, CSS/SCSS/Less e SQL. A engine usa `std::regex` ECMAScript e não oferece compatibilidade completa com TextMate/Oniguruma. `EditText` ainda executa desenho, layout, seleção e IME; não há validação CI/aparelho para esta revisão.
+- Em 18/12/2026 foram adicionadas gramáticas locais para as linguagens acima, removida a colisão da extensão `.c` com C++, e habilitada a seleção por nome completo para `CMakeLists.txt`. Os 19 JSONs de gramática foram analisados estaticamente e as extensões declaradas não têm colisões; `git diff --check` passou. Não houve build/teste no Termux, CI observada, push ou cópia para `/storage`.

@@ -1,0 +1,20 @@
+{
+  "scopeName": "text.xml",
+  "fileTypes": ["xml", "html", "htm", "svg"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#tag" },
+    { "include": "#strings" },
+    { "include": "#entities" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "<!--", "end": "-->", "name": "comment.block.xml", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.xml" }] },
+    "tag": { "begin": "</?([A-Za-z_:][A-Za-z0-9_.:-]*)", "end": ">", "name": "meta.tag.xml", "beginCaptures": { "1": { "name": "entity.name.tag.xml" } }, "patterns": [{ "include": "#attribute-name" }, { "include": "#strings" }] },
+    "attribute-name": { "match": "([A-Za-z_:][A-Za-z0-9_.:-]*)(?=\\s*=)", "name": "meta.attribute.xml", "captures": { "1": { "name": "entity.other.attribute-name.xml" } } },
+    "strings": { "patterns": [{ "include": "#double-string" }, { "include": "#single-string" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.xml", "patterns": [{ "match": "&[A-Za-z_:][A-Za-z0-9_.:-]*;|&#[0-9]+;|&#x[0-9A-Fa-f]+;", "name": "constant.character.entity.xml" }] },
+    "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.xml", "patterns": [{ "match": "&[A-Za-z_:][A-Za-z0-9_.:-]*;|&#[0-9]+;|&#x[0-9A-Fa-f]+;", "name": "constant.character.entity.xml" }] },
+    "entities": { "match": "&[A-Za-z_:][A-Za-z0-9_.:-]*;|&#[0-9]+;|&#x[0-9A-Fa-f]+;", "name": "constant.character.entity.xml" }
+  }
+}

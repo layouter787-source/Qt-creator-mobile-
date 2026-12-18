@@ -1,6 +1,10 @@
 package com.amatchstudio.code.ide
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,15 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,12 +43,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,7 +107,16 @@ internal fun TerminalPanel(
     var creatingSession by remember { mutableStateOf(false) }
     var actionsExpanded by remember { mutableStateOf(false) }
     var shortcutDialogOpen by remember { mutableStateOf(false) }
+    var agentCommandsDialogOpen by remember { mutableStateOf(false) }
     var closeConfirmationSessionId by remember { mutableStateOf<String?>(null) }
+    var ubuntuInstallDialogOpen by remember { mutableStateOf(false) }
+    var ubuntuInstallInProgress by remember { mutableStateOf(false) }
+    var ubuntuInstalled by remember { mutableStateOf(false) }
+    var ubuntuSessionIds by remember(workspaceKey) { mutableStateOf<Set<String>>(emptySet()) }
+    var ubuntuInstallStatus by remember { mutableStateOf("") }
+    var ubuntuInstallError by remember { mutableStateOf<String?>(null) }
+    val ubuntuInstaller = remember(appContext) { UbuntuAndroidInstaller(appContext) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val shortcutPreferences = remember(appContext) {
         appContext.getSharedPreferences(TERMINAL_SHORTCUTS_PREFS, android.content.Context.MODE_PRIVATE)
     }
@@ -119,6 +133,7 @@ internal fun TerminalPanel(
 
     LaunchedEffect(workspaceKey) {
         startupError = null
+        ubuntuInstalled = ubuntuInstaller.isInstalled()
         runCatching {
             withContext(Dispatchers.IO) {
                 TerminalSessionRegistry.ensureDefault(appContext, File(workspaceKey)) {
@@ -144,6 +159,7 @@ internal fun TerminalPanel(
     val visibleDirectory = activeStatus.workingDirectory?.takeIf { it.isNotBlank() } ?: workspaceKey
 
     fun closeSession(sessionId: String) {
+        ubuntuSessionIds = ubuntuSessionIds - sessionId
         scope.launch { TerminalSessionRegistry.closeSession(File(workspaceKey), sessionId) }
     }
 
@@ -159,9 +175,63 @@ internal fun TerminalPanel(
                     }
                 }
             }.onSuccess { session ->
-                if (session != null) activeSessionId = session.id else startupError = "Limite de sessões atingido."
+                if (session != null) {
+                    activeSessionId = session.id
+                } else startupError = "Limite de sessões atingido."
             }.onFailure { error -> startupError = error.message ?: error.javaClass.simpleName }
             creatingSession = false
+        }
+    }
+
+    fun openUbuntu() {
+        if (creatingSession || sessions.size >= TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE) {
+            startupError = "Fecha uma sessão para abrir o Ubuntu numa nova aba."
+            return
+        }
+        creatingSession = true
+        startupError = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ubuntuInstaller.refreshNetworkConfiguration()
+                    TerminalSessionRegistry.createSession(appContext, File(workspaceKey)) {
+                        latestWorkspaceChanged()
+                    }
+                }
+            }.onSuccess { session ->
+                if (session == null) {
+                    startupError = "Limite de sessões atingido."
+                } else {
+                    activeSessionId = session.id
+                    ubuntuSessionIds = ubuntuSessionIds + session.id
+                    val command = File(appContext.filesDir, "agents/bin/ubuntu").absolutePath
+                    val quoted = "'" + command.replace("'", "'\\''") + "'"
+                    session.sendControlBytes((quoted + "\n").toByteArray(Charsets.UTF_8))
+                }
+            }.onFailure { failure -> startupError = failure.message ?: failure.javaClass.simpleName }
+            creatingSession = false
+        }
+    }
+
+    fun installUbuntu() {
+        if (ubuntuInstallInProgress) return
+        ubuntuInstallInProgress = true
+        ubuntuInstallError = null
+        ubuntuInstallStatus = "A preparar Ubuntu 24.04…"
+        scope.launch {
+            runCatching {
+                ubuntuInstaller.install { progress ->
+                    mainHandler.post { ubuntuInstallStatus = progress }
+                }
+            }.onSuccess { result ->
+                ubuntuInstalled = true
+                ubuntuInstallStatus = "Ubuntu ${result.ubuntuVersion} preparado. Os agentes ficam para instalares."
+                openUbuntu()
+            }.onFailure { failure ->
+                ubuntuInstallError = failure.message ?: failure.javaClass.simpleName
+                ubuntuInstallStatus = ""
+            }
+            ubuntuInstallInProgress = false
         }
     }
 
@@ -169,54 +239,75 @@ internal fun TerminalPanel(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Terminal", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    visibleDirectory,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-            }
-            TerminalSessionBadge(
-                label = when {
-                    creatingSession -> "A abrir"
-                    activeStatus.running -> "Pronta"
-                    activeStatus.exitCode != null -> "Exit ${activeStatus.exitCode}"
-                    activeStatus.error != null -> "Erro"
-                    activeSession == null -> "A preparar"
-                    else -> "Terminada"
-                },
-                color = when {
-                    activeStatus.error != null -> MaterialTheme.colorScheme.error
-                    activeStatus.running -> MaterialTheme.colorScheme.primary
-                    activeStatus.exitCode == 0 -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            if (creatingSession) {
-                Spacer(Modifier.width(7.dp))
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-            IconButton(
-                onClick = { activeSession?.emulator?.clearScreen() },
-                enabled = activeSession != null,
-                modifier = Modifier.size(42.dp),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 11.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
             ) {
-                Icon(IdeIcons.delete, contentDescription = "Limpar terminal")
-            }
-            IconButton(onClick = { activeSession?.interrupt() }, enabled = activeSession != null && activeStatus.running, modifier = Modifier.size(42.dp)) {
-                Icon(IdeIcons.stop, contentDescription = "Interromper processo (Ctrl+C)")
-            }
-            Box {
-                IconButton(onClick = { actionsExpanded = true }, modifier = Modifier.size(42.dp)) {
-                    Icon(IdeIcons.more, contentDescription = "Mais ações do terminal")
+                Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("TERMINAL", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+                        Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (activeSession?.id?.let(ubuntuSessionIds::contains) == true) "bash" else "sh",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        visibleDirectory,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
                 }
-                DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
+                TerminalSessionBadge(
+                    label = when {
+                        creatingSession -> "A ABRIR"
+                        activeStatus.running -> "ONLINE"
+                        activeStatus.exitCode != null -> "EXIT ${activeStatus.exitCode}"
+                        activeStatus.error != null -> "ERRO"
+                        activeSession == null -> "A PREPARAR"
+                        else -> "PARADA"
+                    },
+                    color = when {
+                        activeStatus.error != null -> MaterialTheme.colorScheme.error
+                        activeStatus.running -> Color(0xFF69C28B)
+                        activeStatus.exitCode == 0 -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                if (creatingSession || ubuntuInstallInProgress) {
+                    Spacer(Modifier.width(6.dp))
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
+                }
+                TerminalToolbarButton(
+                    icon = IdeIcons.delete,
+                    description = "Limpar terminal",
+                    enabled = activeSession != null,
+                    onClick = { activeSession?.emulator?.clearScreen() },
+                )
+                TerminalToolbarButton(
+                    icon = IdeIcons.stop,
+                    description = "Interromper processo (Ctrl+C)",
+                    enabled = activeSession != null && activeStatus.running,
+                    onClick = { activeSession?.interrupt() },
+                )
+                Box {
+                    TerminalToolbarButton(
+                        icon = IdeIcons.more,
+                        description = "Mais ações do terminal",
+                        onClick = { actionsExpanded = true },
+                    )
+                    DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
                     if (onOpenProject != null) {
                         DropdownMenuItem(
                             text = { Text("Abrir projeto") },
@@ -236,6 +327,25 @@ internal fun TerminalPanel(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text(if (ubuntuInstalled) "Reparar ambiente Ubuntu" else "Preparar Ubuntu 24.04") },
+                        onClick = {
+                            actionsExpanded = false
+                            ubuntuInstallDialogOpen = true
+                        },
+                        enabled = !ubuntuInstallInProgress,
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Comandos para agentes CLI") },
+                        onClick = { actionsExpanded = false; agentCommandsDialogOpen = true },
+                    )
+                    if (ubuntuInstalled) {
+                        DropdownMenuItem(
+                            text = { Text("Abrir Ubuntu numa nova aba") },
+                            onClick = { actionsExpanded = false; openUbuntu() },
+                            enabled = !creatingSession && sessions.size < TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE,
+                        )
+                    }
+                    DropdownMenuItem(
                         text = { Text("Fechar sessão") },
                         onClick = {
                             actionsExpanded = false
@@ -249,7 +359,30 @@ internal fun TerminalPanel(
                         text = { Text("Fechar painel") },
                         onClick = { actionsExpanded = false; onClose() },
                     )
+                    }
                 }
+            }
+        }
+
+        if (ubuntuInstallStatus.isNotBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (ubuntuInstallInProgress) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Text(ubuntuInstallStatus, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        ubuntuInstallError?.let { error ->
+            Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(9.dp)) {
+                Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(9.dp))
             }
         }
 
@@ -259,19 +392,19 @@ internal fun TerminalPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             sessions.forEachIndexed { index, session ->
-                FilterChip(
+                TerminalCompactChip(
+                    label = (if (session.id in ubuntuSessionIds) "Ubuntu" else "sh") + " ${index + 1}",
                     selected = session.id == activeSession?.id,
                     onClick = { activeSessionId = session.id },
-                    label = { Text("Shell ${index + 1}", style = MaterialTheme.typography.labelSmall) },
+                    monospace = true,
                 )
             }
-            IconButton(
+            TerminalToolbarButton(
+                icon = IdeIcons.add,
+                description = "Nova sessão",
                 onClick = { createNewSession() },
                 enabled = !creatingSession && sessions.size < TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE,
-                modifier = Modifier.size(38.dp),
-            ) {
-                Icon(IdeIcons.add, contentDescription = "Nova sessão")
-            }
+            )
         }
 
         val visibleError = activeStatus.error ?: startupError
@@ -293,7 +426,8 @@ internal fun TerminalPanel(
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             color = Color(0xFF0B0D10),
-            shape = MaterialTheme.shapes.medium,
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF252A32)),
         ) {
             when {
                 activeSession != null -> Terminal(
@@ -338,35 +472,33 @@ internal fun TerminalPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = modifierState.ctrlActive, onClick = modifierState::toggleCtrl, label = { Text("CTRL") })
-                FilterChip(selected = modifierState.altActive, onClick = modifierState::toggleAlt, label = { Text("ALT") })
-                FilterChip(selected = modifierState.shiftActive, onClick = modifierState::toggleShift, label = { Text("SHIFT") })
+                TerminalCompactChip("CTRL", modifierState.ctrlActive, modifierState::toggleCtrl)
+                TerminalCompactChip("ALT", modifierState.altActive, modifierState::toggleAlt)
+                TerminalCompactChip("SHIFT", modifierState.shiftActive, modifierState::toggleShift)
                 selectedShortcutIds.mapNotNull { id -> terminalQuickKeys.firstOrNull { it.id == id } }.forEach { key ->
-                    OutlinedButton(
+                    TerminalCompactChip(
+                        label = key.label,
+                        selected = false,
                         onClick = { activeSession.sendControlBytes(key.bytes) },
                         enabled = activeStatus.running,
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
-                    ) {
-                        Text(key.label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                    }
+                        monospace = true,
+                    )
                 }
             }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                if (activeStatus.running) "Shell pronta para comandos  ·  xterm-256color" else "PTY  ·  xterm-256color",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TerminalSessionBadge(label = "PTY", color = if (activeStatus.running) Color(0xFF69C28B) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(7.dp))
+            Text("UTF-8", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
+            Text("xterm-256color", style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!activeStatus.running && activeStatus.exitCode != null) {
-                Text("Exit ${activeStatus.exitCode}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text("EXIT ${activeStatus.exitCode}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -384,6 +516,45 @@ internal fun TerminalPanel(
             },
             dismissButton = { TextButton(onClick = { closeConfirmationSessionId = null }) { Text("Continuar") } },
         )
+    }
+
+    if (ubuntuInstallDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!ubuntuInstallInProgress) ubuntuInstallDialogOpen = false },
+            title = { Text(if (ubuntuInstalled) "Reparar Ubuntu" else "Preparar Ubuntu 24.04") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (ubuntuInstalled) {
+                            "Repara o acesso ao Ubuntu privado. A raiz e os pacotes que instalaste ficam preservados."
+                        } else {
+                            "Prepara Ubuntu 24.04 LTS ARM64 sem root no terminal desta app. Os agentes CLI não são instalados automaticamente; escolhes os comandos e instalas os que quiseres."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "A raiz Ubuntu oficial tem cerca de 29 MB comprimidos. Usa agent-setup dentro do Ubuntu para ver a lista completa de comandos.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { ubuntuInstallDialogOpen = false; installUbuntu() },
+                    enabled = !ubuntuInstallInProgress,
+                ) { Text(if (ubuntuInstalled) "Reparar" else "Preparar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { ubuntuInstallDialogOpen = false }, enabled = !ubuntuInstallInProgress) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    if (agentCommandsDialogOpen) {
+        AgentCliCommandsDialog(onDismiss = { agentCommandsDialogOpen = false })
     }
 
     if (shortcutDialogOpen) {
@@ -427,6 +598,120 @@ internal fun TerminalPanel(
             dismissButton = { TextButton(onClick = { shortcutDialogOpen = false }) { Text("Cancelar") } },
         )
     }
+}
+
+@Composable
+internal fun TerminalCompactChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    monospace: Boolean = false,
+) {
+    Surface(
+        modifier = Modifier.height(29.dp).clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = when {
+            !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        },
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
+    ) {
+        Box(Modifier.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = if (monospace) FontFamily.Monospace else MaterialTheme.typography.labelSmall.fontFamily),
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TerminalToolbarButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = Modifier.size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .background(if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(17.dp),
+            tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+        )
+    }
+}
+
+private data class AgentCliInstallCommand(val name: String, val command: String)
+
+private val agentCliInstallCommands = listOf(
+    AgentCliInstallCommand("Pacotes base", "apt update && apt install -y ca-certificates curl git python3 python3-pip"),
+    AgentCliInstallCommand("Node.js 22 (para CLIs npm)", "curl -fsSL https://deb.nodesource.com/setup_22.x | bash -\napt install -y nodejs"),
+    AgentCliInstallCommand("OpenCode", "curl -fsSL https://opencode.ai/v2/install | bash\nopencode --version"),
+    AgentCliInstallCommand("Meta Muse Code", "curl -fsSL https://dev.meta.ai/install.sh | bash\nmuse --version"),
+    AgentCliInstallCommand("OpenAI Codex CLI", "npm install -g @openai/codex@latest\ncodex --version"),
+    AgentCliInstallCommand("Claude Code", "curl -fsSL https://claude.ai/install.sh | bash\nclaude --version"),
+    AgentCliInstallCommand("Qwen Code", "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash\nqwen --version"),
+    AgentCliInstallCommand("Google Antigravity CLI", "curl -fsSL https://antigravity.google/cli/install.sh | bash\nagy --version"),
+    AgentCliInstallCommand("Kiro CLI", "curl -fsSL https://cli.kiro.dev/install | bash\nkiro-cli --version"),
+    AgentCliInstallCommand("Goose CLI", "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash\ngoose --version"),
+    AgentCliInstallCommand("Aider", "curl -LsSf https://aider.chat/install.sh | sh\naider --version"),
+    AgentCliInstallCommand("Gemini CLI (API key/Enterprise)", "npm install -g @google/gemini-cli\ngemini --version"),
+)
+
+@Composable
+private fun AgentCliCommandsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    var copiedCommand by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Comandos para agentes CLI") },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text("Prepara o Ubuntu primeiro. Instala Node.js 22 antes dos comandos npm. Abre a aba Ubuntu e executa apenas os agentes que quiseres. O Gemini CLI exige API key ou acesso Enterprise; para contas individuais, usa Antigravity CLI. Também podes escrever agent-setup no terminal Ubuntu.", style = MaterialTheme.typography.bodySmall)
+                agentCliInstallCommands.forEach { item ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(9.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                TextButton(
+                                    onClick = {
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText(item.name, item.command))
+                                        copiedCommand = item.name
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) { Text(if (copiedCommand == item.name) "Copiado" else "Copiar") }
+                            }
+                            Text(item.command, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
 }
 
 @Composable

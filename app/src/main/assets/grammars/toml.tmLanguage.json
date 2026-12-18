@@ -1,0 +1,27 @@
+{
+  "scopeName": "source.toml",
+  "fileTypes": ["toml"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#tables" },
+    { "include": "#keys" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": { "patterns": [{ "include": "#comment" }] },
+    "comment": { "begin": "#", "end": "$", "name": "comment.line.number-sign.toml", "patterns": [{ "match": "\\b(TODO|FIXME|XXX|NOTE)\\b", "name": "keyword.other.todo.toml" }] },
+    "strings": { "patterns": [{ "include": "#multi-basic" }, { "include": "#multi-literal" }, { "include": "#basic-string" }, { "include": "#literal-string" }] },
+    "multi-basic": { "begin": "\"\"\"", "end": "\"\"\"", "name": "string.quoted.triple.toml", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.toml" }] },
+    "multi-literal": { "begin": "'''", "end": "'''", "name": "string.quoted.triple.toml" },
+    "basic-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.toml", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.toml" }] },
+    "literal-string": { "begin": "'", "end": "'", "name": "string.quoted.single.toml" },
+    "tables": { "match": "^\\s*\\[\\[?(?:[^\\]\\n]+)\\]\\]?", "name": "entity.name.section.toml" },
+    "keys": { "match": "(?:^|[,\\s])([A-Za-z0-9_-]+)(?=\\s*=)", "name": "meta.mapping.toml", "captures": { "1": { "name": "entity.name.tag.toml" } } },
+    "constants": { "match": "\\b(true|false)\\b", "name": "constant.language.toml" },
+    "numbers": { "match": "\\b[-+]?(?:0[xX][0-9A-Fa-f_]+|0[oO][0-7_]+|0[bB][01_]+|[0-9][0-9_]*(?:\\.[0-9_]+)?(?:[eE][-+]?[0-9_]+)?)[fFdD]?\\b", "name": "constant.numeric.toml" },
+    "punctuation": { "match": "[=.,{}\\[\\]]", "name": "punctuation.separator.toml" }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "github_dark",
+  "tokenColors": [
+    { "scope": ["keyword.control", "storage.modifier"], "settings": { "foreground": "#FF7B72" } },
+    { "scope": ["storage.type", "entity.name.type", "entity.name.class"], "settings": { "foreground": "#FFA657" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#D2A8FF" } },
+    { "scope": ["variable.parameter", "variable.interpolation"], "settings": { "foreground": "#E6EDF3" } },
+    { "scope": ["string"], "settings": { "foreground": "#A5D6FF" } },
+    { "scope": ["constant.numeric", "constant.language"], "settings": { "foreground": "#79C0FF" } },
+    { "scope": ["comment"], "settings": { "foreground": "#8B949E", "fontStyle": "italic" } },
+    { "scope": ["keyword.other.todo", "keyword.other.documentation"], "settings": { "foreground": "#D29922", "fontStyle": "bold" } },
+    { "scope": ["entity.name.tag"], "settings": { "foreground": "#7EE787" } },
+    { "scope": ["entity.other.attribute-name"], "settings": { "foreground": "#79C0FF" } }
+  ]
+}
