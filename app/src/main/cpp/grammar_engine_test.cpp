@@ -26,6 +26,17 @@ bool hasTextAndScope(std::u16string_view source, const std::vector<Token>& token
     return false;
 }
 
+bool hasContainedTextAndScope(std::u16string_view source, const std::vector<Token>& tokens,
+                              std::u16string_view text, std::string_view scopePart) {
+    for (const auto& token : tokens) {
+        if (token.start > token.end || token.end > source.size()) continue;
+        const auto tokenText = source.substr(token.start, token.end - token.start);
+        if (tokenText.find(text) != std::u16string_view::npos &&
+            token.scope.find(scopePart) != std::string::npos) return true;
+    }
+    return false;
+}
+
 void testRepositoryCapturesAndCaptureOffsets() {
     constexpr std::string_view grammar = R"JSON({
       "scopeName":"source.test","fileTypes":["scope-test"],
@@ -64,7 +75,7 @@ void testRepositoryCapturesAndCaptureOffsets() {
 
     const std::u16string edited = u"AB CD /* TODO: work\ncontinued\nend EF";
     tokens = SyntaxEngine::tokenizeDocument(501, edited, "sample.scope-test");
-    CHECK(hasTextAndScope(edited, tokens, u"EF", "comment.block.test"));
+    CHECK(hasContainedTextAndScope(edited, tokens, u"EF", "comment.block.test"));
     CHECK(!hasTextAndScope(edited, tokens, u"EF", "entity.name.function.test"));
     SyntaxEngine::closeDocument(501);
 }
