@@ -25,10 +25,11 @@ This map covers the project and editor flows. The AI conversation UI is outside 
 
 ## AMATCH adaptation
 
-- `IdeUiMetrics` now centralizes the workspace drawer, editor reveal strip, tab strip, tree rows and indentation, dialog width and padding, and compact action sizes.
+- `IdeUiMetrics` centralizes the home and editor layout: project sidebar/navigation, project and template cards, toolbar and touch sizes, workspace drawer and editor reveal strip, tabs, tree rows and indentation, tool-window headers, and dialog width and padding.
+- The home flow follows the project-first structure: responsive project navigation, search and sorting, contextual project actions, template filtering, and a separate project setup form for package and Android SDK values.
 - The workspace uses one rounded dialog card for file/folder creation, typed files, rename, and line navigation. Location, helper text, validation, focus, Enter-to-confirm, and destructive confirmation stay in that shared flow.
 - Move/copy now uses clickable destination breadcrumbs and the same dialog actions.
-- Explorer actions have consistent 18 dp file/action marks; language file badges, module marks, and the selected bottom-navigation pill follow the CodeAssist icon and sizing patterns while keeping AMATCH colors.
-- The editor, project tree, build panel, and terminal remain separate workspace surfaces. The bottom dock stays compact for the phone layout.
+- The settings hub, settings routes, project actions, explorer and workspace share one outline icon vocabulary with consistent icon marks, icon tiles, buttons, selected pills, and card radii while keeping AMATCH colors.
+- The editor, project tree, build panel, and terminal remain separate workspace surfaces. The phone navigation and bottom dock use compact dimensions.
 
 The AMATCH implementation uses its own Compose components, icon paths, and theme tokens; the CodeAssist repository serves as the interaction and layout reference.

@@ -20,14 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -60,26 +52,26 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
     ScreenScaffold("Configurações", onBack) {
         SectionTitle("Aparência e editor")
         SettingsGroup {
-            SettingsRow(Icons.Default.Favorite, "Aparência", "Cor de destaque e fundo") { onNavigate("appearance") }
-            SettingsRow(Icons.Default.Create, "Editor", "Fonte, quebra de linha, tab e realce") { onNavigate("editor") }
+            SettingsRow(IdeIcons.palette, "Aparência", "Cor de destaque e fundo") { onNavigate("appearance") }
+            SettingsRow(IdeIcons.code, "Editor", "Fonte, quebra de linha, tab e realce") { onNavigate("editor") }
         }
         SectionTitle("Build e execução")
         SettingsGroup {
-            SettingsRow(Icons.Default.Lock, "Gerenciador de keystore", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
+            SettingsRow(IdeIcons.lock, "Gerenciador de keystore", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
         }
         SectionTitle("SDK e compiladores")
         SettingsGroup {
-            SettingsRow(Icons.Default.Build, "SDK e Toolchains", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
-            SettingsRow(Icons.Default.Build, "Ferramentas de desenvolvimento", "Git, Logcat e diagnóstico do depurador") { onNavigate("devtools") }
+            SettingsRow(IdeIcons.build, "SDK e Toolchains", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
+            SettingsRow(IdeIcons.terminal, "Ferramentas de desenvolvimento", "Git, Logcat e diagnóstico do depurador") { onNavigate("devtools") }
         }
         SectionTitle("Extensões")
         SettingsGroup {
-            SettingsRow(Icons.Default.Star, "IA", "OpenAI, Anthropic, OpenRouter, NVIDIA e gateways") { onNavigate("ai") }
+            SettingsRow(IdeIcons.aiAssistant, "IA", "OpenAI, Anthropic, OpenRouter, NVIDIA e gateways") { onNavigate("ai") }
         }
         SectionTitle("Sistema")
         SettingsGroup {
-            SettingsRow(Icons.Default.List, "Logs", "Falhas, eventos e log do build — compartilhe se algo der errado") { onNavigate("logs") }
-            SettingsRow(Icons.Default.Info, "Sobre", "Versão, componentes e licenças") { onNavigate("about") }
+            SettingsRow(IdeIcons.list, "Logs", "Falhas, eventos e log do build — compartilhe se algo der errado") { onNavigate("logs") }
+            SettingsRow(IdeIcons.info, "Sobre", "Versão, componentes e licenças") { onNavigate("about") }
         }
     }
 }

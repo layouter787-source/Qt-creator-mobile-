@@ -138,7 +138,7 @@ include config.mk
 
 
     @Test
-    fun `Markdown fenced code uses the nested language grammar` {
+    fun `Markdown fenced code uses the nested language grammar`() {
         val fence = 96.toChar().toString().repeat(3)
         val newline = 10.toChar().toString()
         val source = "# Native example" + newline + fence + "cpp" + newline +
@@ -149,7 +149,7 @@ include config.mk
     }
 
     @Test
-    fun `JSX and TSX tag attributes are highlighted separately` {
+    fun `JSX and TSX tag attributes are highlighted separately`() {
         val source = """const view = <Button title="Save" />;"""
         assertEquals(CodeTokenKind.TAG, token(source, "App.tsx", "Button").kind)
         assertEquals(CodeTokenKind.ATTRIBUTE, token(source, "App.tsx", "title").kind)
@@ -157,7 +157,7 @@ include config.mk
     }
 
     @Test
-    fun `TeX commands and language-specific comment markers are recognized` {
+    fun `TeX commands and language-specific comment markers are recognized`() {
         val slash = 92.toChar().toString()
         val source = slash + "section{Overview}"
         assertEquals(CodeTokenKind.MACRO, token(source, "paper.tex", slash + "section").kind)

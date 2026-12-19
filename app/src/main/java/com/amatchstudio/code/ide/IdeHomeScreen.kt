@@ -151,14 +151,19 @@ fun IdeHomeScreen(
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        start = IdeUiMetrics.Spacing.x4,
+                        end = IdeUiMetrics.Spacing.x2,
+                        top = IdeUiMetrics.Spacing.x3,
+                        bottom = IdeUiMetrics.Spacing.x2,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         "Projects",
                         modifier = Modifier.weight(1f),
                         color = HomePalette.Text,
-                        fontSize = 23.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     HomeIconButton(IdeIcons.terminal, "Terminal", onTerminal)
@@ -172,7 +177,7 @@ fun IdeHomeScreen(
                 ) {
                     Button(
                         onClick = { creating = true; selectedTemplate = null },
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(IdeUiMetrics.Layout.homeCreateButton),
                         shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = HomePalette.Mint,
@@ -180,23 +185,35 @@ fun IdeHomeScreen(
                         ),
                         contentPadding = PaddingValues(0.dp),
                     ) {
-                        Icon(IdeIcons.add, contentDescription = "New project", modifier = Modifier.size(22.dp))
+                        Icon(IdeIcons.add, contentDescription = "New project", modifier = Modifier.size(IdeUiMetrics.Icon.standard))
 
                     }
                     Box {
                         Surface(
-                            modifier = Modifier.size(40.dp).clickable { moreMenu = true },
-                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable { moreMenu = true },
+                            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                             color = HomePalette.Purple,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(IdeIcons.more, contentDescription = "Mais opções", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.navigation))
+                                Icon(IdeIcons.more, contentDescription = "Mais opções", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
                             }
                         }
                         DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                            DropdownMenuItem(text = { Text("Refresh projects") }, onClick = { moreMenu = false; onRefresh() })
-                            DropdownMenuItem(text = { Text("Build and system logs") }, onClick = { moreMenu = false; onTerminal() })
-                            DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; onSettings() })
+                            DropdownMenuItem(
+                                text = { Text("Refresh projects") },
+                                leadingIcon = { Icon(IdeIcons.refresh, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
+                                onClick = { moreMenu = false; onRefresh() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Terminal") },
+                                leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
+                                onClick = { moreMenu = false; onTerminal() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(IdeIcons.settings, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
+                                onClick = { moreMenu = false; onSettings() },
+                            )
                         }
                     }
                 }
@@ -209,7 +226,7 @@ fun IdeHomeScreen(
                     OutlinedTextField(
                         value = projectQuery,
                         onValueChange = { projectQuery = it },
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).height(IdeUiMetrics.Layout.homeSearchField),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodySmall,
                         placeholder = { Text("Search projects", style = MaterialTheme.typography.bodySmall) },
@@ -274,12 +291,12 @@ fun IdeHomeScreen(
                                     color = HomePalette.Surface,
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 10.dp, end = 4.dp),
+                                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeProjectRow).padding(start = 10.dp, end = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF0A211F)) {
-                                            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                        Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.small), color = Color(0xFF0A211F)) {
+                                            Box(Modifier.size(IdeUiMetrics.Layout.settingsIconTile), contentAlignment = Alignment.Center) {
                                                 ProjectLauncherIcon(entry.launcherIcon)
                                             }
                                         }
@@ -296,12 +313,12 @@ fun IdeHomeScreen(
                                             )
                                         }
                                         Box {
-                                            Box(Modifier.size(36.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                                            Box(Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable { menu = true }, contentAlignment = Alignment.Center) {
                                                 Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
                                             }
                                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                                DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
-                                                DropdownMenuItem(text = { Text("Change app icon") }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
+                                                DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
+                                                DropdownMenuItem(text = { Text("Change app icon") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
                                                 DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
                                             }
                                         }
@@ -310,7 +327,7 @@ fun IdeHomeScreen(
                             } else {
                                 Card(
                                     modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                    shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
+                                    shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
                                     colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                                 ) {
                                     Row(
@@ -334,8 +351,8 @@ fun IdeHomeScreen(
                                         Box {
                                             HomeIconButton(IdeIcons.more, "Opções do projeto") { menu = true }
                                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                                DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen(entry) })
-                                                DropdownMenuItem(text = { Text("Change app icon") }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
+                                                DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
+                                                DropdownMenuItem(text = { Text("Change app icon") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
                                                 DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
                                             }
                                         }
@@ -494,7 +511,7 @@ private fun HomeIconButton(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(36.dp).clickable(onClick = onClick),
+        Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = HomePalette.Muted)
@@ -510,7 +527,7 @@ private fun HomeNavItem(
     modifier: Modifier = Modifier,
 ) {
     val pillWidth by animateDpAsState(
-        targetValue = if (selected) 76.dp else 52.dp,
+        targetValue = if (selected) IdeUiMetrics.Layout.workspaceNavPillSelected else IdeUiMetrics.Layout.workspaceNavPillIdle,
         label = "homeNavPill",
     )
     Column(
@@ -523,7 +540,7 @@ private fun HomeNavItem(
         Box(
             modifier = Modifier
                 .width(pillWidth)
-                .height(34.dp)
+                .height(IdeUiMetrics.Layout.homeNavigationPill)
                 .background(
                     color = if (selected) HomePalette.MintDark else Color.Transparent,
                     shape = RoundedCornerShape(IdeUiMetrics.Radius.pill),
@@ -533,7 +550,7 @@ private fun HomeNavItem(
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(IdeUiMetrics.Layout.homeNavigationIcon),
                 tint = if (selected) HomePalette.Mint else HomePalette.Muted,
             )
         }
@@ -585,7 +602,7 @@ private fun NewProjectTemplatePicker(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeSearchField),
             placeholder = { Text("Search templates") },
             leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard)) },
         )
@@ -612,7 +629,7 @@ private fun NewProjectTemplatePicker(
             items(filtered, key = { it.id }) { template ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onSelect(template) },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(IdeUiMetrics.Layout.homeTemplateCardRadius),
                     colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                 ) {
                     Row(
@@ -620,7 +637,7 @@ private fun NewProjectTemplatePicker(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(IdeUiMetrics.Layout.homeTemplateIconTile), contentAlignment = Alignment.Center) {
                                 Icon(IdeIcons.code, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.navigation), tint = HomePalette.Green)
                             }
                         }

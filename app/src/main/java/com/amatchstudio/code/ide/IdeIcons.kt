@@ -165,6 +165,33 @@ object IdeIcons {
         "M16.8 12A4.8 4.8 0 1 0 7.2 12A4.8 4.8 0 1 0 16.8 12Z",
     )
     val code = outline("code", "M8.5 7L4 12L8.5 17", "M15.5 7L20 12L15.5 17", "M13.5 5L10.5 19")
+    val palette = outline(
+        "palette",
+        "M12 3.5A8.5 8.5 0 1 0 12 20.5H14A2.5 2.5 0 0 0 16.5 18A2.5 2.5 0 0 0 14 15.5H13A2 2 0 0 1 13 11.5H17A3.5 3.5 0 0 0 20.5 8",
+        "M7.5 10H7.51",
+        "M10 7H10.01",
+        "M14 7H14.01",
+        "M17 10H17.01",
+    )
+    val lock = outline(
+        "lock",
+        "M6 10H18A1.5 1.5 0 0 1 19.5 11.5V19A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V11.5A1.5 1.5 0 0 1 6 10Z",
+        "M8 10V7A4 4 0 0 1 16 7V10",
+        "M12 14V17",
+    )
+    val build = outline(
+        "build",
+        "M14 6A5 5 0 0 0 7.5 12.5L4.5 15.5A2.12 2.12 0 0 0 7.5 18.5L10.5 15.5A5 5 0 0 0 17 9L14 12L11 9Z",
+        "M15 5L19 9",
+    )
+    val list = outline("list", "M9 6H20", "M9 12H20", "M9 18H20", "M4 6H4.01", "M4 12H4.01", "M4 18H4.01")
+    val info = outline("info", "M12 20.5A8.5 8.5 0 1 0 12 3.5A8.5 8.5 0 1 0 12 20.5Z", "M12 11V16", "M12 8H12.01")
+    val image = outline(
+        "image",
+        "M5.5 4.5H18.5A1.5 1.5 0 0 1 20 6V18A1.5 1.5 0 0 1 18.5 19.5H5.5A1.5 1.5 0 0 1 4 18V6A1.5 1.5 0 0 1 5.5 4.5Z",
+        "M4.5 15L9 10.5L13 14.5L15.5 12L20 16.5",
+        "M15.5 8H15.51",
+    )
     // The assistant mascot is the user-supplied SVG, kept as a scalable filled vector.
     val aiAssistant: ImageVector by lazy {
         ImageVector.Builder(

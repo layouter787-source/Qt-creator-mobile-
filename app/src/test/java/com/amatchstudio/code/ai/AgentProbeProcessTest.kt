@@ -61,7 +61,7 @@ class AgentProbeProcessTest {
             assertFalse("probe thread did not exit", thread.isAlive)
             assertTrue("interruption was swallowed", wasInterrupted.get())
             assertTrue("interrupt status was not restored", interruptFlagRestored.get())
-            val childStillAlive = ProcessHandle.of(pid).orElse(null)?.isAlive == true
+            val childStillAlive = File("/proc/$pid").exists()
             assertFalse("probe child survived interruption", childStillAlive)
         } finally {
             directory.deleteRecursively()
