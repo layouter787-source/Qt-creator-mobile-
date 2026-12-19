@@ -22,4 +22,6 @@ data class KotlinToolchainConfig(
     val classOutputDir: String? = null,
     val projectSources: List<String> = emptyList(),
     val javaSourceStubs: List<String> = emptyList(),
+    val moduleName: String? = null,
+    val friendPaths: List<String> = emptyList(),
 )

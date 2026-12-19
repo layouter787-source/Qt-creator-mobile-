@@ -224,4 +224,98 @@ class QBuildJvmModuleCompilerTest {
         assertEquals(1, changedRunner.commands.size)
         assertEquals("RECOMPILED", changed.steps.single().status)
     }
+
+    @Test
+    fun `Java change recompiles only its source and transitive in-module consumers`() {
+        val root = Files.createTempDirectory("qbuild-java-file-incremental").toFile()
+        val sourceRoot = File(root, "app/src/main/java/demo").apply { mkdirs() }
+        val helper = sourceRoot.resolve("Helper.java").apply { writeText("package demo; class Helper { int value() { return 1; } }") }
+        val main = sourceRoot.resolve("Main.java").apply { writeText("package demo; class Main { Helper helper; }") }
+        val independent = sourceRoot.resolve("Independent.java").apply { writeText("package demo; class Independent {}") }
+        val workspace = BuildWorkspace(1, "java-file-incremental", listOf(
+            BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        ))
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val outputRoot = File(root, ".qbuild")
+        val toolchain = QBuildJvmToolchain("/toolchain/java", "/sdk/android.jar")
+
+        val firstRunner = RecordingRunner()
+        assertTrue(QBuildJvmModuleCompiler(firstRunner).compile(root, plan, emptyList(), toolchain, outputRoot).succeeded)
+        assertEquals(3, firstRunner.commands.single().count { File(it).extension == "java" && File(it).isFile })
+
+        helper.writeText("package demo; class Helper { int value() { return 2; } }")
+        val incrementalRunner = RecordingRunner()
+        val result = QBuildJvmModuleCompiler(incrementalRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+
+        assertTrue(result.succeeded)
+        assertEquals(1, incrementalRunner.commands.size)
+        val recompiled = incrementalRunner.commands.single().filter { File(it).isFile && File(it).extension == "java" }
+            .map { File(it).name }.toSet()
+        assertEquals(setOf("Helper.java", "Main.java"), recompiled)
+        assertTrue(result.steps.any { it.log.contains("reutilizados: 1") })
+
+        independent.writeText("package demo; class Independent { int count() { return 1; } }")
+        val isolatedRunner = RecordingRunner()
+        val isolated = QBuildJvmModuleCompiler(isolatedRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(isolated.succeeded)
+        assertEquals(setOf("Independent.java"), isolatedRunner.commands.single()
+            .filter { File(it).isFile && File(it).extension == "java" }.map { File(it).name }.toSet())
+    }
+
+    @Test
+    fun `Kotlin change recompiles only its source and consumers`() {
+        val root = Files.createTempDirectory("qbuild-kotlin-file-incremental").toFile()
+        val sourceRoot = File(root, "app/src/main/kotlin/demo").apply { mkdirs() }
+        val helper = sourceRoot.resolve("Helper.kt").apply { writeText("package demo\nclass Helper { fun value() = 1 }") }
+        sourceRoot.resolve("Main.kt").writeText("package demo\nclass Main { val helper = Helper() }")
+        sourceRoot.resolve("Independent.kt").writeText("package demo\nclass Independent")
+        val kotlinHome = File(root, "toolchain/kotlin").apply { mkdirs() }
+        File(kotlinHome, "lib/kotlin-compiler.jar").apply { parentFile.mkdirs(); writeText("compiler") }
+        File(kotlinHome, "lib/kotlin-preloader.jar").writeText("preloader")
+        val workspace = BuildWorkspace(1, "kotlin-file-incremental", listOf(
+            BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        ))
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val outputRoot = File(root, ".qbuild")
+        val toolchain = QBuildJvmToolchain("/toolchain/java", "/sdk/android.jar", kotlinHome.absolutePath)
+
+        val firstRunner = RecordingRunner()
+        assertTrue(QBuildJvmModuleCompiler(firstRunner).compile(root, plan, emptyList(), toolchain, outputRoot).succeeded)
+        assertEquals(3, firstRunner.commands.single().count { File(it).extension == "kt" && File(it).isFile })
+
+        helper.writeText("package demo\nclass Helper { fun value() = 2 }")
+        val incrementalRunner = RecordingRunner()
+        val result = QBuildJvmModuleCompiler(incrementalRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+
+        assertTrue(result.succeeded)
+        assertEquals(1, incrementalRunner.commands.size)
+        val recompiled = incrementalRunner.commands.single().filter { File(it).isFile && File(it).extension == "kt" }
+            .map { File(it).name }.toSet()
+        assertEquals(setOf("Helper.kt", "Main.kt"), recompiled)
+        assertTrue(incrementalRunner.commands.single().any { it.startsWith("-module-name") })
+        assertTrue(result.steps.any { it.log.contains("reutilizados: 1") })
+    }
+
+    @Test
+    fun `Gradle configuration change invalidates module compilation`() {
+        val root = Files.createTempDirectory("qbuild-gradle-config-invalidation").toFile()
+        File(root, "app/src/main/java/demo").apply { mkdirs() }.resolve("Main.java")
+            .writeText("package demo; class Main {}")
+        val gradle = File(root, "app/build.gradle.kts").apply { writeText("plugins { id(\"java\") }") }
+        val workspace = BuildWorkspace(1, "gradle-config", listOf(
+            BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        ))
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val outputRoot = File(root, ".qbuild")
+        val toolchain = QBuildJvmToolchain("/toolchain/java", "/sdk/android.jar")
+        assertTrue(QBuildJvmModuleCompiler(RecordingRunner()).compile(root, plan, emptyList(), toolchain, outputRoot).succeeded)
+
+        gradle.appendText("\njava { sourceCompatibility = JavaVersion.VERSION_17 }\n")
+        val runner = RecordingRunner()
+        val result = QBuildJvmModuleCompiler(runner).compile(root, plan, emptyList(), toolchain, outputRoot)
+
+        assertTrue(result.succeeded)
+        assertEquals(1, runner.commands.size)
+        assertTrue(result.steps.any { it.status == "INVALIDATED" })
+    }
 }

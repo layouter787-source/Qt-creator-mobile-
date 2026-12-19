@@ -72,9 +72,16 @@ object KotlinCompileCommandBuilder {
             val classpath = config.classpathJars + listOfNotNull(config.classOutputDir)
             add("-jvm-target")
             add(ANDROID_JAVA_RELEASE)
+            config.moduleName?.takeIf(String::isNotBlank)?.let {
+                add("-module-name")
+                add(it)
+            }
             if (classpath.isNotEmpty()) {
                 add("-classpath")
                 add(classpath.joinToString(File.pathSeparator))
+            }
+            config.friendPaths.filter(String::isNotBlank).distinct().takeIf { paths -> paths.isNotEmpty() }?.let {
+                add("-Xfriend-paths=${it.joinToString(File.pathSeparator)}")
             }
             config.composeCompilerPluginJar?.let { add("-Xplugin=$it") }
             add("-d")

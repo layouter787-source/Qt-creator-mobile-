@@ -41,6 +41,14 @@ class QBuildCompileCache(private val outputRoot: File) {
 
     fun hasTaskState(taskKey: String): Boolean = taskMarkerFor(taskKey).isFile
 
+    /** Checks persisted output hashes independently from the source/config fingerprint. */
+    fun areTaskOutputsIntact(taskKey: String, outputs: List<File>): Boolean {
+        if (outputs.isEmpty() || outputs.any { !it.exists() }) return false
+        val marker = taskMarkerFor(taskKey)
+        if (!marker.isFile) return false
+        return runCatching { marker.readLines().drop(1) == outputs.map { outputRecord(it) } }.getOrDefault(false)
+    }
+
     fun markTaskSuccessful(taskKey: String, fingerprint: String, outputs: List<File>) {
         require(outputs.isNotEmpty() && outputs.all { it.exists() }) { "A tarefa incremental precisa produzir todos os artefatos declarados." }
         writeMarker(taskMarkerFor(taskKey), buildString {
