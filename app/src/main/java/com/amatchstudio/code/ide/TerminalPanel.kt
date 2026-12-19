@@ -150,6 +150,7 @@ internal fun TerminalPanel(
     }
 
     val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
+    val hasOpenUbuntuSession = ubuntuSessionIds.any { id -> sessions.any { it.id == id } }
     val activeStatusFlow = remember(activeSession?.id) {
         activeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
     }
@@ -184,6 +185,10 @@ internal fun TerminalPanel(
     }
 
     fun openUbuntu() {
+        sessions.firstOrNull { it.id in ubuntuSessionIds && it.status.value.running }?.let { existing ->
+            activeSessionId = existing.id
+            return
+        }
         if (creatingSession || sessions.size >= TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE) {
             startupError = "Fecha uma sessão para abrir o Ubuntu numa nova aba."
             return
@@ -215,6 +220,10 @@ internal fun TerminalPanel(
 
     fun installUbuntu() {
         if (ubuntuInstallInProgress) return
+        if (hasOpenUbuntuSession) {
+            startupError = "Fecha a sessão Ubuntu antes de reparar o ambiente."
+            return
+        }
         ubuntuInstallInProgress = true
         ubuntuInstallError = null
         ubuntuInstallStatus = "A preparar Ubuntu 24.04…"
@@ -554,7 +563,11 @@ internal fun TerminalPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         if (ubuntuInstalled) {
-                            "Repara o acesso ao Ubuntu privado. A raiz e os pacotes que instalaste ficam preservados."
+                            if (hasOpenUbuntuSession) {
+                                "Fecha primeiro a sessão Ubuntu aberta. A reparação atualiza os ficheiros do runtime."
+                            } else {
+                                "Repara o acesso ao Ubuntu privado. A raiz e os pacotes que instalaste ficam preservados."
+                            }
                         } else {
                             "Prepara Ubuntu 24.04 LTS ARM64 sem root no terminal desta app. Os agentes CLI não são instalados automaticamente; escolhes os comandos e instalas os que quiseres."
                         },
@@ -570,7 +583,7 @@ internal fun TerminalPanel(
             confirmButton = {
                 TextButton(
                     onClick = { ubuntuInstallDialogOpen = false; installUbuntu() },
-                    enabled = !ubuntuInstallInProgress,
+                    enabled = !ubuntuInstallInProgress && !hasOpenUbuntuSession,
                 ) { Text(if (ubuntuInstalled) "Reparar" else "Preparar") }
             },
             dismissButton = {

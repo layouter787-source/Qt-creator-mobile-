@@ -3,6 +3,7 @@ package com.amatchstudio.code.ide
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import com.amatchstudio.code.buildengine.PrefixAliasLinker
 import com.amatchstudio.code.buildengine.TermuxToolchainInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -105,13 +106,16 @@ class UbuntuAndroidInstaller(private val context: Context) {
         val alias = "/data/data/${app.packageName}/files/ub"
         require(alias.length <= 31) { "O caminho privado desta app excede o limite do proot Android." }
         val proot = File(termuxRoot, "usr/bin/proot")
+        val prefix = File(termuxRoot, "usr")
         if (!proot.isFile || !proot.canExecute()) {
             onProgress("A instalar proot e dependências Android…")
+            TermuxToolchainInstaller(
+                rootPackage = "proot",
+                prefixAlias = alias,
+            ).install(termuxRoot)
+        } else if (!runCatching { File(alias).canonicalFile == prefix.canonicalFile }.getOrDefault(false)) {
+            PrefixAliasLinker.link(File(alias), prefix)
         }
-        TermuxToolchainInstaller(
-            rootPackage = "proot",
-            prefixAlias = alias,
-        ).install(termuxRoot)
         require(proot.isFile && proot.canExecute()) { "O pacote ARM64 não disponibilizou o executável proot." }
         ensureProotTempDirectory()
         return proot

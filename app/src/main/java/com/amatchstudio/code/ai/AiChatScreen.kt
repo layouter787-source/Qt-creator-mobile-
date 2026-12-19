@@ -359,36 +359,36 @@ fun AiChatScreen(
                                 Text(if (activityDetailsExpanded) "Ocultar" else "Detalhes")
                             }
                         }
-                        state.agentPlan.forEachIndexed { index, step ->
-                            val stepState = state.agentPlanStates.getOrNull(index) ?: "PENDING"
-                            val marker = when (stepState) {
-                                "WORKING" -> "…"
-                                "DONE" -> "✓"
-                                "FAILED" -> "!"
-                                "WAITING_APPROVAL" -> "◷"
-                                else -> "○"
-                            }
-                            val markerColor = when (stepState) {
-                                "FAILED" -> MaterialTheme.colorScheme.error
-                                "DONE" -> MaterialTheme.colorScheme.primary
-                                "WORKING", "WAITING_APPROVAL" -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            val stateLabel = when (stepState) {
-                                "WORKING" -> "A decorrer"
-                                "DONE" -> "Concluído"
-                                "FAILED" -> "Falhou"
-                                "WAITING_APPROVAL" -> "A aguardar aprovação"
-                                else -> "Pendente"
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(marker, style = MaterialTheme.typography.bodySmall, color = markerColor)
-                                Text("${index + 1}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                Text(step, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                Text(stateLabel, style = MaterialTheme.typography.labelSmall, color = markerColor)
-                            }
-                        }
                         if (activityDetailsExpanded) {
+                            state.agentPlan.forEachIndexed { index, step ->
+                                val stepState = state.agentPlanStates.getOrNull(index) ?: "PENDING"
+                                val marker = when (stepState) {
+                                    "WORKING" -> "…"
+                                    "DONE" -> "✓"
+                                    "FAILED" -> "!"
+                                    "WAITING_APPROVAL" -> "◷"
+                                    else -> "○"
+                                }
+                                val markerColor = when (stepState) {
+                                    "FAILED" -> MaterialTheme.colorScheme.error
+                                    "DONE" -> MaterialTheme.colorScheme.primary
+                                    "WORKING", "WAITING_APPROVAL" -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                val stateLabel = when (stepState) {
+                                    "WORKING" -> "A decorrer"
+                                    "DONE" -> "Concluído"
+                                    "FAILED" -> "Falhou"
+                                    "WAITING_APPROVAL" -> "A aguardar aprovação"
+                                    else -> "Pendente"
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(marker, style = MaterialTheme.typography.bodySmall, color = markerColor)
+                                    Text("${index + 1}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(step, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    Text(stateLabel, style = MaterialTheme.typography.labelSmall, color = markerColor)
+                                }
+                            }
                             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             state.active?.let { provider ->
                                 Text("Modelo: ${provider.name} · ${provider.model}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
