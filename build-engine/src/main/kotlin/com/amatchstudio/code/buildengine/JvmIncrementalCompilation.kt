@@ -26,10 +26,31 @@ internal data class JvmIncrementalPlan(
 
 /** Persisted source ownership and dependency edges for a QBuild JVM module. */
 internal class JvmIncrementalStateStore(outputRoot: File, moduleId: String) {
+    private val moduleClassesRoot = File(outputRoot, moduleId).canonicalFile.resolve("classes").canonicalFile
     private val stateFile = File(
         File(outputRoot, ".qbuild-cache"),
         "jvm-${sha256(moduleId).take(32)}.state",
     )
+
+    init {
+        require(Regex("^[A-Za-z][A-Za-z0-9_-]{0,63}$").matches(moduleId)) {
+            "ID de módulo inválido para estado incremental: $moduleId"
+        }
+    }
+
+    private fun isOwnedClassOutput(path: String): Boolean {
+        val output = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
+        val root = moduleClassesRoot.toPath()
+        val candidate = output.toPath()
+        return candidate != root && candidate.startsWith(root) && output.extension == "class"
+    }
+
+    private fun isOwnedOutputRoot(path: String): Boolean {
+        val directory = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
+        val root = moduleClassesRoot.toPath()
+        val candidate = directory.toPath()
+        return candidate != root && candidate.startsWith(root)
+    }
 
     fun read(): JvmIncrementalState? {
         if (!stateFile.isFile) return null
@@ -47,8 +68,18 @@ internal class JvmIncrementalStateStore(outputRoot: File, moduleId: String) {
                     "C" -> configuration = decode(fields[1])
                     "S" -> fingerprints[decode(fields[1])] = fields[2]
                     "D" -> dependencies.getOrPut(decode(fields[1]), ::linkedSetOf).add(decode(fields[2]))
-                    "O" -> outputs.getOrPut(decode(fields[1]), ::mutableListOf).add(decode(fields[2]))
-                    "R" -> outputRoots[decode(fields[1])] = decode(fields[2])
+                    "O" -> {
+                        require(fields.size == 3) { "Registo de saída inválido." }
+                        val output = decode(fields[2])
+                        require(isOwnedClassOutput(output)) { "Estado incremental contém saída fora do módulo." }
+                        outputs.getOrPut(decode(fields[1]), ::mutableListOf).add(File(output).canonicalPath)
+                    }
+                    "R" -> {
+                        require(fields.size == 3) { "Registo de diretório inválido." }
+                        val outputRoot = decode(fields[2])
+                        require(isOwnedOutputRoot(outputRoot)) { "Estado incremental contém diretório fora do módulo." }
+                        outputRoots[decode(fields[1])] = File(outputRoot).canonicalPath
+                    }
                 }
             }
             require(configuration.isNotBlank())
@@ -57,6 +88,12 @@ internal class JvmIncrementalStateStore(outputRoot: File, moduleId: String) {
     }
 
     fun write(state: JvmIncrementalState) {
+        state.outputsBySource.values.flatten().forEach { output ->
+            require(isOwnedClassOutput(output)) { "Recusada gravação de saída incremental fora do módulo: $output" }
+        }
+        state.outputRootBySource.values.forEach { outputRoot ->
+            require(isOwnedOutputRoot(outputRoot)) { "Recusada gravação de diretório incremental fora do módulo: $outputRoot" }
+        }
         stateFile.parentFile?.mkdirs()
         val body = buildString {
             append(HEADER).append('\n')
