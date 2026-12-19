@@ -158,7 +158,7 @@ val bundledKotlinLibraries = listOf(
     "androidx.compose.animation:animation-android:1.12.0:aar:google",
     "androidx.compose.material3:material3-android:1.4.0:aar:google",
     "androidx.compose.material:material-ripple-android:1.12.0:aar:google",
-    "androidx.compose.material:material-icons-core-android:1.12.0:aar:google",
+    "androidx.compose.material:material-icons-core-android:1.7.8:aar:google",
     "androidx.activity:activity-compose:1.13.0:aar:google",
     "androidx.activity:activity:1.13.0:aar:google",
     "androidx.lifecycle:lifecycle-runtime-android:2.10.0:aar:google",

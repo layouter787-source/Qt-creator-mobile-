@@ -45,3 +45,10 @@ Há outras alterações do trabalho anterior no mesmo workspace (downloader, int
 ## Verificações permitidas nesta etapa
 
 Nesta revisão, `git diff --check` passou, os 19 JSONs de gramática foram analisados estaticamente e os 7 JSONs de tema permanecem no conjunto local. Todos os fontes listados pelo CMake existiam na revisão anterior. Não foi executado build ou teste localmente em Termux. O workflow GitHub deve compilar e executar os novos testes host e o teste JNI no emulador depois que as alterações chegarem ao remoto com credenciais seguras.
+
+## Continuação em 19/12/2026
+
+- `syntax_core.cpp` agora classifica constantes booleanas e nulas antes de consultar a tabela de palavras-chave. O teste Kotlin existente verifica que `true` resulta num literal.
+- Corrigida a versão empacotada de `material-icons-core-android` para `1.7.8`, a mesma coordenada usada por `KotlinInstaller`; a sessão retomada reportou que a versão `1.12.0` falhava na integração Android.
+- `git diff --check` passou; não foram executados builds ou testes locais.
+- O utilizador confirmou a renovação da autenticação GitHub. O destino documentado e configurado é `github` (`layouter787-source/Qt-creator-mobile-`), branch `codex/claude-code-android-runtime`; não reutilizar a credencial antiga. Push e CI ainda estão pendentes.
