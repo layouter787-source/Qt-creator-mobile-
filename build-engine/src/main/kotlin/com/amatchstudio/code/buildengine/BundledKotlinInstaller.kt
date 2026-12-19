@@ -145,6 +145,8 @@ class BundledKotlinInstaller(
                 val path = BundledKotlin.libraryPath(name)
                 copyVerified(path, File(librariesDir, name), checksums[path]?.sha256, ::advance)
             }
+            File(installRootDir, ".compose-bom-version")
+                .writeText(ComposeMaterial3Artifacts.COMPOSE_BOM_VERSION)
             File(installRootDir, ".kotlin-version").writeText(ComposeMaterial3Artifacts.KOTLIN_VERSION)
             progressListener.onProgress(DownloadProgress(total, total))
         } finally {

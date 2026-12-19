@@ -386,6 +386,34 @@ internal fun TerminalPanel(
             }
         }
 
+        val activeSessionIsUbuntu = activeSession?.id?.let(ubuntuSessionIds::contains) == true
+        if (activeSession != null && !activeSessionIsUbuntu) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Shell Android (sh): apt só funciona no Ubuntu preparado pelo menu.",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    TextButton(
+                        onClick = { if (ubuntuInstalled) openUbuntu() else ubuntuInstallDialogOpen = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(if (ubuntuInstalled) "Abrir Ubuntu" else "Preparar")
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
