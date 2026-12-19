@@ -17,9 +17,9 @@ Requisitos fundamentais:
 - Executar ferramentas e compiladores instalados dentro do espaço privado da aplicação.
 - Abrir e trabalhar em projetos existentes, criar novos projetos e pedir à IDE operações como build.
 - Continuar disponível ao mudar entre a aba Terminal e o editor, sem matar o processo da sessão.
-- Não exigir root, não escapar do sandbox Android e não instalar CLIs de agentes de IA nesta fase.
+- Não exigir root nem escapar do sandbox Android; disponibilizar um userland Ubuntu PRoot para instalar e testar CLIs de agentes individualmente.
 
-O terminal não será uma distribuição Linux completa nem um ambiente root. Os comandos serão executados com o UID e as permissões normais da aplicação Android.
+O terminal disponibiliza Ubuntu Base 24.04.5 ARM64 como distribuição Linux de userland sobre o kernel Android, dentro do sandbox da aplicação. Não é um kernel Ubuntu, não concede root real e não fornece systemd, namespaces, cgroups, módulos de kernel, FUSE, iptables nem mounts reais.
 
 ## 2. Navegação e experiência
 
@@ -268,3 +268,29 @@ Antes de chamar o terminal de completo, testar:
 O terminal só será considerado completo quando tiver PTY real, shell persistente, emulador VT/ANSI, sessões múltiplas, teclado/IME funcional, resize, sinais/processos corretos e integração verificada com os projetos e o motor de build da IDE.
 
 Uma caixa de comandos com saída de texto, mesmo que tenha cores e histórico, não cumpre este critério.
+
+
+## 11. Ubuntu userland e agente CLI
+
+O perfil principal do Terminal usa Ubuntu Base 24.04.5 ARM64, Bash e APT dentro de uma raiz privada. A raiz é iniciada por PRoot sobre o kernel Android; o projeto é montado em `/workspace`. Android Shell continua disponível como perfil alternativo.
+
+O instalador valida SHA-256, limita a extração, usa uma pasta de staging e atualiza scripts auxiliares sem remover a HOME ou pacotes do utilizador. O rootfs inclui uma política `policy-rc.d` para impedir que os pacotes tentem iniciar serviços automaticamente num ambiente sem systemd.
+
+O catálogo de agentes CLI inclui Codex, Claude Code, OpenCode, Qwen Code, Meta Muse Code, Antigravity CLI, Kimi Code, GitHub Copilot CLI, MiniMax Code, Kiro CLI, Goose, Aider e Gemini CLI (legado/transição). Os instaladores são comandos oficiais dos fornecedores e são executados individualmente, depois de confirmação. O comando `agent-setup` existe dentro do Ubuntu e oferece `list`, `base`, `node`, `install <id>`, `update <id>` e `verify`.
+
+A compatibilidade é verificada em três níveis: instalação, execução de `--version`, e teste real/autenticação no dispositivo. Os níveis não devem ser confundidos.
+
+## 12. Limites de kernel
+
+PRoot não implementa um kernel Linux, root verdadeiro, systemd, namespaces, cgroups, FUSE, iptables, mounts reais ou Docker daemon. Qualquer agente que exija sandbox de kernel pode falhar. O terminal deve mostrar essa limitação e não deve declarar suporte universal a todos os CLIs. A execução pode ser mais lenta que num sistema Linux nativo devido à tradução de acessos a ficheiros.
+
+## 13. Testes de aceitação
+
+1. Compilação Kotlin e testes unitários de parser OSC, catálogo de agentes e script `agent-setup`.
+2. Testes C++ PTY de transporte, concorrência, backpressure, resize e encerramento.
+3. Testes instrumentados Android PTY/JNI e sessão Ubuntu.
+4. Build Debug, Release assinado e AAB, com verificação dos artefactos.
+5. Num dispositivo ARM64: instalar Ubuntu, atualizar APT, instalar ferramentas base/Node 22, instalar cada agente escolhido, validar a versão, autenticar e executar tarefa de teste.
+6. Testar múltiplas sessões, divisão de terminal, histórico, Unicode, atalhos de teclado, Ctrl+C e alternância entre Ubuntu e Android Shell.
+
+O terminal não é declarado concluído até os testes CI e os testes no dispositivo real estarem concluídos.

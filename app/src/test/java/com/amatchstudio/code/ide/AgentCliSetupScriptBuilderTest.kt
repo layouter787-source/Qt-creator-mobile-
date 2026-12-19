@@ -1,0 +1,78 @@
+package com.amatchstudio.code.ide
+
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AgentCliSetupScriptBuilderTest {
+    @Test
+    fun scriptContainsEveryCatalogueEntryAndCommand() {
+        val script = AgentCliSetupScriptBuilder.build()
+
+        AgentCliCatalog.agents.forEach { agent ->
+            assertContains(script, "${agent.id})")
+            assertContains(script, agent.installCommand)
+            assertContains(script, agent.verifyCommand)
+        }
+    }
+
+    @Test
+    fun scriptHasIndependentInstallAndUpdateCommands() {
+        val script = AgentCliSetupScriptBuilder.build()
+
+        assertContains(script, "agent-setup install <id>")
+        assertContains(script, "agent-setup update <id>")
+        assertContains(script, "case \"\u0024{1:-help}\" in")
+    }
+
+    @Test
+    fun verificationReportsMissingAndFailedCommandsInsteadOfPassingThem() {
+        val script = AgentCliSetupScriptBuilder.build()
+
+        assertContains(script, "[AUSENTE]")
+        assertContains(script, "[ERRO]")
+        assertContains(script, "[OK]")
+        assertContains(script, "return \"\u0024failed\"")
+    }
+
+    @Test
+    fun generatedScriptIsValidBash() {
+        val bashAvailable = runCatching {
+            ProcessBuilder("bash", "--version").start().waitFor() == 0
+        }.getOrDefault(false)
+        if (!bashAvailable) return
+
+        val scriptFile = java.nio.file.Files.createTempFile("amatch-agent-setup", ".sh").toFile()
+        try {
+            scriptFile.writeText(AgentCliSetupScriptBuilder.build())
+            val process = ProcessBuilder("bash", "-n", scriptFile.absolutePath)
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val exitCode = process.waitFor()
+            assertTrue(exitCode == 0, "Generated agent-setup script is invalid Bash: $output")
+        } finally {
+            scriptFile.delete()
+        }
+    }
+
+    @Test
+    fun shellQuotingEscapesNamesAndInstallArguments() {
+        val custom = listOf(
+            AgentCliCatalog.agents.first().copy(
+                id = "test-agent",
+                name = "Test Agent's CLI",
+                commandName = "test-agent",
+                installCommand = "printf '%s' \"hello world's\"",
+                verifyCommand = "test-agent --version",
+            ),
+        )
+
+        val script = AgentCliSetupScriptBuilder.build(custom)
+
+        assertTrue(script.contains("Test Agent"))
+        assertFalse(script.contains("Test Agent's CLI)"))
+        assertContains(script, "test-agent)")
+    }
+}

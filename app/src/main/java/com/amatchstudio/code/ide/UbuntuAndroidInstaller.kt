@@ -15,6 +15,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.URL
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.Paths
 import java.security.MessageDigest
 import java.util.UUID
@@ -86,6 +87,8 @@ class UbuntuAndroidInstaller(private val context: Context) {
                     stage.deleteRecursively()
                 }
             }
+            ensureBashShellIntegration(rootfs)
+            writeAgentSetupScript(rootfs)
             writeLaunchers()
             UbuntuInstallResult(UBUNTU_VERSION)
         }
@@ -259,10 +262,101 @@ class UbuntuAndroidInstaller(private val context: Context) {
         return parts.joinToString(File.separator)
     }
 
+
+    /**
+     * Adds VS Code-style OSC 633 shell markers without replacing the user's existing .bashrc.
+     * The terminal treats these markers as metadata only; arbitrary OSC output never runs actions.
+     */
+    /**
+     * Adds VS Code-style OSC 633 shell markers without replacing the user's existing .bashrc.
+     * The terminal treats these markers as metadata only; arbitrary OSC output never runs actions.
+     */
+    private fun ensureBashShellIntegration(targetRootfs: File) {
+        val bashrc = File(targetRootfs, "root/.bashrc")
+        bashrc.parentFile?.mkdirs()
+        val existing = if (bashrc.isFile) bashrc.readText() else ""
+        val marker = "# >>> AMATCH STUDIO CODE SHELL INTEGRATION >>>"
+        if (existing.contains(marker)) return
+
+        val integration = """
+            $marker
+            if [[ @DOLLAR@- == *i* && @DOLLAR@{TERM_PROGRAM:-} == "AMATCH STUDIO CODE" && @DOLLAR@{AMATCH_SHELL_INTEGRATION_ACTIVE:-0} != 1 ]]; then
+              export AMATCH_SHELL_INTEGRATION_ACTIVE=1
+              __amatch_original_prompt_command=@DOLLAR@{PROMPT_COMMAND:-}
+              __amatch_prompt_command() {
+                local __amatch_status=@DOLLAR@? __amatch_in_prompt=1
+                if [[ -n "@DOLLAR@__amatch_original_prompt_command" ]]; then
+                  builtin eval "@DOLLAR@__amatch_original_prompt_command"
+                fi
+                printf '\033]633;D;%s\a' "@DOLLAR@__amatch_status"
+                printf '\033]633;A\a'
+                case "@DOLLAR@PWD" in
+                  *@DOLLAR@'\a'*|*@DOLLAR@'\e'*) ;;
+                  *) printf '\033]633;P;Cwd=%s\a' "@DOLLAR@PWD" ;;
+                esac
+                printf '\033]633;B\a'
+                __amatch_in_prompt=0
+              }
+              __amatch_preexec() {
+                if [[ "@DOLLAR@{__amatch_in_prompt:-0}" == 1 ]]; then return; fi
+                case "@DOLLAR@{BASH_COMMAND-}" in
+                  __amatch_preexec*|__amatch_prompt_command*|local\ __amatch_status=*) return ;;
+                esac
+                printf '\033]633;C\a'
+              }
+              trap '__amatch_preexec' DEBUG
+              PROMPT_COMMAND=__amatch_prompt_command
+            fi
+            # <<< AMATCH STUDIO CODE SHELL INTEGRATION <<<
+        """.trimIndent().replace("@DOLLAR@", '$'.toString())
+
+        val temporary = File(bashrc.parentFile, ".bashrc.amatch.tmp")
+        temporary.writeText(existing.trimEnd() + "\n\n" + integration + "\n")
+        try {
+            Files.move(
+                temporary.toPath(),
+                bashrc.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(temporary.toPath(), bashrc.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+
+    private fun writeAgentSetupScript(targetRootfs: File) {
+        val setup = File(targetRootfs, "usr/local/bin/agent-setup")
+        setup.parentFile?.mkdirs()
+        val temporary = File(setup.parentFile, "agent-setup.new")
+        temporary.writeText(AgentCliSetupScriptBuilder.build())
+        temporary.setExecutable(true, false)
+        try {
+            try {
+                Files.move(
+                    temporary.toPath(), setup.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), setup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (failure: Exception) {
+            temporary.delete()
+            throw IOException("Não foi possível atualizar o gestor de agentes do Ubuntu.", failure)
+        }
+    }
+
     private fun prepareRootfs(destination: File) {
-        listOf("dev", "proc", "sys", "workspace", "root", "usr/local/bin", "etc").forEach {
+        listOf("dev", "proc", "sys", "workspace", "root", "usr/local/bin", "usr/sbin", "etc").forEach {
             File(destination, it).mkdirs()
         }
+        // PRoot has no systemd/service manager. Prevent package post-install scripts from
+        // trying to start daemons that cannot be supervised inside this Android userland.
+        val servicePolicy = File(destination, "usr/sbin/policy-rc.d")
+        servicePolicy.writeText(
+            "#!/bin/sh\n# AMATCH Android userland: services are started manually.\nexit 101\n",
+        )
+        servicePolicy.setExecutable(true, false)
         File(destination, "etc/hostname").writeText("amatch-ubuntu\n")
         File(destination, "etc/hosts").writeText("127.0.0.1 localhost amatch-ubuntu\n::1 localhost ip6-localhost ip6-loopback\n")
         updateRootfsDns(destination)
@@ -277,53 +371,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
             "export PATH=\"\$HOME/.local/bin:\$HOME/.opencode/bin:\$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n" +
                 "[ -f \"\$HOME/.bashrc\" ] && . \"\$HOME/.bashrc\"\n",
         )
-        val setup = File(destination, "usr/local/bin/agent-setup")
-        setup.parentFile?.mkdirs()
-        setup.writeText(
-            "#!/bin/bash\n" +
-                AGENT_SETUP_MARKER + "\n" +
-                "cat <<'AMATCH_AGENT_COMMANDS'\n" +
-                "Ubuntu ARM64 · comandos de agentes CLI\n\n" +
-                "Base de ferramentas:\n" +
-                "apt update && apt install -y ca-certificates curl git python3 python3-pip\n\n" +
-                "Node.js 22 (necessário para alguns CLIs npm):\n" +
-                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash -\n" +
-                "apt install -y nodejs\nnode --version\nnpm --version\n\n" +
-                "OpenCode:\n" +
-                "curl -fsSL https://opencode.ai/v2/install | bash\n" +
-                "opencode --version\n\n" +
-                "Meta Muse Code:\n" +
-                "curl -fsSL https://dev.meta.ai/install.sh | bash\n" +
-                "muse --version\n\n" +
-                "OpenAI Codex CLI:\n" +
-                "npm install -g @openai/codex@latest\n" +
-                "codex --version\n\n" +
-                "Claude Code:\n" +
-                "curl -fsSL https://claude.ai/install.sh | bash\n" +
-                "claude --version\n\n" +
-                "Qwen Code:\n" +
-                "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash\n" +
-                "qwen --version\n\n" +
-                "Google Antigravity CLI (recomendado para contas Google individuais):\n" +
-                "curl -fsSL https://antigravity.google/cli/install.sh | bash\n" +
-                "agy --version\n\n" +
-                "Kiro CLI:\n" +
-                "curl -fsSL https://cli.kiro.dev/install | bash\n" +
-                "kiro-cli --version\n\n" +
-                "Goose CLI:\n" +
-                "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash\n" +
-                "goose --version\n\n" +
-                "Aider:\n" +
-                "curl -LsSf https://aider.chat/install.sh | sh\n" +
-                "aider --version\n\n" +
-                "Gemini CLI (API key ou acesso Enterprise):\n" +
-                "npm install -g @google/gemini-cli\n" +
-                "gemini --version\n\n" +
-                "Os CLIs são instalados por ti no Ubuntu deste app. Para iniciar o ambiente, usa ubuntu.\n" +
-                "AMATCH_AGENT_COMMANDS\n",
-        )
-        setup.setExecutable(true, false)
-    }
+        File(destination, "usr/local/bin").mkdirs()    }
 
     fun refreshNetworkConfiguration() {
         if (isRootfsPresent()) {
@@ -379,7 +427,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
             appendLine("if [ \"\$#\" -gt 0 ]; then")
             appendLine("  exec \"\$PROOT\" --link2symlink -0 -r \"\$ROOT\" -b /dev -b /proc -b /sys -b \"\$WORKSPACE:/workspace\" -w /workspace /usr/bin/env HOME=/root USER=root LOGNAME=root TERM=\"\${TERM:-xterm-256color}\" COLORTERM=\"\${COLORTERM:-truecolor}\" PATH=/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash \"\$@\"")
             appendLine("fi")
-            appendLine("exec \"\$PROOT\" --link2symlink -0 -r \"\$ROOT\" -b /dev -b /proc -b /sys -b \"\$WORKSPACE:/workspace\" -w /workspace /usr/bin/env HOME=/root USER=root LOGNAME=root TERM=\"\${TERM:-xterm-256color}\" COLORTERM=\"\${COLORTERM:-truecolor}\" PATH=/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash /bin/bash --login")
+            appendLine("exec \"\$PROOT\" --link2symlink -0 -r \"\$ROOT\" -b /dev -b /proc -b /sys -b \"\$WORKSPACE:/workspace\" -w /workspace /usr/bin/env HOME=/root USER=root LOGNAME=root TERM=\"\${TERM:-xterm-256color}\" COLORTERM=\"\${COLORTERM:-truecolor}\" PATH=/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash \${quote("TERM_PROGRAM=AMATCH STUDIO CODE")} TMPDIR=/tmp PAGER=cat HISTFILE=/root/.bash_history HISTSIZE=10000 HISTFILESIZE=20000 LANG=C.UTF-8 /bin/bash --login")
         }
         writeOwnedLauncher(ubuntuLauncher, ubuntuScript)
         writeForwarder(agentSetupLauncher, "agent-setup", "/usr/local/bin/agent-setup")
@@ -410,13 +458,18 @@ class UbuntuAndroidInstaller(private val context: Context) {
         val temporary = File(destination.parentFile, destination.name + ".new")
         temporary.writeText(text)
         temporary.setExecutable(true, false)
-        if (destination.exists() && !destination.delete()) {
+        try {
+            try {
+                Files.move(
+                    temporary.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (failure: Exception) {
             temporary.delete()
-            throw IOException("Não foi possível substituir o comando ${destination.name}.")
-        }
-        if (!temporary.renameTo(destination)) {
-            temporary.delete()
-            throw IOException("Não foi possível ativar o comando ${destination.name}.")
+            throw IOException("Não foi possível ativar o comando ${destination.name}.", failure)
         }
     }
 

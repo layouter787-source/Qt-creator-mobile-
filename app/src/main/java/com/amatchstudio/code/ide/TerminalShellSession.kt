@@ -37,6 +37,9 @@ data class TerminalSessionStatus(
     val exitCode: Int? = null,
     val error: String? = null,
     val workingDirectory: String? = null,
+    val shellIntegrationActive: Boolean = false,
+    val commandRunning: Boolean = false,
+    val lastCommandExitCode: Int? = null,
     val startedAt: Long = System.currentTimeMillis(),
 )
 
@@ -61,6 +64,8 @@ class TerminalShellSession private constructor(
     val workspace: File,
     private val appContext: Context,
     private val onCommandSubmitted: () -> Unit,
+    val profile: TerminalProfileKind,
+    initialTitle: String,
     initialHandle: Long,
 ) {
     private val closed = AtomicBoolean(false)
@@ -70,6 +75,30 @@ class TerminalShellSession private constructor(
     private val outputQueue = Channel<ByteArray>(OUTPUT_QUEUE_CAPACITY)
     private val _status = MutableStateFlow(TerminalSessionStatus())
     val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
+    private val shellIntegrationCwdSeen = AtomicBoolean(false)
+    private val shellIntegration = TerminalShellIntegrationParser(::onShellIntegrationEvent)
+
+    var title by mutableStateOf(initialTitle)
+        private set
+
+    fun rename(newTitle: String) {
+        val normalized = newTitle.trim().replace(Regex("[\\r\\n\\t]"), " ")
+            .take(40)
+        if (normalized.isNotBlank()) title = normalized
+    }
+
+    private fun onShellIntegrationEvent(event: TerminalShellIntegrationEvent) {
+        if (event.workingDirectory != null) shellIntegrationCwdSeen.set(true)
+        _status.update { current ->
+            current.copy(
+                workingDirectory = event.workingDirectory ?: current.workingDirectory,
+                shellIntegrationActive = current.shellIntegrationActive ||
+                    event.workingDirectory != null || event.commandRunning != null || event.exitCode != null,
+                commandRunning = event.commandRunning ?: current.commandRunning,
+                lastCommandExitCode = event.exitCode ?: current.lastCommandExitCode,
+            )
+        }
+    }
 
     @Volatile private var lastRows = 0
     @Volatile private var lastColumns = 0
@@ -145,9 +174,14 @@ class TerminalShellSession private constructor(
             while (!closed.get()) {
                 val current = handle.get()
                 if (current == 0L) break
-                val directory = runCatching { TerminalPtyBridge.currentDirectory(current) }.getOrNull()
-                if (!directory.isNullOrBlank()) {
-                    _status.update { if (it.workingDirectory == directory) it else it.copy(workingDirectory = directory) }
+                if (!shellIntegrationCwdSeen.get()) {
+                    val directory = runCatching { TerminalPtyBridge.currentDirectory(current) }.getOrNull()
+                    if (!directory.isNullOrBlank()) {
+                        _status.update {
+                            if (it.workingDirectory == directory) it
+                            else it.copy(workingDirectory = directory)
+                        }
+                    }
                 }
                 delay(WORKING_DIRECTORY_POLL_MILLIS)
             }
@@ -193,7 +227,10 @@ class TerminalShellSession private constructor(
                     if (current == 0L) break
                     val count = TerminalPtyBridge.read(current, buffer, READ_POLL_MILLIS)
                     when {
-                        count > 0 -> outputQueue.send(buffer.copyOf(count))
+                        count > 0 -> {
+                            shellIntegration.accept(buffer, count)
+                            outputQueue.send(buffer.copyOf(count))
+                        }
                         count == 0 -> Unit
                         else -> {
                             if (!closed.get()) reportExit(current)
@@ -283,10 +320,18 @@ class TerminalShellSession private constructor(
             workspace: File,
             onCommandSubmitted: () -> Unit = {},
             extraEnvironment: Map<String, String> = emptyMap(),
+            profile: TerminalProfileKind = TerminalProfileKind.ANDROID_SHELL,
+            title: String = "Terminal",
         ): TerminalShellSession {
             val appContext = context.applicationContext
             val root = workspace.canonicalFile
             require(root.isDirectory) { "O diretório de trabalho não existe." }
+            val ubuntuLauncher = File(appContext.filesDir, "agents/bin/ubuntu")
+            if (profile == TerminalProfileKind.UBUNTU_USERLAND) {
+                check(ubuntuLauncher.isFile && ubuntuLauncher.canExecute()) {
+                    "Ubuntu 24.04 ainda não está instalado. Prepara o ambiente Ubuntu antes de abrir este perfil."
+                }
+            }
 
             val environment = buildEnvironment(appContext, root, extraEnvironment)
             val (spawned, failure) = withContext(Dispatchers.IO) {
@@ -311,12 +356,18 @@ class TerminalShellSession private constructor(
                 workspace = root,
                 appContext = appContext,
                 onCommandSubmitted = onCommandSubmitted,
+                profile = profile,
+                initialTitle = title,
                 initialHandle = spawned,
             )
             try {
                 withContext(Dispatchers.Main.immediate) {
                     session.installEmulator()
                     session.startWorkers()
+                }
+                if (profile == TerminalProfileKind.UBUNTU_USERLAND) {
+                    val quotedLauncher = "'" + ubuntuLauncher.absolutePath.replace("'", "'\\''") + "'"
+                    session.sendControlBytes(("exec " + quotedLauncher + "\n").toByteArray(Charsets.UTF_8))
                 }
                 return session
             } catch (error: Exception) {
@@ -406,12 +457,17 @@ object TerminalSessionRegistry {
         context: Context,
         workspace: File,
         onCommandSubmitted: () -> Unit = {},
+        profile: TerminalProfileKind = TerminalProfileKind.UBUNTU_USERLAND,
     ) {
         gate.withLock {
             val flow = flowFor(workspace)
-            if (flow.value.isNotEmpty()) return
-            val session = TerminalShellSession.create(context, workspace, onCommandSubmitted)
-            flow.value = listOf(session)
+            if (flow.value.any { it.profile == profile }) return
+            if (flow.value.size >= MAX_SESSIONS_PER_WORKSPACE) return
+            val session = TerminalShellSession.create(
+                context, workspace, onCommandSubmitted, profile = profile,
+                title = if (profile == TerminalProfileKind.UBUNTU_USERLAND) "Ubuntu 1" else "Terminal 1",
+            )
+            flow.value = flow.value + session
         }
     }
 
@@ -419,10 +475,15 @@ object TerminalSessionRegistry {
         context: Context,
         workspace: File,
         onCommandSubmitted: () -> Unit = {},
+        profile: TerminalProfileKind = TerminalProfileKind.ANDROID_SHELL,
     ): TerminalShellSession? = gate.withLock {
         val flow = flowFor(workspace)
         if (flow.value.size >= MAX_SESSIONS_PER_WORKSPACE) return@withLock null
-        val session = TerminalShellSession.create(context, workspace, onCommandSubmitted)
+        val session = TerminalShellSession.create(
+            context, workspace, onCommandSubmitted,
+            profile = profile,
+            title = "Terminal ${flow.value.size + 1}",
+        )
         flow.value = flow.value + session
         session
     }

@@ -19,12 +19,26 @@ class Aapt2LinkExecutorTest {
     @Test
     fun `runs aapt2 link and reports success`() {
         val config = Aapt2Config("/t/aapt2", "/t/android.jar")
-        val runner = FakeProcessRunner(ProcessResult(0, "linked", ""))
+        val runner = object : ProcessRunner {
+            var lastCommand: List<String>? = null
+
+            override fun run(command: List<String>, workingDir: File): ProcessResult {
+                lastCommand = command
+                val outputIndex = command.indexOf("-o")
+                check(outputIndex >= 0 && outputIndex + 1 < command.size) {
+                    "AAPT2 command must declare its output path."
+                }
+                val output = File(command[outputIndex + 1])
+                output.parentFile?.mkdirs()
+                output.writeBytes(byteArrayOf(0x41, 0x50, 0x4b))
+                return ProcessResult(0, "linked", "")
+            }
+        }
         val executor = Aapt2LinkExecutor(config, runner, File("."))
 
         val result = executor.link("Manifest.xml", "build/app.apk")
 
-        assertTrue(result.succeeded)
+        assertTrue(result.succeeded, result.log)
         assertTrue(runner.lastCommand!!.contains("Manifest.xml"))
     }
 }
