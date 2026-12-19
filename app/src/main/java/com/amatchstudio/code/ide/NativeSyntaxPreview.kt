@@ -17,17 +17,28 @@ internal fun nativeSyntaxHighlightedCode(
 ): AnnotatedString {
     if (source.length > MAX_SYNTACTIC_PREVIEW_UNITS) return AnnotatedString(source)
     NativeSyntaxAssets.ensureLoaded(context)
+    val fileName = previewFileName(language)
     val handle = runCatching { NativeDocumentBridge.create() }.getOrDefault(0L)
-    if (handle == 0L) return AnnotatedString(source)
+    if (handle == 0L) return renderSyntaxPreview(source, syntaxTokensWithFallback(null, fileName, source), themeId)
     val tokens = try {
-        if (!NativeDocumentBridge.reset(handle, source)) return AnnotatedString(source)
-        NativeDocumentBridge.tokenize(handle, previewFileName(language)) ?: return AnnotatedString(source)
+        if (!NativeDocumentBridge.reset(handle, source)) {
+            return renderSyntaxPreview(source, syntaxTokensWithFallback(null, fileName, source), themeId)
+        }
+        syntaxTokensWithFallback(
+            runCatching { NativeDocumentBridge.tokenize(handle, fileName) }.getOrNull(),
+            fileName,
+            source,
+        )
     } catch (_: Throwable) {
-        return AnnotatedString(source)
+        syntaxTokensWithFallback(null, previewFileName(language), source)
     } finally {
         NativeDocumentBridge.close(handle)
     }
 
+    return renderSyntaxPreview(source, tokens, themeId)
+}
+
+private fun renderSyntaxPreview(source: String, tokens: NativeTokenBatch, themeId: String): AnnotatedString {
     val result = AnnotatedString.Builder(source)
     val palette = syntaxTheme(themeId)
     var index = 0

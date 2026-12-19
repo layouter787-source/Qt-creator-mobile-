@@ -427,13 +427,19 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private fun isCurrentConversation(generation: Long): Boolean =
         _state.value.conversationGeneration == generation
 
-    private fun updateChat(generation: Long, transform: (AiUiState) -> AiUiState) {
+    private fun updateChat(
+        generation: Long,
+        persistConversation: Boolean = true,
+        transform: (AiUiState) -> AiUiState,
+    ) {
         var conversationStateChanged = false
         _state.update { current ->
             if (current.conversationGeneration != generation) current
             else transform(current).also { updated -> conversationStateChanged = updated != current }
         }
-        if (conversationStateChanged && isCurrentConversation(generation)) scheduleConversationSave(generation)
+        if (persistConversation && conversationStateChanged && isCurrentConversation(generation)) {
+            scheduleConversationSave(generation)
+        }
     }
 
     fun stop() {
@@ -545,8 +551,28 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     var lastProviderFailure: Exception? = null
                     for ((candidateIndex, candidate) in apiCandidates.withIndex()) {
                         var receivedOutput = false
+                        val streamedReply = StringBuilder()
+                        var lastUiFlushAt = 0L
+                        var lastConversationSaveAt = android.os.SystemClock.uptimeMillis()
+                        fun publishStreamedReply(force: Boolean = false) {
+                            if (streamedReply.isEmpty()) return
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (!force && now - lastUiFlushAt < 45L) return
+                            val completeText = streamedReply.toString()
+                            val persist = now - lastConversationSaveAt >= 1_500L
+                            updateChat(generation, persistConversation = persist) { current ->
+                                current.copy(messages = current.messages.map {
+                                    if (it.id == replyId) it.copy(text = completeText) else it
+                                })
+                            }
+                            lastUiFlushAt = now
+                            if (persist) lastConversationSaveAt = now
+                        }
                         try {
                             if (candidateIndex > 0) {
+                                streamedReply.setLength(0)
+                                lastUiFlushAt = 0L
+                                lastConversationSaveAt = android.os.SystemClock.uptimeMillis()
                                 updateChat(generation) { current ->
                                     current.copy(
                                         agentStatus = "A tentar o próximo modelo disponível…",
@@ -568,16 +594,19 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                 shouldStop = { stopRequested || !isCurrentConversation(generation) },
                             ) { delta ->
                                 receivedOutput = true
-                                updateChat(generation) { current ->
-                                    current.copy(messages = current.messages.map {
-                                        if (it.id == replyId) it.copy(text = it.text + delta) else it
-                                    })
-                                }
+                                streamedReply.append(delta)
+                                publishStreamedReply()
                             }
+                            if (response != streamedReply.toString()) {
+                                streamedReply.setLength(0)
+                                streamedReply.append(response)
+                            }
+                            publishStreamedReply(force = true)
                             successfulProvider = candidate
                             lastProviderFailure = null
                             break
                         } catch (failure: Exception) {
+                            if (receivedOutput) publishStreamedReply(force = true)
                             lastProviderFailure = failure
                             val mayRetry = !receivedOutput && isRecoverableProviderFailure(failure)
                             if (!mayRetry || candidateIndex == apiCandidates.lastIndex || stopRequested || !isCurrentConversation(generation)) {

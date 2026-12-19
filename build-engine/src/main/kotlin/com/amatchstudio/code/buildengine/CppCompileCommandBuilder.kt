@@ -9,7 +9,7 @@ import com.amatchstudio.code.projectmodel.Language
  */
 object CppCompileCommandBuilder {
 
-    fun build(task: CompileTask, config: NdkConfig): List<String> {
+    fun build(task: CompileTask, config: NdkConfig, dependencyFile: String? = null): List<String> {
         require(task.language == Language.CPP || task.language == Language.C) {
             "CppCompileCommandBuilder so aceita tarefas C ou CPP, recebeu: ${task.language}"
         }
@@ -25,6 +25,13 @@ object CppCompileCommandBuilder {
             }
             add("-c")
             add(task.sourcePath)
+            if (!dependencyFile.isNullOrBlank()) {
+                add("-MD")
+                add("-MF")
+                add(dependencyFile)
+                add("-MT")
+                add(task.outputPath)
+            }
             add("-o")
             add(task.outputPath)
             add("-fPIC")

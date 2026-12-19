@@ -30,6 +30,7 @@ class QBuildNativeModuleCompiler(
         val outputs = linkedMapOf<String, QBuildNativeModuleOutput>()
         val root = outputRoot.canonicalFile
         root.mkdirs()
+        val cache = QBuildCompileCache(root)
 
         // QBuildJvmModuleCompiler preserves topological dependency order in this map.
         moduleOutputs.values.forEach { moduleOutput ->
@@ -86,25 +87,60 @@ class QBuildNativeModuleCompiler(
                     sourcePath = source.absolutePath,
                     outputPath = objectFile.absolutePath,
                 )
-                val command = CppCompileCommandBuilder.build(task, ndkConfig).toMutableList()
+                val dependencyFile = File(objectDirectory, stem + ".d")
+                val command = CppCompileCommandBuilder.build(task, ndkConfig, dependencyFile.absolutePath).toMutableList()
                 val compileIndex = command.indexOf("-c").let { if (it < 0) command.size else it }
                 val includeArgs = includeDirectories.flatMap { listOf("-I", it.absolutePath) }
                 command.addAll(compileIndex, includeArgs)
 
-                val result = processRunner.run(command, source.parentFile)
-                steps += PipelineStepResult(
-                    "qbuild-native-compile:$moduleId:${source.name}",
-                    result.succeeded,
-                    if (result.succeeded) result.stdout else result.stderr,
+                val includeCandidates = cppIncludeCandidates(
+                    source,
+                    includeDirectories + File(ndkConfig.sysrootPath, "usr/include"),
                 )
-                if (!result.succeeded || !objectFile.isFile) {
-                    if (result.succeeded) {
-                        steps[steps.lastIndex] = steps.last().copy(
-                            succeeded = false,
-                            log = "Clang terminou sem produzir o objeto esperado: ${objectFile.path}",
+                fun fingerprint(dependencies: List<File>): String = cache.fingerprint(
+                    signature = listOf("qbuild-native-v3", ndkConfig.abi, ndkConfig.apiLevel.toString()) + command,
+                    inputFiles = (listOf(source, File(ndkConfig.clangPath)) + dependencies + includeCandidates).distinctBy {
+                        it.absoluteFile.normalize().path
+                    },
+                )
+                val oldDependencies = readCppDependencies(dependencyFile)
+                val inputFingerprint = fingerprint(oldDependencies)
+                val taskKey = "$moduleId:${source.relativeTo(moduleRoot).invariantSeparatorsPath}"
+                if (cache.isTaskUpToDate(taskKey, inputFingerprint, listOf(objectFile, dependencyFile))) {
+                    steps += PipelineStepResult(
+                        "qbuild-native-compile:$moduleId:${source.name}", true,
+                        "Fonte e dependências C/C++ sem alterações; objeto reutilizado.",
+                        status = "UP-TO-DATE",
+                    )
+                } else {
+                    if (cache.hasTaskState(taskKey)) {
+                        steps += PipelineStepResult(
+                            "qbuild-native-invalidated:$moduleId:${source.name}", true,
+                            "Fingerprint alterado em ${source.relativeTo(moduleRoot).invariantSeparatorsPath} ou num header incluído; objeto invalidado.",
+                            status = "INVALIDATED",
                         )
                     }
-                    return QBuildNativeCompilationResult(steps, outputs)
+                    val started = System.nanoTime()
+                    val result = processRunner.run(command, source.parentFile)
+                    val log = if (result.succeeded) result.stdout else result.stderr
+                    if (!result.succeeded || !objectFile.isFile) {
+                        steps += PipelineStepResult(
+                            "qbuild-native-compile:$moduleId:${source.name}", false,
+                            if (result.succeeded) "Clang terminou sem produzir o objeto esperado: ${objectFile.path}" else log,
+                            status = "FAILED",
+                            durationMs = (System.nanoTime() - started) / 1_000_000,
+                        )
+                        return QBuildNativeCompilationResult(steps, outputs)
+                    }
+                    steps += PipelineStepResult(
+                        "qbuild-native-compile:$moduleId:${source.name}", true, log,
+                        status = "RECOMPILED",
+                        durationMs = (System.nanoTime() - started) / 1_000_000,
+                    )
+                    val currentDependencies = readCppDependencies(dependencyFile)
+                    if (dependencyFile.isFile) {
+                        cache.markTaskSuccessful(taskKey, fingerprint(currentDependencies), listOf(objectFile, dependencyFile))
+                    }
                 }
 
                 compileTasks += task
@@ -125,20 +161,48 @@ class QBuildNativeModuleCompiler(
                 ndkConfig,
                 dependencyLibraries.map { it.absolutePath },
             )
-            val linkResult = processRunner.run(linkCommand, moduleDirectory)
-            steps += PipelineStepResult(
-                "qbuild-native-link:$moduleId",
-                linkResult.succeeded,
-                if (linkResult.succeeded) linkResult.stdout else linkResult.stderr,
+            val linkerRuntime = File(ndkConfig.clangPath).parentFile?.parentFile?.resolve("lib")
+            val linkerInputs = objectFiles + dependencyLibraries + listOfNotNull(
+                File(ndkConfig.clangPath),
+                File(ndkConfig.sysrootPath, "usr/lib/${ndkConfig.abi}"),
+                linkerRuntime,
             )
-            if (!linkResult.succeeded || !library.isFile) {
-                if (linkResult.succeeded) {
-                    steps[steps.lastIndex] = steps.last().copy(
-                        succeeded = false,
-                        log = "LLD terminou sem produzir a biblioteca esperada: ${library.path}",
+            val linkFingerprint = cache.fingerprint(
+                signature = listOf("qbuild-native-link-v2", ndkConfig.abi, ndkConfig.apiLevel.toString()) + linkCommand,
+                inputFiles = linkerInputs,
+            )
+            val linkTaskKey = "$moduleId:link:${ndkConfig.abi}"
+            if (cache.isTaskUpToDate(linkTaskKey, linkFingerprint, listOf(library))) {
+                steps += PipelineStepResult(
+                    "qbuild-native-link:$moduleId", true,
+                    "Objetos, dependências e opções de link sem alterações; biblioteca reutilizada.",
+                    status = "UP-TO-DATE",
+                )
+            } else {
+                if (cache.hasTaskState(linkTaskKey)) {
+                    steps += PipelineStepResult(
+                        "qbuild-native-invalidated-link:$moduleId", true,
+                        "Objetos, dependência nativa ou configuração do linker mudaram; biblioteca invalidada.",
+                        status = "INVALIDATED",
                     )
                 }
-                return QBuildNativeCompilationResult(steps, outputs)
+                val started = System.nanoTime()
+                val linkResult = processRunner.run(linkCommand, moduleDirectory)
+                if (!linkResult.succeeded || !library.isFile) {
+                    steps += PipelineStepResult(
+                        "qbuild-native-link:$moduleId", false,
+                        if (linkResult.succeeded) "LLD terminou sem produzir a biblioteca esperada: ${library.path}" else linkResult.stderr,
+                        status = "FAILED",
+                        durationMs = (System.nanoTime() - started) / 1_000_000,
+                    )
+                    return QBuildNativeCompilationResult(steps, outputs)
+                }
+                steps += PipelineStepResult(
+                    "qbuild-native-link:$moduleId", true, linkResult.stdout,
+                    status = "RECOMPILED",
+                    durationMs = (System.nanoTime() - started) / 1_000_000,
+                )
+                cache.markTaskSuccessful(linkTaskKey, linkFingerprint, listOf(library))
             }
 
             outputs[moduleId] = QBuildNativeModuleOutput(moduleId, library, objectFiles)

@@ -17,6 +17,10 @@ import com.amatchstudio.code.buildengine.NdkConfig
 import com.amatchstudio.code.buildengine.PackagingLayout
 import com.amatchstudio.code.buildengine.PackagingStepResult
 import com.amatchstudio.code.buildengine.PipelineStepResult
+import com.amatchstudio.code.buildengine.ProjectBuildInputs
+import com.amatchstudio.code.buildengine.QBuildCompileCache
+import com.amatchstudio.code.buildengine.readCppDependencies
+import com.amatchstudio.code.buildengine.cppIncludeCandidates
 import com.amatchstudio.code.buildengine.QBuildEngine
 import com.amatchstudio.code.buildengine.QBuildJvmToolchain
 import com.amatchstudio.code.buildengine.QBuildModuleOutput
@@ -49,10 +53,16 @@ internal class QBuildProjectBuilder(private val app: Application) {
         started: Long,
     ): BuildOutcome {
         val steps = mutableListOf<PipelineStepResult>()
-        fun step(name: String, succeeded: Boolean, log: String) {
-            steps += PipelineStepResult(name, succeeded, log)
+        fun step(
+            name: String,
+            succeeded: Boolean,
+            log: String,
+            status: String = if (succeeded) "RECOMPILED" else "FAILED",
+            durationMs: Long = 0L,
+        ) {
+            steps += PipelineStepResult(name, succeeded, log, status, durationMs)
             onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
-                if (succeeded) "STEP_OK" else "STEP_ERROR", "$name: $log",
+                "TASK_STATUS", "[$status] $name (${durationMs} ms): $log",
             ))
             if (!succeeded) throw BuildEngineException("$name: $log")
         }
@@ -112,7 +122,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val kotlinPlugin = kotlinLibs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }
             val kotlinRuntime = kotlinLibs.filterNot { it == kotlinPlugin }
             val qbuildOutput = File(root, "build/qbuild")
-            qbuildOutput.deleteRecursively()
             val buildDir = File(root, "build")
             buildDir.mkdirs()
             val process = RealProcessRunner(com.amatchstudio.code.buildengine.ProcessOutputListener(onOutput))
@@ -152,6 +161,101 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val resolver = com.amatchstudio.code.buildengine.QBuildDependencyResolver()
             val resolved = resolver.resolve(root, appDependencyPlan, File(root, ".qbuild/cache"))
             val appResolved = resolved.firstOrNull { it.moduleId == appModule.id }
+            fun compileResourceDirectory(name: String, inputDirectory: File, outputArchive: File): PackagingStepResult {
+                val command = listOf(aapt2.absolutePath, "compile", "--dir", inputDirectory.absolutePath, "-o", outputArchive.absolutePath)
+                val taskKey = "qbuild-resource-compile:$name:${outputArchive.absolutePath}"
+                val taskCache = QBuildCompileCache(File(root, ".amatch/build-cache"))
+                val fingerprint = taskCache.fingerprint(
+                    listOf("aapt2-resource-v1") + command,
+                    listOf(inputDirectory, File(aapt2.absolutePath)),
+                )
+                if (taskCache.isTaskUpToDate(taskKey, fingerprint, listOf(outputArchive))) {
+                    return PackagingStepResult(true, "Recursos sem alterações; arquivo compilado reutilizado.", "UP-TO-DATE")
+                }
+                outputArchive.delete()
+                val startedAt = System.nanoTime()
+                val result = process.run(command, root)
+                val succeeded = result.succeeded && outputArchive.isFile && outputArchive.length() > 0L
+                val log = when {
+                    !result.succeeded -> result.stderr.ifBlank { result.stdout }
+                    !outputArchive.isFile || outputArchive.length() == 0L -> "AAPT2 não gerou ${outputArchive.name}. ${result.stderr}"
+                    else -> result.stderr.ifBlank { result.stdout }
+                }
+                if (succeeded) taskCache.markTaskSuccessful(taskKey, fingerprint, listOf(outputArchive))
+                return PackagingStepResult(succeeded, log, if (succeeded) "RECOMPILED" else "FAILED",
+                    (System.nanoTime() - startedAt) / 1_000_000)
+            }
+            val spec = signing ?: run {
+                val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
+                DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
+                SigningSpec(
+                    debugKeystore,
+                    DebugKeystoreDefaults.STORE_PASSWORD,
+                    DebugKeystoreDefaults.KEY_ALIAS,
+                    DebugKeystoreDefaults.KEY_PASSWORD,
+                )
+            }
+            require(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
+            val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
+            val compileCache = QBuildCompileCache(File(root, ".amatch/build-cache"))
+            val dependencyInputs = resolved.flatMap { module ->
+                module.compileClasspath + module.runtimeClasspath + module.aarDependencies.flatMap { dependency ->
+                    listOfNotNull(dependency.contents.rootDirectory, dependency.contents.manifestFile,
+                        dependency.contents.resourcesDirectory, dependency.contents.assetsDirectory) + dependency.contents.classJars
+                }
+            }
+            val toolchainInputs = listOf(
+                java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
+                androidJar, d8Jar, signerJar, aapt2,
+                File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
+                File(cppRoot, "sysroot/usr/lib/aarch64-linux-android"), spec.keystore,
+            )
+            val previousCppDependencies = File(buildDir, "qbuild/native").walkTopDown()
+                .filter { it.isFile && it.extension == "d" }
+                .flatMap { readCppDependencies(it).asSequence() }
+                .toList()
+            val systemHeaderCandidates = scanned.values.flatMap { sources ->
+                (sources.c + sources.cpp).flatMap { source ->
+                    cppIncludeCandidates(source, listOf(File(ndk.sysrootPath, "usr/include")))
+                }
+            }
+            val buildFingerprint = compileCache.fingerprint(
+                signature = listOf(
+                    "qbuild-android-v1", variant.label, model.packageName, model.name, target.id,
+                    target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
+                    target.entryPoint.name, appMinSdk.toString(), spec.keyAlias, spec.keystore.absolutePath,
+                    ndk.abi,
+                ),
+                inputFiles = ProjectBuildInputs.collect(root) + dependencyInputs + toolchainInputs +
+                    previousCppDependencies + systemHeaderCandidates,
+            )
+            val buildCacheKey = "android-apk:${target.id}:${variant.label}:${spec.keystore.absolutePath}:${spec.keyAlias}"
+            val buildCacheHit = compileCache.isTaskUpToDate(buildCacheKey, buildFingerprint, listOf(finalApk))
+            if (buildCacheHit) {
+                val expectsDex = scanned.values.any { it.java.isNotEmpty() || it.kotlin.isNotEmpty() || it.resourcesDirectory != null } ||
+                    appResolved?.runtimeClasspath?.isNotEmpty() == true
+                val validation = validateArchive(finalApk, model.packageName, target.entryPoint, target.id,
+                    scanned.values.any { it.c.isNotEmpty() || it.cpp.isNotEmpty() },
+                    expectsDex)
+                if (validation == null) {
+                    val cached = PipelineStepResult("android-apk:${target.id}", true,
+                        "Entradas, toolchain e assinatura sem alterações; APK validado reutilizado.", "FROM-CACHE")
+                    onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                        "TASK_STATUS", "[FROM-CACHE] ${cached.stepName} (0 ms): ${cached.log}",
+                    ))
+                    onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                        "SUCCESS", "APK ${finalApk.name} reutilizado do cache persistente.",
+                    ))
+                    return BuildOutcome(true, "APK ${variant.title} reutilizado e validado.", listOf(cached), finalApk,
+                        System.currentTimeMillis() - started)
+                }
+                compileCache.invalidateTask(buildCacheKey)
+            } else if (compileCache.hasTaskState(buildCacheKey)) {
+                onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                    "TASK_STATUS", "[INVALIDATED] android-apk:${target.id} (0 ms): source, dependency, Gradle/AMATCH config, SDK/NDK, toolchain or signing input changed.",
+                ))
+            }
+            qbuildOutput.mkdirs()
             val dependencyManifests = appDependencyPlan.orderedModules
                 .filter { it.id != appModule.id && it.type.isAndroid }
                 .mapNotNull { scanned[it.id]?.manifest } +
@@ -179,13 +283,9 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 File(buildDir, "qbuild/merged-res"),
             )
             val compiledResources = File(buildDir, "qbuild/compiled-resources.zip")
-            compiledResources.delete()
             val compiledResourcesPath = if (mergedResources != null) {
-                val result = process.run(
-                    listOf(aapt2.absolutePath, "compile", "--dir", mergedResources.absolutePath, "-o", compiledResources.absolutePath),
-                    root,
-                )
-                step("qbuild-resources:merged", result.succeeded, result.stderr.ifBlank { result.stdout })
+                val result = compileResourceDirectory("merged", mergedResources, compiledResources)
+                step("qbuild-resources:merged", result.succeeded, result.log, result.status, result.durationMs)
                 compiledResources.absolutePath
             } else null
             val generatedByModule = linkedMapOf<String, MutableList<File>>()
@@ -197,20 +297,15 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"),
                 ) ?: return emptyList()
                 val compiled = File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.zip")
-                compiled.delete()
-                val compileResult = process.run(
-                    listOf(aapt2.absolutePath, "compile", "--dir", merged.absolutePath, "-o", compiled.absolutePath),
-                    root,
-                )
-                step("qbuild-resources:$moduleId", compileResult.succeeded, compileResult.stderr.ifBlank { compileResult.stdout })
+                val compileResult = compileResourceDirectory(moduleId, merged, compiled)
+                step("qbuild-resources:$moduleId", compileResult.succeeded, compileResult.log,
+                    compileResult.status, compileResult.durationMs)
                 val output = File(qbuildOutput, "generated/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}/java")
-                output.deleteRecursively()
-                output.mkdirs()
                 probeApk.delete()
                 val linkResult = com.amatchstudio.code.buildengine.Aapt2LinkExecutor(
                     aaptConfig, process, root, compiled.absolutePath, output.absolutePath, namespace,
                 ).link(mergedManifest.absolutePath, probeApk.absolutePath)
-                step("qbuild-aapt2-generate-r:$moduleId", linkResult.succeeded, linkResult.log)
+                step("qbuild-aapt2-generate-r:$moduleId", linkResult.succeeded, linkResult.log, linkResult.status, linkResult.durationMs)
                 probeApk.delete()
                 return output.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
             }
@@ -297,7 +392,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 resolved,
             )
             jvmResult.compilation.steps.forEach { result ->
-                step(result.stepName, result.succeeded, result.log)
+                step(result.stepName, result.succeeded, result.log, result.status, result.durationMs)
             }
             require(jvmResult.compilation.succeeded) { "A compilação Java/Kotlin QBuild falhou." }
 
@@ -317,7 +412,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             } else {
                 com.amatchstudio.code.buildengine.QBuildNativeCompilationResult(emptyList(), emptyMap())
             }
-            nativeResult.steps.forEach { result -> step(result.stepName, result.succeeded, result.log) }
+            nativeResult.steps.forEach { result -> step(result.stepName, result.succeeded, result.log, result.status, result.durationMs) }
             require(nativeResult.succeeded) { "A compilação C/C++ QBuild falhou." }
 
             val classFiles = jvmResult.compilation.moduleOutputs.values.flatMap { output ->
@@ -327,7 +422,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val kotlinRuntimeInputs = if (scanned.values.any { it.kotlin.isNotEmpty() }) kotlinRuntime else emptyList()
             val dexInputs = (classFiles + runtimeFiles + kotlinRuntimeInputs).distinctBy { it.canonicalPath }
             val dexDirectory = File(buildDir, "qbuild/dex")
-            dexDirectory.deleteRecursively()
             var dexPath: File? = null
             if (dexInputs.isNotEmpty()) {
                 stage("A converter classes para DEX")
@@ -336,7 +430,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                         java.absolutePath, d8Jar.absolutePath, androidJar.absolutePath, appMinSdk,
                     ), process, root,
                 ).dex(dexInputs.map { it.absolutePath }, dexDirectory.absolutePath)
-                step("qbuild-d8", dexResult.succeeded, dexResult.log)
+                step("qbuild-d8", dexResult.succeeded, dexResult.log, dexResult.status, dexResult.durationMs)
                 require(dexResult.succeeded) { "D8 não conseguiu gerar classes.dex." }
                 dexPath = File(dexDirectory, "classes.dex")
             }
@@ -347,7 +441,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val finalLink = com.amatchstudio.code.buildengine.Aapt2LinkExecutor(
                 aaptConfig, process, root, compiledResourcesPath,
             ).link(mergedManifest.absolutePath, unsigned.absolutePath)
-            step("qbuild-aapt2-link", finalLink.succeeded, finalLink.log)
+            step("qbuild-aapt2-link", finalLink.succeeded, finalLink.log, finalLink.status, finalLink.durationMs)
             require(finalLink.succeeded) { "AAPT2 não conseguiu gerar o APK base." }
 
             val nativeRuntime = File(cppRoot, "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
@@ -366,21 +460,9 @@ internal class QBuildProjectBuilder(private val app: Application) {
             }
             if (apkEntries.isNotEmpty()) {
                 ApkAssembler.addEntries(unsigned.absolutePath, apkEntries)
-                step("qbuild-assemble", true, "Entradas: ${apkEntries.keys.sorted().joinToString()}")
+                step("qbuild-assemble", true, "Entradas: ${apkEntries.keys.sorted().joinToString()}", "RECOMPILED")
             }
 
-            val spec = signing ?: run {
-                stage("A preparar a chave de debug")
-                val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
-                DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
-                SigningSpec(
-                    debugKeystore,
-                    DebugKeystoreDefaults.STORE_PASSWORD,
-                    DebugKeystoreDefaults.KEY_ALIAS,
-                    DebugKeystoreDefaults.KEY_PASSWORD,
-                )
-            }
-            require(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
             stage("A assinar e verificar APK")
             val sign = ApkSignerExecutor(
                 ApkSignerConfig(
@@ -389,20 +471,26 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     minSdkVersion = appMinSdk,
                 ), process, root,
             ).sign(unsigned.absolutePath)
-            step("qbuild-sign", sign.succeeded, sign.log)
+            step("qbuild-sign", sign.succeeded, sign.log, sign.status, sign.durationMs)
             require(sign.succeeded) { "A assinatura do APK QBuild falhou." }
 
-            val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
-            if (finalApk.exists()) finalApk.delete()
-            check(unsigned.renameTo(finalApk) || runCatching { unsigned.copyTo(finalApk, true); unsigned.delete(); true }.getOrDefault(false)) {
-                "Não foi possível publicar o APK final."
-            }
-            val validation = validateArchive(finalApk, model.packageName, target.entryPoint, target.id, appHasNative, dexPath != null)
+            val temporaryFinalApk = File(buildDir, finalApk.name + ".tmp")
+            check(unsigned.renameTo(temporaryFinalApk) || runCatching {
+                unsigned.copyTo(temporaryFinalApk, true); unsigned.delete(); true
+            }.getOrDefault(false)) { "Não foi possível preparar o APK final." }
+            val validation = validateArchive(temporaryFinalApk, model.packageName, target.entryPoint, target.id, appHasNative, dexPath != null)
             if (validation != null) {
-                finalApk.delete()
+                temporaryFinalApk.delete()
                 throw BuildEngineException(validation)
             }
-            step("qbuild-verify-package", true, "PackageManager reconheceu o manifesto e as entradas do APK.")
+            try {
+                java.nio.file.Files.move(temporaryFinalApk.toPath(), finalApk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Exception) {
+                temporaryFinalApk.copyTo(finalApk, overwrite = true)
+                temporaryFinalApk.delete()
+            }
+            step("qbuild-verify-package", true, "PackageManager reconheceu o manifesto e as entradas do APK.", "UP-TO-DATE")
+            compileCache.markTaskSuccessful(buildCacheKey, buildFingerprint, listOf(finalApk))
             onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
                 "SUCCESS", "APK QBuild ${finalApk.name} gerado, assinado e validado.",
             ))

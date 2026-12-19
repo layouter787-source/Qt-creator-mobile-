@@ -128,9 +128,22 @@ fun shareApk(context: Context, apk: File) {
 }
 
 fun copyToClipboard(context: Context, label: String, text: String) {
-    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    manager.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "Copiado", Toast.LENGTH_SHORT).show()
+    val maxClipboardChars = 220_000
+    val copiedText = if (text.length <= maxClipboardChars) {
+        text
+    } else {
+        var start = text.length - maxClipboardChars
+        if (start < text.length && text[start].isLowSurrogate() && start > 0 && text[start - 1].isHighSurrogate()) start++
+        "[Trecho final copiado; ${text.length - start} de ${text.length} caracteres]\n" + text.substring(start)
+    }
+    try {
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText(label, copiedText))
+        val message = if (text.length <= maxClipboardChars) "Copiado" else "Trecho final copiado para evitar erro do clipboard"
+        Toast.makeText(context, message, Toast.LENGTH_LONG.takeIf { text.length > maxClipboardChars } ?: Toast.LENGTH_SHORT).show()
+    } catch (_: RuntimeException) {
+        Toast.makeText(context, "Não foi possível copiar este conteúdo. Tente um trecho menor.", Toast.LENGTH_LONG).show()
+    }
 }
 
 /** Raiz da IDE: Home -> Workspace, com Configuracoes (hub e subtelas) por cima. */

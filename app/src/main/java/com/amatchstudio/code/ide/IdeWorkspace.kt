@@ -2266,7 +2266,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             tabs.forEachIndexed { index, title ->
                 val label = when (index) {
                     0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
-                    2 -> "$title ${state.buildSteps.count { it.status == "SUCCESS" }}/${state.buildSteps.size}"
+                    2 -> "$title ${state.buildSteps.count { it.status in setOf("UP-TO-DATE", "FROM-CACHE") }} reused · ${state.buildSteps.count { it.status == "INVALIDATED" }} invalidated · ${state.buildSteps.count { it.status == "RECOMPILED" }} compiled"
                     else -> title
                 }
                 Text(
@@ -2480,12 +2480,17 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                             ) {
                                 Text(
                                     when (step.status) {
-                                        "SUCCESS" -> "✓"
+                                        "SUCCESS", "UP-TO-DATE" -> "✓"
+                                        "FROM-CACHE" -> "↻"
+                                        "RECOMPILED" -> "●"
+                                        "INVALIDATED" -> "↯"
                                         "FAILED" -> "✕"
                                         else -> "◷"
                                     },
                                     color = when (step.status) {
-                                        "SUCCESS" -> IdeColors.Success
+                                        "SUCCESS", "UP-TO-DATE", "FROM-CACHE" -> IdeColors.Success
+                                        "RECOMPILED" -> IdeColors.Accent
+                                        "INVALIDATED" -> IdeColors.Warning
                                         "FAILED" -> IdeColors.Error
                                         else -> IdeColors.Accent
                                     },

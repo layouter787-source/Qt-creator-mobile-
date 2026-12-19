@@ -66,8 +66,10 @@ internal object GradleAndroidProject {
             org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
             org.gradle.parallel=true
             org.gradle.caching=true
+            org.gradle.configuration-cache=true
             android.useAndroidX=true
             android.nonTransitiveRClass=true
+            kotlin.incremental=true
             kotlin.code.style=official
         """.trimIndent() + "\n")
 

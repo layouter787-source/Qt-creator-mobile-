@@ -172,7 +172,7 @@ androidComponents {
         ) {
             kotlinVersion.set(bundledKotlinVersion)
             libraries.set(bundledKotlinLibraries)
-            cacheDir.set(layout.buildDirectory.dir("kotlin-toolchain-cache"))
+            cacheDir.set(rootProject.layout.projectDirectory.dir(".gradle/bundled-toolchains"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundleTask, BundleKotlinToolchain::outputDir)
     }
@@ -200,6 +200,9 @@ val bundledKotlinAssets = layout.buildDirectory.dir("generated/bundled-kotlin-as
 val bundledKotlinCompiler = bundledKotlinAssets.map {
     it.file("bundled-toolchains/kotlin-compiler-$bundledKotlinCompilerVersion.zip")
 }
+val bundledKotlinCompilerCache = rootProject.layout.projectDirectory.file(
+    ".gradle/bundled-toolchains/kotlin-compiler-$bundledKotlinCompilerVersion.zip",
+)
 
 fun sha256Of(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -223,7 +226,14 @@ val prepareBundledKotlinCompiler by tasks.registering {
 
     doLast {
         if (output.isFile && sha256Of(output) == bundledKotlinCompilerSha256) return@doLast
-        val temporary = File(output.parentFile, output.name + ".part")
+        val archiveCache = bundledKotlinCompilerCache.asFile
+        archiveCache.parentFile.mkdirs()
+        if (archiveCache.isFile && sha256Of(archiveCache) == bundledKotlinCompilerSha256) {
+            output.parentFile.mkdirs()
+            Files.copy(archiveCache.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            return@doLast
+        }
+        val temporary = File(archiveCache.parentFile, archiveCache.name + ".part")
         output.parentFile.mkdirs()
         temporary.delete()
         val url = "https://github.com/JetBrains/kotlin/releases/download/v$bundledKotlinCompilerVersion/kotlin-compiler-$bundledKotlinCompilerVersion.zip"
@@ -244,15 +254,16 @@ val prepareBundledKotlinCompiler by tasks.registering {
             }
             try {
                 Files.move(
-                    temporary.toPath(), output.toPath(),
+                    temporary.toPath(), archiveCache.toPath(),
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE,
                 )
             } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(
-                    temporary.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    temporary.toPath(), archiveCache.toPath(), StandardCopyOption.REPLACE_EXISTING,
                 )
             }
+            Files.copy(archiveCache.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (error: Exception) {
             temporary.delete()
             throw error
@@ -260,6 +271,10 @@ val prepareBundledKotlinCompiler by tasks.registering {
             (connection as? HttpURLConnection)?.disconnect()
         }
     }
+}
+
+tasks.withType<BundleKotlinToolchain>().configureEach {
+    dependsOn(prepareBundledKotlinCompiler)
 }
 
 android {

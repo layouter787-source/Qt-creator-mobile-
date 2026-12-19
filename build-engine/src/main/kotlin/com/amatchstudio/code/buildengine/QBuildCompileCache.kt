@@ -4,6 +4,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Base64
 
 /** Cache incremental por fingerprint de fontes, classpaths e configuração do compilador. */
 class QBuildCompileCache(private val outputRoot: File) {
@@ -11,15 +12,47 @@ class QBuildCompileCache(private val outputRoot: File) {
 
     fun isUpToDate(moduleId: String, fingerprint: String, outputDirectory: File): Boolean {
         val marker = markerFor(moduleId)
-        return marker.isFile && outputDirectory.isDirectory &&
-            runCatching { marker.readText().trim() == fingerprint }.getOrDefault(false)
+        if (!marker.isFile || !outputDirectory.isDirectory) return false
+        return runCatching {
+            val lines = marker.readLines()
+            lines.firstOrNull() == fingerprint &&
+                (lines.getOrNull(1) == null || lines[1] == outputFingerprint(outputDirectory))
+        }.getOrDefault(false)
     }
 
-    fun markSuccessful(moduleId: String, fingerprint: String) {
+    fun markSuccessful(moduleId: String, fingerprint: String, outputDirectory: File? = null) {
+        val outputHash = outputDirectory?.takeIf { it.isDirectory }?.let(::outputFingerprint)
+        writeMarker(markerFor(moduleId), buildString {
+            append(fingerprint).append('\n')
+            if (outputHash != null) append(outputHash).append('\n')
+        })
+    }
+
+    fun isTaskUpToDate(taskKey: String, fingerprint: String, outputs: List<File>): Boolean {
+        if (outputs.isEmpty() || outputs.any { !it.exists() }) return false
+        val marker = taskMarkerFor(taskKey)
+        if (!marker.isFile) return false
+        return runCatching {
+            val lines = marker.readLines()
+            lines.firstOrNull() == fingerprint &&
+                lines.drop(1) == outputs.map { outputRecord(it) }
+        }.getOrDefault(false)
+    }
+
+    fun hasTaskState(taskKey: String): Boolean = taskMarkerFor(taskKey).isFile
+
+    fun markTaskSuccessful(taskKey: String, fingerprint: String, outputs: List<File>) {
+        require(outputs.isNotEmpty() && outputs.all { it.exists() }) { "A tarefa incremental precisa produzir todos os artefatos declarados." }
+        writeMarker(taskMarkerFor(taskKey), buildString {
+            append(fingerprint).append('\n')
+            outputs.forEach { append(outputRecord(it)).append('\n') }
+        })
+    }
+
+    private fun writeMarker(marker: File, content: String) {
         cacheRoot.mkdirs()
-        val marker = markerFor(moduleId)
         val temporary = File(cacheRoot, marker.name + ".tmp")
-        temporary.writeText(fingerprint + "\n")
+        temporary.writeText(content)
         try {
             Files.move(temporary.toPath(), marker.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (_: Exception) {
@@ -31,6 +64,10 @@ class QBuildCompileCache(private val outputRoot: File) {
         markerFor(moduleId).delete()
     }
 
+    fun invalidateTask(taskKey: String) {
+        taskMarkerFor(taskKey).delete()
+    }
+
     fun fingerprint(
         signature: List<String>,
         inputFiles: List<File>,
@@ -38,7 +75,7 @@ class QBuildCompileCache(private val outputRoot: File) {
         val digest = MessageDigest.getInstance("SHA-256")
         fun add(value: String) {
             digest.update(value.toByteArray(Charsets.UTF_8))
-            digest.update(0)
+            digest.update(0.toByte())
         }
         signature.forEach(::add)
 
@@ -81,5 +118,69 @@ class QBuildCompileCache(private val outputRoot: File) {
         val marker = File(cacheRoot, moduleId + ".sha256").canonicalFile
         require(marker.path.startsWith(root.path + File.separator)) { "Caminho de cache inválido." }
         return marker
+    }
+
+    private fun taskMarkerFor(taskKey: String): File {
+        val root = cacheRoot.canonicalFile
+        val keyHash = MessageDigest.getInstance("SHA-256")
+            .digest(taskKey.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        val marker = File(cacheRoot, "task-$keyHash.sha256").canonicalFile
+        require(marker.path.startsWith(root.path + File.separator)) { "Caminho de cache inválido." }
+        return marker
+    }
+
+    private fun outputFingerprint(directory: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        directory.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(directory).invariantSeparatorsPath }
+            .forEach { file ->
+                digest.update(file.relativeTo(directory).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
+                digest.update(0.toByte())
+                digest.update(file.length().toString().toByteArray(Charsets.UTF_8))
+                digest.update(0.toByte())
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+            }
+        return digest.digest().hexString()
+    }
+
+    private fun outputRecord(file: File): String {
+        val path = Base64.getUrlEncoder().withoutPadding().encodeToString(file.absoluteFile.normalize().path.toByteArray(Charsets.UTF_8))
+        if (file.isDirectory) return "$path:dir:${outputFingerprint(file)}"
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return "$path:${digest.digest().hexString()}"
+    }
+
+    private fun ByteArray.hexString(): String = joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+}
+
+/** Files that define a project build, excluding outputs and persistent cache state. */
+object ProjectBuildInputs {
+    private val excludedDirectories = setOf(
+        ".git", ".gradle", ".amatch", ".qbuild", "build", ".cxx", "node_modules", "out",
+    )
+
+    fun collect(projectRoot: File): List<File> {
+        val root = projectRoot.canonicalFile
+        if (!root.isDirectory) return emptyList()
+        return root.walkTopDown()
+            .onEnter { directory -> directory == root || directory.name !in excludedDirectories }
+            .filter { it.isFile }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .toList()
     }
 }

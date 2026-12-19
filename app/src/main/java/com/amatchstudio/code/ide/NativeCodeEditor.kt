@@ -979,10 +979,12 @@ internal class NativeCodeEditorController(
             if (disposed || generation != syntaxGeneration ||
                 (editText.text?.length ?: 0) > MAX_NATIVE_HIGHLIGHT_UNITS
             ) return@Runnable
+            val source = editText.text?.toString().orEmpty()
+            val currentFileName = fileName
             syntaxExecutor.execute {
                 if (disposed || generation != syntaxGeneration) return@execute
-                val tokens = runCatching { NativeDocumentBridge.tokenize(documentHandle, fileName) }
-                    .getOrNull() ?: NativeTokenBatch(IntArray(0), emptyArray())
+                val native = runCatching { NativeDocumentBridge.tokenize(documentHandle, currentFileName) }.getOrNull()
+                val tokens = syntaxTokensWithFallback(native, currentFileName, source)
                 handler.post {
                     if (!disposed && generation == syntaxGeneration) applySyntaxTokens(tokens)
                 }

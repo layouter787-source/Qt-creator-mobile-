@@ -1,0 +1,31 @@
+name: Incremental Build Engine Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  incremental-build:
+    name: JVM, C/C++ and persistent cache scenarios
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Run project model and incremental build engine tests
+        run: gradle :project-model:test :build-engine:test --no-daemon --console=plain

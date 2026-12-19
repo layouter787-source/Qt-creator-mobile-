@@ -27,6 +27,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache bundled Kotlin compiler archive
+        uses: actions/cache@v4
+        with:
+          path: .gradle/bundled-toolchains
+          key: kotlin-compiler-2.5.0-eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
+
       - name: Install native Android toolchain
         shell: bash
         run: |

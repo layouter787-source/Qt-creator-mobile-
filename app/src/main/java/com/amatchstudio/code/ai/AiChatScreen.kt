@@ -321,6 +321,7 @@ fun AiChatScreen(
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
                             MessageBubble(
                                 message = message,
+                                streaming = state.sending && message.role == ChatMessage.ASSISTANT && message.id == state.messages.lastOrNull()?.id,
                                 onInsert = { code -> pendingEditorAction = Triple("Inserir código no editor", code) { onInsert(code) } },
                                 onReplaceFile = { code -> pendingEditorAction = Triple("Substituir o ficheiro atual", code) { onReplaceFile(code) } },
                                 hasFile = fileName != null,
@@ -781,6 +782,7 @@ fun AiChatScreen(
 @Composable
 private fun MessageBubble(
     message: UiMessage,
+    streaming: Boolean,
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     hasFile: Boolean,
@@ -823,7 +825,7 @@ private fun MessageBubble(
                     blocks.forEach { block ->
                         when (block) {
                             is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
-                            is MessageBlock.Code -> CodeBlock(block, hasFile, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
+                            is MessageBlock.Code -> CodeBlock(block, hasFile, streaming, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
                         }
                     }
                     if (parsed.components.isNotEmpty()) {
@@ -870,15 +872,16 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, onCopy: () -> Unit, onInsert: (String) -> Unit, onReplace: (String) -> Unit) {
+private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, streaming: Boolean, onCopy: () -> Unit, onInsert: (String) -> Unit, onReplace: (String) -> Unit) {
     var expanded by remember(block.code) { mutableStateOf(false) }
     val lines = remember(block.code) { block.code.split("\n") }
     val numbered = remember(block.code) {
         lines.mapIndexed { index, line -> "${(index + 1).toString().padStart(lines.size.toString().length, ' ')}  $line" }.joinToString("\n")
     }
     val context = LocalContext.current
-    val highlighted = remember(context, block.language, numbered) {
-        nativeSyntaxHighlightedCode(context, block.language, numbered)
+    val highlighted = remember(context, block.language, numbered, streaming) {
+        if (streaming) androidx.compose.ui.text.AnnotatedString(numbered)
+        else nativeSyntaxHighlightedCode(context, block.language, numbered)
     }
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {

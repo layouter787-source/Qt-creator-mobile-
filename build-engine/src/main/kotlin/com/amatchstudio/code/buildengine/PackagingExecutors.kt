@@ -9,6 +9,8 @@ import java.nio.file.StandardCopyOption
 data class PackagingStepResult(
     val succeeded: Boolean,
     val log: String,
+    val status: String = if (succeeded) "RECOMPILED" else "FAILED",
+    val durationMs: Long = 0L,
 )
 
 interface Aapt2Linker {
@@ -33,18 +35,70 @@ class Aapt2LinkExecutor(
     private val customPackage: String? = null,
 ) : Aapt2Linker {
     override fun link(manifestPath: String, outputApkPath: String): PackagingStepResult {
-        File(outputApkPath).parentFile?.mkdirs()
+        val output = File(outputApkPath).let { if (it.isAbsolute) it else File(workingDir, it.path) }.canonicalFile
+        output.parentFile?.mkdirs()
         javaOutputDirectory?.let { File(it).mkdirs() }
         val command = Aapt2LinkCommandBuilder.build(
             manifestPath,
-            outputApkPath,
+            output.absolutePath,
             config,
             compiledResourcesZipPath,
             javaOutputDirectory,
             customPackage,
         )
-        val result = processRunner.run(command, workingDir)
-        return PackagingStepResult(result.succeeded, if (result.succeeded) result.stdout else result.stderr)
+        val manifest = File(manifestPath).let { if (it.isAbsolute) it else File(workingDir, it.path) }
+        val inputs = listOf(manifest, File(config.androidJarPath), File(config.aapt2Path)) +
+            listOfNotNull(compiledResourcesZipPath?.let { path ->
+                val file = File(path)
+                if (file.isAbsolute) file else File(workingDir, path)
+            })
+        val cache = QBuildCompileCache(File(workingDir, ".amatch/build-cache"))
+        val fingerprint = cache.fingerprint(
+            signature = listOf("aapt2-link-v2", customPackage.orEmpty()) + command + listOf(javaOutputDirectory.orEmpty()),
+            inputFiles = inputs,
+        )
+        val cacheKey = "aapt2-link:${javaOutputDirectory ?: "package"}:${output.absolutePath}"
+        val generatedJava = javaOutputDirectory?.let(::File)
+        if (generatedJava != null && cache.isTaskUpToDate(cacheKey, fingerprint, listOf(generatedJava))) {
+            return PackagingStepResult(true, "R.java e classes de recursos sem alterações; saída AAPT2 reutilizada.", "UP-TO-DATE")
+        }
+        val cachedBase = File(workingDir, ".amatch/aapt2-cache/${cacheKey.hashCode().toUInt()}.apk")
+        if (javaOutputDirectory == null && cache.isTaskUpToDate(cacheKey, fingerprint, listOf(cachedBase))) {
+            cachedBase.copyTo(output, overwrite = true)
+            return PackagingStepResult(true, "APK base AAPT2 restaurado do cache; manifesto e recursos sem alterações.", "FROM-CACHE")
+        }
+        val destination = if (javaOutputDirectory == null) cachedBase else output
+        destination.parentFile?.mkdirs()
+        if (generatedJava != null) generatedJava.deleteRecursively()
+        val temporary = File(destination.parentFile, destination.name + ".tmp")
+        temporary.delete()
+        val cachedCommand = command.toMutableList().apply {
+            val outputIndex = indexOf(output.absolutePath)
+            if (outputIndex >= 0) this[outputIndex] = temporary.absolutePath
+        }
+        val started = System.nanoTime()
+        val result = processRunner.run(cachedCommand, workingDir)
+        val succeeded = result.succeeded && temporary.isFile && temporary.length() > 0L
+        val log = when {
+            !result.succeeded -> result.stderr
+            !temporary.isFile || temporary.length() == 0L -> "AAPT2 terminou sem produzir o APK base esperado. ${result.stderr}"
+            else -> result.stdout
+        }
+        if (succeeded) {
+            Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            if (javaOutputDirectory == null) {
+                cache.markTaskSuccessful(cacheKey, fingerprint, listOf(cachedBase))
+                cachedBase.copyTo(output, overwrite = true)
+            } else {
+                cache.markTaskSuccessful(cacheKey, fingerprint, listOf(generatedJava!!))
+            }
+        } else {
+            temporary.delete()
+        }
+        return PackagingStepResult(
+            succeeded, log, if (succeeded) "RECOMPILED" else "FAILED",
+            (System.nanoTime() - started) / 1_000_000,
+        )
     }
 }
 
@@ -55,21 +109,41 @@ class D8Executor(
     private val workingDir: File,
 ) : Dexer {
     override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
-        File(outputDir).mkdirs()
-        val command = D8CommandBuilder.build(classFilePaths, outputDir, config)
+        val destination = File(outputDir).let { if (it.isAbsolute) it else File(workingDir, it.path) }.canonicalFile
+        destination.parentFile?.mkdirs()
+        val inputs = classFilePaths.map { path ->
+            val file = File(path)
+            if (file.isAbsolute) file else File(workingDir, path)
+        } + listOfNotNull(config.d8JarPath, config.androidJarPath).map(::File)
+        val command = D8CommandBuilder.build(classFilePaths, destination.absolutePath, config)
+        val cache = QBuildCompileCache(File(workingDir, ".amatch/build-cache"))
+        val fingerprint = cache.fingerprint(
+            signature = listOf("d8-v2", config.javaPath, config.minApi?.toString().orEmpty()) + command,
+            inputFiles = inputs + File(config.javaPath),
+        )
+        val cacheKey = "d8:${destination.absolutePath}"
+        val primaryDex = File(destination, "classes.dex")
+        if (cache.isTaskUpToDate(cacheKey, fingerprint, listOf(destination))) {
+            return PackagingStepResult(true, "Classes e runtime sem alterações; DEX reutilizado.", "UP-TO-DATE")
+        }
+        destination.deleteRecursively()
+        destination.mkdirs()
+        val started = System.nanoTime()
         val result = processRunner.run(command, workingDir)
         val diagnostics = listOf(result.stdout, result.stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
         if (!result.succeeded) {
-            return PackagingStepResult(false, diagnostics.ifBlank { "D8 terminou com código de erro." })
+            return PackagingStepResult(false, diagnostics.ifBlank { "D8 terminou com código de erro." }, "FAILED", (System.nanoTime() - started) / 1_000_000)
         }
-        val primaryDex = File(outputDir, "classes.dex")
         if (!primaryDex.isFile || primaryDex.length() == 0L) {
             return PackagingStepResult(
                 false,
-                "D8 terminou sem erro, mas não produziu classes.dex em $outputDir. $diagnostics".trim(),
+                "D8 terminou sem erro, mas não produziu classes.dex em ${destination.path}. $diagnostics".trim(),
+                "FAILED",
+                (System.nanoTime() - started) / 1_000_000,
             )
         }
-        return PackagingStepResult(true, diagnostics.ifBlank { "classes.dex gerado." })
+        cache.markTaskSuccessful(cacheKey, fingerprint, listOf(destination))
+        return PackagingStepResult(true, diagnostics.ifBlank { "classes.dex gerado." }, "RECOMPILED", (System.nanoTime() - started) / 1_000_000)
     }
 }
 

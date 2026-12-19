@@ -25,6 +25,31 @@ class QBuildNativeModuleCompilerTest {
                         writeText("native-output")
                     }
                 }
+                val dependencyIndex = command.indexOf("-MF")
+                if (dependencyIndex >= 0 && dependencyIndex + 1 < command.size) {
+                    val sourceIndex = command.indexOf("-c") + 1
+                    val source = File(command[sourceIndex])
+                    val quotedIncludes = Regex("#include\\s+\"([^\"]+)\"")
+                        .findAll(source.readText()).map { it.groupValues[1] }
+                    val includeDirectories = command.windowed(2)
+                        .filter { it[0] == "-I" }.map { File(it[1]) }
+                    val dependencies = listOf(source) + quotedIncludes.mapNotNull { include ->
+                        (listOf(source.parentFile) + includeDirectories).map { File(it, include) }
+                            .firstOrNull(File::isFile)
+                    }
+                    fun escape(file: File) = file.absolutePath.replace("\\", "\\\\").replace(" ", "\\ ")
+                    File(command[dependencyIndex + 1]).apply {
+                        parentFile?.mkdirs()
+                        writeText("${escape(File(command[command.indexOf("-o") + 1]))}: ${dependencies.joinToString(" ", transform = ::escape)}\n")
+                    }
+                    File(command[command.indexOf("-o") + 1]).writeText(
+                        dependencies.joinToString("\n") { it.readText() },
+                    )
+                } else if (command.contains("-shared")) {
+                    val objectContents = command.filter { it.endsWith(".o") && File(it).isFile }
+                        .joinToString("\n") { File(it).readText() }
+                    File(command[command.indexOf("-o") + 1]).writeText(objectContents)
+                }
             }
             return ProcessResult(if (failed) 1 else 0, if (failed) "" else "ok", if (failed) "native compiler error" else "")
         }
@@ -122,5 +147,47 @@ class QBuildNativeModuleCompilerTest {
         assertFalse(result.succeeded)
         assertEquals(1, runner.commands.size)
         assertTrue(result.moduleOutputs.isEmpty())
+    }
+
+    @Test
+    fun `reuses native outputs across sessions and recompiles only changed source or header consumers`() {
+        val root = Files.createTempDirectory("qbuild-native-incremental").toFile()
+        val cpp = File(root, "app/src/main/cpp").apply { mkdirs() }
+        val header = File(cpp, "value.h").apply { writeText("#define VALUE 1") }
+        val first = File(cpp, "first.cpp").apply { writeText("#include \"value.h\"\nint first() { return VALUE; }") }
+        val second = File(cpp, "second.cpp").apply { writeText("int second() { return 2; }") }
+        val module = BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26)
+        val sources = QBuildModuleSourceScanner.scan(root, module)
+        val outputs = mapOf("app" to QBuildModuleOutput("app", File(root, ".qbuild/app/classes"), sources))
+        val ndk = NdkConfig("/ndk/bin/clang", "/ndk/sysroot", apiLevel = 26)
+        val nativeOutput = File(root, ".qbuild-native")
+
+        val firstRunner = RecordingRunner()
+        val firstBuild = QBuildNativeModuleCompiler(firstRunner).compile(outputs, ndk, nativeOutput)
+        assertTrue(firstBuild.succeeded)
+        assertEquals(3, firstRunner.commands.size)
+
+        val unchangedRunner = RecordingRunner()
+        val unchanged = QBuildNativeModuleCompiler(unchangedRunner).compile(outputs, ndk, nativeOutput)
+        assertTrue(unchanged.succeeded)
+        assertEquals(0, unchangedRunner.commands.size)
+        assertTrue(unchanged.steps.all { it.status == "UP-TO-DATE" })
+
+        second.writeText("int second() { return 3; }")
+        val oneFileRunner = RecordingRunner()
+        val oneFile = QBuildNativeModuleCompiler(oneFileRunner).compile(outputs, ndk, nativeOutput)
+        assertTrue(oneFile.succeeded)
+        assertEquals(2, oneFileRunner.commands.size, "one source compile plus relink")
+        assertEquals(1, oneFile.steps.count { it.stepName.startsWith("qbuild-native-compile") && it.status == "RECOMPILED" })
+
+        header.writeText("#define VALUE 4")
+        val headerRunner = RecordingRunner()
+        val headerBuild = QBuildNativeModuleCompiler(headerRunner).compile(outputs, ndk, nativeOutput)
+        assertTrue(headerBuild.succeeded)
+        assertEquals(2, headerRunner.commands.size, "only the header consumer plus relink")
+        val headerCompileStates = headerBuild.steps.filter { it.stepName.startsWith("qbuild-native-compile:") }
+        assertEquals("qbuild-native-compile:app:first.cpp", headerCompileStates.first().stepName)
+        assertEquals("RECOMPILED", headerCompileStates.first().status)
+        assertEquals("UP-TO-DATE", headerCompileStates[1].status)
     }
 }

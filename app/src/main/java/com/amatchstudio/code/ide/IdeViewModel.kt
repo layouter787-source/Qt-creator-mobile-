@@ -191,17 +191,34 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         // Steps é alimentado pelas etapas reais do BuildPipeline no fim do estágio,
         // evitando contar compiladores internos e resumos duplicados como duas tarefas.
         appendBuildLog(event.channel, event.message)
-        if (event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
-
-        val parts = event.message.split(':', limit = 2)
+        if (event.channel != "TASK_STATUS" && event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
+        val parsed = if (event.channel == "TASK_STATUS") {
+            val status = Regex("^\\[([A-Z-]+)]\\s*(.*)$").find(event.message)
+            val body = status?.groupValues?.getOrNull(2).orEmpty()
+            val timing = Regex("^(.*?)\\s+\\((\\d+) ms\\):\\s*(.*)$").find(body)
+            val detail = timing?.groupValues?.getOrNull(3).orEmpty()
+            val duration = timing?.groupValues?.getOrNull(2)
+            val timingDetail = when {
+                duration == null -> detail
+                detail.isBlank() -> "$duration ms"
+                else -> "$detail · $duration ms"
+            }
+            Triple(status?.groupValues?.getOrNull(1) ?: "RECOMPILED",
+                timing?.groupValues?.getOrNull(1) ?: body,
+                timingDetail)
+        } else {
+            val parts = event.message.split(':', limit = 2)
+            Triple(if (event.channel == "STEP_OK") "RECOMPILED" else "FAILED",
+                parts.first(), parts.getOrNull(1).orEmpty().trim())
+        }
         val id = System.nanoTime()
         _state.update { current ->
             current.copy(
                 buildSteps = current.buildSteps + BuildStepEntry(
                     id,
-                    parts.first(),
-                    if (event.channel == "STEP_OK") "SUCCESS" else "FAILED",
-                    parts.getOrNull(1).orEmpty().trim(),
+                    parsed.second,
+                    parsed.first,
+                    parsed.third,
                 )
             )
         }

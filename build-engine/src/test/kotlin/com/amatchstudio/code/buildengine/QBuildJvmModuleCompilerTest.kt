@@ -20,6 +20,20 @@ class QBuildJvmModuleCompilerTest {
         override fun run(command: List<String>, workingDir: File): ProcessResult {
             commands += command
             val failed = failAt == commands.size
+            if (!failed) {
+                val outputIndex = command.indexOf("-d")
+                if (outputIndex >= 0 && outputIndex + 1 < command.size) {
+                    val output = File(command[outputIndex + 1]).apply { mkdirs() }
+                    val isKotlin = command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
+                    val sourceFiles = command.filter { path ->
+                        val file = File(path)
+                        file.isFile && (if (isKotlin) file.extension == "kt" else file.extension == "java")
+                    }.map(::File)
+                    sourceFiles.forEach { source ->
+                        File(output, source.nameWithoutExtension + ".class").writeText(source.readText())
+                    }
+                }
+            }
             return ProcessResult(if (failed) 1 else 0, if (failed) "" else "ok", if (failed) "compiler error" else "")
         }
     }
@@ -138,5 +152,76 @@ class QBuildJvmModuleCompilerTest {
         assertFalse(result.succeeded)
         assertEquals(1, result.steps.size)
         assertFalse(result.moduleOutputs.containsKey("app"))
+    }
+
+    @Test
+    fun `reuses Kotlin module outputs between compiler instances and invalidates on one Kotlin source change`() {
+        val root = Files.createTempDirectory("qbuild-kotlin-incremental").toFile()
+        val source = File(root, "app/src/main/kotlin/Main.kt").apply {
+            parentFile.mkdirs()
+            writeText("class Main { val value = 1 }")
+        }
+        val kotlinHome = File(root, "toolchain/kotlin").apply { mkdirs() }
+        File(kotlinHome, "lib/kotlin-compiler.jar").writeText("compiler")
+        File(kotlinHome, "lib/kotlin-preloader.jar").writeText("preloader")
+        val androidJar = File(root, "android.jar").apply { writeText("android") }
+        val workspace = BuildWorkspace(1, "kotlin-cache", listOf(
+            BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        ))
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val outputRoot = File(root, ".qbuild")
+        val toolchain = QBuildJvmToolchain("/toolchain/java", androidJar.absolutePath, kotlinHome.absolutePath)
+
+        val firstRunner = RecordingRunner()
+        val first = QBuildJvmModuleCompiler(firstRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(first.succeeded)
+        assertEquals(1, firstRunner.commands.size)
+        assertEquals("RECOMPILED", first.steps.single().status)
+
+        val unchangedRunner = RecordingRunner()
+        val unchanged = QBuildJvmModuleCompiler(unchangedRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(unchanged.succeeded)
+        assertEquals(0, unchangedRunner.commands.size)
+        assertEquals("UP-TO-DATE", unchanged.steps.single().status)
+
+        source.writeText("class Main { val value = 2 }")
+        val changedRunner = RecordingRunner()
+        val changed = QBuildJvmModuleCompiler(changedRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(changed.succeeded)
+        assertEquals(1, changedRunner.commands.size)
+        assertEquals("RECOMPILED", changed.steps.single().status)
+    }
+
+    @Test
+    fun `reuses Java module outputs and recompiles after a Java source change`() {
+        val root = Files.createTempDirectory("qbuild-java-incremental").toFile()
+        val source = File(root, "app/src/main/java/Main.java").apply {
+            parentFile.mkdirs()
+            writeText("class Main { int value() { return 1; } }")
+        }
+        val androidJar = File(root, "android.jar").apply { writeText("android") }
+        val workspace = BuildWorkspace(1, "java-cache", listOf(
+            BuildModule("app", "app", BuildModuleType.ANDROID_APP, "demo.app", 26),
+        ))
+        val plan = ModuleBuildPlanner.plan(workspace, "app")
+        val outputRoot = File(root, ".qbuild")
+        val toolchain = QBuildJvmToolchain("/toolchain/java", androidJar.absolutePath)
+
+        val firstRunner = RecordingRunner()
+        assertTrue(QBuildJvmModuleCompiler(firstRunner).compile(root, plan, emptyList(), toolchain, outputRoot).succeeded)
+        assertEquals(1, firstRunner.commands.size)
+
+        val unchangedRunner = RecordingRunner()
+        val unchanged = QBuildJvmModuleCompiler(unchangedRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(unchanged.succeeded)
+        assertEquals(0, unchangedRunner.commands.size)
+        assertEquals("UP-TO-DATE", unchanged.steps.single().status)
+
+        source.writeText("class Main { int value() { return 2; } }")
+        val changedRunner = RecordingRunner()
+        val changed = QBuildJvmModuleCompiler(changedRunner).compile(root, plan, emptyList(), toolchain, outputRoot)
+        assertTrue(changed.succeeded)
+        assertEquals(1, changedRunner.commands.size)
+        assertEquals("RECOMPILED", changed.steps.single().status)
     }
 }

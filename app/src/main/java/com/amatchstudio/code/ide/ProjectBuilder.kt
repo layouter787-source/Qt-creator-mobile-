@@ -25,8 +25,12 @@ import com.amatchstudio.code.buildengine.NdkConfig
 import com.amatchstudio.code.buildengine.PackagingLayout
 import com.amatchstudio.code.buildengine.PackagingStepResult
 import com.amatchstudio.code.buildengine.PipelineStepResult
+import com.amatchstudio.code.buildengine.ProjectBuildInputs
+import com.amatchstudio.code.buildengine.QBuildCompileCache
 import com.amatchstudio.code.buildengine.RealProcessRunner
 import com.amatchstudio.code.buildengine.ToolchainLayout
+import com.amatchstudio.code.buildengine.readCppDependencies
+import com.amatchstudio.code.buildengine.cppIncludeCandidates
 import com.amatchstudio.code.core.NativeCore
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import com.amatchstudio.code.projectmodel.EntryPoint
@@ -36,6 +40,8 @@ import com.amatchstudio.code.projectmodel.ProjectTemplates
 import android.content.pm.PackageManager
 import android.os.Build
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 
 enum class BuildVariant(val label: String, val title: String) {
@@ -58,7 +64,7 @@ data class BuildOutcome(
     val durationMs: Long,
 ) {
     val fullLog: String
-        get() = steps.joinToString("\n\n") { "[${if (it.succeeded) "OK" else "ERRO"}] ${it.stepName}\n${it.log}".trimEnd() }
+        get() = steps.joinToString("\n\n") { "[${it.status}] ${it.stepName} (${it.durationMs} ms)\n${it.log}".trimEnd() }
 }
 
 /** Compila projetos no aparelho usando Clang, JDK, Kotlin CLI, D8 e AAPT2. */
@@ -197,13 +203,90 @@ class ProjectBuilder(private val app: Application) {
         ProjectTemplates.ensureDefaultLauncherIcons(projectDir)
         val buildDir = File(projectDir, "build")
         buildDir.mkdirs()
+        val spec = if (variant == BuildVariant.RELEASE) {
+            signing!!
+        } else {
+            val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
+            DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
+            SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD)
+        }
+        check(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
+        val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
+        val compileCache = QBuildCompileCache(File(projectDir, ".amatch/build-cache"))
+        val previousCppDependencies = buildDir.walkTopDown().filter { it.isFile && it.extension == "d" }
+            .flatMap { readCppDependencies(it).asSequence() }.toList()
+        val systemHeaderCandidates = (target.sources.c + target.sources.cpp)
+            .map { File(projectDir, it).canonicalFile }
+            .flatMap { source -> cppIncludeCandidates(source, listOf(File(sysroot, "usr/include"))) }
+        val toolchainInputs = listOf(
+            java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
+            androidJar, d8Jar, signerJar, aapt2,
+            File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
+            File(sysroot, "usr/lib/arm64-v8a"), spec.keystore,
+        )
+        val buildFingerprint = compileCache.fingerprint(
+            signature = listOf(
+                "legacy-android-v1", variant.label, model.packageName, model.name, target.id,
+                target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
+                target.entryPoint.name, spec.keyAlias, spec.keystore.absolutePath,
+                "arm64-v8a", target.minSdk.toString(),
+            ),
+            inputFiles = ProjectBuildInputs.collect(projectDir) + toolchainInputs + previousCppDependencies + systemHeaderCandidates,
+        )
+        val buildCacheKey = "android-apk:${target.id}:${variant.label}:${spec.keystore.absolutePath}:${spec.keyAlias}"
+        val buildCacheHit = compileCache.isTaskUpToDate(buildCacheKey, buildFingerprint, listOf(finalApk))
+        if (buildCacheHit) {
+            val archiveCheck = validateAndroidArchive(finalApk, model.packageName, target.entryPoint, target.id, usesNative, usesJvm)
+            if (archiveCheck == null) {
+                val cached = PipelineStepResult("android-apk:${target.id}", true,
+                    "Entradas e toolchain sem alterações; APK validado reutilizado.", "FROM-CACHE")
+                onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                    "TASK_STATUS", "[FROM-CACHE] ${cached.stepName} (0 ms): ${cached.log}",
+                ))
+                onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                    "SUCCESS", "APK ${finalApk.name} reutilizado do cache persistente.",
+                ))
+                return BuildOutcome(true, "APK ${variant.title} reutilizado e validado.", listOf(cached), finalApk,
+                    System.currentTimeMillis() - started)
+            }
+            compileCache.invalidateTask(buildCacheKey)
+        } else if (compileCache.hasTaskState(buildCacheKey)) {
+            onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                "TASK_STATUS", "[INVALIDATED] android-apk:${target.id} (0 ms): source, dependency, Gradle/AMATCH config, SDK/NDK, toolchain or signing input changed.",
+            ))
+        }
         val manifest = File(buildDir, "AndroidManifest.xml")
         val resourceDir = File(projectDir, "res")
         val compiledResources = File(buildDir, "compiled-resources.zip")
-        compiledResources.delete()
         val compiledResourcesPath = if (resourceDir.isDirectory && (resourceDir.listFiles()?.isNotEmpty() == true)) {
-            onStage("Compilando recursos Android")
-            val compileResources = processRunnerForResources(aapt2, resourceDir, compiledResources, projectDir)
+            val resourceCommand = listOf(aapt2.absolutePath, "compile", "--dir", resourceDir.absolutePath, "-o", compiledResources.absolutePath)
+            val resourceTaskKey = "legacy-aapt2-resources:${target.id}:${variant.label}"
+            val resourceFingerprint = compileCache.fingerprint(
+                listOf("aapt2-resource-v1") + resourceCommand,
+                listOf(resourceDir, aapt2),
+            )
+            val resourceCacheHit = compileCache.isTaskUpToDate(resourceTaskKey, resourceFingerprint, listOf(compiledResources))
+            val compileResources = if (resourceCacheHit) {
+                com.amatchstudio.code.buildengine.ProcessResult(0, "Recursos reutilizados do cache.", "")
+            } else {
+                onStage("Compilando recursos Android")
+                compiledResources.delete()
+                val startedAt = System.nanoTime()
+                processRunnerForResources(aapt2, resourceDir, compiledResources, projectDir).also { result ->
+                    if (result.succeeded && compiledResources.isFile) {
+                        compileCache.markTaskSuccessful(resourceTaskKey, resourceFingerprint, listOf(compiledResources))
+                    }
+                    onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                        "TASK_STATUS",
+                        "[${if (result.succeeded) "RECOMPILED" else "FAILED"}] aapt2-resources (${(System.nanoTime() - startedAt) / 1_000_000} ms): ${result.stderr.ifBlank { result.stdout }}",
+                    ))
+                }
+            }
+            if (resourceCacheHit) {
+                onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(
+                    "TASK_STATUS", "[UP-TO-DATE] aapt2-resources: recursos reutilizados do cache persistente.",
+                ))
+            }
             check(compileResources.succeeded) {
                 "Falha ao compilar recursos Android (AAPT2): ${compileResources.stderr.ifBlank { compileResources.stdout }}"
             }
@@ -212,8 +295,6 @@ class ProjectBuilder(private val app: Application) {
         manifest.writeText(androidManifest(model.packageName, model.name, target.minSdk, target.targetSdk, target.entryPoint, target.id))
         val unsigned = File(buildDir, "${target.id}-${variant.label}-unsigned.apk")
         unsigned.delete()
-        File(buildDir, "dex").deleteRecursively()
-        File(buildDir, "intermediates").deleteRecursively()
 
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Toolchains and packaging tools validated."))
         val process = RealProcessRunner(
@@ -232,20 +313,22 @@ class ProjectBuilder(private val app: Application) {
         }
         val androidClasspath = listOf(androidJar.absolutePath) + composeJars
         val classesDir = File(buildDir, "intermediates/${target.id}/classes")
+        val javaClassesDir = File(classesDir, "java")
+        val kotlinClassesDir = File(classesDir, "kotlin")
         val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
         val javaConfig = JavaToolchainConfig(
             javaPath = java.absolutePath,
             androidJarPath = androidJar.absolutePath,
-            classOutputDir = classesDir.absolutePath,
+            classOutputDir = javaClassesDir.absolutePath,
             projectSources = target.sources.java,
-            classpathJars = composeJars,
+            classpathJars = composeJars + kotlinClassesDir.absolutePath,
         )
         val kotlinConfig = KotlinToolchainConfig(
             javaPath = java.absolutePath,
             kotlinHome = kotlinRoot.absolutePath,
-            classpathJars = androidClasspath,
+            classpathJars = androidClasspath + javaClassesDir.absolutePath,
             composeCompilerPluginJar = if (usesCompose) kotlinPlugin else null,
-            classOutputDir = classesDir.absolutePath,
+            classOutputDir = kotlinClassesDir.absolutePath,
             projectSources = target.sources.kotlin,
             javaSourceStubs = target.sources.java,
         )
@@ -286,16 +369,6 @@ class ProjectBuilder(private val app: Application) {
                 ).dex(classes + runtimeJars, outputDir)
             }
         }
-
-        val spec = if (variant == BuildVariant.RELEASE) {
-            signing!!
-        } else {
-            onStage("Preparando a chave de debug")
-            val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
-            DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
-            SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD)
-        }
-        check(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
 
         val pipeline = BuildPipeline(
             executor,
@@ -338,8 +411,8 @@ class ProjectBuilder(private val app: Application) {
         result.steps.forEach { step ->
             onOutput(
                 com.amatchstudio.code.buildengine.ProcessOutputEvent(
-                    if (step.succeeded) "STEP_OK" else "STEP_ERROR",
-                    "${step.stepName}: ${step.log}",
+                    "TASK_STATUS",
+                    "[${step.status}] ${step.stepName} (${step.durationMs} ms): ${step.log}",
                 )
             )
         }
@@ -348,17 +421,19 @@ class ProjectBuilder(private val app: Application) {
             val summary = failed?.let { "A etapa '${it.stepName}' falhou." } ?: "Falha ao gerar o APK."
             return BuildOutcome(false, summary, result.steps, null, elapsed)
         }
-        val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
-        unsigned.copyTo(finalApk, overwrite = true)
+        val temporaryFinalApk = File(buildDir, finalApk.name + ".tmp")
+        unsigned.copyTo(temporaryFinalApk, overwrite = true)
         unsigned.delete()
 
-        val archiveCheck = validateAndroidArchive(finalApk, model.packageName, target.entryPoint, target.id, usesNative, usesJvm)
+        val archiveCheck = validateAndroidArchive(temporaryFinalApk, model.packageName, target.entryPoint, target.id, usesNative, usesJvm)
         if (archiveCheck != null) {
-            finalApk.delete()
+            temporaryFinalApk.delete()
             onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("ERROR", archiveCheck))
             return BuildOutcome(false, archiveCheck, result.steps, null, System.currentTimeMillis() - started)
         }
-        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("STEP_OK", "verify-package: PackageManager reconheceu o manifesto e os componentes do APK."))
+        Files.move(temporaryFinalApk.toPath(), finalApk.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        compileCache.markTaskSuccessful(buildCacheKey, buildFingerprint, listOf(finalApk))
+        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("TASK_STATUS", "[UP-TO-DATE] verify-package: PackageManager reconheceu o manifesto e os componentes do APK."))
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} generated and preflight-verified successfully."))
         return BuildOutcome(true, "APK ${variant.title} gerado e validado pelo PackageManager.", result.steps, finalApk, System.currentTimeMillis() - started)
     }

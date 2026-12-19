@@ -9,6 +9,8 @@ data class PipelineStepResult(
     val stepName: String,
     val succeeded: Boolean,
     val log: String,
+    val status: String = if (succeeded) "RECOMPILED" else "FAILED",
+    val durationMs: Long = 0L,
 )
 
 data class BuildPipelineResult(
@@ -75,15 +77,18 @@ class BuildPipeline(
                 .filter { it.language.name == "JAVA" || it.language.name == "KOTLIN" }
                 .mapNotNull { File(it.outputPath).parentFile }
         }).distinctBy { it.absoluteFile.normalize().path }
-        classOutputDirectories.forEach { directory ->
-            directory.deleteRecursively()
-            directory.mkdirs()
-        }
+        classOutputDirectories.forEach { it.mkdirs() }
 
         // 1) Compilar cada arquivo fonte com o executor da linguagem correspondente.
         for (compileTask in orderedCompileTasks) {
             val result = taskExecutor.execute(compileTask)
-            steps += PipelineStepResult("compile:${compileTask.sourcePath}", result.succeeded, result.log)
+            result.invalidation?.let { reason ->
+                steps += PipelineStepResult("invalidate:${compileTask.sourcePath}", true, reason, "INVALIDATED")
+            }
+            steps += PipelineStepResult(
+                "compile:${compileTask.sourcePath}", result.succeeded, result.log,
+                result.status, result.durationMs,
+            )
             if (!result.succeeded) return BuildPipelineResult(steps, null)
         }
 
@@ -93,7 +98,10 @@ class BuildPipeline(
         if (hasNativeSources) {
             val linkTask = graph.linkTasks.first()
             val result = linkExecutor.execute(linkTask, graph)
-            steps += PipelineStepResult("link:${target.id}", result.succeeded, result.log)
+            result.invalidation?.let { reason ->
+                steps += PipelineStepResult("invalidate:link:${target.id}", true, reason, "INVALIDATED")
+            }
+            steps += PipelineStepResult("link:${target.id}", result.succeeded, result.log, result.status, result.durationMs)
             if (!result.succeeded) return BuildPipelineResult(steps, null)
             linkedSoPath = linkTask.outputPath
         }
@@ -121,14 +129,14 @@ class BuildPipeline(
             }
             val dexOutputDir = File(outputApkPath).parentFile?.resolve("dex")?.path ?: "dex"
             val result = dexer.dex(classFiles.map { it.absolutePath }, dexOutputDir)
-            steps += PipelineStepResult("dex:${target.id}", result.succeeded, result.log)
+            steps += PipelineStepResult("dex:${target.id}", result.succeeded, result.log, result.status, result.durationMs)
             if (!result.succeeded) return BuildPipelineResult(steps, null)
             dexPath = File(dexOutputDir, "classes.dex").path
         }
 
         // 4) Gerar o APK base (recursos + manifesto) via aapt2 link.
         val linkResult = aapt2Linker.link(manifestPath, outputApkPath)
-        steps += PipelineStepResult("aapt2-link:${target.id}", linkResult.succeeded, linkResult.log)
+        steps += PipelineStepResult("aapt2-link:${target.id}", linkResult.succeeded, linkResult.log, linkResult.status, linkResult.durationMs)
         if (!linkResult.succeeded) return BuildPipelineResult(steps, null)
 
         // 5) Injetar .so/.dex compilados dentro do APK base. Qualquer erro de arquivo (um .so
@@ -154,7 +162,7 @@ class BuildPipeline(
 
         // 6) Assinar o APK final - sem isso o Android recusa a instalacao.
         val signResult = apkSigner.sign(outputApkPath)
-        steps += PipelineStepResult("sign:${target.id}", signResult.succeeded, signResult.log)
+        steps += PipelineStepResult("sign:${target.id}", signResult.succeeded, signResult.log, signResult.status, signResult.durationMs)
         if (!signResult.succeeded) return BuildPipelineResult(steps, null)
 
         return BuildPipelineResult(steps, outputApkPath)

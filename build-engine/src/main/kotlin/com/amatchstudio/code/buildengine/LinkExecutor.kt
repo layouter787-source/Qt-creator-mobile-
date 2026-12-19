@@ -30,13 +30,42 @@ class CppLinkExecutor(
 
         val command = CppLinkCommandBuilder.build(linkTask, objectFiles, ndkConfig)
         File(linkTask.outputPath).parentFile?.mkdirs()
-
+        val library = File(linkTask.outputPath).let { if (it.isAbsolute) it else File(workingDir, it.path) }.canonicalFile
+        val inputFiles = objectFiles.map { path ->
+            val file = File(path)
+            if (file.isAbsolute) file else File(workingDir, path)
+        } + listOf(
+            File(ndkConfig.clangPath),
+            File(ndkConfig.sysrootPath, "usr/lib/${ndkConfig.abi}"),
+        )
+        val cache = QBuildCompileCache(File(workingDir, ".amatch/build-cache"))
+        val fingerprint = cache.fingerprint(
+            signature = listOf("cpp-link-v2", ndkConfig.abi, ndkConfig.apiLevel.toString()) + command,
+            inputFiles = inputFiles,
+        )
+        val key = "${linkTask.id}:${library.absolutePath}"
+        if (cache.isTaskUpToDate(key, fingerprint, listOf(library))) {
+            return TaskResult(linkTask.id, true, "Objetos e opções de link sem alterações; biblioteca reutilizada.", "UP-TO-DATE")
+        }
+        val invalidation = if (cache.hasTaskState(key)) {
+            "Fingerprint dos objetos, bibliotecas, opções ou toolchain do linker mudou."
+        } else null
+        val started = System.nanoTime()
         val result = processRunner.run(command, workingDir)
-
+        val succeeded = result.succeeded && library.isFile
+        val log = when {
+            !result.succeeded -> result.stderr
+            !library.isFile -> "LLD terminou sem produzir a biblioteca esperada: ${library.path}"
+            else -> result.stdout
+        }
+        if (succeeded) cache.markTaskSuccessful(key, fingerprint, listOf(library))
         return TaskResult(
-            taskId = linkTask.id,
-            succeeded = result.succeeded,
-            log = if (result.succeeded) result.stdout else result.stderr,
+            linkTask.id,
+            succeeded,
+            log,
+            if (succeeded) "RECOMPILED" else "FAILED",
+            (System.nanoTime() - started) / 1_000_000,
+            invalidation,
         )
     }
 }
