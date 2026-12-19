@@ -44,3 +44,18 @@ Também foi criado este próprio handoff. Foi executado apenas `git diff --check
 ## Restrições de comunicação
 
 Responder em português. O utilizador corrigiu explicitamente: “é no github” e “eu disse para nao testar nada aqui no termux”. Não perguntar de novo onde validar e não iniciar processos de build/teste no Termux. Trabalhar no branch GitHub e só reportar sucesso depois da evidência do Actions.
+
+## Continuação ChatGPT — 2026-12-19
+
+Foram publicados diretamente neste branch os commits:
+
+- `8c4fcae fix(build): confine persisted JVM outputs to module classes`
+  - O estado persistente agora valida os caminhos de outputs `.class` e diretórios de output contra o diretório canónico `<outputRoot>/<moduleId>/classes`.
+  - Caminhos com traversal ou symlinks que escapem da pasta do módulo são recusados.
+  - A leitura de estado inválido falha de forma segura (cache miss); a gravação de estado inválido é recusada.
+- `4fbfb60 test(build): reject incremental state paths outside module outputs`
+  - Teste cobre gravação/leitura de um estado válido e rejeição de output externo ao módulo.
+
+Validação: nenhum build/teste local foi executado. Foi consultado o endpoint de workflows para o commit `4fbfb604d2267e9fc32f26c1608ff1a17c9aa2ef`; não retornou execuções associadas (nem push nem pull_request). Portanto, CI ainda não está confirmado.
+
+Próximos passos: continuar revisão estática; acrescentar testes de estado corrompido e casos de dependência Kotlin; avaliar incrementalidade do executor legado e fingerprint de ABI. Só declarar validação após consultar uma execução real do GitHub Actions.
