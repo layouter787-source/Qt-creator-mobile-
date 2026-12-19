@@ -113,7 +113,15 @@ class UbuntuAndroidInstaller(private val context: Context) {
             prefixAlias = alias,
         ).install(termuxRoot)
         require(proot.isFile && proot.canExecute()) { "O pacote ARM64 não disponibilizou o executável proot." }
+        ensureProotTempDirectory()
         return proot
+    }
+
+    private fun ensureProotTempDirectory() {
+        val temporary = File(termuxRoot, "usr/tmp")
+        if (!temporary.isDirectory && !temporary.mkdirs() && !temporary.isDirectory) {
+            throw IOException("Não foi possível preparar a pasta temporária do proot: ${temporary.path}")
+        }
     }
 
     private fun download(url: String, destination: File, maxBytes: Long) {
@@ -314,7 +322,10 @@ class UbuntuAndroidInstaller(private val context: Context) {
     }
 
     fun refreshNetworkConfiguration() {
-        if (isRootfsPresent()) updateRootfsDns(rootfs)
+        if (isRootfsPresent()) {
+            ensureProotTempDirectory()
+            updateRootfsDns(rootfs)
+        }
     }
 
     private fun updateRootfsDns(targetRootfs: File) {
