@@ -15,8 +15,8 @@ internal object AgentCliSetupScriptBuilder {
             "Agent CLI identifiers must be safe shell case labels."
         }
 
-        val agentRows = agents.joinToString("\n") { agent ->
-            "  ${agent.id}: ${agent.name} (${agent.commandName})"
+        val listArguments = agents.joinToString(" ") { agent ->
+            shellQuote("${agent.id}: ${agent.name} (${agent.commandName})")
         }
         val installCases = agents.joinToString("\n") { agent ->
             """
@@ -71,9 +71,7 @@ internal object AgentCliSetupScriptBuilder {
 
             case "${'$'}{1:-help}" in
               list)
-                cat <<'AMATCH_AGENTS'
-            ${agentRows}
-            AMATCH_AGENTS
+                printf '%s\n' ${listArguments}
                 ;;
               base)
                 eval ${shellQuote(AgentCliCatalog.baseTools.command)} &&

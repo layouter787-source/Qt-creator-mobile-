@@ -9,7 +9,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun parsesWorkingDirectoryAcrossReadBoundaries() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
 
         parser.accept("\u001B]633;P;Cwd=/workspace/My ".toByteArray())
         parser.accept("Project\u0007".toByteArray())
@@ -20,7 +20,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun parsesCommandLifecycleAndExitCode() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
 
         parser.accept("\u001B]633;C\u0007\u001B]633;D;17\u001B\\".toByteArray())
 
@@ -32,7 +32,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun ignoresUntrustedOrMalformedMetadata() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
 
         parser.accept("\u001B]633;P;Cwd=relative/path\u0007".toByteArray())
         parser.accept("\u001B]633;P;Cwd=/tmp\u001B".toByteArray())
@@ -42,7 +42,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun dropsOversizedOscWithoutEmittingPartialPath() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
         val payload = "\u001B]633;P;Cwd=/" + "x".repeat(9000) + "\u0007"
 
         parser.accept(payload.toByteArray())
@@ -52,7 +52,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun rejectsControlCharactersInWorkingDirectoryMetadata() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
 
         parser.accept("\u001B]633;P;Cwd=/workspace\nforged\u0007".toByteArray())
 
@@ -62,7 +62,7 @@ class TerminalShellIntegrationParserTest {
     @Test
     fun parsesFileUrlWorkingDirectory() {
         val events = mutableListOf<TerminalShellIntegrationEvent>()
-        val parser = TerminalShellIntegrationParser(events::add)
+        val parser = TerminalShellIntegrationParser { event -> events.add(event); Unit }
 
         parser.accept("\u001B]7;file://localhost/workspace/AMATCH%20Project\u0007".toByteArray())
 
