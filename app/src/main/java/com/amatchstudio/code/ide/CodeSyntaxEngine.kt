@@ -367,9 +367,9 @@ internal object CodeSyntaxEngine {
             if (word.firstOrNull()?.isUpperCase() == true && word.length > 1) return CodeTokenKind.TYPE
             return null
         }
+        if (lower in booleanLiterals) return CodeTokenKind.LITERAL
         if (word in keywords[lang].orEmpty() || lower in keywords[lang].orEmpty()) return CodeTokenKind.KEYWORD
         if (word in types[lang].orEmpty() || lower in types[lang].orEmpty()) return CodeTokenKind.TYPE
-        if (lower in booleanLiterals) return CodeTokenKind.LITERAL
         if (lang == "css" && next == ':') return CodeTokenKind.PROPERTY
         if (lang in setOf("yaml", "toml", "properties", "hcl") && next in setOf(':', '=')) return CodeTokenKind.PROPERTY
         if (lang in setOf("sql", "graphql") && word.uppercase() == word && word.length > 1) return CodeTokenKind.KEYWORD
