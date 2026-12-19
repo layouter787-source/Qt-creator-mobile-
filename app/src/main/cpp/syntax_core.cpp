@@ -399,10 +399,10 @@ std::vector<Token> tokenizeBuiltin(std::u16string_view text, Language language) 
             const std::string word = ascii(text.substr(i, end - i));
             TokenKind kind;
             const std::string keyword = language == Language::CMake ? lower(word) : word;
-            if (keywords(language).contains(std::string_view(keyword))) {
-                kind = TokenKind::Keyword;
-            } else if (word == "true" || word == "false" || word == "null" || word == "nullptr" || word == "None" || word == "NULL") {
+            if (word == "true" || word == "false" || word == "null" || word == "nullptr" || word == "None" || word == "NULL") {
                 kind = TokenKind::Constant;
+            } else if (keywords(language).contains(std::string_view(keyword))) {
+                kind = TokenKind::Keyword;
             } else if (language == Language::CMake && word.starts_with("CMAKE_")) {
                 kind = TokenKind::Constant;
             } else if (isUpperConstant(word)) {
