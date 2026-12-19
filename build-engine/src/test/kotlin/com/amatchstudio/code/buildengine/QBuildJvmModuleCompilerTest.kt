@@ -318,4 +318,38 @@ class QBuildJvmModuleCompilerTest {
         assertEquals(1, runner.commands.size)
         assertTrue(result.steps.any { it.status == "INVALIDATED" })
     }
+    @Test
+    fun `persistent JVM state rejects class outputs outside its module classes directory`() {
+        val root = Files.createTempDirectory("qbuild-state-path-guard").toFile()
+        val moduleClasses = File(root, "app/classes/java").apply { mkdirs() }
+        val ownedClass = File(moduleClasses, "demo/Main.class").apply {
+            parentFile.mkdirs()
+            writeBytes(byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
+        }
+        val source = File(root, "app/src/Main.java").apply {
+            parentFile.mkdirs()
+            writeText("class Main {}")
+        }
+        val store = JvmIncrementalStateStore(root, "app")
+        val valid = JvmIncrementalState(
+            configurationFingerprint = "config",
+            sourceFingerprints = mapOf(source.canonicalPath to "source-hash"),
+            dependencies = emptyMap(),
+            outputsBySource = mapOf(source.canonicalPath to listOf(ownedClass.canonicalPath)),
+            outputRootBySource = mapOf(source.canonicalPath to moduleClasses.canonicalPath),
+        )
+
+        store.write(valid)
+        assertEquals(valid, store.read())
+
+        val outside = File(root, "outside/Evil.class").apply {
+            parentFile.mkdirs()
+            writeBytes(byteArrayOf(1))
+        }
+        val malicious = valid.copy(
+            outputsBySource = mapOf(source.canonicalPath to listOf(outside.canonicalPath)),
+        )
+        kotlin.test.assertFailsWith<IllegalArgumentException> { store.write(malicious) }
+    }
+
 }
