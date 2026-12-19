@@ -323,14 +323,14 @@ class QBuildJvmModuleCompiler(
                     if (kotlinDirty.isNotEmpty()) {
                         moveDirectoryContents(kotlinStage, kotlinClassesDirectory)
                         kotlinOwnership.forEach { (source, files) ->
-                            outputsBySource[source] = files.map { File(kotlinClassesDirectory, it.relativeTo(kotlinStage).invariantSeparatorsPath).absolutePath }
+                            outputsBySource[source] = files.map { File(kotlinClassesDirectory, it.relativeTo(kotlinStage).invariantSeparatorsPath).absolutePath }.toMutableList()
                             outputRootBySource[source] = kotlinClassesDirectory.absolutePath
                         }
                     }
                     if (javaDirty.isNotEmpty()) {
                         moveClassFiles(javaStage, javaClassesDirectory, transaction)
                         javaOwnership.forEach { (source, files) ->
-                            outputsBySource[source] = files.map { File(javaClassesDirectory, it.relativeTo(javaStage).invariantSeparatorsPath).absolutePath }
+                            outputsBySource[source] = files.map { File(javaClassesDirectory, it.relativeTo(javaStage).invariantSeparatorsPath).absolutePath }.toMutableList()
                             outputRootBySource[source] = javaClassesDirectory.absolutePath
                         }
                     }
@@ -342,7 +342,7 @@ class QBuildJvmModuleCompiler(
                         moveDirectory(kotlinStage, committedGroup)
                         transaction.trackCreatedDirectory(committedGroup)
                         ownership.forEach { (source, files) ->
-                            outputsBySource[source] = files.map { File(committedGroup, it.relativeTo(kotlinStage).invariantSeparatorsPath).absolutePath }
+                            outputsBySource[source] = files.map { File(committedGroup, it.relativeTo(kotlinStage).invariantSeparatorsPath).absolutePath }.toMutableList()
                             outputRootBySource[source] = committedGroup.absolutePath
                         }
                     }
@@ -350,7 +350,7 @@ class QBuildJvmModuleCompiler(
                         val ownership = JvmClassOutputOwnership.map(javaStage, javaDirty)
                         moveClassFiles(javaStage, javaClassesDirectory, transaction)
                         ownership.forEach { (source, files) ->
-                            outputsBySource[source] = files.map { File(javaClassesDirectory, it.relativeTo(javaStage).invariantSeparatorsPath).absolutePath }
+                            outputsBySource[source] = files.map { File(javaClassesDirectory, it.relativeTo(javaStage).invariantSeparatorsPath).absolutePath }.toMutableList()
                             outputRootBySource[source] = javaClassesDirectory.absolutePath
                         }
                     }
