@@ -51,4 +51,5 @@ Nesta revisão, `git diff --check` passou, os 19 JSONs de gramática foram anali
 - `syntax_core.cpp` agora classifica constantes booleanas e nulas antes de consultar a tabela de palavras-chave. O teste Kotlin existente verifica que `true` resulta num literal.
 - Corrigida a versão empacotada de `material-icons-core-android` para `1.7.8`, a mesma coordenada usada por `KotlinInstaller`; a sessão retomada reportou que a versão `1.12.0` falhava na integração Android.
 - `git diff --check` passou; não foram executados builds ou testes locais.
-- O utilizador confirmou a renovação da autenticação GitHub. O destino documentado e configurado é `github` (`layouter787-source/Qt-creator-mobile-`), branch `codex/claude-code-android-runtime`; não reutilizar a credencial antiga. Push e CI ainda estão pendentes.
+- O utilizador confirmou a renovação da autenticação GitHub. Os commits foram publicados no remoto `github` (`layouter787-source/Qt-creator-mobile-`), branch `codex/claude-code-android-runtime`; não reutilizar a credencial antiga.
+- A execução CI `50447464179` passou os testes C++, core modular e unitários do app, mas falhou no teste instrumentado: `gradle.tmLanguage.json` não foi registada. A interpolação Gradle foi dividida em regras `$nome` e `${nome}` com chaves escapadas; esta correção aguarda a próxima CI.

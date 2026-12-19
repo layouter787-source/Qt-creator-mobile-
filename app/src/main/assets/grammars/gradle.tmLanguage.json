@@ -18,7 +18,7 @@
     "block-comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block.gradle" },
     "strings": { "patterns": [{ "include": "#triple-string" }, { "include": "#double-string" }, { "include": "#single-string" }] },
     "triple-string": { "begin": "'''", "end": "'''", "name": "string.quoted.triple.gradle" },
-    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.gradle", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.gradle" }, { "match": "\\$\\{?[A-Za-z_][A-Za-z0-9_.]*}?", "name": "variable.interpolation.gradle" }] },
+    "double-string": { "begin": "\"", "end": "\"", "name": "string.quoted.double.gradle", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.gradle" }, { "match": "\\$\\{[A-Za-z_][A-Za-z0-9_.]*\\}", "name": "variable.interpolation.gradle" }, { "match": "\\$[A-Za-z_][A-Za-z0-9_.]*", "name": "variable.interpolation.gradle" }] },
     "single-string": { "begin": "'", "end": "'", "name": "string.quoted.single.gradle", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.gradle" }] },
     "annotations": { "match": "@[A-Za-z_][A-Za-z0-9_.]*", "name": "storage.annotation.gradle" },
     "keywords": { "match": "\\b(as|assert|break|case|catch|class|const|continue|def|default|do|else|enum|extends|final|finally|for|if|implements|import|in|instanceof|interface|new|package|private|protected|public|return|static|super|switch|this|throw|throws|trait|try|while)\\b", "name": "keyword.control.gradle" },
