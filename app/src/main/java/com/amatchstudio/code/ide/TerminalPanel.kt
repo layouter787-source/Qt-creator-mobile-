@@ -42,9 +42,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.connectbot.terminal.Terminal
@@ -151,6 +154,9 @@ internal fun TerminalPanel(
 
     val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
     val hasOpenUbuntuSession = ubuntuSessionIds.any { id -> sessions.any { it.id == id } }
+    val terminalFocusRequester = remember(activeSession?.id) { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var terminalImeVisible by remember(activeSession?.id) { mutableStateOf(false) }
     val activeStatusFlow = remember(activeSession?.id) {
         activeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
     }
@@ -158,6 +164,14 @@ internal fun TerminalPanel(
     val modifierState = remember(activeSession?.id) { TerminalModifierState() }
     val projectManifestExists = remember(workspaceKey) { com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(File(workspaceKey)).isFile }
     val visibleDirectory = activeStatus.workingDirectory?.takeIf { it.isNotBlank() } ?: workspaceKey
+
+    LaunchedEffect(activeSession?.id) {
+        if (activeSession != null) {
+            delay(250)
+            runCatching { terminalFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
 
     fun closeSession(sessionId: String) {
         ubuntuSessionIds = ubuntuSessionIds - sessionId
@@ -298,6 +312,19 @@ internal fun TerminalPanel(
                     Spacer(Modifier.width(6.dp))
                     CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
                 }
+                TerminalToolbarButton(
+                    icon = IdeIcons.keyboard,
+                    description = if (terminalImeVisible) "Ocultar teclado" else "Mostrar teclado",
+                    enabled = activeSession != null,
+                    onClick = {
+                        if (terminalImeVisible) {
+                            keyboardController?.hide()
+                        } else {
+                            runCatching { terminalFocusRequester.requestFocus() }
+                            keyboardController?.show()
+                        }
+                    },
+                )
                 TerminalToolbarButton(
                     icon = IdeIcons.delete,
                     description = "Limpar terminal",
@@ -477,6 +504,8 @@ internal fun TerminalPanel(
                     foregroundColor = Color(0xFFE1E7EF),
                     keyboardEnabled = true,
                     showSoftKeyboard = true,
+                    focusRequester = terminalFocusRequester,
+                    onImeVisibilityChanged = { terminalImeVisible = it },
                     modifierManager = modifierState,
                 )
                 startupError != null -> Box(Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.Center) {

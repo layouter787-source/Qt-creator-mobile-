@@ -5,7 +5,7 @@
 O Terminal é composto por três camadas independentes:
 
 1. **PTY nativo (amatch_pty)** — cria uma pseudo-terminal no Android, inicia /system/bin/sh -i com diretório e ambiente controlados, encaminha entrada/saída, redimensionamento e sinais do processo.
-2. **Emulador VT/ANSI** — org.connectbot:termlib:0.0.16 interpreta sequências ANSI/VT, cores, cursor, scrollback, seleção e entrada IME.
+2. **Emulador VT/ANSI** — org.connectbot:termlib:0.0.36 interpreta sequências ANSI/VT, cores, cursor, scrollback, seleção e entrada IME.
 3. **Interface Compose** — apresenta sessões, separadores, estado do shell e teclas rápidas para uso em ecrã tátil.
 
 O PTY não é um emulador de shell: é o canal de terminal real para um processo Android. O ConnectBot termlib não cria processos; recebe os bytes do PTY e devolve os bytes de teclado ao PTY.
@@ -46,7 +46,7 @@ O facto de existir PTY não significa que esses CLIs estejam instalados ou sejam
 
 ## Dependências e licenças
 
-- ConnectBot termlib 0.0.16 — Apache License 2.0: https://github.com/connectbot/termlib/tree/0.0.16
+- ConnectBot termlib 0.0.36 — Apache License 2.0: https://github.com/connectbot/termlib/tree/0.0.36
 - libvterm incluída pelo termlib — licença MIT: https://github.com/neovim/libvterm
 
 A aplicação mantém a dependência publicada como biblioteca e não copia nem modifica o código-fonte da biblioteca. As respetivas licenças e avisos devem acompanhar as distribuições do amatch.

@@ -122,6 +122,19 @@ object IdeIcons {
         "M7 9L10 12L7 15",
         "M12.5 15H17",
     )
+    val keyboard = outline(
+        "keyboard",
+        "M3.5 6.5H20.5V17.5H3.5Z",
+        "M6 9H8V10.5H6Z",
+        "M9 9H11V10.5H9Z",
+        "M12 9H14V10.5H12Z",
+        "M15 9H17V10.5H15Z",
+        "M18 9H19V10.5H18Z",
+        "M6 12H8V13.5H6Z",
+        "M9 12H11V13.5H9Z",
+        "M12 12H17V13.5H12Z",
+        "M18 12H19V13.5H18Z",
+    )
     val play = filled("play", "M8 5.5L19 12L8 18.5Z")
     val stop = filled("stop", "M7 7H17V17H7Z")
     val copy = outline(
