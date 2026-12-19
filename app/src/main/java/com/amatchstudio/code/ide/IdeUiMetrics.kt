@@ -68,7 +68,6 @@ object IdeUiMetrics {
         val homeSearchField = 44.dp
         val homeProjectRow = 56.dp
         val homeTemplateIconTile = 40.dp
-        val homeNavigation = 72.dp
         val homeNavigationPill = 32.dp
         val homeNavigationIcon = 22.dp
         val homeProjectCardRadius = 16.dp
@@ -79,7 +78,7 @@ object IdeUiMetrics {
         val bottomDock = 60.dp
         val projectTile = 44.dp
         val fileRowMinimum = 40.dp
-        val homeNavigation = 82.dp
+        val homeNavigation = 72.dp
         val buttonHeight = 40.dp
         val cardRadius = 20.dp
     }
