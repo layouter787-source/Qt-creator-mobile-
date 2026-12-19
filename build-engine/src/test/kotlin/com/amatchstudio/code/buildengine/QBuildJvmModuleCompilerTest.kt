@@ -350,6 +350,13 @@ class QBuildJvmModuleCompilerTest {
             outputsBySource = mapOf(source.canonicalPath to listOf(outside.canonicalPath)),
         )
         kotlin.test.assertFailsWith<IllegalArgumentException> { store.write(malicious) }
+
+        val link = File(moduleClasses, "demo/Linked.class")
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
+        val symlinkEscape = valid.copy(
+            outputsBySource = mapOf(source.canonicalPath to listOf(link.absolutePath)),
+        )
+        kotlin.test.assertFailsWith<IllegalArgumentException> { store.write(symlinkEscape) }
     }
 
 }
