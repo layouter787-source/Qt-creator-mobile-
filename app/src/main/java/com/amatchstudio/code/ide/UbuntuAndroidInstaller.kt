@@ -281,7 +281,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
         val integration = """
             $marker
             if [[ @DOLLAR@- == *i* && @DOLLAR@{TERM_PROGRAM:-} == "AMATCH STUDIO CODE" && @DOLLAR@{AMATCH_SHELL_INTEGRATION_ACTIVE:-0} != 1 ]]; then
-              export AMATCH_SHELL_INTEGRATION_ACTIVE=1
+              AMATCH_SHELL_INTEGRATION_ACTIVE=1
               __amatch_original_prompt_command=@DOLLAR@{PROMPT_COMMAND:-}
               __amatch_prompt_command() {
                 local __amatch_status=@DOLLAR@? __amatch_in_prompt=1
@@ -431,8 +431,8 @@ class UbuntuAndroidInstaller(private val context: Context) {
         }
         writeOwnedLauncher(ubuntuLauncher, ubuntuScript)
         writeForwarder(agentSetupLauncher, "agent-setup", "/usr/local/bin/agent-setup")
-        listOf("opencode", "muse", "codex", "claude", "qwen", "agy", "kiro-cli", "goose", "aider", "gemini").forEach { command ->
-            writeForwarder(File(agentBin, command), command, "/usr/bin/env")
+        AgentCliCatalog.agents.forEach { agent ->
+            writeForwarder(File(agentBin, agent.commandName), agent.commandName, "/usr/bin/env")
         }
     }
 

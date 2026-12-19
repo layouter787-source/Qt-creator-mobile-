@@ -176,6 +176,9 @@ internal fun TerminalPanel(
         com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(File(workspaceKey)).isFile
     }
     val visibleDirectory = activeStatus.workingDirectory?.takeIf { it.isNotBlank() } ?: workspaceKey
+    val ubuntuSessionReady = activeSession?.let {
+        it.profile == TerminalProfileKind.UBUNTU_USERLAND && activeStatus.running
+    } == true
 
     LaunchedEffect(activeSession?.id) {
         if (activeSession != null) {
@@ -757,12 +760,14 @@ internal fun TerminalPanel(
 
     if (agentManagerOpen) {
         AgentCliManagerDialog(
-            ubuntuSessionActive = activeSession?.profile == TerminalProfileKind.UBUNTU_USERLAND,
+            ubuntuSessionActive = ubuntuSessionReady,
             onDismiss = { agentManagerOpen = false },
             onPrepareBaseTools = { pendingRuntimeAction = it },
             onPrepareNode = { pendingRuntimeAction = it },
             onVerifyAgents = {
-                activeSession?.takeIf { it.profile == TerminalProfileKind.UBUNTU_USERLAND }?.let { session ->
+                activeSession?.takeIf {
+                    it.profile == TerminalProfileKind.UBUNTU_USERLAND && it.status.value.running
+                }?.let { session ->
                     session.sendControlBytes("agent-setup verify\n".toByteArray(Charsets.UTF_8))
                     agentManagerOpen = false
                 }
@@ -796,7 +801,7 @@ internal fun TerminalPanel(
                 TextButton(
                     onClick = {
                         val session = activeSession
-                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND) {
+                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
                             val command = "set -o pipefail; ${agent.installCommand} && { hash -r; ${agent.verifyCommand}; }\n"
                             session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
                             pendingAgentInstall = null
@@ -806,7 +811,7 @@ internal fun TerminalPanel(
                             pendingAgentInstall = null
                         }
                     },
-                    enabled = activeSession?.profile == TerminalProfileKind.UBUNTU_USERLAND,
+                    enabled = ubuntuSessionReady,
                 ) { Text("Executar no Ubuntu") }
             },
             dismissButton = {
@@ -837,7 +842,7 @@ internal fun TerminalPanel(
                 TextButton(
                     onClick = {
                         val session = activeSession
-                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND) {
+                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
                             val command = "set -o pipefail; ${action.command} && { hash -r; ${action.verifyCommand}; }\n"
                             session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
                             pendingRuntimeAction = null
