@@ -48,5 +48,5 @@ fun cppIncludeCandidates(source: File, includeDirectories: List<File>): List<Fil
         }
         directories.map { File(it, include) }
     }
-    return candidates.distinctBy { it.absoluteFile.normalize().path }
+    return candidates.toList().distinctBy { it.absoluteFile.normalize().path }
 }
