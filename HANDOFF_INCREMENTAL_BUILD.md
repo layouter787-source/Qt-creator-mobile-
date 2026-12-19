@@ -59,3 +59,6 @@ Foram publicados diretamente neste branch os commits:
 Validação: nenhum build/teste local foi executado. Foi consultado o endpoint de workflows para o commit `4fbfb604d2267e9fc32f26c1608ff1a17c9aa2ef`; não retornou execuções associadas (nem push nem pull_request). Portanto, CI ainda não está confirmado.
 
 Próximos passos: continuar revisão estática; acrescentar testes de estado corrompido e casos de dependência Kotlin; avaliar incrementalidade do executor legado e fingerprint de ABI. Só declarar validação após consultar uma execução real do GitHub Actions.
+
+- `7079e45 test(build): reject symlink escapes in incremental state`
+  - Amplia o teste anterior para recusar também um symlink dentro de `classes/` que aponta para um `.class` externo.
