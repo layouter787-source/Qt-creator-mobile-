@@ -83,16 +83,34 @@ internal class DeltaParser(private val format: ApiFormat) {
     }
 }
 
+/**
+ * Comando de Deep Search digitado no chat: quando a ultima mensagem e do utilizador e comeca por
+ * `/deep`, `/deepsearch` ou `/pesquisa`, o [AiClient] faz a pesquisa profunda com o proprio
+ * modelo escolhido (vale para todos os provedores que passam por aqui).
+ */
+object DeepSearchCommand {
+    private val prefix = Regex("^\\s*/(deepsearch|deep|pesquisa)(\\s+|$)", RegexOption.IGNORE_CASE)
+
+    /** A pergunta (ate a primeira linha em branco), ou null se a mensagem nao e um comando. */
+    fun queryOf(messages: List<ChatMessage>): String? {
+        val last = messages.lastOrNull()?.takeIf { it.role == ChatMessage.USER } ?: return null
+        val match = prefix.find(last.content) ?: return null
+        return last.content.substring(match.range.last + 1).substringBefore("\n\n").trim()
+    }
+}
+
 /** Cliente de chat para um provedor. Uma instancia por requisicao e suficiente. */
 class AiClient(
     private val config: ProviderConfig,
     private val transport: HttpTransport = JavaHttpTransport(),
+    private val searchBackend: SearchBackend = DuckDuckGoHtmlSearch(transport),
+    private val pageFetcher: PageFetcher = SafePageFetcher(),
 ) {
 
     private fun base(): String {
         val base = normalizeBase(config.baseUrl)
         if (!(base.startsWith("https://") || base.startsWith("http://"))) {
-            throw AiException("A URL base precisa começar com https:// (ou http://).")
+            throw AiException("A URL base precisa come\u00e7ar com https:// (ou http://).")
         }
         return base
     }
@@ -139,7 +157,57 @@ class AiClient(
         shouldStop: () -> Boolean = { false },
         onDelta: (String) -> Unit,
     ): String {
-        if (config.model.isBlank()) throw AiException("Escolha um modelo nas configurações do provedor.")
+        if (config.model.isBlank()) throw AiException("Escolha um modelo nas configura\u00e7\u00f5es do provedor.")
+        val query = DeepSearchCommand.queryOf(messages)
+        return if (query != null) {
+            deepSearch(query, maxTokens, shouldStop, onDelta)
+        } else {
+            completion(messages, maxTokens, shouldStop, onDelta)
+        }
+    }
+
+    private fun deepSearch(
+        query: String,
+        maxTokens: Int,
+        shouldStop: () -> Boolean,
+        onDelta: (String) -> Unit,
+    ): String {
+        val shown = StringBuilder()
+        fun emit(text: String) {
+            shown.append(text)
+            onDelta(text)
+        }
+        val engine = DeepSearchEngine(
+            model = { messages -> completion(messages, maxTokens, shouldStop) {} },
+            search = searchBackend,
+            fetcher = pageFetcher,
+        )
+        val result = engine.run(
+            question = query,
+            language = "o mesmo idioma da pergunta",
+            shouldStop = shouldStop,
+            onProgress = { progress ->
+                val line = when (progress.phase) {
+                    DeepSearchPhase.PLANNING -> "Pesquisa profunda: a planear as consultas"
+                    DeepSearchPhase.SEARCHING -> "Pesquisando: ${progress.detail}"
+                    DeepSearchPhase.READING -> "Lendo: ${progress.detail}"
+                    DeepSearchPhase.REFLECTING -> "A avaliar lacunas (${progress.detail})"
+                    DeepSearchPhase.WRITING -> "A escrever a resposta (${progress.detail})"
+                    DeepSearchPhase.DONE -> null
+                }
+                if (line != null) emit("- $line\n")
+            },
+        )
+        emit("\n" + result.answer)
+        return shown.toString()
+    }
+
+    private fun completion(
+        messages: List<ChatMessage>,
+        maxTokens: Int,
+        shouldStop: () -> Boolean,
+        onDelta: (String) -> Unit,
+    ): String {
         val parser = DeltaParser(config.format)
         val full = StringBuilder()
         val result = transport.send(
