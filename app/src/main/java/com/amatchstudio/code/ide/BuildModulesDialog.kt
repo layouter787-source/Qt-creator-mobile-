@@ -277,7 +277,7 @@ internal fun BuildModulesDialog(
                     }
 
                     Text(
-                        "A estrutura de módulos é guardada em amatch.build.yaml. O compilador APK atual ainda usa amatch.project.yaml; a compilação multi-módulo e a resolução destas dependências não estão ligadas ao pipeline.",
+                        "Os módulos e as dependências ficam em amatch.build.yaml e são usados na próxima compilação.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

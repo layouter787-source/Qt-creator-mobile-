@@ -1271,3 +1271,4 @@ Pela língua	By language
 Esquerda para a direita	Left to right
 Direita para a esquerda	Right to left
 O código e o terminal ficam sempre da esquerda para a direita.	Code and the terminal always stay left to right.
+Os módulos e as dependências ficam em amatch.build.yaml e são usados na próxima compilação.	Modules and dependencies are kept in amatch.build.yaml and used in the next build.
