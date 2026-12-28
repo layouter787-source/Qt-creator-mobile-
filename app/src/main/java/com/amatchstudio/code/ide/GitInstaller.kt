@@ -25,9 +25,9 @@ open class ToolPackage(private val name: String, private val alias: String, priv
     val progress: StateFlow<Float?> = _progress.asStateFlow()
 
     fun executable(context: Context): File = File(context.applicationContext.filesDir, "$directory/usr/bin/$program")
-    /** A ligação [alias] é o último passo da instalação: sem ela, uma instalação ficou a meio e tem de continuar. */
+    /** O instalador deixa `.patch-pending` enquanto a instalação não acaba: uma que ficou a meio tem de continuar. */
     fun isInstalled(context: Context): Boolean =
-        executable(context).canExecute() && File(context.applicationContext.filesDir, "$alias/bin/$program").isFile
+        executable(context).canExecute() && !File(context.applicationContext.filesDir, "$directory/.patch-pending").exists()
 
     suspend fun ensure(context: Context) = lock.withLock {
         if (isInstalled(context)) return@withLock
