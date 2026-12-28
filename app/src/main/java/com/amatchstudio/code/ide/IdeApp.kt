@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.tr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -38,7 +39,7 @@ import java.io.File
 
 fun installApk(context: Context, apk: File) {
     if (!apk.isFile || !apk.canRead() || apk.length() == 0L) {
-        Toast.makeText(context, "O APK não existe, está vazio ou não pode ser lido.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("O APK não existe, está vazio ou não pode ser lido."), Toast.LENGTH_LONG).show()
         return
     }
 
@@ -57,24 +58,24 @@ fun installApk(context: Context, apk: File) {
         null
     }
     if (archive == null) {
-        Toast.makeText(context, "O PackageManager não consegue ler este APK. O pacote não será enviado para instalação.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("O PackageManager não consegue ler este APK. O pacote não será enviado para instalação."), Toast.LENGTH_LONG).show()
         return
     }
     val minSdk = archive.applicationInfo?.minSdkVersion ?: 1
     if (Build.VERSION.SDK_INT < minSdk) {
-        Toast.makeText(context, "Este APK exige Android API $minSdk; este aparelho usa API ${Build.VERSION.SDK_INT}.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("Este APK exige Android API $minSdk; este aparelho usa API ${Build.VERSION.SDK_INT}."), Toast.LENGTH_LONG).show()
         return
     }
 
     if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-        Toast.makeText(context, "Permite a instalação de aplicações a partir do AMATCH STUDIO CODE e tenta novamente.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("Permite a instalação de aplicações a partir do AMATCH STUDIO CODE e tenta novamente."), Toast.LENGTH_LONG).show()
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.onFailure {
-            Toast.makeText(context, "Não foi possível abrir as permissões de instalação: ${it.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("Não foi possível abrir as permissões de instalação: ${it.message}"), Toast.LENGTH_LONG).show()
         }
         return
     }
@@ -127,7 +128,7 @@ fun shareApk(context: Context, apk: File) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, "Compartilhar APK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    context.startActivity(Intent.createChooser(send, tr("Compartilhar APK")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 fun copyToClipboard(context: Context, label: String, text: String) {
@@ -143,9 +144,9 @@ fun copyToClipboard(context: Context, label: String, text: String) {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText(label, copiedText))
         val message = if (text.length <= maxClipboardChars) "Copiado" else "Trecho final copiado para evitar erro do clipboard"
-        Toast.makeText(context, message, Toast.LENGTH_LONG.takeIf { text.length > maxClipboardChars } ?: Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr(message), Toast.LENGTH_LONG.takeIf { text.length > maxClipboardChars } ?: Toast.LENGTH_SHORT).show()
     } catch (_: RuntimeException) {
-        Toast.makeText(context, "Não foi possível copiar este conteúdo. Tente um trecho menor.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("Não foi possível copiar este conteúdo. Tente um trecho menor."), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -179,7 +180,7 @@ fun IdeApp(
 
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr(it), Toast.LENGTH_LONG).show()
             viewModel.dismissNotice()
         }
     }
@@ -229,6 +230,7 @@ fun IdeApp(
                     onFilesChanged = viewModel::reloadAllFromDisk,
                     onBack = back,
                 )
+                "language" -> com.amatchstudio.code.i18n.LanguageScreen(back)
                 "github" -> GitHubScreen(onOpenProject = { route = null; viewModel.openProject(it) }, onBack = back)
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
                 "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
@@ -251,7 +253,7 @@ fun IdeApp(
             onOpenProject = { directory ->
                 val manifest = com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(directory)
                 if (manifest.isFile) viewModel.openProject(directory)
-                else Toast.makeText(context, "Esta pasta não contém um projeto AMATCH STUDIO CODE válido.", Toast.LENGTH_LONG).show()
+                else Toast.makeText(context, tr("Esta pasta não contém um projeto AMATCH STUDIO CODE válido."), Toast.LENGTH_LONG).show()
             },
         )
         else -> IdeHomeScreen(

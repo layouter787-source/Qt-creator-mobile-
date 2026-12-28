@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.amatchstudio.code.ide.IdeButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.amatchstudio.code.ide.IdeOutlinedButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -77,12 +77,12 @@ fun NdkImportScreen(
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+                IdeOutlinedButton(onClick = onCancel) { Text("Cancelar") }
             }
 
             state.successMessage != null -> {
                 Text(state.successMessage, style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = onDismissSuccess, modifier = Modifier.fillMaxWidth()) { Text("Continuar") }
+                IdeButton(onClick = onDismissSuccess, modifier = Modifier.fillMaxWidth()) { Text("Continuar") }
             }
 
             else -> {
@@ -96,7 +96,7 @@ fun NdkImportScreen(
                         "3. Volte para o app: o arquivo baixado aparece aqui para importar.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(onClick = { uriHandler.openUri(NDK_DOWNLOADS_URL) }, modifier = Modifier.fillMaxWidth()) {
+                IdeButton(onClick = { uriHandler.openUri(NDK_DOWNLOADS_URL) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Abrir a pagina de download do NDK")
                 }
 
@@ -135,23 +135,23 @@ fun NdkImportScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Button(onClick = { onUseCandidate(candidate) }) { Text("Importar") }
+                                IdeButton(onClick = { onUseCandidate(candidate) }) { Text("Importar") }
                             }
                         }
                     }
                 }
 
                 if (!state.hasStoragePermission) {
-                    OutlinedButton(
+                    IdeOutlinedButton(
                         onClick = { permission.launch(Manifest.permission.READ_EXTERNAL_STORAGE) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Permitir buscar nos Downloads") }
                 }
-                OutlinedButton(
+                IdeOutlinedButton(
                     onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Escolher o arquivo manualmente") }
-                OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) { Text("Procurar novamente") }
+                IdeOutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) { Text("Procurar novamente") }
             }
         }
     }

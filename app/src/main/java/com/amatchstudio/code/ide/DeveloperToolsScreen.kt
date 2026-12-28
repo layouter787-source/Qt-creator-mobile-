@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,7 @@ internal fun DeveloperToolsScreen(
                 ) { Icon(IdeIcons.arrowBack, "Voltar", Modifier.size(IdeUiMetrics.Icon.standard)) }
                 Text("Ferramentas", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (project != null) {
-                    Text(project.name, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(project.name, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.padding(horizontal = 12.dp)) { ToolTabs(DeveloperTool.entries, tool, { tool = it }, { it.label }, { it.icon }) }
@@ -73,7 +74,7 @@ internal fun DeveloperToolsScreen(
             when (tool) {
                 DeveloperTool.GIT -> GitPanel(project, onOpenGitHub, onFilesChanged, body)
                 DeveloperTool.LOGCAT -> LogcatPanel(logcatEntries, logcatStatus, logcatRunning, onStartLogcat, onStopLogcat, onClearLogcat, body)
-                DeveloperTool.DEBUGGER -> DebuggerPanel(project, onOpenSdkManager, body)
+                DeveloperTool.DEBUGGER -> DebuggerPanel(project, body)
                 DeveloperTool.TOOLS -> ToolInventoryPanel(onOpenSdkManager, body)
             }
         }

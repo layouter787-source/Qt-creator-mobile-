@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,10 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,7 +111,7 @@ internal fun GitPanel(project: File?, onOpenGitHub: () -> Unit, onFilesChanged: 
                         ) {
                             IconTile(IdeIcons.gitBranch)
                             Column(Modifier.weight(1f)) {
-                                Text(overview.branch, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                RawText(overview.branch, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                 Text(state.activity?.let { "$it…" } ?: syncText(overview), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(IdeIcons.caretDown, "Mudar de branch", Modifier.size(IdeUiMetrics.Icon.toolbar), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -172,7 +173,7 @@ internal fun GitPanel(project: File?, onOpenGitHub: () -> Unit, onFilesChanged: 
                         Column(Modifier.fillMaxWidth().panel()) {
                             overview.commits.forEachIndexed { index, commit ->
                                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                ToolRow(commit.subject, "${commit.hash} · ${commit.author}", onClick = { copyToClipboard(context, "commit", commit.hash) }, leading = {
+                                ToolRow(commit.subject, "${commit.hash} · ${commit.author}", verbatim = true, onClick = { copyToClipboard(context, "commit", commit.hash) }, leading = {
                                     Box(Modifier.size(9.dp).border(2.dp, if (index < overview.ahead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)))
                                 })
                             }
@@ -219,7 +220,7 @@ private fun MessagePanel(message: GitMessage, onDismiss: () -> Unit) {
         }
         if (message.detail.isNotBlank()) {
             SelectionContainer {
-                Text(message.detail, Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RawText(message.detail, Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -307,7 +308,7 @@ private fun BranchDialog(overview: GitOverview, onSwitch: (String) -> Unit, onCr
                                 .selectionCursor(current, CursorEdge.START).padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(branch, Modifier.weight(1f), maxLines = 1, color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            RawText(branch, Modifier.weight(1f), maxLines = 1, color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             if (current) Icon(IdeIcons.check, "Atual", Modifier.size(IdeUiMetrics.Icon.small), tint = MaterialTheme.colorScheme.primary)
                         }
                     }

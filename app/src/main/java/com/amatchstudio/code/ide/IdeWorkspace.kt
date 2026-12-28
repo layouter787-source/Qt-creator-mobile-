@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,18 +43,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -954,8 +952,8 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.weight(1f).height(42.dp),
             )
-            TextButton(onClick = { handle.replaceCurrent(replacement) }, enabled = query.isNotEmpty()) { Text("Uma") }
-            TextButton(onClick = { handle.replaceAll(replacement) }, enabled = query.isNotEmpty()) { Text("Todas") }
+            IdeTextButton(onClick = { handle.replaceCurrent(replacement) }, enabled = query.isNotEmpty()) { Text("Uma") }
+            IdeTextButton(onClick = { handle.replaceAll(replacement) }, enabled = query.isNotEmpty()) { Text("Todas") }
         }
     }
 }
@@ -1088,7 +1086,7 @@ private fun DirectoryPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         ProjectTreeIcon(file = folder, isDirectory = true, expanded = false)
-                        Text(folder.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(folder.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.small), tint = MaterialTheme.colorScheme.outline)
                     }
                 }
@@ -1893,7 +1891,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(matches, key = { it.absolutePath }) { file ->
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(file); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
-                        Text(file.name, style = MaterialTheme.typography.bodyMedium)
+                        RawText(file.name, style = MaterialTheme.typography.bodyMedium)
                         Text(NativeWorkspaceFiles.relativePath(project, file), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -1911,7 +1909,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
                 items(state.findHits) { hit ->
                     Column(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFile(hit.file, hit.line); onClose() }.padding(vertical = 6.dp, horizontal = 8.dp)) {
                         Text("${NativeWorkspaceFiles.relativePath(project, hit.file)}:${hit.line}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(hit.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(hit.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

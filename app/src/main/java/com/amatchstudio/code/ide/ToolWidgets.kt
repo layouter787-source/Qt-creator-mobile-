@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
+import com.amatchstudio.code.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,20 +9,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
+import com.amatchstudio.code.i18n.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +40,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+/** Os botões do Material com os cantos e a altura da app; em pílula destoavam dos outros controlos. */
+@Composable
+fun IdeButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.buttonColors(), contentPadding: PaddingValues = ButtonPadding, content: @Composable RowScope.() -> Unit,
+) = Button(onClick, modifier.heightIn(min = IdeUiMetrics.Layout.buttonHeight), enabled, RoundedCornerShape(IdeUiMetrics.Radius.control), colors, contentPadding = contentPadding, content = content)
+
+@Composable
+fun IdeOutlinedButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), contentPadding: PaddingValues = ButtonPadding, content: @Composable RowScope.() -> Unit,
+) = OutlinedButton(onClick, modifier.heightIn(min = IdeUiMetrics.Layout.buttonHeight), enabled, RoundedCornerShape(IdeUiMetrics.Radius.control), colors, contentPadding = contentPadding, content = content)
+
+@Composable
+fun IdeTextButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.textButtonColors(), contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding, content: @Composable RowScope.() -> Unit,
+) = TextButton(onClick, modifier, enabled, RoundedCornerShape(IdeUiMetrics.Radius.control), colors, contentPadding = contentPadding, content = content)
+
+private val ButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 /** Botão dos painéis de ferramentas: todos têm a mesma altura e, lado a lado, a mesma largura. */
 @Composable
@@ -142,6 +172,8 @@ internal fun ToolRow(
     title: String,
     detail: String,
     onClick: (() -> Unit)?,
+    /** O título e o detalhe são nomes de outra pessoa, não textos da app. */
+    verbatim: Boolean = false,
     leading: @Composable () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
@@ -151,8 +183,8 @@ internal fun ToolRow(
     ) {
         Box(Modifier.width(IdeUiMetrics.Icon.navigation), contentAlignment = Alignment.Center) { leading() }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            RawText(if (verbatim) title else tr(title), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) RawText(if (verbatim) detail else tr(detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

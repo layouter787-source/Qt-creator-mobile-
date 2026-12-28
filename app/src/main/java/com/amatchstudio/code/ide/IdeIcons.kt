@@ -283,6 +283,15 @@ object IdeIcons {
         "M18 4v4",
         "M2 8h20",
     )
+    val languages: ImageVector by icon(
+        "languages", false,
+        "m5 8 6 6",
+        "m4 14 6-6 2-3",
+        "M2 5h12",
+        "M7 2h1",
+        "m22 22-5-10-5 10",
+        "M14 18h6",
+    )
     val gitBranch: ImageVector by icon(
         "git-branch", false,
         "M15 6a9 9 0 0 0-9 9V3",

@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
+import com.amatchstudio.code.i18n.tr
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -18,9 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +87,7 @@ internal fun LogcatPanel(
             ToolAction("Limpar", IdeIcons.delete, onClear, Modifier.weight(1f), enabled = entries.isNotEmpty())
             ToolAction("Partilhar", IdeIcons.share, {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shown.joinToString("\n") { it.message })
-                context.startActivity(Intent.createChooser(send, "Partilhar Logcat"))
+                context.startActivity(Intent.createChooser(send, tr("Partilhar Logcat")))
             }, Modifier.weight(1f), enabled = shown.isNotEmpty())
         }
         ToolTabs(LogLevel.entries, level, { level = it }, { it.label })
@@ -100,7 +103,7 @@ internal fun LogcatPanel(
                         'I' -> IdeColors.Text
                         else -> IdeColors.TextDim
                     }
-                    Text(entry.message, Modifier.padding(vertical = 2.dp), color = color, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
+                    RawText(entry.message, Modifier.padding(vertical = 2.dp), color = color, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
                 }
             }
         }
@@ -132,12 +135,13 @@ private fun configureToolEnvironment(builder: ProcessBuilder, context: Context) 
     val toolchain = File(context.filesDir, "toolchain")
     val cpp = File(toolchain, "cpp/usr")
     val git = File(toolchain, "git/usr")
+    val lldb = File(toolchain, "lldb/usr")
     val java = File(toolchain, "java/usr/lib/jvm/java-25-openjdk")
     val environment = builder.environment()
     fun paths(folders: List<File>, inherited: String?) =
         (folders.filter(File::isDirectory).map(File::getAbsolutePath) + inherited.orEmpty().split(File.pathSeparator)).filter(String::isNotBlank).distinct().joinToString(File.pathSeparator)
-    environment["PATH"] = paths(listOf(File(cpp, "bin"), File(git, "bin"), File(java, "bin"), File("/system/bin")), environment["PATH"])
-    environment["LD_LIBRARY_PATH"] = paths(listOf(File(cpp, "lib"), File(git, "lib"), File(java, "lib"), File(java, "lib/server")), environment["LD_LIBRARY_PATH"])
+    environment["PATH"] = paths(listOf(File(cpp, "bin"), File(git, "bin"), File(lldb, "bin"), File(java, "bin"), File("/system/bin")), environment["PATH"])
+    environment["LD_LIBRARY_PATH"] = paths(listOf(File(cpp, "lib"), File(git, "lib"), File(lldb, "lib"), File(java, "lib"), File(java, "lib/server")), environment["LD_LIBRARY_PATH"])
     environment["HOME"] = File(context.filesDir, "home").apply { mkdirs() }.absolutePath
     environment["TMPDIR"] = context.cacheDir.absolutePath
 }
@@ -149,7 +153,7 @@ private fun inspectTools(context: Context): List<ToolStatus> {
         Triple("OpenJDK", paths.java, "-version"),
         Triple("Git", File(context.filesDir, WorkspaceGitManager.INSTALL_DIRECTORY + "/usr/bin/git"), "--version"),
         Triple("AAPT2 (recursos)", paths.aapt2, "version"),
-        Triple("LLDB (depurador)", File(paths.cppDir, "usr/bin/lldb"), "--version"),
+        Triple("LLDB (depurador)", DebuggerInstaller.executable(context), "--version"),
     ).map { (name, file, argument) ->
         if (!file.isFile) ToolStatus(name, "Em falta", "Ainda não foi instalado")
         else probe(context, file, listOf(argument), 15).let { (code, text) ->
@@ -196,10 +200,12 @@ internal fun ToolInventoryPanel(onOpenSdkManager: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun DebuggerPanel(project: File?, onOpenSdkManager: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DebuggerPanel(project: File?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val lldb = remember { File(context.filesDir, "toolchain/cpp/usr/bin/lldb") }
+    val lldb = remember { DebuggerInstaller.executable(context) }
+    val installing by DebuggerInstaller.progress.collectAsStateWithLifecycle()
+    var installed by remember { mutableStateOf(DebuggerInstaller.isInstalled(context)) }
     var target by rememberSaveable(project?.path) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -265,8 +271,23 @@ internal fun DebuggerPanel(project: File?, onOpenSdkManager: () -> Unit, modifie
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
-            !lldb.isFile -> ToolEmpty(IdeIcons.build, "O depurador não está instalado", "O LLDB vem com as ferramentas de C e C++.") {
-                ToolButton("Abrir SDK e compiladores", onOpenSdkManager, Modifier.fillMaxWidth(), IdeIcons.download, primary = true)
+            installing != null -> ToolEmpty(IdeIcons.download, "A instalar o depurador", "Só acontece uma vez.") {
+                LinearProgressIndicator(progress = { installing ?: 0f }, modifier = Modifier.fillMaxWidth())
+            }
+            !installed -> ToolEmpty(IdeIcons.build, "O depurador não está instalado", "O LLDB corre programas C e C++ passo a passo.") {
+                ToolButton("Instalar o depurador", {
+                    problem = null
+                    scope.launch {
+                        try {
+                            DebuggerInstaller.ensure(context)
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            problem = "O depurador não foi instalado: ${error.message ?: error.javaClass.simpleName}"
+                        }
+                        installed = DebuggerInstaller.isInstalled(context)
+                    }
+                }, Modifier.fillMaxWidth(), IdeIcons.download, primary = true)
             }
             project == null -> ToolEmpty(IdeIcons.play, "Nenhum projeto aberto", "Abre um projeto com código C ou C++ para o depurar.")
             else -> ToolPanel {

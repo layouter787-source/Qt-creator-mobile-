@@ -1,11 +1,11 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -69,7 +69,7 @@ fun TerminalSurface(
                     session.clearUrlRequest()
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { Toast.makeText(context, "Não há navegador disponível.", Toast.LENGTH_LONG).show() }
+                    }.onFailure { Toast.makeText(context, tr("Não há navegador disponível."), Toast.LENGTH_LONG).show() }
                 }) { Text("Abrir") }
             },
             dismissButton = { DialogDismissButton(onClick = session::clearUrlRequest) { Text("Cancelar") } },

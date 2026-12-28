@@ -241,7 +241,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startLogcat() {
         if (_state.value.logcatRunning || logcatJob?.isActive == true) return
-        _state.update { it.copy(logcatStatus = "Starting Logcat…") }
+        _state.update { it.copy(logcatStatus = "A iniciar…") }
         logcatJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val pid = AndroidProcess.myPid()
@@ -255,7 +255,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 _state.update {
-                    it.copy(logcatRunning = true, logcatStatus = "Own app process only · PID $pid")
+                    it.copy(logcatRunning = true, logcatStatus = "Mensagens desta app · processo $pid")
                 }
                 process.inputStream.bufferedReader().use { reader ->
                     while (isActive) {
@@ -271,17 +271,17 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update {
                         it.copy(
                             logcatRunning = false,
-                            logcatStatus = "Logcat stopped (exit $exitCode). Android may restrict access.",
+                            logcatStatus = "O Logcat terminou (código $exitCode). O Android pode ter recusado o acesso.",
                         )
                     }
                 } else if (isActive) {
-                    _state.update { it.copy(logcatRunning = false, logcatStatus = "Logcat stopped.") }
+                    _state.update { it.copy(logcatRunning = false, logcatStatus = "Parado") }
                 }
             } catch (error: Exception) {
                 if (isActive) {
                     val message = error.message ?: error.javaClass.simpleName
                     _state.update {
-                        it.copy(logcatRunning = false, logcatStatus = "Logcat unavailable: $message")
+                        it.copy(logcatRunning = false, logcatStatus = "Logcat indisponível: $message")
                     }
                 }
             } finally {
@@ -295,7 +295,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         logcatProcess = null
         logcatJob?.cancel()
         logcatJob = null
-        _state.update { it.copy(logcatRunning = false, logcatStatus = "Stopped") }
+        _state.update { it.copy(logcatRunning = false, logcatStatus = "Parado") }
     }
 
     fun clearLogcat() {

@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -140,10 +138,10 @@ internal fun BuildModulesDialog(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
+                        IdeTextButton(onClick = {
                             moduleDraft = ModuleDraft("", "", BuildModuleType.JAVA_LIBRARY, "", "")
                         }) { Text("Adicionar módulo") }
-                        TextButton(
+                        IdeTextButton(
                             enabled = selected != null,
                             onClick = {
                                 selected?.let {
@@ -153,10 +151,10 @@ internal fun BuildModulesDialog(
                                 }
                             },
                         ) { Text("Editar") }
-                        TextButton(
+                        IdeTextButton(
                             enabled = selected != null && current.modules.size > 1,
                             onClick = {
-                                val module = selected ?: return@TextButton
+                                val module = selected ?: return@IdeTextButton
                                 val referencedBy = current.modules.filter { candidate ->
                                     candidate.dependencies.any {
                                         it.kind == BuildDependencyKind.PROJECT && it.notation == module.id
@@ -202,7 +200,7 @@ internal fun BuildModulesDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                TextButton(onClick = {
+                                IdeTextButton(onClick = {
                                     workspace = current.copy(
                                         modules = current.modules.map { module ->
                                             if (module.id == selected.id) module.copy(
@@ -216,7 +214,7 @@ internal fun BuildModulesDialog(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Column(Modifier.weight(1f)) {
-                                TextButton(onClick = { dependencyMenu = true }) {
+                                IdeTextButton(onClick = { dependencyMenu = true }) {
                                     Text(dependencyKind.name.lowercase())
                                 }
                                 DropdownMenu(expanded = dependencyMenu, onDismissRequest = { dependencyMenu = false }) {
@@ -229,7 +227,7 @@ internal fun BuildModulesDialog(
                                 }
                             }
                             Column {
-                                TextButton(onClick = { scopeMenu = true }) { Text(dependencyScope.yamlValue) }
+                                IdeTextButton(onClick = { scopeMenu = true }) { Text(dependencyScope.yamlValue) }
                                 DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
                                     BuildDependencyScope.entries.forEach { scope ->
                                         DropdownMenuItem(
@@ -255,7 +253,7 @@ internal fun BuildModulesDialog(
                                 )
                             },
                         )
-                        TextButton(onClick = {
+                        IdeTextButton(onClick = {
                             val notation = dependencyNotation.trim()
                             val dependency = BuildDependency(dependencyKind, notation, dependencyScope)
                             val updated = current.copy(
@@ -401,7 +399,7 @@ private fun ModuleEditorDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IdeTextField(id, { id = it; error = null }, label = { Text("ID") }, singleLine = true)
                 IdeTextField(path, { path = it; error = null }, label = { Text("Pasta relativa") }, singleLine = true)
-                TextButton(onClick = { typeMenu = true }) { Text("Tipo: ${type.yamlValue}") }
+                IdeTextButton(onClick = { typeMenu = true }) { Text("Tipo: ${type.yamlValue}") }
                 DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
                     BuildModuleType.entries.forEach { option ->
                         DropdownMenuItem(

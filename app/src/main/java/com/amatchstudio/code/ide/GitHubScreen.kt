@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,10 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +60,7 @@ private fun SignIn(state: GitHubUiState, model: GitHubViewModel) {
                 ToolButton("Entrar com o GitHub", { model.signInWithBrowser { openWebPage(context, it) } }, Modifier.fillMaxWidth(), primary = true, enabled = !state.busy)
             } else {
                 Text("Escreve este código na página do GitHub:", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(code.userCode, fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.primary)
+                RawText(code.userCode, fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.primary)
                 ToolButtonRow {
                     ToolButton("Copiar código", { copyToClipboard(context, "código", code.userCode) }, Modifier.weight(1f), IdeIcons.copy)
                     ToolButton("Abrir página", { openWebPage(context, code.verificationUrl) }, Modifier.weight(1f), IdeIcons.share)
@@ -100,7 +101,7 @@ private fun AccountView(state: GitHubUiState, model: GitHubViewModel, onOpenProj
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconTile(IdeIcons.check)
             Column(Modifier.weight(1f)) {
-                Text(user.name, style = MaterialTheme.typography.titleMedium)
+                RawText(user.name, style = MaterialTheme.typography.titleMedium)
                 Text("@${user.login}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ToolButton("Desligar", { confirmSignOut = true })
@@ -131,7 +132,7 @@ private fun AccountView(state: GitHubUiState, model: GitHubViewModel, onOpenProj
                 ToolRow(
                     repository.name,
                     listOf(repository.owner, repository.description).filter(String::isNotBlank).joinToString(" · "),
-                    onClick = { model.open(repository) },
+                    verbatim = true, onClick = { model.open(repository) },
                     leading = {
                         val icon = languageIcon(repository.language)
                         Icon(icon ?: IdeIcons.folder, null, Modifier.size(IdeUiMetrics.Icon.standard), tint = if (icon != null) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -163,12 +164,12 @@ private fun AccountView(state: GitHubUiState, model: GitHubViewModel, onOpenProj
 private fun RepositoryView(repository: GitHubRepository, state: GitHubUiState, model: GitHubViewModel, onOpenProject: (File) -> Unit) {
     val context = LocalContext.current
     ToolPanel {
-        Text(repository.fullName, style = MaterialTheme.typography.titleSmall)
+        RawText(repository.fullName, style = MaterialTheme.typography.titleSmall)
         Text(
             listOf(if (repository.isPrivate) "Privado" else "Público", repository.language, "branch ${repository.defaultBranch}").filter(String::isNotBlank).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (repository.description.isNotBlank()) Text(repository.description, style = MaterialTheme.typography.bodyMedium)
+        if (repository.description.isNotBlank()) RawText(repository.description, style = MaterialTheme.typography.bodyMedium)
         val local = remember(repository, state.cloning) { model.projectFor(repository).takeIf(File::isDirectory) }
         ToolButtonRow {
             if (local != null) ToolButton("Abrir projeto", { onOpenProject(local) }, Modifier.weight(1f), IdeIcons.folderOpen, primary = true)
@@ -184,7 +185,7 @@ private fun RepositoryView(repository: GitHubRepository, state: GitHubUiState, m
         else -> Column(Modifier.fillMaxWidth().panel()) {
             items.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ToolRow(item.title, item.detail, onClick = { openWebPage(context, item.webUrl) }, leading = {
+                ToolRow(item.title, item.detail, verbatim = true, onClick = { openWebPage(context, item.webUrl) }, leading = {
                     Icon(
                         when (state.section) { GitHubSection.PULLS -> IdeIcons.gitBranch; GitHubSection.ISSUES -> IdeIcons.info; GitHubSection.ACTIONS -> IdeIcons.play },
                         null, Modifier.size(IdeUiMetrics.Icon.toolbar), tint = stateColor(item.state),

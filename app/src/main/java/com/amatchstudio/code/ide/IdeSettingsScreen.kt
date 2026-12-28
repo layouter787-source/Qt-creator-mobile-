@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.AppLanguage
+import com.amatchstudio.code.i18n.Languages
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -19,12 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +49,7 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         SectionTitle("Aparência e editor")
         SettingsGroup {
             SettingsRow(IdeIcons.palette, "Aparência", "Cor de destaque e fundo") { onNavigate("appearance") }
+            SettingsRow(IdeIcons.languages, "Idioma", if (AppLanguage.choice == null) "Automático" else Languages.nameOf(AppLanguage.current)) { onNavigate("language") }
             SettingsRow(IdeIcons.code, "Editor", "Letra, quebra de linha, tabulação e realce") { onNavigate("editor") }
         }
         SectionTitle("Compilação")
@@ -139,7 +140,7 @@ fun AppearanceScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedButton(onClick = { onChange { it.copy(accent = DefaultAccentArgb) } }) { Text("Restaurar cor padrão") }
+                IdeOutlinedButton(onClick = { onChange { it.copy(accent = DefaultAccentArgb) } }) { Text("Restaurar cor padrão") }
             }
         }
         SectionTitle("Fundo")
@@ -170,8 +171,8 @@ fun AppearanceScreen(
         SectionTitle("Pré-visualização")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = {}) { Text("Botão principal") }
-                OutlinedButton(onClick = {}) { Text("Botão secundário") }
+                IdeButton(onClick = {}) { Text("Botão principal") }
+                IdeOutlinedButton(onClick = {}) { Text("Botão secundário") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IdeChip(selected = true, onClick = {}, label = { Text("Selecionado") })
                     IdeChip(selected = false, onClick = {}, label = { Text("Normal") })
@@ -229,7 +230,7 @@ fun EditorSettingsScreen(settings: EditorSettings, appearance: AppearanceSetting
                 ToggleRow("Números de linha", null, settings.lineNumbers) { v -> onChange { it.copy(lineNumbers = v) } }
                 ToggleRow("Salvar automaticamente", null, settings.autoSave) { v -> onChange { it.copy(autoSave = v) } }
                 ToggleRow("Realce de sintaxe", "Desligue se o editor travar ou fechar sozinho (modo seguro).", settings.syntaxHighlight) { v -> onChange { it.copy(syntaxHighlight = v) } }
-                OutlinedButton(onClick = { onChange { EditorSettings() } }) { Text("Restaurar padrões") }
+                IdeOutlinedButton(onClick = { onChange { EditorSettings() } }) { Text("Restaurar padrões") }
             }
         }
     }
@@ -287,8 +288,8 @@ fun LogsScreen(buildLog: String?, onBack: () -> Unit) {
             titles.forEachIndexed { index, title -> IdeChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { copyToClipboard(context, "log", text) }) { Text("Copiar") }
-            Button(onClick = { shareText(context, "Compartilhar log", text) }) { Text("Compartilhar") }
+            IdeOutlinedButton(onClick = { copyToClipboard(context, "log", text) }) { Text("Copiar") }
+            IdeButton(onClick = { shareText(context, "Compartilhar log", text) }) { Text("Compartilhar") }
         }
         Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             SelectionContainer {

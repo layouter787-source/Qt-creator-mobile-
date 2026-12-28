@@ -1,0 +1,1274 @@
+Preparar ferramentas base	Prepare base tools
+Certificados, Git, curl, ripgrep, Python e utilitários Linux.	Certificates, Git, curl, ripgrep, Python and Linux utilities.
+Instalar compiladores Linux	Install Linux compilers
+GCC, make, pip, pipx e cabeçalhos para compilar extensões nativas.	GCC, make, pip, pipx and headers to build native extensions.
+Pacote oficial do nodejs.org. Os agentes publicados no npm instalam-no sozinhos.	Official nodejs.org package. Agents published on npm install it on their own.
+Pacote npm {}. O Node.js 22 é instalado automaticamente.	npm package {}. Node.js 22 is installed automatically.
+Pacote {} do PyPI, num ambiente Python próprio.	PyPI package {}, in its own Python environment.
+Instalador do fornecedor.	Vendor installer.
+Agente da Anthropic: lê o projeto, edita ficheiros e corre comandos.	Anthropic's agent: reads the project, edits files and runs commands.
+Agente da OpenAI com interface completa no terminal.	OpenAI's agent with a full terminal interface.
+Agente aberto, compatível com dezenas de fornecedores de modelos.	Open agent, compatible with dozens of model providers.
+Agente da Meta para o terminal.	Meta's agent for the terminal.
+No Android a proteção bwrap não funciona. Se uma ferramenta falhar, o agente aceita --disable-sandbox.	On Android the bwrap sandbox does not work. If a tool fails, the agent accepts --disable-sandbox.
+Agente da Google; sucede ao Gemini CLI.	Google's agent; successor to Gemini CLI.
+Há relatos de falha ao arrancar em ARM64 cujo kernel usa endereços de 39 bits, comum em telemóveis.	There are reports of crashes at startup on ARM64 kernels with 39-bit addresses, common on phones.
+Agente aberto da Google. Para contas novas a Google recomenda o Antigravity.	Google's open agent. For new accounts Google recommends Antigravity.
+Agente do GitHub, integrado com issues e pull requests.	GitHub's agent, integrated with issues and pull requests.
+Agente do Cursor no terminal.	Cursor's agent in the terminal.
+O fornecedor publica ARM64, mas há relatos de falhas nessa arquitetura.	The vendor ships ARM64, but there are reports of failures on that architecture.
+Agente oficial da xAI.	xAI's official agent.
+Agente aberto da Alibaba para os modelos Qwen.	Alibaba's open agent for Qwen models.
+Agente da Moonshot AI.	Moonshot AI's agent.
+Agente da MiniMax.	MiniMax's agent.
+Agente aberto da Xiaomi.	Xiaomi's open agent.
+Agente aberto da Mistral.	Mistral's open agent.
+Agente da JetBrains.	JetBrains' agent.
+Agente da AWS, sucessor do Amazon Q no terminal.	AWS's agent, successor to Amazon Q in the terminal.
+Agente da Factory.	Factory's agent.
+Agente Amp, criado na Sourcegraph.	Amp agent, created at Sourcegraph.
+Agente da Augment Code.	Augment Code's agent.
+Agente Qoder, da Alibaba.	Qoder agent, from Alibaba.
+Agente da Tencent.	Tencent's agent.
+Agente aberto que planeia, edita e corre comandos.	Open agent that plans, edits and runs commands.
+Agente aberto com centenas de modelos.	Open agent with hundreds of models.
+Agente aberto, pequeno e extensível.	Open agent, small and extensible.
+Agente aberto com extensões MCP.	Open agent with MCP extensions.
+Agente aberto da Continue.	Continue's open agent.
+Agente aberto com mais de 300 modelos.	Open agent with more than 300 models.
+Variante aberta do Codex com vários agentes e fornecedores.	Open variant of Codex with several agents and providers.
+Agente aberto com memória entre sessões.	Open agent with memory across sessions.
+Agente aberto pensado para modelos locais.	Open agent designed for local models.
+Agente que aprende o teu estilo de código.	Agent that learns your coding style.
+Agente gratuito; substitui o Codebuff.	Free agent; replaces Codebuff.
+Agente aberto OpenHands no terminal.	OpenHands open agent in the terminal.
+Agente aberto da Nous Research, com memória e skills.	Nous Research's open agent, with memory and skills.
+Edição a pares com integração Git.	Pair editing with Git integration.
+Agente aberto que corre código e edita ficheiros.	Open agent that runs code and edits files.
+Acrescentado por ti · {} {}	Added by you · {} {}
+Agentes de IA	AI agents
+Ferramentas do Ubuntu	Ubuntu tools
+Preparar	Prepare
+Ver versões instaladas	Show installed versions
+Versões	Versions
+Procurar agente	Search agent
+Outro	Other
+Nenhum agente com esse nome. Em “Outro” podes acrescentar qualquer agente publicado no npm ou no PyPI.	No agent with that name. Under “Other” you can add any agent published on npm or PyPI.
+Abrir	Open
+Instalar	Install
+Mais opções de {}	More options for {}
+Atualizar	Refresh
+Abrir mesmo assim	Open anyway
+Documentação	Documentation
+Tirar da lista	Remove from list
+Adicionar agente	Add agent
+Pacote	Package
+Comando	Command
+{}/{} concluídos	{}/{} done
+Progresso	Progress
+Skills do agente	Agent skills
+Voltar	Back
+Criar skill	Create skill
+As skills são instruções reutilizáveis em SKILL.md. O agente carrega até três skills relevantes quando a tarefa começa.	Skills are reusable instructions in SKILL.md. The agent loads up to three relevant skills when a task starts.
+Integradas	Built in
+Criadas por ti	Created by you
+Ainda não criaste skills. Usa + para criar a primeira.	You have not created any skills yet. Use + to create the first one.
+Não foi possível guardar a skill.	The skill could not be saved.
+Skill integrada	Built-in skill
+Eliminar skill	Delete skill
+Cria uma pasta com SKILL.md. O agente só carrega o conteúdo quando a tarefa corresponder à descrição.	Creates a folder with SKILL.md. The agent only loads its content when the task matches the description.
+Descrição / quando ativar	Description / when to activate
+Instruções da skill	Skill instructions
+Guardar	Save
+Cancelar	Cancel
+Agente	Agent
+PTY ativo · comandos e permissões geridos pelo agente	PTY active · commands and permissions managed by the agent
+Processo terminado · código	Process ended · code
+Agentes de programação	Coding agents
+Verificar	Check
+Entrar	Sign in
+Auto	Auto
+Não instalado	Not installed
+Incompatível	Incompatible
+Autenticado	Signed in
+Sem login	Signed out
+Login não verificado	Sign-in not checked
+Auto classifica a tarefa e escolhe entre os CLIs autenticados segundo as regras locais do amatch; não usa um serviço de routing externo.	Auto classifies the task and chooses among the signed-in CLIs using local rules; it uses no external routing service.
+Estado não disponível.	Status not available.
+Instalação e compatibilidade	Installation and compatibility
+Atualizar Claude Code	Update Claude Code
+Instalar Claude Code para Android · ARM64	Install Claude Code for Android · ARM64
+Prepara o pacote oficial do CLI com o runtime ARM64 específico do AMATCH (musl) e ferramentas locais.	Prepares the official CLI package with AMATCH's ARM64 runtime (musl) and local tools.
+Este caminho é uma adaptação para Android, não uma plataforma oficialmente suportada pela Anthropic.	This is an adaptation for Android, not a platform officially supported by Anthropic.
+A atualização é gerida aqui para preservar o runtime validado.	Updates are managed here to keep the validated runtime.
+Sessão de trabalho	Work session
+Nova preparada	New one prepared
+Nova tarefa	New task
+Histórico (	History (
+Agente não registado	Agent not registered
+A próxima instrução vai iniciar uma tarefa independente. As tarefas anteriores ficam guardadas no histórico.	The next instruction will start an independent task. Earlier tasks stay in the history.
+Seleciona um agente disponível e descreve a tarefa.\n\nO registo de continuidade permite transferir o estado do trabalho entre fornecedores.	Select an available agent and describe the task.\n\nThe continuity record lets you hand the work over between providers.
+Parar	Stop
+Descreve a tarefa para o agente…	Describe the task for the agent…
+Enviar tarefa ao agente	Send task to the agent
+Agentes externos no Android	External agents on Android
+O painel separa três verificações: encontrado (ficheiro executável no PATH ou na pasta privada), compatível (o comando --version iniciou neste dispositivo) e autenticado (o CLI confirmou a sessão).	This panel separates three checks: found (executable in PATH or in the private folder), compatible (the --version command started on this device) and signed in (the CLI confirmed the session).
+A verificação de versão confirma o arranque básico; não garante todas as funções do fornecedor.	The version check confirms basic startup; it does not guarantee every vendor feature.
+O instalador oficial documenta macOS/Linux e Windows. Node/npm é uma alternativa oficial em sistemas compatíveis: npm install -g @openai/codex@latest. No primeiro arranque, use codex e entre com ChatGPT.	The official installer documents macOS/Linux and Windows. Node/npm is an official alternative on compatible systems: npm install -g @openai/codex@latest. On first run, use codex and sign in with ChatGPT.
+Termux/Android não é uma plataforma oficialmente listada; o AMATCH só permite executar o binário se --version passar.	Termux/Android is not an officially listed platform; AMATCH only runs the binary if --version succeeds.
+O fornecedor lista macOS, Windows e distribuições Linux, não Android. Neste app existe uma preparação ARM64 específica do AMATCH; ela é uma adaptação para Android e só fica disponível depois de validar claude --version. Para entrar, abra a TUI e use /login.	The vendor lists macOS, Windows and Linux distributions, not Android. This app has an ARM64 setup specific to AMATCH; it is an adaptation for Android and only becomes available after claude --version is validated. To sign in, open the TUI and use /login.
+O CLI oficial agy lista macOS, Linux com glibc e Googlebook. Android usa Bionic, portanto um executável Linux encontrado no PATH pode ser incompatível. A autenticação oficial usa agy login; o estado é consultado por agy login --status. Para acesso móvel, consulte a opção web oficial.	The official agy CLI lists macOS, Linux with glibc and Googlebook. Android uses Bionic, so a Linux executable found in PATH may be incompatible. Official sign-in uses agy login; status is read with agy login --status. For mobile access, see the official web option.
+Se um agente aparecer como incompatível, atualize a lista, confirme o executável no ambiente correto e consulte os requisitos oficiais. A IDE não instala Codex nem Antigravity silenciosamente.	If an agent shows as incompatible, refresh the list, confirm the executable is in the right environment and check the official requirements. The IDE does not install Codex or Antigravity silently.
+Documentação oficial do Codex	Official Codex documentation
+Documentação oficial do Claude Code	Official Claude Code documentation
+Documentação oficial do Antigravity	Official Antigravity documentation
+Build indisponível.	Build unavailable.
+Documento extraído localmente: {} · {} caracteres	Document extracted on device: {} · {} characters
+Não foi possível analisar o documento: {}	The document could not be analysed: {}
+Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema.	This Android has no speech recognition service available. Enable a system voice service.
+Não foi detetada fala.	No speech detected.
+Não foi possível iniciar o ditado: {}	Dictation could not start: {}
+É necessária permissão de microfone para ditar texto.	Microphone permission is needed to dictate text.
+Voltar ao chat	Back to chat
+Agentes do terminal	Terminal agents
+Abre um projeto para ligar os agentes ao workspace.	Open a project to connect the agents to the workspace.
+Voltar ao editor	Back to the editor
+Conversas	Conversations
+Nova conversa	New conversation
+Conecte uma IA	Connect an AI
+Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou gateways compatíveis. Sua chave fica cifrada no aparelho.	Uses the API providers you have configured, including OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek or compatible gateways. Your key is encrypted on the device.
+Configurar provedor	Set up provider
+Pergunte sobre seu código	Ask about your code
+O agente pode explorar a árvore do projeto, procurar e ler ficheiros quando necessário, e propor alterações para aprovação. Nos blocos de código pode copiar ou inserir no editor.	The agent can explore the project tree, search and read files when needed, and propose changes for your approval. In code blocks you can copy or insert into the editor.
+Inserir código no editor	Insert code into the editor
+Substituir o ficheiro atual	Replace the current file
+Inserir conteúdo no editor	Insert content into the editor
+Rota automática:	Automatic route:
+Estado do agente	Agent status
+Atividade do agente	Agent activity
+Ocultar	Hide
+Detalhes	Details
+Concluído	Done
+Falhou	Failed
+A aguardar aprovação	Waiting for approval
+Pendente	Pending
+O estado de cada etapa reflete o resultado observado pelo agente.	The state of each step reflects the result the agent observed.
+Fechar aviso	Close notice
+Adicionar	Add
+Anexar documento	Attach document
+Trocar documento	Change document
+Remover documento	Remove document
+Desativar acesso ao projeto	Turn off project access
+Permitir acesso ao projeto	Allow project access
+Não incluir ficheiro atual	Do not include current file
+Incluir ficheiro atual	Include current file
+Desativar modo Auto	Turn off Auto mode
+Ativar modo Auto	Turn on Auto mode
+Provedores de IA	AI providers
+Configurar pesquisa Web	Set up web search
+Mensagem	Message
+Parar geração	Stop generating
+Enviar mensagem	Send message
+Ditado ativo	Dictation on
+Ditado por voz	Voice dictation
+Terminal global	Global terminal
+Modelos e provedores	Models and providers
+Histórico deste projeto	History of this project
+As conversas guardadas vão aparecer aqui.	Saved conversations will appear here.
+Apagar conversa guardada	Delete saved conversation
+Revê o conteúdo antes de alterar o documento aberto. Nada será escrito até confirmares.	Review the content before changing the open document. Nothing is written until you confirm.
+Confirmar	Confirm
+Pesquisa Web	Web search
+A pesquisa nativa OpenAI, Anthropic ou xAI é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA, DeepSeek e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.	Native OpenAI, Anthropic or xAI search is used when the active provider supports it. For OpenRouter, NVIDIA, DeepSeek and other gateways you can set up Brave Search. The key is encrypted in the Android Keystore.
+Chave Brave Search API	Brave Search API key
+Já existe uma chave guardada. Deixa o campo vazio para manter a atual ou usa Remover para apagá-la.	A key is already saved. Leave the field empty to keep it, or use Remove to delete it.
+A chave é independente da chave do modelo de chat.	This key is separate from the chat model key.
+Guardar chave	Save key
+Remover chave	Remove key
+Criar pasta	Create folder
+Renomear item	Rename item
+Mover item	Move item
+Copiar item	Copy item
+Remover item	Remove item
+Substituir PDF	Replace PDF
+Criar PDF	Create PDF
+Confirmar substituição	Confirm replacement
+Criar ficheiro	Create file
+O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação.	The agent proposed creating this folder in the project. The tree updates after approval.
+O agente vai renomear o item. Confirma que o destino está correto.	The agent will rename the item. Check that the destination is correct.
+O agente vai mover o item e todo o seu conteúdo para o destino indicado.	The agent will move the item and everything in it to the destination shown.
+O agente vai copiar o item e todo o seu conteúdo. A origem será mantida.	The agent will copy the item and everything in it. The original is kept.
+O item será retirado da árvore e movido para a área privada de recuperação; não será eliminado permanentemente.	The item will be taken out of the tree and moved to the private recovery area; it is not deleted permanently.
+O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar.	The agent proposed replacing this PDF. Review the content before approving.
+O agente propôs criar este PDF. Revê o conteúdo antes de aprovar.	The agent proposed creating this PDF. Review the content before approving.
+O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar.	The agent proposed replacing this file. Review the content before approving.
+O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar.	The agent proposed creating this file. Review the content before approving.
+Aprovar substituição	Approve replacement
+Aprovar e criar PDF	Approve and create PDF
+Aprovar e criar pasta	Approve and create folder
+Aprovar renomeação	Approve rename
+Aprovar movimentação	Approve move
+Aprovar cópia	Approve copy
+Aprovar remoção recuperável	Approve recoverable removal
+Aprovar e gravar	Approve and save
+Aprovar comando do terminal	Approve terminal command
+Pasta de trabalho	Working folder
+O comando corre como a aplicação, sem acesso root, e herda as permissões Android da app. Revê o comando completo antes de permitir a execução.	The command runs as this app, without root access, and inherits the app's Android permissions. Review the full command before allowing it.
+Aprovar e executar	Approve and run
+Copiar resposta	Copy answer
+Marcar como útil	Mark as helpful
+Marcar como não útil	Mark as not helpful
+Partilhar resposta	Share answer
+Recolher	Collapse
+Expandir	Expand
+Inserir	Insert
+Substituir	Replace
+Adicionar provedor	Add provider
+Nenhum provedor ainda	No providers yet
+OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou um gateway próprio (URL base + chave).	OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek or your own gateway (base URL + key).
+sem modelo	no model
+Editar	Edit
+Excluir	Delete
+Novo provedor	New provider
+Editar provedor	Edit provider
+Modelo pronto	Preset
+Nome	Name
+Protocolo	Protocol
+Chave de API	API key
+Modelo	Model
+Buscando…	Searching…
+{} modelos — toque para escolher	{} models — tap to choose
+Informe um nome.	Enter a name.
+A URL base precisa começar com https://	The base URL must start with https://
+Informe o modelo (ou use Buscar modelos).	Enter the model (or use Find models).
+Salvar	Save
+Não foi possível criar o arquivo privado de conversas.	The private conversations file could not be created.
+Versão de conversa não suportada.	Unsupported conversation version.
+Conversa	Conversation
+Não foi possível mostrar este bloco interativo. A resposta textual continua disponível.	This interactive block could not be shown. The text answer is still available.
+Pedir inserção	Ask to insert
+Selecionar	Select
+O Android não forneceu a confirmação da instalação.	Android did not provide the install confirmation.
+Não foi possível abrir a confirmação: {}	The confirmation could not be opened: {}
+Aplicação instalada com sucesso.	App installed.
+APK inválido ou manifesto/DEX rejeitado	Invalid APK, or manifest/DEX rejected
+Conflito com a aplicação instalada; verifica pacote e assinatura	Conflict with the installed app; check package and signature
+Incompatibilidade com Android ou arquitetura ABI	Not compatible with this Android version or ABI
+Espaço de armazenamento insuficiente	Not enough storage
+Instalação bloqueada pelo sistema ou administrador	Installation blocked by the system or administrator
+Instalação cancelada	Installation cancelled
+Falha do PackageInstaller	PackageInstaller failure
+Módulos e dependências	Modules and dependencies
+Não foi possível abrir a configuração de módulos.	The module configuration could not be opened.
+MÓDULOS  ·  {}	MODULES  ·  {}
+Adicionar módulo	Add module
+Não é possível remover '{}': usado por {}.	Cannot remove '{}': used by {}.
+Remover	Remove
+DEPENDÊNCIAS  ·  {}	DEPENDENCIES  ·  {}
+Seleciona um módulo para gerir as dependências.	Select a module to manage its dependencies.
+ID do módulo (ex.: core)	Module ID (e.g. core)
+Esta dependência já existe.	This dependency already exists.
+Adicionar dependência	Add dependency
+O caminho do módulo '{}' sai do projeto.	The path of module '{}' leaves the project.
+Não foi possível criar a pasta do módulo '{}'.	The folder of module '{}' could not be created.
+A pasta do módulo '{}' não é um diretório.	The folder of module '{}' is not a directory.
+A source root de '{}' sai da pasta do projeto.	The source root of '{}' leaves the project folder.
+Não foi possível criar a source root de '{}'.	The source root of '{}' could not be created.
+A source root de '{}' não é um diretório.	The source root of '{}' is not a directory.
+Não foi possível guardar os módulos.	The modules could not be saved.
+Configuração indisponível.	Configuration unavailable.
+Dados inválidos.	Invalid data.
+Novo módulo	New module
+Editar módulo	Edit module
+Pasta relativa	Relative folder
+minSdk precisa de ser um número.	minSdk must be a number.
+Guardar módulo	Save module
+Não foi possível abrir	Could not open
+Escreve um nome.	Enter a name.
+Escolhe npm ou pip.	Choose npm or pip.
+O nome do pacote não é válido.	The package name is not valid.
+O comando não é válido.	The command is not valid.
+Já existe um agente com o comando {}.	There is already an agent with the command {}.
+Tudo	All
+Erros	Errors
+Avisos	Warnings
+Info	Info
+Debug	Debug
+Iniciar	Start
+Limpar	Clear
+Partilhar	Share
+Partilhar Logcat	Share Logcat
+Procurar texto ou etiqueta	Search text or tag
+À espera de mensagens…	Waiting for messages…
+Toca em Iniciar para ver as mensagens.	Tap Start to see messages.
+Não respondeu em {} segundos.	No answer within {} seconds.
+Clang (C e C++)	Clang (C and C++)
+Em falta	Missing
+Ainda não foi instalado	Not installed yet
+Terminou com o código {}	Ended with code {}
+Assinatura de APK	APK signing
+Plataforma Android	Android platform
+Instalar ou atualizar	Install or update
+A verificar as ferramentas…	Checking the tools…
+O programa tem de estar dentro do projeto.	The program must be inside the project.
+Esse ficheiro não existe no projeto.	That file does not exist in the project.
+O LLDB não arrancou: {}	LLDB did not start: {}
+Correr	Run
+Passo	Step
+Seguir	Continue
+Variáveis	Variables
+Pilha	Stack
+Pausar	Pause
+A instalar o depurador	Installing the debugger
+Só acontece uma vez.	This only happens once.
+O depurador não está instalado	The debugger is not installed
+O LLDB corre programas C e C++ passo a passo.	LLDB runs C and C++ programs step by step.
+Instalar o depurador	Install the debugger
+O depurador não foi instalado: {}	The debugger was not installed: {}
+Nenhum projeto aberto	No project open
+Abre um projeto com código C ou C++ para o depurar.	Open a project with C or C++ code to debug it.
+Depurar um programa C ou C++	Debug a C or C++ program
+Programa, a partir da pasta do projeto	Program, relative to the project folder
+Iniciar depurador	Start debugger
+Depurador	Debugger
+Ferramentas	Tools
+Formato não suportado. Aceito PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, XML, HTML e código.	Unsupported format. PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, XML, HTML and code are accepted.
+O documento excede o limite de 15 MB.	The document is larger than 15 MB.
+Não foi possível abrir o documento selecionado.	The selected document could not be opened.
+O documento está vazio.	The document is empty.
+Não foi encontrado texto extraível. PDF digitalizado/imagem pode exigir OCR, ainda não integrado.	No extractable text found. A scanned PDF needs OCR, which is not included yet.
+O PDF está protegido por palavra-passe e não pode ser extraído.	The PDF is password protected and cannot be extracted.
+O PDF tem {} páginas. O limite atual é {}.	The PDF has {} pages. The current limit is {}.
+O pacote Office contém demasiadas entradas.	The Office package has too many entries.
+O documento comprimido excede o limite de extração segura.	The compressed document exceeds the safe extraction limit.
+O documento já foi fechado.	The document is already closed.
+Editor de código	Code editor
+Cortar	Cut
+Colar	Paste
+Selecionar tudo	Select all
+Código	Code
+Caminho da API do GitHub inválido: {}	Invalid GitHub API path: {}
+O GitHub respondeu com um endereço externo, que não foi seguido.	GitHub answered with an external address, which was not followed.
+O GitHub não aceitou o token. Pode ter expirado ou sido revogado: liga a conta de novo.	GitHub did not accept the token. It may have expired or been revoked: connect the account again.
+A conta não tem permissão para isto, ou atingiu o limite de pedidos.	The account is not allowed to do this, or hit the request limit.
+Não encontrado, ou o token não dá acesso.	Not found, or the token has no access.
+O GitHub recusou os dados.	GitHub rejected the data.
+O GitHub respondeu com o erro {}.	GitHub answered with error {}.
+em espera	waiting
+O GitHub não iniciou a ligação (erro {}).	GitHub did not start the connection (error {}).
+A ligação foi recusada no GitHub.	The connection was denied on GitHub.
+O código expirou. Pede outro.	The code expired. Ask for another one.
+O GitHub não concluiu a ligação.	GitHub did not complete the connection.
+Liga a tua conta do GitHub	Connect your GitHub account
+Clona e publica projetos, abre pull requests e dá aos agentes o mesmo acesso que tu tens.	Clone and publish projects, open pull requests and give the agents the same access you have.
+Entrar com o GitHub	Sign in with GitHub
+Escreve este código na página do GitHub:	Enter this code on the GitHub page:
+Copiar código	Copy code
+Abrir página	Open page
+Ou usa um token	Or use a token
+Cria um token no GitHub. A página já abre com as permissões certas; só tens de confirmar em baixo.	Create a token on GitHub. The page opens with the right permissions; just confirm at the bottom.
+Criar token no GitHub	Create token on GitHub
+Copia o token e cola-o aqui.	Copy the token and paste it here.
+Ligar conta	Connect account
+O token fica cifrado neste aparelho e só é enviado ao GitHub.	The token is encrypted on this device and only sent to GitHub.
+Desligar	Disconnect
+Agentes e terminal usam esta conta	Agents and terminal use this account
+O Claude Code e os outros agentes passam a ler e alterar os teus repositórios. Vale para as sessões que abrires a seguir.	Claude Code and the other agents can read and change your repositories. Applies to sessions you open from now on.
+Ao token faltam permissões: {}. Algumas ações vão ser recusadas.	The token lacks permissions: {}. Some actions will be refused.
+Repositórios	Repositories
+Procurar repositório	Search repository
+Privado	Private
+Nenhum repositório encontrado.	No repositories found.
+Mostrar mais	Show more
+Desligar a conta?	Disconnect the account?
+O token é apagado deste aparelho. Os projetos ficam. Para o anular de vez, apaga-o também nas definições do GitHub.	The token is deleted from this device. Projects stay. To cancel it for good, also delete it in GitHub settings.
+Público	Public
+Abrir projeto	Open project
+Clonar	Clone
+Ver no GitHub	View on GitHub
+Ainda não há nada aqui.	Nothing here yet.
+Não foi possível contactar o GitHub: {}	Could not reach GitHub: {}
+O token não pode ter espaços.	The token cannot contain spaces.
+O pacote {} ficou incompleto.	The package {} is incomplete.
+A instalar o Git	Installing Git
+Só acontece uma vez. Podes continuar a programar.	This only happens once. You can keep coding.
+Falta instalar o Git	Git is not installed yet
+É preciso uma ligação à Internet para o descarregar.	An Internet connection is needed to download it.
+Instalar o Git	Install Git
+Abre um projeto para ver as alterações dele.	Open a project to see its changes.
+A ler o repositório…	Reading the repository…
+Guarda o histórico deste projeto	Keep this project's history
+Com um repositório podes voltar atrás, trabalhar em branches e enviar para o GitHub.	With a repository you can go back, work on branches and push to GitHub.
+Criar repositório	Create repository
+Mudar de branch	Switch branch
+Receber	Pull
+Enviar	Push
+Ligar ao GitHub	Connect to GitHub
+Publicar no GitHub	Publish to GitHub
+Ligado a outro servidor Git.	Connected to another Git server.
+Mensagem do commit	Commit message
+O que mudou?	What changed?
+Sem alterações	No changes
+Criar commit com 1 ficheiro	Commit 1 file
+Criar commit com {} ficheiros	Commit {} files
+Alterações ({})	Changes ({})
+Nenhum	None
+Escolher todos	Select all
+Commits recentes	Recent commits
+Só neste aparelho	Only on this device
+Branch ainda não enviada	Branch not pushed yet
+{} para enviar	{} to push
+{} para receber	{} to pull
+Incluir no commit	Include in the commit
+Incluído	Included
+mudou de nome	renamed
+Atual	Current
+Nova branch	New branch
+Criar	Create
+Nome do repositório	Repository name
+Repositório privado	Private repository
+Só tu e quem convidares o veem	Only you and people you invite can see it
+Qualquer pessoa o pode ver	Anyone can see it
+Publicar	Publish
+Abrir pull request	Open pull request
+A branch atual é enviada e comparada com a principal do repositório.	The current branch is pushed and compared with the repository's main one.
+Título	Title
+Descrição	Description
+Quem assina os commits?	Who signs the commits?
+O Git guarda estes dados em cada commit. Quem vir o repositório também os vê.	Git stores this in every commit. Anyone who sees the repository can see it too.
+Guardar e criar commit	Save and commit
+O Git não foi instalado	Git was not installed
+Não foi possível ler o repositório	The repository could not be read
+{}: não foi possível	{}: it did not work
+O Git terminou com o código {}.	Git ended with code {}.
+Repositório criado.	Repository created.
+Escolher ficheiro	Choose file
+Escolher ficheiros	Choose files
+Commit criado.	Commit created.
+Commits enviados.	Commits pushed.
+O projeto está atualizado.	The project is up to date.
+Criar branch	Create branch
+Agora em {}.	Now on {}.
+Projeto publicado no GitHub.	Project published on GitHub.
+Cria primeiro um commit: um repositório sem commits não tem nada para enviar.	Create a commit first: a repository without commits has nothing to push.
+Pull request aberto no GitHub.	Pull request opened on GitHub.
+O projeto não está ligado ao GitHub.	The project is not connected to GitHub.
+O APK não existe, está vazio ou não pode ser lido.	The APK does not exist, is empty or cannot be read.
+O PackageManager não consegue ler este APK. O pacote não será enviado para instalação.	The PackageManager cannot read this APK. It will not be sent for installation.
+Este APK exige Android API {}; este aparelho usa API {}.	This APK needs Android API {}; this device uses API {}.
+Permite a instalação de aplicações a partir do AMATCH STUDIO CODE e tenta novamente.	Allow AMATCH STUDIO CODE to install apps and try again.
+Não foi possível abrir as permissões de instalação: {}	The install permissions could not be opened: {}
+Não foi possível iniciar a instalação: {}	The installation could not start: {}
+Compartilhar APK	Share APK
+Copiado	Copied
+Trecho final copiado para evitar erro do clipboard	The end was copied, to avoid a clipboard error
+Não foi possível copiar este conteúdo. Tente um trecho menor.	This content could not be copied. Try a shorter part.
+Esta pasta não contém um projeto AMATCH STUDIO CODE válido.	This folder does not contain a valid AMATCH STUDIO CODE project.
+Projetos	Projects
+Atualizar lista	Refresh list
+Procurar projeto	Search project
+Por nome	By name
+Cria o teu primeiro projeto	Create your first project
+Nenhum projeto encontrado	No projects found
+Há modelos em Kotlin, Java, C e C++, prontos a compilar no telemóvel.	There are templates in Kotlin, Java, C and C++, ready to build on the phone.
+Experimenta outro nome.	Try another name.
+Opções do projeto	Project options
+Apagar	Delete
+Apagar projeto?	Delete project?
+“{}” e todos os seus ficheiros serão apagados. Não é possível desfazer.	“{}” and all its files will be deleted. This cannot be undone.
+Definições	Settings
+Novo projeto	New project
+Todos	All
+Várias linguagens	Several languages
+Procurar modelo	Search template
+Nome do projeto	Project name
+Nome do pacote	Package name
+Linguagens	Languages
+SDK mínimo	Minimum SDK
+A versão de Android mais antiga onde a app pode ser instalada.	The oldest Android version the app can be installed on.
+A versão de Android a cujo comportamento a app se adapta.	The Android version whose behaviour the app adapts to.
+SDK de compilação	Compile SDK
+API {} · incluído na app	API {} · included in the app
+O código nativo fica em src/native/ e compila com o CMakeLists.txt.	Native code lives in src/native/ and is built with CMakeLists.txt.
+Criar projeto	Create project
+Aparência e editor	Appearance and editor
+Aparência	Appearance
+Cor de destaque e fundo	Accent colour and background
+Letra, quebra de linha, tabulação e realce	Font, line wrap, tabs and highlighting
+Compilação	Build
+Chaves de assinatura	Signing keys
+Criar, importar e escolher a chave de assinatura	Create, import and choose the signing key
+SDK e compiladores	SDK and compilers
+Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8	Clang, NDK, OpenJDK, Kotlin, AAPT2 and D8
+Conta, repositórios, pull requests e acesso dos agentes	Account, repositories, pull requests and agent access
+Ferramentas de desenvolvimento	Developer tools
+Git, Logcat, depurador e estado do SDK	Git, Logcat, debugger and SDK status
+Extensões	Extensions
+OpenAI, Anthropic, OpenRouter, NVIDIA e gateways	OpenAI, Anthropic, OpenRouter, NVIDIA and gateways
+Sistema	System
+Registos	Logs
+Falhas, eventos e compilações, para partilhar se algo correr mal	Crashes, events and builds, to share if something goes wrong
+Sobre	About
+Versão, componentes e licenças	Version, components and licences
+Tema	Theme
+Cada tema altera superfícies e cores de estado. A cor de destaque pode ser ajustada abaixo.	Each theme changes surfaces and state colours. The accent colour can be adjusted below.
+Cor de destaque	Accent colour
+Cor personalizada	Custom colour
+Código hexadecimal	Hexadecimal code
+Restaurar cor padrão	Restore default colour
+Fundo	Background
+Poupa bateria em ecrãs OLED	Saves battery on OLED screens
+O código acompanha estas cores	Code follows these colours
+O editor usa o fundo e a cor de destaque da app	The editor uses the app's background and accent colour
+O editor mantém o tema {}, escolhido em Editor	The editor keeps the {} theme, chosen under Editor
+Botão principal	Main button
+Botão secundário	Secondary button
+Selecionado	Selected
+Normal	Normal
+Tema de sintaxe	Syntax theme
+Cor da app	App colour
+A paleta muda imediatamente no editor.	The palette changes in the editor right away.
+Pré-visualização do código	Code preview
+Tamanho da letra: {} sp	Font size: {} sp
+Tamanho da tabulação: {}	Tab size: {}
+Quebra de linha automática	Automatic line wrap
+Números de linha	Line numbers
+Salvar automaticamente	Save automatically
+Realce de sintaxe	Syntax highlighting
+Desligue se o editor travar ou fechar sozinho (modo seguro).	Turn it off if the editor freezes or closes by itself (safe mode).
+Restaurar padrões	Restore defaults
+Nenhuma falha registrada.	No crashes recorded.
+Falhas	Crashes
+Eventos	Events
+Saídas	Exits
+Nenhum build nesta sessão.	No builds in this session.
+Compartilhar log	Share log
+Versão {}	Version {}
+Ambiente completo para criar apps Android em Kotlin, Java e C++ no próprio aparelho.	A complete environment to create Android apps in Kotlin, Java and C++ on the device itself.
+Editor e componentes	Editor and components
+• Editor próprio: documento, histórico, realce e sugestões em C++20.	• Our own editor: document, history, highlighting and suggestions in C++20.
+• Terminal próprio: emulador e ligação aos processos em C++20.	• Our own terminal: emulator and process connection in C++20.
+• Kotlin e Jetpack Compose vêm na app. Clang, OpenJDK e Git são instalados à parte.	• Kotlin and Jetpack Compose come with the app. Clang, OpenJDK and Git are installed separately.
+• D8, apksigner e android.jar para compilar e empacotar projetos Android.	• D8, apksigner and android.jar to build and package Android projects.
+Os avisos de licença das bibliotecas acompanham a distribuição.	The library licence notices come with the distribution.
+Privacidade	Privacy
+Os teus projetos ficam no aparelho até os enviares. O chat de IA envia a conversa, e os ficheiros que o agente ler, ao fornecedor que configuraste. As chaves de API e o token do GitHub ficam cifrados no aparelho; com a partilha ligada, os agentes do terminal também recebem o acesso ao GitHub.	Your projects stay on the device until you send them. The AI chat sends the conversation, and the files the agent reads, to the provider you set up. API keys and the GitHub token are encrypted on the device; with sharing on, the terminal agents also get access to GitHub.
+Brasa	Ember
+Azul	Blue
+Roxo	Purple
+Rosa	Pink
+Âmbar	Amber
+Verde	Green
+Turquesa	Turquoise
+Vermelho	Red
+Não foi possível ler o ficheiro de log.	The log file could not be read.
+O Logcat terminou (código {}). O Android pode ter recusado o acesso.	Logcat ended (code {}). Android may have denied access.
+Parado	Stopped
+Logcat indisponível: {}	Logcat unavailable: {}
+Projeto clonado	Cloned project
+Falha ao criar o projeto: {}	The project could not be created: {}
+Este arquivo não pode ser editado (binário ou maior que 2 MB).	This file cannot be edited (binary or larger than 2 MB).
+Não foi possível abrir o arquivo: {}	The file could not be opened: {}
+Não foi possível salvar {}: {}	{} could not be saved: {}
+Nenhum projeto está aberto.	No project is open.
+A pasta do projeto não está disponível.	The project folder is not available.
+Caminho inválido. Use nomes válidos e / para separar subpastas.	Invalid path. Use valid names and / to separate subfolders.
+Esse modelo só pode criar ficheiros Java ou Kotlin.	This template can only create Java or Kotlin files.
+Usa um nome de tipo válido, sem espaços nem símbolos.	Use a valid type name, without spaces or symbols.
+Esse modelo só pode criar ficheiros Kotlin.	This template can only create Kotlin files.
+Modelos XML só podem ser criados em res/{} de um source set Android.	XML templates can only be created in res/{} of an Android source set.
+Usa um nome de recurso em minúsculas, com letras, números e underscore.	Use a lowercase resource name, with letters, numbers and underscores.
+Modelo de ficheiro desconhecido.	Unknown file template.
+Já existe um item com esse nome.	There is already an item with that name.
+Pasta de destino inválida.	Invalid destination folder.
+Não foi possível criar o arquivo.	The file could not be created.
+Falha ao remover o ficheiro incompleto após erro de escrita.	The incomplete file could not be removed after a write error.
+Falha ao criar o arquivo.	The file could not be created.
+Falha ao criar a pasta.	The folder could not be created.
+Não foi possível calcular o caminho antigo.	The old path could not be worked out.
+Não foi possível calcular o novo caminho.	The new path could not be worked out.
+A raiz do workspace não pode ser renomeada ou movida.	The workspace root cannot be renamed or moved.
+Não foi possível atualizar os caminhos do workspace.	The workspace paths could not be updated.
+Nome inválido.	Invalid name.
+Não foi possível renomear.	It could not be renamed.
+Renomeação cancelada: {}	Rename cancelled: {}
+Origem inválida.	Invalid source.
+O núcleo C++ rejeitou a origem: caminho fora do projeto ou link simbólico.	The C++ core rejected the source: path outside the project or symbolic link.
+O núcleo C++ rejeitou a pasta de destino.	The C++ core rejected the destination folder.
+Operações em links simbólicos não são suportadas.	Operations on symbolic links are not supported.
+A pasta de destino não existe ou está fora do projeto.	The destination folder does not exist or is outside the project.
+Não é permitido mover a raiz do projeto.	The project root cannot be moved.
+Não podes mover uma pasta para dentro dela própria.	You cannot move a folder into itself.
+Já existe um item com o nome '{}' no destino.	There is already an item named '{}' in the destination.
+Não foi possível mover o item para o destino.	The item could not be moved to the destination.
+Movimentação cancelada: {}	Move cancelled: {}
+Origem fora do projeto.	Source outside the project.
+Não podes copiar uma pasta para dentro dela própria.	You cannot copy a folder into itself.
+Já existe um item chamado '{}' no destino.	There is already an item called '{}' in the destination.
+Não foi possível copiar o item.	The item could not be copied.
+A cópia encontrou um caminho fora do projeto.	The copy found a path outside the project.
+A cópia encontrou um ciclo de diretórios.	The copy found a directory loop.
+Não foi possível criar a pasta '{}'.	The folder '{}' could not be created.
+Este item é usado por um módulo ou dependência QBuild. Remove primeiro a referência em Módulos e dependências.	This item is used by a QBuild module or dependency. Remove the reference in Modules and dependencies first.
+Preparando	Preparing
+Abrir {}	Open {}
+Fechar projeto	Close project
+Mostrar ou ocultar navegador	Show or hide navigator
+Desfazer	Undo
+Refazer	Redo
+Executar	Run
+Mais ações	More actions
+Localizar e substituir	Find and replace
+Sugestões de código	Code suggestions
+Ir para linha…	Go to line…
+Selecionar linha	Select line
+Selecionar palavra	Select word
+Indentar seleção	Indent selection
+Desindentar seleção	Unindent selection
+Comentar linha	Comment line
+Comentar bloco	Comment block
+Duplicar linha	Duplicate line
+Eliminar linha	Delete line
+Mover linha para cima	Move line up
+Mover linha para baixo	Move line down
+Juntar à linha seguinte	Join with next line
+Consola de compilação	Build console
+Compilar APK Debug	Build Debug APK
+Compilar APK Release	Build Release APK
+Guardar tudo	Save all
+Fechar aba	Close tab
+Ficheiros abertos	Open files
+Novo ficheiro	New file
+Nome ou caminho relativo	Name or relative path
+Também podes escrever subpastas, por exemplo: src/native/engine.cpp	You can also type subfolders, for example: src/native/engine.cpp
+Nova pasta	New folder
+Também podes criar vários níveis, por exemplo: src/native/include	You can also create several levels, for example: src/native/include
+Nome do recurso	Resource name
+A extensão {} será adicionada automaticamente.	The extension {} will be added automatically.
+Será criado dentro de res/{}/.	It will be created in res/{}/.
+Introduz um nome para o arquivo.	Enter a name for the file.
+Renomear	Rename
+Ir para linha	Go to line
+Número da linha	Line number
+Introduz um número de linha maior que zero.	Enter a line number greater than zero.
+Número de linha inválido.	Invalid line number.
+A pasta e tudo o que tem dentro serão apagados.	The folder and everything in it will be deleted.
+O ficheiro será apagado.	The file will be deleted.
+Eliminar	Delete
+Configuração de módulos guardada.	Module configuration saved.
+Nenhum ficheiro aberto	No file open
+Escolhe um ficheiro para começar a editar.	Choose a file to start editing.
+Abrir a árvore de ficheiros	Open the file tree
+Ir para ficheiro	Go to file
+Localizar	Find
+Correspondência anterior	Previous match
+Correspondência seguinte	Next match
+Fechar pesquisa	Close search
+Palavra inteira	Whole word
+Uma	One
+Todas	All
+Nome do ficheiro	File name
+Mover	Move
+Esta pasta não tem subpastas.	This folder has no subfolders.
+Copiar para aqui	Copy here
+Mover para aqui	Move here
+Ficheiros	Files
+Pesquisar	Search
+Estrutura	Outline
+Fechar painel lateral	Close side panel
+Mais	More
+Projeto	Project
+Todos os ficheiros	All files
+Alterar visualização	Change view
+Atualizar árvore	Refresh tree
+Novo arquivo na raiz	New file at root
+Nova pasta na raiz	New folder at root
+Expandir todas	Expand all
+Recolher todas	Collapse all
+✓ Ordenar por nome	✓ Sort by name
+Ordenar por nome	Sort by name
+✓ Ordenar por tipo	✓ Sort by type
+Ordenar por tipo	Sort by type
+Este projeto ainda não tem ficheiros.	This project has no files yet.
+Recolher pasta	Collapse folder
+Expandir pasta	Expand folder
+Nova classe Java	New Java class
+Nova interface Java	New Java interface
+Novo enum Java	New Java enum
+Nova classe Kotlin	New Kotlin class
+Nova data class Kotlin	New Kotlin data class
+Novo object Kotlin	New Kotlin object
+Nova interface Kotlin	New Kotlin interface
+Novo enum Kotlin	New Kotlin enum
+Novo layout XML	New XML layout
+Novo XML de valores	New XML values
+Mover para…	Move to…
+Copiar para…	Copy to…
+Ir para arquivo	Go to file
+Buscar no projeto	Search in project
+Nome do arquivo	File name
+Texto (mínimo 2 letras)	Text (at least 2 letters)
+Abra um ficheiro para ver a estrutura.	Open a file to see its outline.
+Nenhuma declaração reconhecida neste ficheiro.	No declarations recognised in this file.
+Concluída	Finished
+Pronta	Ready
+Problemas	Problems
+Registo	Log
+Etapas	Steps
+Copiar registo	Copy log
+Compilar novamente	Build again
+Fechar painel	Close panel
+Sem problemas.	No problems.
+Abrir ficheiro	Open file
+Filtrar registo	Filter log
+Limpar registo	Clear log
+Ainda não há nada para mostrar.	Nothing to show yet.
+Ainda não há etapas.	No steps yet.
+sem alterações	no changes
+Parar Logcat	Stop Logcat
+Iniciar Logcat	Start Logcat
+Copiar Logcat	Copy Logcat
+Limpar Logcat	Clear Logcat
+Filtrar Logcat	Filter Logcat
+Só mostra o registo desta app. O Android não deixa ver o das outras.	Only shows this app's log. Android does not allow reading the others.
+Logcat vazio.	Logcat is empty.
+O alias deve ter de 1 a 40 letras, números, '.', '_' ou '-'.	The alias must have 1 to 40 letters, numbers, '.', '_' or '-'.
+Informe um nome para o keystore.	Enter a name for the keystore.
+Informe o nome do titular (CN).	Enter the holder's name (CN).
+O país deve usar o código de duas letras (por exemplo, AO).	The country must be a two-letter code (for example, AO).
+Falha ao criar o keystore: {}	The keystore could not be created: {}
+Informe a senha do keystore.	Enter the keystore password.
+Informe a senha da chave privada.	Enter the private key password.
+Não foi possível preparar a importação: {}	The import could not be prepared: {}
+Não foi possível abrir o ficheiro escolhido.	The chosen file could not be opened.
+Keystore inválido: {}	Invalid keystore: {}
+Alias '{}' não encontrado. Disponíveis: {}.	Alias '{}' not found. Available: {}.
+Não foi possível ler: {}	Could not read: {}
+chave/certificado inválido.	invalid key/certificate.
+Válido de: {} até {}	Valid from: {} to {}
+A chave escolhida aqui assina o APK Release. Guarde uma cópia do arquivo e da senha: se você perder a chave, não consegue mais atualizar o app já instalado.	The key chosen here signs the Release APK. Keep a copy of the file and the password: if you lose the key, you can no longer update the installed app.
+Criar keystore	Create keystore
+Importar	Import
+Nenhum keystore ainda. Crie um ou importe o seu (.jks, .keystore ou .p12).	No keystore yet. Create one or import yours (.jks, .keystore or .p12).
+O arquivo do keystore será apagado do aparelho. Sem uma cópia, não dá para recuperá-lo.	The keystore file will be deleted from the device. Without a copy it cannot be recovered.
+Detalhes da chave	Key details
+Minha chave	My key
+Alias da chave	Key alias
+Senha (mín. 6)	Password (min. 6)
+Nome do titular (CN)	Holder's name (CN)
+Organização (opcional)	Organisation (optional)
+País, 2 letras (opcional)	Country, 2 letters (optional)
+Keystore importado	Imported keystore
+Importar keystore	Import keystore
+Senha do keystore	Keystore password
+Senha da chave (opcional)	Key password (optional)
+Deixe a senha da chave vazia quando for igual à senha do keystore. A importação converte o ficheiro para PKCS12 compatível com o assinador do Android.	Leave the key password empty when it is the same as the keystore password. The import converts the file to PKCS12, compatible with the Android signer.
+Não foi reconhecida fala.	No speech was recognised.
+A sessão de voz já foi fechada.	The voice session is already closed.
+Falha na captura de áudio.	Audio capture failed.
+O serviço de voz foi interrompido.	The voice service was interrupted.
+Permissão de microfone insuficiente.	Microphone permission missing.
+Falha de rede no reconhecimento de voz.	Network failure in speech recognition.
+O reconhecimento de voz excedeu o tempo de rede.	Speech recognition timed out on the network.
+Não foi possível reconhecer a frase.	The phrase could not be recognised.
+O serviço de voz já está ocupado.	The voice service is busy.
+O serviço de reconhecimento devolveu um erro.	The recognition service returned an error.
+Erro de reconhecimento de voz ({}).	Speech recognition error ({}).
+O app fechou na última vez	The app closed last time
+Enviar relatório	Send report
+Compartilhar	Share
+Copiar	Copy
+Modo seguro (sem realce)	Safe mode (no highlighting)
+Fechar	Close
+Não foi possível carregar o núcleo C++ da AMATCH. Verifica a instalação do módulo nativo.	AMATCH's C++ core could not be loaded. Check the installation of the native module.
+Versão JNI incompatível: ABI recebida diferente da ABI esperada.	Incompatible JNI version: the ABI received differs from the one expected.
+O gravador já foi iniciado ou libertado.	The recorder was already started or released.
+Não existe gravação ativa.	There is no active recording.
+A gravação ficou demasiado curta.	The recording was too short.
+Importar NDK oficial	Import official NDK
+o NDK	the NDK
+{}% - extraindo apenas os arquivos de que o app precisa.	{}% - extracting only the files the app needs.
+Mantenha o app aberto; pode levar alguns minutos.	Keep the app open; it may take a few minutes.
+Opcional: a IDE já compila C/C++ sem isto. Importa o NDK (cerca de 700 MB) só se quiseres usar outra versão dele.	Optional: the IDE already builds C/C++ without this. Import the NDK (about 700 MB) only if you want another version of it.
+1. Abra a pagina oficial do NDK.	1. Open the official NDK page.
+2. Baixe o "NDK for Linux" (arquivo android-ndk-rXX-linux.zip).	2. Download the "NDK for Linux" (file android-ndk-rXX-linux.zip).
+3. Volte para o app: o arquivo baixado aparece aqui para importar.	3. Come back to the app: the downloaded file appears here to import.
+Abrir a pagina de download do NDK	Open the NDK download page
+Arquivos encontrados	Files found
+Nenhum arquivo do NDK foi encontrado nos Downloads ainda.	No NDK file found in Downloads yet.
+Permitir buscar nos Downloads	Allow searching Downloads
+Escolher o arquivo manualmente	Choose the file manually
+Procurar novamente	Search again
+Nao foi possivel abrir o arquivo escolhido.	The chosen file could not be opened.
+Agora voce ja pode apagar o arquivo do NDK da pasta Downloads para liberar cerca de 700 MB.	You can now delete the NDK file from Downloads to free about 700 MB.
+Arquivo invalido.	Invalid file.
+Nao foi possivel ler ou gravar o arquivo ({}). Verifique o espaco livre e tente novamente.	The file could not be read or written ({}). Check the free space and try again.
+Falha ao importar o NDK: {}	The NDK could not be imported: {}
+arquivo do NDK	NDK file
+Falha ao compilar o projeto.	The project could not be built.
+Lendo o projeto	Reading the project
+Este projeto não foi criado na AMATCH Studio Code e não tem o ficheiro {}, que diz ao compilador o que construir.	This project was not created in AMATCH Studio Code and has no {} file, which tells the compiler what to build.
+Podes editá-lo, usar o Git e os agentes; para o compilar, usa o Gradle no terminal ou no GitHub Actions.	You can edit it and use Git and the agents; to build it, use Gradle in the terminal or GitHub Actions.
+O projeto precisa ter pelo menos um target.	The project needs at least one target.
+ID de target inválido: {}	Invalid target ID: {}
+minSdk deve estar entre API {} e {}.	minSdk must be between API {} and {}.
+A plataforma incluída é a API {}; o projeto pede a {}.	The included platform is API {}; the project asks for {}.
+targetSdk deve estar entre minSdk e compileSdk.	targetSdk must be between minSdk and compileSdk.
+Para o build Release escolha uma chave de assinatura (Definições > Chaves de assinatura).	For a Release build choose a signing key (Settings > Signing keys).
+A resolver módulos e bibliotecas	Resolving modules and libraries
+Nenhuma fonte encontrada. Confira os padrões em amatch.project.yaml.	No sources found. Check the patterns in amatch.project.yaml.
+Fonte fora da pasta do projeto: {}	Source outside the project folder: {}
+Arquivo fonte não encontrado: {}	Source file not found: {}
+AAPT2 ausente. Reinstale as ferramentas Android em Definições.	AAPT2 is missing. Reinstall the Android tools in Settings.
+android.jar ausente. Reinstale a plataforma Android em Definições.	android.jar is missing. Reinstall the Android platform in Settings.
+Runtime Java ausente. Instale o suporte Java/Kotlin em Definições.	The Java runtime is missing. Install Java/Kotlin support in Settings.
+D8 ausente. Instale as ferramentas Android de DEX em Definições.	D8 is missing. Install the Android DEX tools in Settings.
+As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e compiladores.	The C/C++ tools are not installed yet. Open Settings > SDK and compilers.
+OpenJDK Android 25 incompleto. Reinstale o ambiente Java em Definições.	Android OpenJDK 25 is incomplete. Reinstall the Java environment in Settings.
+O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Definições.	The Kotlin compiler is incomplete. Reinstall Kotlin support in Settings.
+Keystore não encontrado: {}	Keystore not found: {}
+Entradas e toolchain sem alterações; APK validado reutilizado.	Inputs and toolchain unchanged; validated APK reused.
+APK {} reutilizado do cache persistente.	{} APK reused from the persistent cache.
+APK {} reutilizado e validado.	{} APK reused and validated.
+Recursos reutilizados do cache.	Resources reused from the cache.
+Compilando recursos Android	Compiling Android resources
+Ferramentas verificadas.	Tools checked.
+O compilador Java do JDK nao iniciou (modulo jdk.compiler). {}	The JDK Java compiler did not start (module jdk.compiler). {}
+O compilador Kotlin nao iniciou pelo runtime Java. Verifique os ficheiros lib/kotlin-*.jar. {}	The Kotlin compiler did not start. Check the lib/kotlin-*.jar files. {}
+Este target não declara fontes Java.	This target declares no Java sources.
+Este target não declara fontes Kotlin.	This target declares no Kotlin sources.
+Compilando e empacotando	Compiling and packaging
+Falha ao gerar o APK.	The APK could not be generated.
+APK {} gerado e validado pelo PackageManager.	{} APK generated and validated by the PackageManager.
+APK inválido: AndroidManifest.xml não foi incluído.	Invalid APK: AndroidManifest.xml was not included.
+APK inválido: o target usa Java/Kotlin, mas classes.dex não foi empacotado.	Invalid APK: the target uses Java/Kotlin but classes.dex was not packaged.
+APK inválido: biblioteca nativa lib{}.so ausente em {}.	Invalid APK: native library lib{}.so missing in {}.
+APK inválido: runtime libc++_shared.so ausente em {}.	Invalid APK: runtime libc++_shared.so missing in {}.
+APK inválido: não foi possível ler a estrutura ZIP ({}).	Invalid APK: the ZIP structure could not be read ({}).
+O PackageManager Android não conseguiu analisar o APK: {}.	Android's PackageManager could not parse the APK: {}.
+APK rejeitado no pré-teste: o PackageManager Android não conseguiu ler o manifesto compilado.	APK rejected in the pre-check: Android's PackageManager could not read the compiled manifest.
+APK inválido: pacote interno '{}' não corresponde a '{}'.	Invalid APK: internal package '{}' does not match '{}'.
+APK inválido: Activity de entrada '{}' não está exportada no manifesto.	Invalid APK: launcher Activity '{}' is not exported in the manifest.
+Pacote inválido: {}	Invalid package: {}
+Não foi possível criar a pasta temporária de recursos QBuild.	The temporary QBuild resource folder could not be created.
+Recurso simbólico sai da pasta de origem: {}	Symbolic resource leaves the source folder: {}
+Recurso excede o limite permitido: {}	Resource exceeds the allowed limit: {}
+Caminho de recurso QBuild inválido: {}	Invalid QBuild resource path: {}
+Conflito de recurso '{}' entre módulos/dependências. Renomeia um dos recursos.	Resource conflict '{}' between modules/dependencies. Rename one of them.
+O workspace excede o limite de {} recursos.	The workspace exceeds the limit of {} resources.
+Manifesto Android principal não encontrado.	Main Android manifest not found.
+Manifesto Android principal sem elemento raiz.	Main Android manifest has no root element.
+O elemento raiz do manifesto precisa ser <manifest>.	The manifest root element must be <manifest>.
+Manifesto de dependência inválido: {}	Invalid dependency manifest: {}
+Manifesto Android sem elemento raiz.	Android manifest without a root element.
+minSdk/targetSdk inválidos no manifesto QBuild.	Invalid minSdk/targetSdk in the QBuild manifest.
+Entrada de APK não encontrada: {}	APK entry not found: {}
+Duas dependências tentam fornecer a entrada '{}' no APK.	Two dependencies try to provide the entry '{}' in the APK.
+Asset simbólico sai da pasta de origem: {}	Symbolic asset leaves the source folder: {}
+Asset de AAR sai da pasta extraída: {}	AAR asset leaves the extracted folder: {}
+Manifesto Android inválido ou inseguro ({}): {}	Invalid or unsafe Android manifest ({}): {}
+Placeholder de manifesto não suportado: {}	Unsupported manifest placeholder: {}
+Não foi possível gravar o manifesto Android mesclado: {}	The merged Android manifest could not be written: {}
+Diretório de entrada não existe: {}	Input directory does not exist: {}
+O projeto precisa de pelo menos um target.	The project needs at least one target.
+compileSdk deve estar entre o targetSdk e a API {}, a plataforma incluída.	compileSdk must be between targetSdk and API {}, the included platform.
+Para o build Release escolha uma chave de assinatura.	For a Release build choose a signing key.
+O QBuild exige exatamente um módulo android-app por APK. Encontrados: {}.	QBuild needs exactly one android-app module per APK. Found: {}.
+minSdk inválido no módulo '{}': {}.	Invalid minSdk in module '{}': {}.
+O minSdk do módulo '{}' não pode ser superior ao targetSdk.	The minSdk of module '{}' cannot be higher than the targetSdk.
+As ferramentas Android ainda não estão instaladas. Abra Definições > SDK e compiladores.	The Android tools are not installed yet. Open Settings > SDK and compilers.
+A preparar manifesto, recursos e R.java	Preparing manifest, resources and R.java
+O núcleo C++ devolveu um plano de módulos incompleto ou inválido.	The C++ core returned an incomplete or invalid module plan.
+Recursos sem alterações; arquivo compilado reutilizado.	Resources unchanged; compiled file reused.
+AAPT2 não gerou {}. {}	AAPT2 did not generate {}. {}
+A verificar alterações	Checking for changes
+Entradas, toolchain e assinatura sem alterações; APK validado reutilizado.	Inputs, toolchain and signature unchanged; validated APK reused.
+A juntar manifesto e recursos	Merging manifest and resources
+Módulo Android '{}' sem namespace.	Android module '{}' has no namespace.
+AAPT2 não conseguiu ligar os recursos: {}	AAPT2 could not link the resources: {}
+O entry point NativeActivity exige fontes C/C++ no módulo android-app '{}'.	The NativeActivity entry point needs C/C++ sources in the android-app module '{}'.
+JDK/D8 ausente. Instale o suporte Java/Kotlin e as ferramentas Android.	JDK/D8 is missing. Install Java/Kotlin support and the Android tools.
+Compilador Kotlin incompleto. Reinstale o suporte Kotlin.	Kotlin compiler incomplete. Reinstall Kotlin support.
+A resolver dependências e compilar módulos	Resolving dependencies and compiling modules
+A compilação Java/Kotlin QBuild falhou.	The QBuild Java/Kotlin compilation failed.
+A compilar e ligar módulos nativos	Compiling and linking native modules
+A compilação C/C++ QBuild falhou.	The QBuild C/C++ compilation failed.
+A converter classes para DEX	Converting classes to DEX
+D8 não conseguiu gerar classes.dex.	D8 could not generate classes.dex.
+D8 não conseguiu converter as bibliotecas do projeto.	D8 could not convert the project's libraries.
+Não foi possível guardar o DEX das bibliotecas.	The libraries' DEX could not be saved.
+Bibliotecas já convertidas; DEX reutilizado.	Libraries already converted; DEX reused.
+A empacotar recursos, assets e bibliotecas	Packaging resources, assets and libraries
+AAPT2 não conseguiu gerar o APK base.	AAPT2 could not generate the base APK.
+A assinar e verificar APK	Signing and verifying the APK
+A assinatura do APK QBuild falhou.	Signing the QBuild APK failed.
+Não foi possível preparar o APK final.	The final APK could not be prepared.
+PackageManager reconheceu o manifesto e as entradas do APK.	PackageManager recognised the manifest and the APK entries.
+APK QBuild {} gerado, assinado e validado.	QBuild {} APK generated, signed and validated.
+APK {} QBuild gerado e validado.	{} QBuild APK generated and validated.
+Falha ao compilar o workspace QBuild.	The QBuild workspace could not be built.
+APK sem AndroidManifest.xml.	APK without AndroidManifest.xml.
+APK sem classes.dex.	APK without classes.dex.
+APK sem lib{}.so em {}.	APK without lib{}.so in {}.
+APK QBuild inválido: {}	Invalid QBuild APK: {}
+PackageManager não conseguiu analisar o APK: {}	PackageManager could not parse the APK: {}
+PackageManager rejeitou o manifesto compilado.	PackageManager rejected the compiled manifest.
+Pacote interno '{}' não corresponde a '{}'.	Internal package '{}' does not match '{}'.
+Activity de entrada '{}' não está exportada.	Launcher Activity '{}' is not exported.
+Terminais abertos	Open terminals
+Limite de sessões atingido.	Session limit reached.
+A preparar o ambiente Ubuntu ARM64…	Preparing the Ubuntu ARM64 environment…
+Novo terminal	New terminal
+Renomear sessão	Rename session
+Reparar Ubuntu	Repair Ubuntu
+Pesquisar histórico · Ctrl+R	Search history · Ctrl+R
+Esconder teclado	Hide keyboard
+Mostrar teclado	Show keyboard
+Limpar ecrã	Clear screen
+Abrir pasta como projeto	Open folder as project
+Dividir terminal	Split terminal
+Fechar divisão	Close split
+Fechar sessão	Close session
+Ubuntu está pronto para iniciar	Ubuntu is ready to start
+O ambiente Ubuntu ainda não foi preparado	The Ubuntu environment is not prepared yet
+O terminal principal usa Ubuntu 24.04 ARM64 com Bash, apt e uma raiz Ubuntu privada dentro da aplicação. O Android continua a fornecer o kernel.	The main terminal uses Ubuntu 24.04 ARM64 with Bash, apt and a private Ubuntu root inside the app. Android still provides the kernel.
+Iniciar Ubuntu	Start Ubuntu
+Abrir um agente de IA	Open an AI agent
+Usar Android Shell em alternativa	Use Android Shell instead
+O processo terminou	The process ended
+com o código {}	with code {}
+Renomear terminal	Rename terminal
+Nome da sessão	Session name
+Fechar sessão em execução?	Close running session?
+A shell e os processos associados a esta sessão serão terminados.	The shell and the processes in this session will be ended.
+Continuar	Continue
+Instala uma raiz Ubuntu ARM64 privada, executada através de PRoot. Inclui Bash e apt; não substitui o kernel Android, não fornece root real nem systemd.	Installs a private Ubuntu ARM64 root, run through PRoot. Includes Bash and apt; it does not replace the Android kernel and provides neither real root nor systemd.
+O primeiro arranque precisa de ligação à Internet e espaço livre para descarregar e extrair o sistema base.	The first start needs an Internet connection and free space to download and extract the base system.
+Reparar	Repair
+O shell fechou, mas o código de saída não foi disponibilizado.	The shell closed, but its exit code was not provided.
+A fila de entrada do terminal está cheia. Aguarde e tente enviar novamente.	The terminal input queue is full. Wait and try again.
+Não foi possível enviar a entrada ao processo do terminal.	The input could not be sent to the terminal process.
+Ubuntu 24.04 ainda não está instalado. Prepara o ambiente Ubuntu antes de abrir este perfil.	Ubuntu 24.04 is not installed yet. Prepare the Ubuntu environment before opening this profile.
+Não foi possível criar uma sessão PTY. Confirma as permissões e o suporte de PTY deste Android.	A PTY session could not be created. Check this Android's permissions and PTY support.
+Abrir no navegador?	Open in browser?
+Não há navegador disponível.	No browser available.
+Downloads do toolchain	Toolchain downloads
+Progresso da preparação dos compiladores	Progress of the compiler setup
+Preparando compiladores…	Preparing compilers…
+Baixando ferramentas de compilação…	Downloading build tools…
+Download pausado	Download paused
+Compiladores prontos	Compilers ready
+Falha ao preparar compiladores	The compilers could not be prepared
+O AMATCH STUDIO CODE está pronto para compilar.	AMATCH STUDIO CODE is ready to build.
+Ambiente nativo e Java	Native and Java environment
+Obrigatório para compilar e empacotar aplicações	Required to build and package apps
+Clang para C e C++, com cabeçalhos do NDK e OpenGL ES	Clang for C and C++, with NDK and OpenGL ES headers
+Runtime do Clang (libunwind e libatomic)	Clang runtime (libunwind and libatomic)
+OpenJDK 25, javac e keytool	OpenJDK 25, javac and keytool
+AAPT2, D8 e APK Signer	AAPT2, D8 and APK Signer
+Instalado	Installed
+Pausar downloads	Pause downloads
+Retomar downloads	Resume downloads
+Kotlin e Jetpack Compose	Kotlin and Jetpack Compose
+Incluído na app, sem instalação	Included in the app, nothing to install
+Compilador Kotlin {}, com Compose, serialization e parcelize	Kotlin compiler {}, with Compose, serialization and parcelize
+Jetpack Compose {} e Material 3 {}	Jetpack Compose {} and Material 3 {}
+Activity, Lifecycle, Navigation e Core KTX	Activity, Lifecycle, Navigation and Core KTX
+Coroutines e serialization	Coroutines and serialization
+Pronto a usar, também sem internet	Ready to use, also offline
+Tentar de novo	Try again
+Plataforma Android do projeto	Project's Android platform
+Para C/C++ já vêm os cabeçalhos do NDK, incluindo OpenGL ES. Só precisas de importar o NDK oficial se quiseres outra versão.	C/C++ already comes with the NDK headers, including OpenGL ES. Import the official NDK only if you want another version.
+Na criação do projeto podes escolher minSdk e targetSdk, ambos limitados à plataforma disponível.	When creating a project you can choose minSdk and targetSdk, both limited to the available platform.
+Pronto para compilar	Ready to build
+A validar e extrair arquivos	Validating and extracting files
+A integrar e validar	Integrating and validating
+Instalação verificada	Installation verified
+Necessárias só para compilar APKs. Centenas de MB: melhor em Wi-Fi.	Only needed to build APKs. Hundreds of MB: better on Wi-Fi.
+A descarregar, {}%. Já podes usar o editor e o terminal.	Downloading, {}%. You can already use the editor and the terminal.
+A validar e extrair os pacotes	Validating and extracting the packages
+A integrar no sistema	Integrating into the system
+Ferramentas de compilação	Build tools
+Repetir	Retry
+Em pausa	Paused
+O Kotlin incluído ficou incompleto.	The included Kotlin is incomplete.
+Não foi possível preparar o Kotlin incluído.	The included Kotlin could not be prepared.
+Aguardando conexão com a internet	Waiting for an Internet connection
+Pausado enquanto o app está em segundo plano	Paused while the app is in the background
+Falha desconhecida ao preparar o ambiente.	Unknown failure while preparing the environment.
+O Ubuntu deste ambiente requer um Android de 64 bits.	Ubuntu here needs a 64-bit Android.
+Liberta espaço: o Ubuntu precisa de pelo menos 700 MB livres.	Free up space: Ubuntu needs at least 700 MB.
+A preparar o proot no armazenamento privado…	Preparing proot in private storage…
+A extrair o sistema Ubuntu…	Extracting the Ubuntu system…
+A verificar o Ubuntu…	Checking Ubuntu…
+Já existe um comando '{}' em files/agents/bin. Foi preservado; renomeia-o antes de continuar.	There is already a command '{}' in files/agents/bin. It was kept; rename it before continuing.
+O caminho privado desta app excede o limite do proot Android.	This app's private path exceeds the Android proot limit.
+A instalar proot e dependências Android…	Installing proot and Android dependencies…
+O pacote não disponibilizou o executável proot.	The package did not provide the proot executable.
+Não foi possível preparar a pasta temporária do proot: {}	The temporary proot folder could not be prepared: {}
+O pacote excede o tamanho máximo permitido.	The package exceeds the maximum size.
+O download excedeu o tamanho máximo permitido.	The download exceeded the maximum size.
+Download vazio.	Empty download.
+Protocolo de download inválido.	Invalid download protocol.
+A verificação SHA-256 falhou para {}.	SHA-256 verification failed for {}.
+Não foi possível escrever {}.	Could not write {}.
+A validação do Ubuntu excedeu {} segundos.	Validating Ubuntu took longer than {} seconds.
+O ambiente Ubuntu não iniciou a shell (código {}): {}	The Ubuntu environment did not start the shell (code {}): {}
+Esta pasta ainda não é um repositório Git.	This folder is not a Git repository yet.
+Ainda não existem commits.	There are no commits yet.
+(sem branch)	(no branch)
+Não há alterações para guardar.	There are no changes to save.
+Indica um nome e um e-mail.	Enter a name and an e-mail.
+Endereço do repositório inválido.	Invalid repository address.
+Usa um endereço https:// de um repositório.	Use an https:// repository address.
+Já existe um projeto chamado {}.	There is already a project called {}.
+Sem diferenças de texto.	No text differences.
+Há um ficheiro potencialmente sensível ({}), que não deve ir para o repositório. Junta-o ao .gitignore ou escolhe os outros ficheiros um a um.	There is a potentially sensitive file ({}) that should not go to the repository. Add it to .gitignore or choose the other files one by one.
+A mensagem do commit não pode estar vazia.	The commit message cannot be empty.
+A mensagem do commit excede 5000 caracteres.	The commit message is longer than 5000 characters.
+O commit inclui um ficheiro potencialmente sensível ({}). Tira-o da seleção.	The commit includes a potentially sensitive file ({}). Take it out of the selection.
+Nome de branch inválido ou já existente.	Invalid or existing branch name.
+Nome de branch inválido.	Invalid branch name.
+Existem alterações locais. Faz commit ou guarda-as antes de mudar de branch; não vou descartar alterações.	There are local changes. Commit or save them before switching branch; nothing will be discarded.
+A branch local '{}' não existe.	The local branch '{}' does not exist.
+Não é possível enviar a partir de HEAD destacado.	Cannot push from a detached HEAD.
+O repositório não tem um remoto chamado origin.	The repository has no remote called origin.
+Existem alterações locais. Faz commit ou guarda-as antes de atualizar.	There are local changes. Commit or save them before pulling.
+Não é possível atualizar a partir de HEAD destacado.	Cannot pull on a detached HEAD.
+Indica um caminho relativo seguro dentro do projeto.	Enter a safe relative path inside the project.
+O caminho sai da pasta do projeto.	The path leaves the project folder.
+O caminho não existe: {}	The path does not exist: {}
+Este ficheiro pode ter senhas ou chaves e não entra em commits.	This file may contain passwords or keys and is not included in commits.
+O projeto não está disponível.	The project is not available.
+Git CLI não está instalado.	Git is not installed.
+Git excedeu o limite de {}s. Operação interrompida.	Git took longer than {}s. The operation was stopped.
+Não foi possível executar Git: {}	Git could not run: {}
+Pronto	Ready
+Tarefa sem título	Untitled task
+CLI encontrado; não foi possível confirmar a autenticação dentro do limite de tempo.	CLI found; sign-in could not be confirmed in time.
+Instalado e autenticado. Estado confirmado pelo CLI.	Installed and signed in. Confirmed by the CLI.
+Instalado, mas sem sessão autenticada confirmada. Faz login no próprio CLI.	Installed, but no confirmed session. Sign in from the CLI itself.
+CLI encontrado, mas o estado da autenticação não pôde ser verificado:	CLI found, but its sign-in status could not be checked:
+Executável encontrado, mas --version excedeu o limite. Compatibilidade Android não confirmada.	Executable found, but --version timed out. Android compatibility not confirmed.
+Executável encontrado e iniciado neste dispositivo; autenticação ainda por verificar.	Executable found and started on this device; sign-in not checked yet.
+Executável encontrado, mas --version terminou com código {}. Incompatível neste ambiente.	Executable found, but --version ended with code {}. Incompatible here.
+Executável encontrado, mas não iniciou neste Android:	Executable found, but it did not start on this Android:
+Executável encontrado; a compatibilidade e autenticação ainda não foram verificadas.	Executable found; compatibility and sign-in not checked yet.
+Runtime Claude Code para Android ainda não instalado ou incompleto. Usa Instalar Claude Code.	Claude Code runtime for Android not installed or incomplete. Use Install Claude Code.
+Não encontrado neste ambiente. Instala o CLI oficial num ambiente compatível.	Not found here. Install the official CLI in a compatible environment.
+A verificar executável e autenticação…	Checking executable and sign-in…
+A preparar o runtime ARM64…	Preparing the ARM64 runtime…
+A instalar Claude Code para Android	Installing Claude Code for Android
+Runtime Claude Code preparado	Claude Code runtime ready
+A instalação não foi concluída.	The installation was not completed.
+Falha ao instalar Claude Code	Claude Code could not be installed
+O modo Auto precisa de pelo menos um agente instalado e autenticado.	Auto mode needs at least one installed and signed-in agent.
+Não foi possível restaurar essa tarefa.	That task could not be restored.
+Tarefa restaurada · verifica o workspace antes de continuar	Task restored · check the workspace before continuing
+Interrompido pelo utilizador	Interrupted by the user
+O CLI deste agente não está instalado neste ambiente.	This agent's CLI is not installed here.
+A abrir autenticação oficial ·	Opening official sign-in ·
+Termina primeiro a execução headless atual.	Finish the current headless run first.
+A TUI nativa exige um CLI instalado e com autenticação confirmada.	The native TUI needs an installed CLI with confirmed sign-in.
+Não foi possível guardar a tarefa.	The task could not be saved.
+A abrir TUI nativa ·	Opening native TUI ·
+Falha ao abrir a TUI nativa	The native TUI could not be opened
+Fluxo de autenticação encerrado	Sign-in flow closed
+Nenhum agente adequado está autenticado. Faz login no próprio CLI ou seleciona um agente autenticado.	No suitable agent is signed in. Sign in from the CLI itself or select a signed-in agent.
+O agente selecionado não está instalado e autenticado neste ambiente.	The selected agent is not installed and signed in here.
+Não foi possível preparar o agente.	The agent could not be prepared.
+Auto escolheu	Auto chose
+Execução terminada · verifica o resultado	Run finished · check the result
+O agente terminou com erro	The agent ended with an error
+Execução cancelada pelo utilizador.	Run cancelled by the user.
+Falha ao executar o agente	The agent could not run
+O provedor não devolveu modelos.	The provider returned no models.
+Falha ao buscar modelos.	The models could not be fetched.
+Não foi possível abrir esta conversa guardada.	This saved conversation could not be opened.
+Conversa anterior recuperada	Previous conversation restored
+Aguarda a abertura do projeto ou da conversa antes de enviar.	Wait for the project or conversation to open before sending.
+Confirma ou cancela a ação pendente antes de enviar outra mensagem.	Confirm or cancel the pending action before sending another message.
+Configure um provedor de IA primeiro.	Set up an AI provider first.
+A tentar o próximo modelo disponível…	Trying the next available model…
+Nenhum modelo API disponível concluiu a solicitação.	No available API model completed the request.
+Plano definido	Plan defined
+Proposta de pasta preparada para {}. Aguarda a tua aprovação.	Folder proposal ready for {}. Waiting for your approval.
+Proposta de {} preparada: {} → {}. Aguarda a tua aprovação.	Proposal to {} ready: {} → {}. Waiting for your approval.
+Proposta para remover {} preparada. O item será movido para a área de recuperação após aprovação.	Proposal to remove {} ready. The item goes to the recovery area after approval.
+Proposta de escrita preparada para {}. Aguarda a tua aprovação para alterar o ficheiro.	Write proposal ready for {}. Waiting for your approval to change the file.
+Pedido ao GitHub preparado. Aguarda a tua confirmação antes de o enviar.	GitHub request ready. Waiting for your confirmation before sending it.
+Comando preparado para {}. Aguarda a tua confirmação antes de executar no terminal.	Command ready for {}. Waiting for your confirmation before running it in the terminal.
+A pesquisar na Web…	Searching the web…
+A compilar o projeto…	Building the project…
+A aguardar aprovação…	Waiting for approval…
+A mapear os ficheiros do projeto	Mapping the project files
+A abrir	Opening
+A pesquisar no workspace	Searching the workspace
+A preparar o projeto	Preparing the project
+A consultar o estado do Git	Checking the Git status
+A consultar o GitHub	Checking GitHub
+A obter uma revisão independente	Getting an independent review
+A dividir a análise entre agentes	Splitting the analysis between agents
+A trabalhar no workspace	Working on the workspace
+A execução foi interrompida.	The run was interrupted.
+A tarefa encontrou um erro	The task hit an error
+Tarefa terminou · {} etapa(s) por confirmar	Task ended · {} step(s) to confirm
+Tarefa concluída ·	Task finished ·
+Tarefa concluída	Task finished
+github.com, conta {}	github.com, account {}
+Configura primeiro um provedor OpenAI para transcrever voz.	Set up an OpenAI provider first to transcribe voice.
+A transcrever áudio…	Transcribing audio…
+Transcrição concluída	Transcription finished
+Falha na transcrição	Transcription failed
+Feito.	Done.
+A pasta do projeto já não está disponível.	The project folder is no longer available.
+(sem saída)	(no output)
+Falha ao executar o comando: {}	The command could not run: {}
+Comando interrompido pelo utilizador.	Command interrupted by the user.
+Comando interrompido pelo limite de 30 segundos.	Command stopped by the 30-second limit.
+Comando terminou com código 0.	Command ended with code 0.
+Comando terminou com código {}.	Command ended with code {}.
+Não foi possível confirmar o resultado do comando.	The command's result could not be confirmed.
+A executar operação aprovada…	Running the approved operation…
+Operação aprovada e verificada	Operation approved and verified
+Falha na operação aprovada	The approved operation failed
+A clonar…	Cloning…
+branch {}	branch {}
+A iniciar…	Starting…
+AAPT2 (recursos)	AAPT2 (resources)
+LLDB (depurador)	LLDB (debugger)
+{} · {} linhas	{} · {} lines
+Mensagens desta app · processo {}	Messages from this app · process {}
+Alias (opcional: primeira chave)	Alias (optional: first key)
+Validade (anos)	Validity (years)
+(HEAD destacado)	(detached HEAD)
+A guardar…	Saving…
+Tipo: {}	Type: {}
+Android Shell · sh	Android Shell · sh
+Interromper · Ctrl+C	Interrupt · Ctrl+C
+A compilar {} ({}).	Building {} ({}).
+APK final ausente ou vazio.	The final APK is missing or empty.
+Falha ao compilar recursos Android (AAPT2): {}	Android resources could not be compiled (AAPT2): {}
+a correr	running
+aberto	open
+falhou	failed
+integrado	merged
+passou	passed
+rascunho	draft
+cancelado	cancelled
+fechado	closed
+ignorado	skipped
+Preto puro (AMOLED)	Pure black (AMOLED)
+A ler workspace QBuild	Reading QBuild workspace
+A preparar bibliotecas	Preparing libraries
+Branch {} criada.	Branch {} created.
+Recentes  {}	Recent  {}
+SDK alvo	Target SDK
+agora mesmo	just now
+há {} minuto	{} minute ago
+há {} minutos	{} minutes ago
+há {} hora	{} hour ago
+há {} horas	{} hours ago
+há {} dia	{} day ago
+há {} dias	{} days ago
+Igual a {}	Same as {}
+Mais {} ficheiros	{} more files
+alterado	changed
+apagado	deleted
+conflito	conflict
+novo	new
+1 terminal aberto	1 terminal open
+{} terminais abertos	{} terminals open
+A compilar	Building
+Destino: {}	Destination: {}
+compilado	compiled
+feito	done
+linha {}	line {}
+mudou	changed
+reutilizado	reused
+{} resultados	{} results
+{} linhas	{} lines
+A senha precisa ter pelo menos 6 caracteres.	The password must have at least 6 characters.
+Emissor: {}	Issuer: {}
+Titular: {}	Holder: {}
+Falha ao importar: {}	The import failed: {}
+senha, alias ou formato incorreto.	wrong password, alias or format.
+A descarregar Ubuntu {}…	Downloading Ubuntu {}…
+A descarregar Ubuntu {}… {}%	Downloading Ubuntu {}… {}%
+A extrair Ubuntu Base… {} ficheiros	Extracting Ubuntu Base… {} files
+Download falhou (HTTP {}).	Download failed (HTTP {}).
+A descarregar {}%	Downloading {}%
+A preparar pela primeira vez…	Preparing for the first time…
+Falha: {}	Failed: {}
+Pausado: {}	Paused: {}
+texto limitado	text truncated
+A carregar conversas…	Loading conversations…
+A decorrer	In progress
+A ouvir…	Listening…
+Anexo · {}	Attachment · {}
+Modelo: {} · {}	Model: {} · {}
+Pesquisa Web · Brave configurado	Web search · Brave set up
+URL base	Base URL
+conteúdo	content
+código	code
+documento	document
+{} mensagens	{} messages
+A executar…	Running…
+A iniciar a TUI nativa…	Starting the native TUI…
+A verificar	Checking
+TUI nativa	Native TUI
+indisponível	unavailable
+IA	AI
+Fechar {}	Close {}
+Histórico ({})	History ({})
+Processo terminado · código {}	Process ended · code {}
+A continuar automaticamente com {}	Continuing automatically with {}
+O processo terminou com o código {}	The process ended with code {}
+Não foi possível abrir {}	Could not open {}
+Rota automática: {}	Automatic route: {}
+A abrir {}	Opening {}
+A abrir autenticação oficial · {}	Opening official sign-in · {}
+A abrir TUI nativa · {}	Opening native TUI · {}
+Auto escolheu {}	Auto chose {}
+Tarefa concluída · {}	Task finished · {}
+Idioma	Language
+Idioma da app	App language
+Automático	Automatic
+Segue o idioma do telemóvel	Follows the phone's language
+Procurar idioma	Search language
+Idiomas	Languages
+A descarregar o idioma…	Downloading the language…
+A traduzir a interface, {}%	Translating the interface, {}%
+À espera de Wi-Fi para descarregar o idioma (cerca de 35 MB).	Waiting for Wi-Fi to download the language (about 35 MB).
+Descarregar agora	Download now
+A tradução não foi concluída: {}	The translation was not completed: {}
+Tentar novamente	Try again
+Tradução automática feita no aparelho. Podem aparecer termos pouco naturais.	Automatic translation made on the device. Some terms may sound unnatural.
+Detetado no telemóvel: {}	Detected on the phone: {}
+O idioma do telemóvel não está disponível, por isso a app usa inglês.	The phone's language is not available, so the app uses English.
+O agente de IA responde no idioma em que lhe escreveres.	The AI agent answers in the language you write in.
+A tradução da interface usa o ML Kit da Google: os textos são traduzidos no aparelho, mas o ML Kit pode enviar à Google estatísticas de utilização.	Interface translation uses Google's ML Kit: texts are translated on the device, but ML Kit may send usage statistics to Google.
+App moderna em Kotlin com Jetpack Compose e Material 3.	Modern Kotlin app with Jetpack Compose and Material 3.
+Aplicativo Android nativo em C++ com CMakeLists.txt e NDK.	Native Android app in C++ with CMakeLists.txt and the NDK.
+Activity Java chamando uma biblioteca C++ via JNI e CMake.	Java Activity calling a C++ library through JNI and CMake.
+Activity Kotlin chamando uma biblioteca C++ via JNI e CMake.	Kotlin Activity calling a C++ library through JNI and CMake.
+Projeto misto com Kotlin, Java, JNI e CMake.	Mixed project with Kotlin, Java, JNI and CMake.
+App simples em Java.	Simple app in Java.
+App simples em Kotlin.	Simple app in Kotlin.
+Não foi possível iniciar a ponte de rede do Claude: {}	Claude's network bridge could not start: {}
+Não foi possível preparar a TUI.	The TUI could not be prepared.
+O diretório de trabalho não existe.	The working directory does not exist.
+Nome (ex.: analisar-layout)	Name (e.g. analyse-layout)
+A instalar/atualizar Claude Code…	Installing/updating Claude Code…
+Buscar modelos / testar	Find models / test
+A executar comando aprovado…	Running the approved command…
+O Orquestrador precisa de pelo menos um provedor/modelo API já configurado e com chave guardada. Não é necessária uma API de routing adicional.	The Orchestrator needs at least one API provider and model already set up with a saved key. No extra routing API is needed.
+Instalar Node.js 22 LTS	Install Node.js 22 LTS
+Pré-visualização	Preview
+Excluir "{}"?	Delete "{}"?
+Instalar Ubuntu 24.04	Install Ubuntu 24.04
+Preparar Ubuntu 24.04	Prepare Ubuntu 24.04
+Preparar Ubuntu 24.04…	Prepare Ubuntu 24.04…
+Reparar Ubuntu 24.04	Repair Ubuntu 24.04
+Importando {}...	Importing {}...
+novidade/ecra-inicial	feature/start-screen

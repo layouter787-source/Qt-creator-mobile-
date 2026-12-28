@@ -12,29 +12,38 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Instala o Git uma única vez, mesmo que dois ecrãs o peçam ao mesmo tempo. */
-object GitInstaller {
+/**
+ * Um pacote do Termux que a app instala quando é preciso, uma única vez, mesmo que dois ecrãs o peçam ao mesmo tempo.
+ *
+ * @param alias nome da ligação que substitui o prefixo do Termux dentro dos binários; não pode ter mais de três letras.
+ */
+open class ToolPackage(private val name: String, private val alias: String, private val directory: String, private val program: String) {
     private val lock = Mutex()
     private val _progress = MutableStateFlow<Float?>(null)
 
     /** 0..1 durante a instalação; null fora dela. */
     val progress: StateFlow<Float?> = _progress.asStateFlow()
 
+    fun executable(context: Context): File = File(context.applicationContext.filesDir, "$directory/usr/bin/$program")
+    fun isInstalled(context: Context): Boolean = executable(context).let { it.isFile && it.canExecute() }
+
     suspend fun ensure(context: Context) = lock.withLock {
-        val files = context.applicationContext.filesDir
-        if (WorkspaceGitManager(files).isAvailable()) return@withLock
+        if (isInstalled(context)) return@withLock
         _progress.value = 0f
         try {
             withContext(Dispatchers.IO) {
                 TermuxToolchainInstaller(
-                    rootPackage = "git",
-                    prefixAlias = "/data/data/${context.packageName}/files/git",
+                    rootPackage = name,
+                    prefixAlias = "/data/data/${context.packageName}/files/$alias",
                     progressListener = DownloadProgressListener { _progress.value = it.fraction.coerceIn(0f, 1f) },
-                ).install(File(files, WorkspaceGitManager.INSTALL_DIRECTORY))
+                ).install(File(context.applicationContext.filesDir, directory))
             }
-            check(WorkspaceGitManager(files).isAvailable()) { "O pacote do Git ficou incompleto." }
+            check(isInstalled(context)) { "O pacote $name ficou incompleto." }
         } finally {
             _progress.value = null
         }
     }
 }
+
+object GitInstaller : ToolPackage("git", "git", WorkspaceGitManager.INSTALL_DIRECTORY, "git")
+object DebuggerInstaller : ToolPackage("lldb", "dbg", "toolchain/lldb", "lldb")

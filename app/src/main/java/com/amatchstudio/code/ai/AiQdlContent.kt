@@ -19,18 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.amatchstudio.code.ide.IdeButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.amatchstudio.code.ide.IdeOutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.ide.IdeTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -201,8 +201,8 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
                 Text(language, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(highlighted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.horizontalScroll(rememberScrollState()))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { host.copy(node.text) }) { Text("Copiar") }
-                    TextButton(onClick = { host.insert(node.text) }) { Text("Pedir inserção") }
+                    IdeTextButton(onClick = { host.copy(node.text) }) { Text("Copiar") }
+                    IdeTextButton(onClick = { host.insert(node.text) }) { Text("Pedir inserção") }
                 }
             }
         }
@@ -212,9 +212,9 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
         "bullet" -> Text((if (bool("ordered")) "${number("index", 1.0).toInt()}. " else "• ") + node.text, style = MaterialTheme.typography.bodyMedium)
         "link" -> Text(node.text, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { host.openUrl(string("href")) })
         "button" -> when (string("variant", "primary")) {
-            "text" -> TextButton(onClick = { dispatch("onClick") }, enabled = !bool("disabled")) { Text(node.text) }
-            "secondary" -> OutlinedButton(onClick = { dispatch("onClick") }, enabled = !bool("disabled"), modifier = if (bool("block")) Modifier.fillMaxWidth() else Modifier) { Text(node.text) }
-            else -> Button(onClick = { dispatch("onClick") }, enabled = !bool("disabled"), modifier = if (bool("block")) Modifier.fillMaxWidth() else Modifier) { Text(node.text) }
+            "text" -> IdeTextButton(onClick = { dispatch("onClick") }, enabled = !bool("disabled")) { Text(node.text) }
+            "secondary" -> IdeOutlinedButton(onClick = { dispatch("onClick") }, enabled = !bool("disabled"), modifier = if (bool("block")) Modifier.fillMaxWidth() else Modifier) { Text(node.text) }
+            else -> IdeButton(onClick = { dispatch("onClick") }, enabled = !bool("disabled"), modifier = if (bool("block")) Modifier.fillMaxWidth() else Modifier) { Text(node.text) }
         }
         "slider" -> {
             val min = number("min", 0.0).toFloat()
@@ -247,7 +247,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
             val options = list("options").map(Evaluator::display).take(30)
             val selected = Evaluator.display(props["value"])
             Box {
-                OutlinedButton(onClick = { expanded = true }) {
+                IdeOutlinedButton(onClick = { expanded = true }) {
                     Text(if (string("label").isBlank()) selected.ifBlank { "Selecionar" } else "${string("label")}: ${selected.ifBlank { "Selecionar" }}")
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

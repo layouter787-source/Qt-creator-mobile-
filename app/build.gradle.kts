@@ -143,6 +143,11 @@ android {
         noCompress += listOf("zip", "jar", "aar")
     }
 
+    // As bibliotecas nativas vão comprimidas: o tradutor traz cerca de 45 MB nas três arquiteturas e só uma é usada em cada aparelho.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -208,6 +213,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Extract the official Claude Code and Alpine musl archives in the app-private runtime.
+    // Tradução da interface no aparelho, para os idiomas que não vêm na app.
+    implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.apache.commons:commons-compress:1.26.2")
     // PDF text extraction for local document analysis (no upload to third-party parser).
     testImplementation("junit:junit:4.13.2")

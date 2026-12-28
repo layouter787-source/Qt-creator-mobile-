@@ -12,6 +12,7 @@
 | kotlinx.coroutines, Kotlin | código e compilador | Apache License 2.0 |
 | Apache Commons Compress | leitura de arquivos | Apache License 2.0 |
 | PdfBox-Android | leitura de PDF no chat | Apache License 2.0 |
+| Google ML Kit Translate | tradução da interface no aparelho | Termos do ML Kit (developers.google.com/ml-kit/terms), não é código aberto |
 
 Os símbolos das linguagens (Kotlin, C++, Java…) são desenhos próprios. As marcas pertencem aos seus donos.
 

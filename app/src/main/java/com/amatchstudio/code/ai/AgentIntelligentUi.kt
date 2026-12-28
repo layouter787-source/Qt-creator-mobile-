@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.amatchstudio.code.ide.IdeButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -299,7 +299,7 @@ private fun CardsUi(component: AiUiComponent.Cards, onInsert: (String) -> Unit, 
                     Text(item.title, style = MaterialTheme.typography.titleSmall)
                     if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
                     if (item.actionLabel.isNotBlank() && item.actionValue.isNotBlank()) {
-                        Button(onClick = {
+                        IdeButton(onClick = {
                             when (item.actionType) {
                                 "insert" -> onInsert(item.actionValue)
                                 "copy" -> onCopy(item.actionValue)

@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.tr
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -33,7 +34,7 @@ class TerminalKeepAliveService : Service() {
             NOTIFICATION,
             NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("AMATCH Studio Code")
+                .setContentTitle(tr("AMATCH Studio Code"))
                 .setContentText(if (count == 1) "1 terminal aberto" else "$count terminais abertos")
                 .setContentIntent(open)
                 .setOngoing(true)

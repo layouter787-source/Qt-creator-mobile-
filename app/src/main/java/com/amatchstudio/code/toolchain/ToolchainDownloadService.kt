@@ -1,5 +1,6 @@
 package com.amatchstudio.code.toolchain
 
+import com.amatchstudio.code.i18n.tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -91,8 +92,8 @@ class ToolchainDownloadService : Service() {
     private fun buildProgressNotification(percent: Int?, text: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("AMATCH STUDIO CODE")
-            .setContentText(text)
+            .setContentTitle(tr("AMATCH STUDIO CODE"))
+            .setContentText(tr(text))
             .setProgress(100, percent ?: 0, percent == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

@@ -24,12 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -496,7 +494,7 @@ internal fun TerminalPanel(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!ubuntuInstalling) {
-                        TextButton(onClick = { ubuntuProgress = "" }) { Text("Ocultar") }
+                        IdeTextButton(onClick = { ubuntuProgress = "" }) { Text("Ocultar") }
                     }
                 }
             }
@@ -586,8 +584,8 @@ internal fun TerminalPanel(
                     ) {
                         Text(if (ubuntuInstalled) "Iniciar Ubuntu" else "Instalar Ubuntu 24.04")
                     }
-                    if (ubuntuInstalled) TextButton(onClick = { agentManagerOpen = true }) { Text("Abrir um agente de IA") }
-                    TextButton(
+                    if (ubuntuInstalled) IdeTextButton(onClick = { agentManagerOpen = true }) { Text("Abrir um agente de IA") }
+                    IdeTextButton(
                         onClick = { createSession(TerminalProfileKind.ANDROID_SHELL) },
                         enabled = !creatingSession &&
                             sessions.size < TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE,

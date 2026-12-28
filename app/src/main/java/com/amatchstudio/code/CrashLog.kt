@@ -12,9 +12,15 @@ import java.util.Locale
 
 /** Application: instala o registrador de falhas antes de qualquer tela abrir. */
 class AmatchStudioCodeApplication : Application() {
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.amatchstudio.code.i18n.AppLanguage.phoneChanged()
+    }
+
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        com.amatchstudio.code.i18n.AppLanguage.start(this)
     }
 }
 

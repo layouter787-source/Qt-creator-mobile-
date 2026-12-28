@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.i18n.tr
 import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
@@ -56,15 +57,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.ide.IdeButton
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.amatchstudio.code.ide.IdeOutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
+import com.amatchstudio.code.ide.IdeTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -186,7 +187,7 @@ fun AiChatScreen(
     }
     val startVoiceInput: () -> Unit = {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            Toast.makeText(context, "Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema."), Toast.LENGTH_LONG).show()
         } else {
             liveSpeechBase = input.trim()
             sendAfterVoice = false
@@ -209,20 +210,20 @@ fun AiChatScreen(
                     liveSpeech?.close()
                     liveSpeech = null
                     sendAfterVoice = false
-                    if (message != "Não foi detetada fala.") Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    if (message != "Não foi detetada fala.") Toast.makeText(context, tr(message), Toast.LENGTH_SHORT).show()
                 },
             )
             liveSpeech = session
-            runCatching { session.start("pt-PT") }.onFailure { error ->
+            runCatching { session.start(com.amatchstudio.code.i18n.AppLanguage.speechTag()) }.onFailure { error ->
                 session.close()
                 liveSpeech = null
-                Toast.makeText(context, "Não foi possível iniciar o ditado: ${error.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, tr("Não foi possível iniciar o ditado: ${error.message}"), Toast.LENGTH_LONG).show()
             }
         }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput()
-        else Toast.makeText(context, "É necessária permissão de microfone para ditar texto.", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(context, tr("É necessária permissão de microfone para ditar texto."), Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
@@ -310,7 +311,7 @@ fun AiChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = { showProviders = true }) { Text("Configurar provedor") }
+                        IdeButton(onClick = { showProviders = true }) { Text("Configurar provedor") }
                     }
                 } else if (state.messages.isEmpty()) {
                     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -362,7 +363,7 @@ fun AiChatScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (state.agentPlan.isEmpty()) "Estado do agente" else "Atividade do agente", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                             state.agentStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
-                            TextButton(onClick = { activityDetailsExpanded = !activityDetailsExpanded }) {
+                            IdeTextButton(onClick = { activityDetailsExpanded = !activityDetailsExpanded }) {
                                 Text(if (activityDetailsExpanded) "Ocultar" else "Detalhes")
                             }
                         }
@@ -870,7 +871,7 @@ private fun MessageBubble(
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
-                    context.startActivity(Intent.createChooser(send, "Partilhar resposta"))
+                    context.startActivity(Intent.createChooser(send, tr("Partilhar resposta")))
                 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.share, contentDescription = "Partilhar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
@@ -895,11 +896,11 @@ private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, streaming: Boo
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
                 Text(block.language.ifBlank { "código" } + " · ${lines.size} linhas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                if (lines.size > 14) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Recolher" else "Expandir") }
-                TextButton(onClick = onCopy) { Text("Copiar") }
+                if (lines.size > 14) IdeTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Recolher" else "Expandir") }
+                IdeTextButton(onClick = onCopy) { Text("Copiar") }
                 if (hasFile) {
-                    TextButton(onClick = { onInsert(block.code) }) { Text("Inserir") }
-                    TextButton(onClick = { onReplace(block.code) }) { Text("Substituir") }
+                    IdeTextButton(onClick = { onInsert(block.code) }) { Text("Inserir") }
+                    IdeTextButton(onClick = { onReplace(block.code) }) { Text("Substituir") }
                 }
             }
             SelectionContainer {
@@ -937,7 +938,7 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                     Spacer(Modifier.height(8.dp))
                     Text("OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { creating = true }) { Text("Adicionar provedor") }
+                    IdeButton(onClick = { creating = true }) { Text("Adicionar provedor") }
                 }
             } else {
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1034,7 +1035,7 @@ private fun ProviderEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 IdeTextField(value = model, onValueChange = { model = it }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = { onFetchModels(current()) }, enabled = !state.modelsLoading && baseUrl.isNotBlank()) {
+                IdeOutlinedButton(onClick = { onFetchModels(current()) }, enabled = !state.modelsLoading && baseUrl.isNotBlank()) {
                     Text(if (state.modelsLoading) "Buscando…" else "Buscar modelos / testar")
                 }
                 state.modelsError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

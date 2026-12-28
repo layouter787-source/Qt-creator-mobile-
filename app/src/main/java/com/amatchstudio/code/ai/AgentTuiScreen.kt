@@ -24,15 +24,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.amatchstudio.code.ide.IdeButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.amatchstudio.code.ide.IdeOutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
+import com.amatchstudio.code.ide.IdeTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +142,7 @@ fun AgentTuiScreen(
                         maxLines = 1,
                     )
                 }
-                OutlinedButton(
+                IdeOutlinedButton(
                     onClick = {
                         val current = nativeSession
                         if (!nativeFinished) {
@@ -173,7 +173,7 @@ fun AgentTuiScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 terminalQuickKeys.forEach { key ->
-                    OutlinedButton(
+                    IdeOutlinedButton(
                         onClick = { key.send(terminalController) },
                         enabled = nativeStatus.running,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 3.dp),
@@ -192,7 +192,7 @@ fun AgentTuiScreen(
                     modifier = Modifier.weight(1f),
                 )
                 if (!nativeStatus.running) {
-                    OutlinedButton(onClick = {
+                    IdeOutlinedButton(onClick = {
                         val current = nativeSession
                         if (!nativeFinished) {
                             nativeLaunch?.let {
@@ -239,9 +239,9 @@ fun AgentTuiScreen(
                 Text(workspace.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
+                IdeOutlinedButton(onClick = viewModel::refreshProviders) { Text("Verificar") }
                 Spacer(Modifier.width(5.dp))
-                OutlinedButton(
+                IdeOutlinedButton(
                     enabled = !state.running && (
                         if (state.autoMode) state.providers.any { it.readyToRun && it.authenticated == true }
                         else state.selectedExecutable?.readyToRun == true
@@ -253,7 +253,7 @@ fun AgentTuiScreen(
                             viewModel.createLoginLaunch(workspace)
                         } else {
                             viewModel.createInteractiveLaunch(workspace)
-                        } ?: return@OutlinedButton
+                        } ?: return@IdeOutlinedButton
                         nativeLaunch = launch
                         nativeFinished = false
                         nativeOpening = true
@@ -336,14 +336,14 @@ fun AgentTuiScreen(
                 selected?.executable?.let { Text(it.absolutePath, fontFamily = FontFamily.Monospace, fontSize = 9.sp) }
             }
         }
-        TextButton(
+        IdeTextButton(
             onClick = { showAgentSetupGuide = true },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Instalação e compatibilidade") }
 
         if (state.selectedAgentId == ExternalAgent.CLAUDE_CODE.id) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                OutlinedButton(
+                IdeOutlinedButton(
                     enabled = !state.claudeInstallInProgress,
                     onClick = viewModel::installClaudeCodeRuntime,
                     modifier = Modifier.fillMaxWidth(),
@@ -386,14 +386,14 @@ fun AgentTuiScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(
+            IdeTextButton(
                 onClick = viewModel::toggleNewTask,
                 enabled = !state.running,
             ) {
                 Text(if (state.startNewTask) "Cancelar" else "Nova tarefa")
             }
             Box {
-                TextButton(
+                IdeTextButton(
                     onClick = { historyExpanded = true },
                     enabled = !state.running && state.taskHistory.isNotEmpty(),
                 ) { Text("Histórico (" + state.taskHistory.size + ")") }
@@ -465,7 +465,7 @@ fun AgentTuiScreen(
             if (state.running) {
                 CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp)
                 Text(state.status, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = viewModel::stop) { Text("Parar") }
+                IdeOutlinedButton(onClick = viewModel::stop) { Text("Parar") }
             } else {
                 Text(state.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 state.lastExitCode?.let { Text("Exit " + it, fontFamily = FontFamily.Monospace, fontSize = 10.sp) }
@@ -486,7 +486,7 @@ fun AgentTuiScreen(
         } else {
             selected?.readyToRun == true && selected.authenticated == true
         }
-        Button(
+        IdeButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.running && state.input.isNotBlank() && agentReady,
             onClick = { viewModel.send(workspace) },
@@ -541,13 +541,13 @@ private fun AgentSetupGuideDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { uriHandler.openUri("https://developers.openai.com/codex/cli") }) {
+                IdeTextButton(onClick = { uriHandler.openUri("https://developers.openai.com/codex/cli") }) {
                     Text("Documentação oficial do Codex")
                 }
-                TextButton(onClick = { uriHandler.openUri("https://code.claude.com/docs/en/setup") }) {
+                IdeTextButton(onClick = { uriHandler.openUri("https://code.claude.com/docs/en/setup") }) {
                     Text("Documentação oficial do Claude Code")
                 }
-                TextButton(onClick = { uriHandler.openUri("https://antigravity.google/docs/getting-started/?tab=cli") }) {
+                IdeTextButton(onClick = { uriHandler.openUri("https://antigravity.google/docs/getting-started/?tab=cli") }) {
                     Text("Documentação oficial do Antigravity")
                 }
             }

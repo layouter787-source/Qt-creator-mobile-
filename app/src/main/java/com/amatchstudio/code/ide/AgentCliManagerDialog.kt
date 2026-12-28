@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,16 +18,13 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,7 +114,7 @@ internal fun AgentCliManagerDialog(
                         leadingIcon = { Icon(IdeIcons.search, null, Modifier.size(18.dp)) },
                         singleLine = true,
                     )
-                    OutlinedButton(onClick = { adding = true }, shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    IdeOutlinedButton(onClick = { adding = true }, contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(IdeIcons.add, null, Modifier.size(18.dp))
                         Text("Outro", Modifier.padding(start = 6.dp))
                     }
@@ -170,13 +168,13 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(row.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text(row.command, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    RawText(row.command, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 Text(row.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.note.isNotEmpty()) Text(row.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
-            if (installed) Button(onClick = { onRun(row.name, row.command) }, shape = RoundedCornerShape(IdeUiMetrics.Radius.control), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Abrir") }
-            else OutlinedButton(onClick = { onRun(row.name, row.installLine) }, shape = RoundedCornerShape(IdeUiMetrics.Radius.control), contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Instalar") }
+            if (installed) IdeButton(onClick = { onRun(row.name, row.command) }, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Abrir") }
+            else IdeOutlinedButton(onClick = { onRun(row.name, row.installLine) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Instalar") }
             Box {
                 Icon(IdeIcons.more, "Mais opções de ${row.name}", Modifier.clickable { menu = true }.padding(8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

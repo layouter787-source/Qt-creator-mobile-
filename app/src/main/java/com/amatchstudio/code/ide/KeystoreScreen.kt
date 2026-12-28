@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,14 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,8 +46,8 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { creating = true }, enabled = !state.busy) { Text("Criar keystore") }
-            OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Importar") }
+            IdeButton(onClick = { creating = true }, enabled = !state.busy) { Text("Criar keystore") }
+            IdeOutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Importar") }
         }
         if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (state.items.isEmpty()) {
@@ -61,13 +59,13 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = state.selectedId == entry.id, onClick = { viewModel.select(entry.id) })
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                            RawText(entry.name, style = MaterialTheme.typography.titleMedium)
                             Text("alias: ${entry.alias}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { viewModel.describe(entry) }) { Text("Detalhes") }
-                        TextButton(onClick = { toDelete = entry }) { Text("Excluir") }
+                        IdeTextButton(onClick = { viewModel.describe(entry) }) { Text("Detalhes") }
+                        IdeTextButton(onClick = { toDelete = entry }) { Text("Excluir") }
                     }
                 }
             }

@@ -1,5 +1,9 @@
 package com.amatchstudio.code
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.amatchstudio.code.i18n.tr
 import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
 import com.amatchstudio.code.ide.DialogDismissButton
@@ -17,7 +21,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +66,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val direction = if (com.amatchstudio.code.i18n.Languages.isRightToLeft(com.amatchstudio.code.i18n.AppLanguage.current)) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
             IdeTheme(appearance.accent, appearance.amoled, appearance.themeId) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     IdeApp(
@@ -89,7 +95,7 @@ class MainActivity : ComponentActivity() {
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, report)
                                     }
-                                    startActivity(Intent.createChooser(send, "Enviar relatório"))
+                                    startActivity(Intent.createChooser(send, tr("Enviar relatório")))
                                 }) { Text("Compartilhar") }
                             },
                             dismissButton = {
@@ -109,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.RawText
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -40,14 +41,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import com.amatchstudio.code.i18n.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.amatchstudio.code.i18n.Text
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -223,7 +222,7 @@ fun IdeHomeScreen(
                                         }
                                     }
                                     Column(Modifier.weight(1f)) {
-                                        Text(entry.name, color = HomePalette.Text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        RawText(entry.name, color = HomePalette.Text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             entry.languages.ifBlank { "Android" } + " · " + relativeTime(entry.modified),
                                             Modifier.padding(top = 1.dp), color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall,
@@ -553,7 +552,7 @@ private fun relativeTime(time: Long): String {
         minutes < 60 -> plural(minutes, "minuto", "minutos")
         minutes < 24 * 60 -> plural(minutes / 60, "hora", "horas")
         minutes < 30 * 24 * 60 -> plural(minutes / (24 * 60), "dia", "dias")
-        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale("pt", "PT")).format(java.util.Date(time))
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag(com.amatchstudio.code.i18n.AppLanguage.current)).format(java.util.Date(time))
     }
 }
 
@@ -716,13 +715,12 @@ private fun NewProjectFlow(
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
-        Button(
+        IdeButton(
             onClick = {
                 val result = onCreate(template.id, name.trim(), packageName.trim(), minSdk, targetSdk)
                 if (result != null) error = result
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(44.dp),
-            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
         ) {
             Text("Criar projeto", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }

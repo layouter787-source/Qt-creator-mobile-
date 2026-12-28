@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.tr
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,18 +23,18 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
                 }
                 if (confirmation == null) {
-                    Toast.makeText(context, "O Android não forneceu a confirmação da instalação.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, tr("O Android não forneceu a confirmação da instalação."), Toast.LENGTH_LONG).show()
                 } else {
                     confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(confirmation) }
                         .onFailure {
-                            Toast.makeText(context, "Não foi possível abrir a confirmação: ${it.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, tr("Não foi possível abrir a confirmação: ${it.message}"), Toast.LENGTH_LONG).show()
                         }
                 }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
-                Toast.makeText(context, "Aplicação instalada com sucesso.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, tr("Aplicação instalada com sucesso."), Toast.LENGTH_LONG).show()
             }
 
             else -> {
@@ -58,7 +59,7 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
                         append(detail)
                     }
                 }
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, tr(message), Toast.LENGTH_LONG).show()
             }
         }
     }
