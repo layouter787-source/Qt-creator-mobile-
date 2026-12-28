@@ -1,8 +1,6 @@
 package com.amatchstudio.code.ide
 
 import com.amatchstudio.code.i18n.LeftToRight
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +63,6 @@ internal fun TerminalPanel(
 ) {
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val workspaceKey = remember(projectRoot.absolutePath) {
         runCatching { projectRoot.canonicalPath }.getOrDefault(projectRoot.absolutePath)
     }
@@ -84,9 +81,9 @@ internal fun TerminalPanel(
     var actionsMenu by remember { mutableStateOf(false) }
     var ubuntuInstalled by remember { mutableStateOf(false) }
     var ubuntuDialog by remember { mutableStateOf(false) }
-    var ubuntuInstalling by remember { mutableStateOf(false) }
-    var ubuntuProgress by remember { mutableStateOf("") }
-    var ubuntuError by remember { mutableStateOf<String?>(null) }
+    val ubuntuInstalling = UbuntuSetup.running
+    val ubuntuProgress = UbuntuSetup.progress
+    val ubuntuError = UbuntuSetup.error
     var renameSessionId by remember { mutableStateOf<String?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var closeSessionId by remember { mutableStateOf<String?>(null) }
@@ -240,30 +237,14 @@ internal fun TerminalPanel(
         }
     }
 
-    fun installUbuntu() {
-        if (ubuntuInstalling) return
-        ubuntuInstalling = true
-        ubuntuError = null
-        ubuntuProgress = "A preparar o ambiente Ubuntu ARM64…"
-        scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    installer.install { progress ->
-                        mainHandler.post { ubuntuProgress = progress }
-                    }
-                }
-                ubuntuInstalled = true
-                ubuntuProgress = "Ubuntu " + result.ubuntuVersion + " preparado."
-                ubuntuDialog = false
-                createSession(TerminalProfileKind.UBUNTU_USERLAND)
-            } catch (error: Exception) {
-                ubuntuError = error.message ?: error.javaClass.simpleName
-                ubuntuProgress = ""
-            } finally {
-                ubuntuInstalling = false
-            }
+    LaunchedEffect(UbuntuSetup.finished) {
+        if (UbuntuSetup.takeFinished()) {
+            ubuntuInstalled = true
+            createSession(TerminalProfileKind.UBUNTU_USERLAND)
         }
     }
+    // Uma falha volta a abrir o diálogo, com o motivo e o botão para repetir.
+    LaunchedEffect(ubuntuError) { if (ubuntuError != null) ubuntuDialog = true }
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -495,7 +476,7 @@ internal fun TerminalPanel(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!ubuntuInstalling) {
-                        IdeTextButton(onClick = { ubuntuProgress = "" }) { Text("Ocultar") }
+                        IdeTextButton(onClick = { UbuntuSetup.progress = "" }) { Text("Ocultar") }
                     }
                 }
             }
@@ -713,7 +694,7 @@ internal fun TerminalPanel(
             },
             confirmButton = {
                 DialogConfirmButton(
-                    onClick = { installUbuntu() },
+                    onClick = { ubuntuDialog = false; UbuntuSetup.start(appContext) },
                     enabled = !ubuntuInstalling,
                 ) { Text(if (ubuntuInstalled) "Reparar" else "Instalar") }
             },
