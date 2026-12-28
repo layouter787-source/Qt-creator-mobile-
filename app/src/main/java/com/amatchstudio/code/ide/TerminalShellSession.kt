@@ -397,9 +397,10 @@ class TerminalShellSession private constructor(
 }
 
 object TerminalSessionRegistry {
-    const val MAX_SESSIONS_PER_WORKSPACE = 6
+    const val MAX_SESSIONS_PER_WORKSPACE = 12
 
     private val gate = Mutex()
+    @Volatile private var appContext: Context? = null
     private val flows = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<List<TerminalShellSession>>>()
 
     private fun key(workspace: File): String = workspace.canonicalFile.absolutePath
@@ -409,6 +410,11 @@ object TerminalSessionRegistry {
 
     fun observe(workspace: File): StateFlow<List<TerminalShellSession>> =
         flowFor(workspace).asStateFlow()
+
+    private fun sessionsChanged(context: Context? = null) {
+        context?.let { appContext = it.applicationContext }
+        appContext?.let { TerminalKeepAliveService.update(it, flows.values.sumOf { flow -> flow.value.size }) }
+    }
 
     suspend fun ensureDefault(
         context: Context,
@@ -425,6 +431,7 @@ object TerminalSessionRegistry {
                 title = if (profile == TerminalProfileKind.UBUNTU_USERLAND) "Ubuntu 1" else "Terminal 1",
             )
             flow.value = flow.value + session
+            sessionsChanged(context)
         }
     }
 
@@ -433,15 +440,17 @@ object TerminalSessionRegistry {
         workspace: File,
         onCommandSubmitted: () -> Unit = {},
         profile: TerminalProfileKind = TerminalProfileKind.ANDROID_SHELL,
+        title: String? = null,
     ): TerminalShellSession? = gate.withLock {
         val flow = flowFor(workspace)
         if (flow.value.size >= MAX_SESSIONS_PER_WORKSPACE) return@withLock null
         val session = TerminalShellSession.create(
             context, workspace, onCommandSubmitted,
             profile = profile,
-            title = "Terminal ${flow.value.size + 1}",
+            title = title ?: "Terminal ${flow.value.size + 1}",
         )
         flow.value = flow.value + session
+        sessionsChanged(context)
         session
     }
 
@@ -451,6 +460,7 @@ object TerminalSessionRegistry {
             val target = flow.value.firstOrNull { it.id == sessionId } ?: return
             flow.value = flow.value.filterNot { it.id == sessionId }
             withContext(Dispatchers.IO) { target.close() }
+            sessionsChanged()
         }
     }
 
@@ -460,6 +470,7 @@ object TerminalSessionRegistry {
             val old = flow.value
             flow.value = emptyList()
             withContext(Dispatchers.IO) { old.forEach(TerminalShellSession::close) }
+            sessionsChanged()
         }
     }
 }

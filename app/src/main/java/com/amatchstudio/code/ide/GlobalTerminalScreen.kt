@@ -2,23 +2,14 @@ package com.amatchstudio.code.ide
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.amatchstudio.code.ai.AgentTuiScreen
 import java.io.File
 
 /**
@@ -44,11 +35,11 @@ internal fun GlobalTerminalScreen(
                 .imePadding(),
         ) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                WorkspaceTerminalPanel(
+                TerminalPanel(
                     projectRoot = projectsRoot,
                     onClose = onProjects,
                     onOpenProject = onOpenProject,
-                    onWorkspaceChanged = onWorkspaceChanged,
+                    onCommandFinished = onWorkspaceChanged,
                 )
             }
 
@@ -62,35 +53,3 @@ internal fun GlobalTerminalScreen(
     }
 }
 
-
-/** Alterna entre o shell e os agentes externos no mesmo workspace. */
-@Composable
-internal fun WorkspaceTerminalPanel(
-    projectRoot: File,
-    onClose: () -> Unit,
-    onOpenProject: ((File) -> Unit)? = null,
-    onWorkspaceChanged: () -> Unit = {},
-) {
-    var agentMode by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TerminalCompactChip("Terminal", !agentMode, { agentMode = false })
-            TerminalCompactChip("Agentes", agentMode, { agentMode = true })
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (agentMode) {
-                AgentTuiScreen(workspace = projectRoot, onWorkspaceChanged = onWorkspaceChanged)
-            } else {
-                TerminalPanel(
-                    projectRoot = projectRoot,
-                    onClose = onClose,
-                    onOpenProject = onOpenProject,
-                    onCommandFinished = onWorkspaceChanged,
-                )
-            }
-        }
-    }
-}

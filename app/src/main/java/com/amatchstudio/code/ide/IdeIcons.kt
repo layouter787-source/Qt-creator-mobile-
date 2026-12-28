@@ -80,6 +80,8 @@ object IdeIcons {
         "M12 10.5A1.5 1.5 0 1 0 12 13.5A1.5 1.5 0 1 0 12 10.5Z",
         "M12 16.5A1.5 1.5 0 1 0 12 19.5A1.5 1.5 0 1 0 12 16.5Z",
     )
+    val caretUp = outline("caret-up", "M6.5 14.5L12 9L17.5 14.5")
+    val caretDown = outline("caret-down", "M6.5 9.5L12 15L17.5 9.5")
     val caretRight = outline("caret-right", "M9 5L16 12L9 19")
     val panelLeft = outline(
         "panel-left",

@@ -1,15 +1,28 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 
 /** Controlador partilhado pela barra de ferramentas, pesquisa e assistente de IA. */
 internal class EditorHandle {
-    var editor: NativeCodeEditorController? = null
+    var editor: EditorController? = null
     @Volatile var loadedPath: String? = null
     var loading: Boolean = false
 
@@ -40,8 +53,9 @@ internal class EditorHandle {
     fun selectAll() { editor?.selectAll() }
     fun goToLine(line: Int) { editor?.jumpToLine(line) }
     fun insertTab() { editor?.insertTab() }
-    fun completionSuggestions(): List<String> = editor?.completionSuggestions().orEmpty()
-    fun applyCompletion(value: String) { editor?.applyCompletion(value) }
+    fun moveCursor(command: EditorCommand, direction: Int) { editor?.moveCursor(command, direction) }
+    fun showSuggestions() { editor?.showSuggestions() }
+    fun findCurrentIndex(): Int = editor?.findCurrentIndex() ?: -1
 }
 
 /** Editor próprio do AMATCH STUDIO CODE, com motor de edição nativo e ferramentas do aplicativo. */
@@ -60,28 +74,50 @@ internal fun CodeEditorView(
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            NativeCodeEditorView(context, onChanged, onSave, onFind).also { view ->
-                handle.editor = view.controller
-                view.applySettings(settings)
-            }
-        },
-        update = { view -> view.setActions(onSave, onFind); view.applySettings(settings) },
-        onRelease = { view ->
-            view.dispose()
-            handle.editor = null
-            handle.loadedPath = null
-        },
-    )
+    val changed by rememberUpdatedState(onChanged)
+    val save by rememberUpdatedState(onSave)
+    val find by rememberUpdatedState(onFind)
+    var status by remember { mutableStateOf("") }
+    val theme = syntaxTheme(settings.syntaxThemeId)
+
+    Column(modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            factory = { context ->
+                EditorView(context).also { view ->
+                    val controller = EditorController(view)
+                    view.client = object : EditorViewClient {
+                        override fun onEdited() = changed()
+                        override fun onCursorMoved() { status = describe(controller) }
+                        override fun onSave() = save()
+                        override fun onFind() = find()
+                    }
+                    handle.editor = controller
+                }
+            },
+            update = { view -> view.applySettings(settings) },
+            onRelease = {
+                handle.editor?.dispose()
+                handle.editor = null
+                handle.loadedPath = null
+            },
+        )
+        Text(
+            status,
+            modifier = Modifier.fillMaxWidth().background(Color(theme.gutterBackground)).padding(horizontal = 12.dp, vertical = 3.dp),
+            color = Color(theme.muted),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
 
     LaunchedEffect(revision, file.absolutePath) {
         val editor = handle.editor ?: return@LaunchedEffect
         handle.loading = true
         handle.loadedPath = null
         try {
-            editor.load(file.name, text)
+            editor.load(file.absolutePath, text)
+            status = describe(editor)
             handle.loadedPath = file.absolutePath
         } catch (error: Throwable) {
             onError("Não foi possível abrir " + file.name + ": " + (error.message ?: error.javaClass.simpleName))
@@ -97,5 +133,15 @@ internal fun CodeEditorView(
             editor.jumpToLine(line)
             onJumped()
         }
+    }
+}
+
+private fun describe(editor: EditorController): String {
+    val state = editor.state
+    val selected = state.endOffset - state.startOffset
+    return buildString {
+        append("Ln ").append(state.cursor.line + 1).append(", Col ").append(state.cursor.col + 1)
+        if (selected > 0) append(" (").append(selected).append(" selecionados)")
+        append("  ·  ").append(editor.languageName).append("  ·  ").append(state.lines).append(" linhas")
     }
 }

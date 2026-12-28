@@ -17,7 +17,7 @@ internal object AgentCliSetupScriptBuilder {
         val quote = UbuntuRuntimeScripts::shellQuote
         val rows = agents.joinToString("\n") { "    ${quote("${it.id}|${it.name}|${it.commandName}")}" }
         val cases = agents.joinToString("\n") { agent ->
-            val runtime = if (agent.needsNode) "ensure_node" else "ensure_base"
+            val runtime = if (agent.needsNode) "ensure_node" else if (agent.needsUv) "ensure_uv" else "ensure_base"
             """
             |    ${agent.id})
             |      title ${quote(agent.name)}
@@ -55,19 +55,25 @@ internal object AgentCliSetupScriptBuilder {
         |  agent-setup list              agentes disponíveis
         |  agent-setup install <id>      instala (com tudo o que for preciso)
         |  agent-setup update <id>       atualiza
+        |  agent-setup add npm|pip <pacote> <comando>
+        |                                instala um agente que não está na lista
         |  agent-setup verify            mostra as versões instaladas
         |  agent-setup base | build | node
         |AMATCH_HELP
         |}
         |
         |apt_install() {
+        |  # Duas instalações ao mesmo tempo esperam uma pela outra em vez de falharem.
+        |  exec 9>/tmp/agent-setup-apt.lock
+        |  flock -w 900 9 || true
         |  dpkg --configure -a >/dev/null 2>&1 || true
         |  apt-get update -q || fail "Sem acesso aos repositórios Ubuntu. Verifica a ligação à Internet."
         |  apt-get install -y -q "@D@@" || fail "O apt não conseguiu instalar: @D@*"
+        |  exec 9>&-
         |}
         |
         |ensure_base() {
-        |  if command -v curl >/dev/null && command -v git >/dev/null && command -v rg >/dev/null &&
+        |  if command -v curl >/dev/null && command -v git >/dev/null && command -v rg >/dev/null && command -v bzip2 >/dev/null &&
         |     [ -s /etc/ssl/certs/ca-certificates.crt ]; then return 0; fi
         |  title "Ferramentas base"
         |  apt_install @BASE_PACKAGES@
@@ -105,13 +111,31 @@ internal object AgentCliSetupScriptBuilder {
         |  printf 'node %s · npm %s\n' "@D@(node --version)" "@D@(npm --version)"
         |}
         |
+        |# Os agentes em Python ficam cada um no seu ambiente, geridos pelo uv.
+        |ensure_uv() {
+        |  ensure_base
+        |  command -v uv >/dev/null 2>&1 && return 0
+        |  title "uv (Python)"
+        |  command -v pip3 >/dev/null 2>&1 || apt_install python3-pip
+        |  pip3 install --quiet --break-system-packages --root-user-action=ignore uv || fail "O uv não pôde ser instalado."
+        |  hash -r
+        |}
+        |
+        |# A cópia em paralelo falha de vez em quando dentro do proot: repete-se uma a uma.
+        |uv_tool() {
+        |  uv tool install --force --upgrade --link-mode=copy "@D@@" ||
+        |    UV_CONCURRENT_INSTALLS=1 uv tool install --force --upgrade --link-mode=copy "@D@@"
+        |}
+        |
         |npm_global() { npm install -g --no-fund --no-audit --loglevel=error "@D@@"; }
         |
         |check_version() {
         |  local version
         |  hash -r
+        |  export PATH="@D@HOME/.local/bin:@D@PATH"
         |  command -v "@D@2" >/dev/null 2>&1 || fail "@D@1: o instalador terminou mas '@D@2' não existe."
-        |  version=@D@("@D@2" --version 2>&1 | head -n 1) || fail "@D@1 não executa neste aparelho: @D@version"
+        |  version=@D@("@D@2" --version 2>&1) || fail "@D@1 não executa neste aparelho: @D@(printf '%s' "@D@version" | tail -n 3)"
+        |  version=@D@(printf '%s\n' "@D@version" | grep -vE '^Picked up |^Downloading |^[[:space:]]*@D@' | sed -n 1p)
         |  printf '\033[1;32m[OK]\033[0m %s — %s\nEscreve \033[1m%s\033[0m para começar.\n' "@D@1" "@D@version" "@D@2"
         |}
         |
@@ -120,6 +144,18 @@ internal object AgentCliSetupScriptBuilder {
         |@CASES@
         |    *) echo "Agente desconhecido. Usa: agent-setup list" >&2; exit 64 ;;
         |  esac
+        |}
+        |
+        |add_custom() {
+        |  local kind="@D@1" package="@D@2" command="@D@3"
+        |  [[ "@D@package" =~ ^@?[A-Za-z0-9][A-Za-z0-9._/@-]*@D@ ]] || fail "Nome de pacote inválido: @D@package"
+        |  [[ "@D@command" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*@D@ ]] || fail "Nome de comando inválido: @D@command"
+        |  case "@D@kind" in
+        |    npm) ensure_node; npm_global "@D@package" ;;
+        |    pip) ensure_uv; uv_tool "@D@package" ;;
+        |    *) usage >&2; exit 64 ;;
+        |  esac
+        |  check_version "@D@package" "@D@command"
         |}
         |
         |verify_all() {
@@ -150,6 +186,9 @@ internal object AgentCliSetupScriptBuilder {
         |  install|update)
         |    if [ "@D@#" -ne 2 ]; then usage >&2; exit 64; fi
         |    install_agent "@D@2" ;;
+        |  add)
+        |    if [ "@D@#" -ne 4 ]; then usage >&2; exit 64; fi
+        |    add_custom "@D@2" "@D@3" "@D@4" ;;
         |  verify) verify_all ;;
         |  help|-h|--help) usage ;;
         |  *) usage >&2; exit 64 ;;

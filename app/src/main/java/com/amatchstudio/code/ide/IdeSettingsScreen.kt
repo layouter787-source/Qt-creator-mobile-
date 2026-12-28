@@ -168,7 +168,7 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
     val context = LocalContext.current
     val previewSource = "fun greet(name: String) = \"Hello, \$name\" // TODO: customize"
     val previewCode = remember(context, settings.syntaxThemeId) {
-        nativeSyntaxHighlightedCode(context, "kotlin", previewSource, settings.syntaxThemeId)
+        highlightedCode("kotlin", previewSource, settings.syntaxThemeId)
     }
     val previewTheme = syntaxTheme(settings.syntaxThemeId)
     ScreenScaffold("Editor", onBack) {

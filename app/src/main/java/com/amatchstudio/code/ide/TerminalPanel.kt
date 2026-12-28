@@ -3,14 +3,12 @@ package com.amatchstudio.code.ide
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +51,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +93,7 @@ internal fun TerminalPanel(
     var renameValue by remember { mutableStateOf("") }
     var closeSessionId by remember { mutableStateOf<String?>(null) }
     var agentManagerOpen by remember { mutableStateOf(false) }
-    var pendingAgentInstall by remember { mutableStateOf<AgentCliDefinition?>(null) }
-    var pendingRuntimeAction by remember { mutableStateOf<TerminalRuntimeAction?>(null) }
+    var installedAgents by remember { mutableStateOf<Set<String>>(emptySet()) }
     val terminalImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     LaunchedEffect(workspaceKey) {
@@ -153,10 +148,14 @@ internal fun TerminalPanel(
     val projectManifestExists = remember(workspaceKey) {
         com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(File(workspaceKey)).isFile
     }
-    val visibleDirectory = activeStatus.workingDirectory?.takeIf { it.isNotBlank() } ?: workspaceKey
-    val ubuntuSessionReady = activeSession?.let {
-        it.profile == TerminalProfileKind.UBUNTU_USERLAND && activeStatus.running
-    } == true
+    LaunchedEffect(agentManagerOpen) {
+        if (agentManagerOpen) installedAgents = withContext(Dispatchers.IO) {
+            val custom = CustomAgents.decode(
+                appContext.getSharedPreferences("agent_cli", android.content.Context.MODE_PRIVATE).getString("custom", "").orEmpty(),
+            )
+            installer.installedCommands(AgentCliCatalog.agents.map { it.commandName } + custom.map { it.command })
+        }
+    }
 
     LaunchedEffect(activeSession?.id) {
         if (activeSession != null) {
@@ -165,7 +164,12 @@ internal fun TerminalPanel(
         }
     }
 
-    fun createSession(profile: TerminalProfileKind, useAsSplit: Boolean = false) {
+    fun createSession(
+        profile: TerminalProfileKind,
+        useAsSplit: Boolean = false,
+        title: String? = null,
+        command: String? = null,
+    ) {
         if (creatingSession || sessions.size >= TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE) return
         if (profile == TerminalProfileKind.UBUNTU_USERLAND && !ubuntuInstalled) {
             ubuntuDialog = true
@@ -181,8 +185,10 @@ internal fun TerminalPanel(
                         workspace = File(workspaceKey),
                         onCommandSubmitted = { latestWorkspaceChanged() },
                         profile = profile,
+                        title = title,
                     )
                 }
+                command?.let { session?.sendControlBytes("$it\r".toByteArray(Charsets.UTF_8)) }
                 if (session == null) {
                     startupError = "Limite de sessões atingido."
                 } else if (useAsSplit) {
@@ -196,6 +202,18 @@ internal fun TerminalPanel(
             } finally {
                 creatingSession = false
             }
+        }
+    }
+
+    /** Cada agente abre no seu separador; com o limite atingido usa-se o terminal atual. */
+    fun runInUbuntu(title: String, command: String) {
+        val current = activeSession?.takeIf { it.profile == TerminalProfileKind.UBUNTU_USERLAND && it.status.value.running }
+        val idle = current != null && current.status.value.shellIntegrationActive && !current.status.value.commandRunning
+        if (current != null && (idle || sessions.size >= TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE)) {
+            current.sendControlBytes("$command\r".toByteArray(Charsets.UTF_8))
+            current.rename(title)
+        } else {
+            createSession(TerminalProfileKind.UBUNTU_USERLAND, title = title, command = command)
         }
     }
 
@@ -258,46 +276,68 @@ internal fun TerminalPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
-                IdeIcons.terminal,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "TERMINAL",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        letterSpacing = 0.9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                Text(
-                    activeSession?.profile?.label ?: "A iniciar shell",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                sessions.forEach { session ->
+                    val selected = session.id == activeSession?.id || session.id == splitSession?.id
+                    Surface(
+                        modifier = Modifier.height(32.dp).clickable { activeSessionId = session.id },
+                        color = if (session.id == activeSession?.id) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 9.dp, end = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                Modifier.size(6.dp).background(
+                                    if (session.status.value.running) Color(0xFF64B887)
+                                    else MaterialTheme.colorScheme.outline,
+                                    CircleShape,
+                                ),
+                            )
+                            Text(
+                                session.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (session.id == activeSession?.id) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Box(
+                                modifier = Modifier.size(18.dp).clip(CircleShape).clickable {
+                                    if (session.status.value.running) closeSessionId = session.id
+                                    else closeSession(session.id)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    IdeIcons.close,
+                                    contentDescription = "Fechar " + session.title,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
             TerminalToolbarButton(
-                icon = IdeIcons.keyboard,
-                description = if (terminalImeVisible) "Teclado" else "Mostrar teclado",
-                enabled = activeSession != null,
-                onClick = {
-                    if (terminalImeVisible) activeController.hideKeyboard() else activeController.showKeyboard()
-                },
-            )
-            TerminalToolbarButton(
-                icon = IdeIcons.stop,
-                description = "Interromper processo",
-                enabled = activeStatus.running && activeSession != null,
-                onClick = { activeSession?.interrupt() },
-            )
-            TerminalToolbarButton(
-                icon = IdeIcons.delete,
-                description = "Limpar ecrã",
-                enabled = activeSession != null,
-                onClick = { activeSession?.engine?.clearHistory() },
+                icon = IdeIcons.aiAssistant,
+                description = "Agentes de IA",
+                onClick = { if (ubuntuInstalled) agentManagerOpen = true else ubuntuDialog = true },
             )
             Box {
                 TerminalToolbarButton(
@@ -375,10 +415,27 @@ internal fun TerminalPanel(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Gestor de agentes CLI") },
+                        text = { Text(if (terminalImeVisible) "Esconder teclado" else "Mostrar teclado") },
+                        enabled = activeSession != null,
                         onClick = {
                             actionsMenu = false
-                            agentManagerOpen = true
+                            if (terminalImeVisible) activeController.hideKeyboard() else activeController.showKeyboard()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Interromper · Ctrl+C") },
+                        enabled = activeStatus.running && activeSession != null,
+                        onClick = {
+                            actionsMenu = false
+                            activeSession?.interrupt()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Limpar ecrã") },
+                        enabled = activeSession != null,
+                        onClick = {
+                            actionsMenu = false
+                            activeSession?.engine?.clearHistory()
                         },
                     )
                     if (onOpenProject != null) {
@@ -420,76 +477,6 @@ internal fun TerminalPanel(
             }
             if (creatingSession || ubuntuInstalling) {
                 CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            sessions.forEach { session ->
-                val selected = session.id == activeSession?.id || session.id == splitSession?.id
-                Surface(
-                    modifier = Modifier.height(32.dp).clickable { activeSessionId = session.id },
-                    color = if (session.id == activeSession?.id) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                    shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 9.dp, end = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            Modifier.size(6.dp).background(
-                                if (session.status.value.running) Color(0xFF64B887)
-                                else MaterialTheme.colorScheme.outline,
-                                CircleShape,
-                            ),
-                        )
-                        Text(
-                            session.title,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (session.id == activeSession?.id) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        Text(
-                            if (session.profile == TerminalProfileKind.UBUNTU_USERLAND) "UBU" else "SH",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Box(
-                            modifier = Modifier.size(18.dp).clip(CircleShape).clickable {
-                                if (session.status.value.running) closeSessionId = session.id
-                                else closeSession(session.id)
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                IdeIcons.close,
-                                contentDescription = "Fechar " + session.title,
-                                modifier = Modifier.size(11.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            if (sessions.isEmpty() || sessions.size < TerminalSessionRegistry.MAX_SESSIONS_PER_WORKSPACE) {
-                TextButton(
-                    onClick = { newSessionMenu = true },
-                    enabled = !creatingSession,
-                ) { Text("+", style = MaterialTheme.typography.titleMedium) }
             }
         }
 
@@ -603,6 +590,7 @@ internal fun TerminalPanel(
                     ) {
                         Text(if (ubuntuInstalled) "Iniciar Ubuntu" else "Instalar Ubuntu 24.04")
                     }
+                    if (ubuntuInstalled) TextButton(onClick = { agentManagerOpen = true }) { Text("Abrir um agente de IA") }
                     TextButton(
                         onClick = { createSession(TerminalProfileKind.ANDROID_SHELL) },
                         enabled = !creatingSession &&
@@ -640,43 +628,11 @@ internal fun TerminalPanel(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TerminalSessionBadge(
-                    label = if (activeStatus.running) "RUNNING" else "EXIT " + (activeStatus.exitCode ?: "—"),
-                    color = when {
-                        activeStatus.error != null -> MaterialTheme.colorScheme.error
-                        activeStatus.running -> Color(0xFF64B887)
-                        activeStatus.exitCode == 0 -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                Text(
-                    if (activeStatus.shellIntegrationActive) "SHELL INTEGRATION" else "PTY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (activeStatus.commandRunning) {
-                    Text("COMANDO EM EXECUÇÃO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                } else if (activeStatus.lastCommandExitCode != null) {
-                    Text(
-                        "último: " + activeStatus.lastCommandExitCode,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (activeStatus.lastCommandExitCode == 0) Color(0xFF64B887) else MaterialTheme.colorScheme.error,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    visibleDirectory,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-            }
+            if (!activeStatus.running) Text(
+                "O processo terminou" + (activeStatus.exitCode?.let { " com o código $it" } ?: "") + ".",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 
@@ -729,99 +685,12 @@ internal fun TerminalPanel(
 
     if (agentManagerOpen) {
         AgentCliManagerDialog(
-            ubuntuSessionActive = ubuntuSessionReady,
+            installed = installedAgents,
+            onRun = { title, command ->
+                agentManagerOpen = false
+                runInUbuntu(title, command)
+            },
             onDismiss = { agentManagerOpen = false },
-            onPrepareBaseTools = { pendingRuntimeAction = it },
-            onPrepareNode = { pendingRuntimeAction = it },
-            onVerifyAgents = {
-                activeSession?.takeIf {
-                    it.profile == TerminalProfileKind.UBUNTU_USERLAND && it.status.value.running
-                }?.let { session ->
-                    session.sendControlBytes("agent-setup verify\r".toByteArray(Charsets.UTF_8))
-                    agentManagerOpen = false
-                }
-            },
-            onInstallAgent = { pendingAgentInstall = it },
-        )
-    }
-
-    pendingAgentInstall?.let { agent ->
-        AlertDialog(
-            onDismissRequest = { pendingAgentInstall = null },
-            title = { Text("Instalar ou atualizar ${agent.name}?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "O comando será executado dentro da sessão Ubuntu ativa. A aplicação não instala o agente fora desse ambiente.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        "agent-setup install ${agent.id}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    )
-                    Text(
-                        agent.runtimeRequirement,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val session = activeSession
-                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
-                            val command = "agent-setup install ${agent.id}\r"
-                            session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
-                            pendingAgentInstall = null
-                            agentManagerOpen = false
-                        } else {
-                            startupError = "Seleciona primeiro uma sessão Ubuntu."
-                            pendingAgentInstall = null
-                        }
-                    },
-                    enabled = ubuntuSessionReady,
-                ) { Text("Executar no Ubuntu") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingAgentInstall = null }) { Text("Cancelar") }
-            },
-        )
-    }
-
-    pendingRuntimeAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { pendingRuntimeAction = null },
-            title = { Text(action.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(action.description, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        action.command,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val session = activeSession
-                        if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
-                            val command = "${action.command}\r"
-                            session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
-                            pendingRuntimeAction = null
-                            agentManagerOpen = false
-                        } else {
-                            startupError = "Seleciona primeiro uma sessão Ubuntu."
-                            pendingRuntimeAction = null
-                        }
-                    },
-                    enabled = activeSession?.profile == TerminalProfileKind.UBUNTU_USERLAND,
-                ) { Text("Executar no Ubuntu") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRuntimeAction = null }) { Text("Cancelar") }
-            },
         )
     }
 
@@ -940,19 +809,5 @@ private fun TerminalToolbarButton(
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
         )
-    }
-}
-
-@Composable
-private fun TerminalSessionBadge(label: String, color: Color) {
-    Surface(color = color.copy(alpha = 0.12f), shape = CircleShape) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(Modifier.size(6.dp).background(color, CircleShape))
-            Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -51,34 +52,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.amatchstudio.code.R
 import com.amatchstudio.code.projectmodel.ProjectTemplate
 import com.amatchstudio.code.projectmodel.ProjectTemplates
 import java.text.DateFormat
 import java.util.Date
 
+/** Cores do ecrã inicial, tiradas do tema escolhido. */
 private object HomePalette {
-    // AMATCH STUDIO CODE keeps its own dark navy surfaces and teal accent.
-    val Background = Color(0xFF161719)
-    val Surface = Color(0xFF232428)
-    val SurfaceRaised = Color(0xFF2B2C31)
-    val Text = Color(0xFFE9E9EC)
-    val Muted = Color(0xFFA0A1AA)
-    val Mint = Color(0xFFCDF14A)
-    val MintDark = Color(0xFF394A0C)
-    val Green = Color(0xFF34D058)
-    val Purple = Color(0xFF2B2C31)
+    val Background @Composable get() = MaterialTheme.colorScheme.background
+    val Surface @Composable get() = MaterialTheme.colorScheme.surface
+    val SurfaceRaised @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+    val Text @Composable get() = MaterialTheme.colorScheme.onSurface
+    val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val Mint @Composable get() = MaterialTheme.colorScheme.primary
+    val MintDark @Composable get() = MaterialTheme.colorScheme.primaryContainer
+    val Green = IdeColors.Success
+    val Purple @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 }
 
 @Composable
@@ -96,7 +99,6 @@ fun IdeHomeScreen(
     var creating by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(null) }
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
-    var moreMenu by remember { mutableStateOf(false) }
     var projectQuery by remember { mutableStateOf("") }
     var sortByName by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -128,7 +130,6 @@ fun IdeHomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val wideLayout = maxWidth >= IdeUiMetrics.Layout.wideHomeBreakpoint && !creating
-            val wideProjectMetadata = maxWidth >= 760.dp
             Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (wideLayout) {
                     HomeWideSidebar(onProjects = onRefresh, onTerminal = onTerminal, onSettings = onSettings)
@@ -151,126 +152,61 @@ fun IdeHomeScreen(
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        start = IdeUiMetrics.Spacing.x4,
-                        end = IdeUiMetrics.Spacing.x2,
-                        top = IdeUiMetrics.Spacing.x3,
-                        bottom = IdeUiMetrics.Spacing.x2,
-                    ),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Projects",
-                        modifier = Modifier.weight(1f),
-                        color = HomePalette.Text,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    HomeIconButton(IdeIcons.terminal, "Terminal", onTerminal)
-                    HomeIconButton(IdeIcons.settings, "Configurações", onSettings)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (!wideLayout) AppMark(40.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (wideLayout) "Projetos" else "AMATCH Studio Code", color = HomePalette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            when (state.projects.size) { 0 -> "Sem projetos"; 1 -> "1 projeto"; else -> "${state.projects.size} projetos" },
+                            color = HomePalette.Muted, fontSize = 12.5.sp,
+                        )
+                    }
                     Button(
                         onClick = { creating = true; selectedTemplate = null },
-                        modifier = Modifier.size(IdeUiMetrics.Layout.homeCreateButton),
-                        shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = HomePalette.Mint,
-                            contentColor = Color(0xFF052B2B),
-                        ),
-                        contentPadding = PaddingValues(0.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
                     ) {
-                        Icon(IdeIcons.add, contentDescription = "New project", modifier = Modifier.size(IdeUiMetrics.Icon.standard))
-
-                    }
-                    Box {
-                        Surface(
-                            modifier = Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable { moreMenu = true },
-                            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
-                            color = HomePalette.Purple,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(IdeIcons.more, contentDescription = "Mais opções", tint = HomePalette.Text, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
-                            }
-                        }
-                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Refresh projects") },
-                                leadingIcon = { Icon(IdeIcons.refresh, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
-                                onClick = { moreMenu = false; onRefresh() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Terminal") },
-                                leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
-                                onClick = { moreMenu = false; onTerminal() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                leadingIcon = { Icon(IdeIcons.settings, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
-                                onClick = { moreMenu = false; onSettings() },
-                            )
-                        }
+                        Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Novo", Modifier.padding(start = 6.dp), fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedTextField(
                         value = projectQuery,
                         onValueChange = { projectQuery = it },
-                        modifier = Modifier.weight(1f).height(IdeUiMetrics.Layout.homeSearchField),
+                        modifier = Modifier.weight(1f),
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall,
-                        placeholder = { Text("Search projects", style = MaterialTheme.typography.bodySmall) },
-                        leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        shape = RoundedCornerShape(12.dp),
+                        placeholder = { Text("Procurar projeto") },
+                        leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
                     Box {
-                        TextButton(
-                            onClick = { sortMenu = true },
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                        ) {
-                            Text(if (sortByName) "Name" else "Recent", color = HomePalette.Muted, style = MaterialTheme.typography.labelMedium)
-                            Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(13.dp).rotate(90f), tint = HomePalette.Muted)
+                        TextButton(onClick = { sortMenu = true }) {
+                            Text(if (sortByName) "Nome" else "Recentes", color = HomePalette.Muted, style = MaterialTheme.typography.labelMedium)
+                            Icon(IdeIcons.caretDown, contentDescription = null, modifier = Modifier.size(15.dp), tint = HomePalette.Muted)
                         }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            DropdownMenuItem(text = { Text("Recently modified") }, onClick = { sortByName = false; sortMenu = false })
-                            DropdownMenuItem(text = { Text("Name") }, onClick = { sortByName = true; sortMenu = false })
+                            DropdownMenuItem(text = { Text("Recentes primeiro") }, onClick = { sortByName = false; sortMenu = false })
+                            DropdownMenuItem(text = { Text("Por nome") }, onClick = { sortByName = true; sortMenu = false })
+                            DropdownMenuItem(text = { Text("Atualizar lista") }, onClick = { sortMenu = false; onRefresh() })
                         }
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
-                        Text(
-                            "Projects  ${visibleProjects.size}",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            color = HomePalette.Mint,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onRefresh) { Text("Refresh", color = HomePalette.Muted) }
                 }
 
                 if (visibleProjects.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (state.projects.isEmpty()) "No projects yet" else "No matching projects", color = HomePalette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (state.projects.isEmpty()) "Cria o teu primeiro projeto" else "Nenhum projeto encontrado", color = HomePalette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                if (state.projects.isEmpty()) "Create a project from one of the available C, C++, Java and Kotlin templates." else "Try another project name or path.",
+                                if (state.projects.isEmpty()) "Há modelos em Kotlin, Java, C e C++, prontos a compilar no telemóvel." else "Experimenta outro nome.",
                                 color = HomePalette.Muted,
                                 fontSize = 14.sp,
                             )
@@ -284,77 +220,35 @@ fun IdeHomeScreen(
                     ) {
                         items(visibleProjects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
-                            if (wideLayout) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = HomePalette.Surface,
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
+                                shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
+                                colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                    modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeProjectRow).padding(start = 10.dp, end = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.small), color = Color(0xFF0A211F)) {
-                                            Box(Modifier.size(IdeUiMetrics.Layout.settingsIconTile), contentAlignment = Alignment.Center) {
-                                                ProjectLauncherIcon(entry.launcherIcon)
-                                            }
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            Text(entry.name, color = HomePalette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(entry.dir.absolutePath, color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        if (wideProjectMetadata) {
-                                            Text(entry.languages.ifBlank { "Android" }, color = HomePalette.Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.width(92.dp), overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                DateFormat.getDateInstance(DateFormat.SHORT).format(Date(entry.modified)),
-                                                color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 10.sp, maxLines = 1,
-                                                modifier = Modifier.width(72.dp), textAlign = TextAlign.End,
-                                            )
-                                        }
-                                        Box {
-                                            Box(Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable { menu = true }, contentAlignment = Alignment.Center) {
-                                                Icon(IdeIcons.more, contentDescription = "Opções do projeto", tint = HomePalette.Muted, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
-                                            }
-                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                                DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
-                                                DropdownMenuItem(text = { Text("Change app icon") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
-                                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
-                                            }
+                                    Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
+                                        Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
+                                            ProjectLauncherIcon(entry.launcherIcon)
                                         }
                                     }
-                                }
-                            } else {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
-                                    shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
-                                    colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF0A211F)) {
-                                            Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
-                                                ProjectLauncherIcon(entry.launcherIcon)
-                                            }
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                            Text("Android  ·  ${entry.languages.ifBlank { "Project" }}", color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1)
-                                            Text(
-                                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
-                                                color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 11.sp,
-                                            )
-                                        }
-                                        Box {
-                                            HomeIconButton(IdeIcons.more, "Opções do projeto") { menu = true }
-                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                                DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
-                                                DropdownMenuItem(text = { Text("Change app icon") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
-                                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
-                                            }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(entry.languages.ifBlank { "Android" }, color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1)
+                                        Text(
+                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
+                                            color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 11.sp,
+                                        )
+                                    }
+                                    Box {
+                                        HomeIconButton(IdeIcons.more, "Opções do projeto") { menu = true }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            DropdownMenuItem(text = { Text("Abrir") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
+                                            DropdownMenuItem(text = { Text("Mudar ícone da app") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
+                                            DropdownMenuItem(text = { Text("Apagar") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
                                         }
                                     }
                                 }
@@ -381,10 +275,10 @@ fun IdeHomeScreen(
     pendingDelete?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete project?") },
-            text = { Text("\"${entry.name}\" and all its files will be deleted. This cannot be undone.") },
-            confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            title = { Text("Apagar projeto?") },
+            text = { Text("“${entry.name}” e todos os seus ficheiros serão apagados. Não é possível desfazer.") },
+            confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Apagar") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
         )
     }
 }
@@ -404,9 +298,20 @@ internal fun HomePrimaryNavigation(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HomeNavItem("Projects", IdeIcons.folder, selected == "projects", onProjects, Modifier.weight(1f))
+        HomeNavItem("Projetos", IdeIcons.folder, selected == "projects", onProjects, Modifier.weight(1f))
         HomeNavItem("Terminal", IdeIcons.terminal, selected == "terminal", onTerminal, Modifier.weight(1f))
-        HomeNavItem("Settings", IdeIcons.settings, selected == "settings", onSettings, Modifier.weight(1f))
+        HomeNavItem("Definições", IdeIcons.settings, selected == "settings", onSettings, Modifier.weight(1f))
+    }
+}
+
+/** Símbolo da app, desenhado a partir do mesmo vetor do ícone. */
+@Composable
+internal fun AppMark(size: Dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(Color(0xFF15171C)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_amatch_foreground), contentDescription = null, modifier = Modifier.requiredSize(size * 1.45f))
     }
 }
 
@@ -448,16 +353,17 @@ private fun HomeWideSidebar(
                 .padding(horizontal = 12.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                "AMATCH STUDIO CODE",
-                color = HomePalette.Text,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 16.dp),
-            )
-            HomeSidebarItem("Projects", IdeIcons.folder, selected = true, onClick = onProjects)
+            Row(
+                Modifier.padding(start = 8.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppMark(34.dp)
+                Text("AMATCH Studio Code", color = HomePalette.Text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            HomeSidebarItem("Projetos", IdeIcons.folder, selected = true, onClick = onProjects)
             HomeSidebarItem("Terminal", IdeIcons.terminal, selected = false, onClick = onTerminal)
-            HomeSidebarItem("Settings", IdeIcons.settings, selected = false, onClick = onSettings)
+            HomeSidebarItem("Definições", IdeIcons.settings, selected = false, onClick = onSettings)
         }
         Box(
             modifier = Modifier.width(1.dp).fillMaxHeight()
@@ -571,12 +477,12 @@ private fun NewProjectTemplatePicker(
     onSelect: (ProjectTemplate) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("All") }
-    val categories = listOf("All", "C/C++", "Android mixed", "Java", "Kotlin")
+    var category by remember { mutableStateOf("Todos") }
+    val categories = listOf("Todos", "C/C++", "Várias linguagens", "Java", "Kotlin")
     fun matchesCategory(template: ProjectTemplate, selected: String): Boolean = when (selected) {
-        "All" -> true
+        "Todos" -> true
         "C/C++" -> template.languages.any { it.equals("C", true) || it.equals("C++", true) }
-        "Android mixed" -> template.languages.size > 1
+        "Várias linguagens" -> template.languages.size > 1
         else -> template.languages.any { it.equals(selected, ignoreCase = true) }
     }
     val filtered = templates.filter { template ->
@@ -593,8 +499,8 @@ private fun NewProjectTemplatePicker(
         ) {
             HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
-                Text("New Project", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                Text("Choose a starting point.", color = HomePalette.Muted, fontSize = 14.sp)
+                Text("Novo projeto", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                Text("Escolhe por onde começar.", color = HomePalette.Muted, fontSize = 14.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -603,7 +509,7 @@ private fun NewProjectTemplatePicker(
             onValueChange = { query = it },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeSearchField),
-            placeholder = { Text("Search templates") },
+            placeholder = { Text("Procurar modelo") },
             leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard)) },
         )
         Row(
@@ -668,6 +574,8 @@ private fun androidReleaseLabel(api: Int): String = when (api) {
     32 -> "Android 12L"
     33 -> "Android 13"
     34 -> "Android 14"
+    35 -> "Android 15"
+    36 -> "Android 16"
     else -> "Android API $api"
 }
 
@@ -709,7 +617,7 @@ private fun NewProjectFlow(
                     if (!packageEdited) packageName = suggestPackage(it)
                     error = null
                 },
-                label = { Text("Project name") },
+                label = { Text("Nome do projeto") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
@@ -717,12 +625,12 @@ private fun NewProjectFlow(
             OutlinedTextField(
                 value = packageName,
                 onValueChange = { packageName = it; packageEdited = true; error = null },
-                label = { Text("Package name") },
+                label = { Text("Nome do pacote") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Text("Languages", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Text("Linguagens", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 template.languages.forEach { language ->
                     Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
@@ -731,7 +639,7 @@ private fun NewProjectFlow(
                 }
             }
 
-            Text("Minimum SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Text("SDK mínimo", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Box {
                 Surface(
                     modifier = Modifier.clickable { sdkMenuExpanded = true },
@@ -759,12 +667,12 @@ private fun NewProjectFlow(
                 }
             }
             Text(
-                "Oldest Android API allowed to install this app.",
+                "A versão de Android mais antiga onde a app pode ser instalada.",
                 color = HomePalette.Muted,
                 fontSize = 12.sp,
             )
 
-            Text("Target SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Text("SDK alvo", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Box {
                 Surface(
                     modifier = Modifier.clickable { targetSdkMenuExpanded = true },
@@ -794,24 +702,24 @@ private fun NewProjectFlow(
                 }
             }
             Text(
-                "Android behavior compatibility level. The current build engine only contains Android platform API ${com.amatchstudio.code.projectmodel.AndroidSdkLevels.COMPILE_SDK}.",
+                "A versão de Android a cujo comportamento a app se adapta.",
                 color = HomePalette.Muted,
                 fontSize = 12.sp,
             )
 
-            Text("Compile SDK", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
+            Text("SDK de compilação", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Surface(
                 shape = RoundedCornerShape(50),
                 color = HomePalette.SurfaceRaised,
             ) {
                 Text(
-                    "API ${com.amatchstudio.code.projectmodel.AndroidSdkLevels.COMPILE_SDK} · fixed by installed android.jar",
+                    "API ${com.amatchstudio.code.projectmodel.AndroidSdkLevels.COMPILE_SDK} · incluído na app",
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     color = HomePalette.Text,
                 )
             }
             if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) {
-                Text("Native project files include CMakeLists.txt, src/native/ and src/native/include/.", color = HomePalette.Muted, fontSize = 12.sp)
+                Text("O código nativo fica em src/native/ e compila com o CMakeLists.txt.", color = HomePalette.Muted, fontSize = 12.sp)
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
@@ -822,12 +730,8 @@ private fun NewProjectFlow(
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(44.dp),
             shape = RoundedCornerShape(16.dp),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                containerColor = HomePalette.Mint,
-                contentColor = Color(0xFF052B2B),
-            ),
         ) {
-            Text("Create project", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Criar projeto", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

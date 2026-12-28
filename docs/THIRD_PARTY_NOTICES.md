@@ -2,7 +2,6 @@
 
 ## Gramáticas e temas do editor
 
-Os arquivos JSON em `app/src/main/assets/grammars` e `app/src/main/assets/themes` são regras autorais deste projeto para o subconjunto documentado do motor. Não foram importados de extensões TextMate nem incluem código de Oniguruma ou de outra biblioteca de editor. Os nomes dos temas identificam paletas aproximadas e não afirmam equivalência oficial pixel a pixel.
 
 ## Distribuição do compilador Kotlin CLI
 

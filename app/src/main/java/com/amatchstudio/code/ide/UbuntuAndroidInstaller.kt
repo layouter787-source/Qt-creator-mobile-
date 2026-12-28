@@ -48,6 +48,14 @@ class UbuntuAndroidInstaller(private val context: Context) {
     /** O rootfs e o proot estão utilizáveis. Os scripts são regenerados por [prepareForLaunch]. */
     fun isInstalled(): Boolean = isRootfsUsable(rootfs) && prootBinary.canExecute()
 
+    /** Dos comandos indicados, os que existem no Ubuntu. Os links apontam para caminhos de dentro do rootfs e não se seguem. */
+    internal fun installedCommands(commands: Collection<String>): Set<String> {
+        val folders = listOf("usr/local/bin", "root/.local/bin", "root/.opencode/bin", "root/.npm-global/bin", "usr/bin").map { File(rootfs, it) }
+        return commands.filterTo(HashSet()) { command ->
+            folders.any { Files.exists(File(it, command).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }
+        }
+    }
+
     private val prootBinary get() = File(termuxRoot, "usr/bin/proot")
 
     // bin é um link para usr/bin dentro do rootfs, por isso usa-se o caminho real.

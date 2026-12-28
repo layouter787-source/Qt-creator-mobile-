@@ -32,6 +32,11 @@
             android:name=".ide.ApkInstallStatusReceiver"
             android:exported="false" />
         <service
+            android:name=".ide.TerminalKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".toolchain.ToolchainDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

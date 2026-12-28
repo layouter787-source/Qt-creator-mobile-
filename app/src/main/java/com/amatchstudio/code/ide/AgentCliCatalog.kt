@@ -1,10 +1,10 @@
 package com.amatchstudio.code.ide
 
 /**
- * Extensible catalogue of upstream coding-agent CLIs.
+ * Agentes CLI que a aplicação sabe instalar, sempre a partir do canal do próprio fornecedor.
  *
- * Installer commands are the current Linux commands documented by each upstream project.
- * They execute only after a user presses the install/update action in the Ubuntu PTY.
+ * Nada é instalado sem o utilizador carregar no botão. Outros agentes juntam-se com
+ * `agent-setup add` ou pelo botão "Adicionar agente" (ver [CustomAgents]).
  */
 internal data class AgentCliDefinition(
     val id: String,
@@ -19,6 +19,8 @@ internal data class AgentCliDefinition(
 ) {
     /** Pacote npm: o `agent-setup` instala o Node.js antes. */
     val needsNode: Boolean get() = installCommand.startsWith("npm_global ")
+    /** Pacote do PyPI: o `agent-setup` instala o uv antes. */
+    val needsUv: Boolean get() = installCommand.startsWith("uv_tool ")
 }
 
 internal data class TerminalRuntimeAction(
@@ -30,7 +32,7 @@ internal data class TerminalRuntimeAction(
 
 internal object AgentCliCatalog {
     const val BASE_PACKAGES =
-        "ca-certificates curl wget git ripgrep less nano unzip zip xz-utils file procps openssh-client python3"
+        "ca-certificates curl wget git ripgrep less nano unzip zip xz-utils bzip2 file procps openssh-client python3"
     const val BUILD_PACKAGES = "python3-venv python3-pip pipx build-essential pkg-config libssl-dev"
 
     val baseTools = TerminalRuntimeAction(
@@ -54,150 +56,58 @@ internal object AgentCliCatalog {
         command = "agent-setup node",
     )
 
+    private fun npm(id: String, name: String, command: String, pkg: String, description: String, url: String) = AgentCliDefinition(
+        id, name, command, description, "npm_global $pkg@latest", "$command --version",
+        "Pacote npm $pkg. O Node.js 22 é instalado automaticamente.", "", url,
+    )
+
+    private fun python(id: String, name: String, command: String, pkg: String, description: String, url: String) = AgentCliDefinition(
+        id, name, command, description, "uv_tool $pkg", "$command --version",
+        "Pacote $pkg do PyPI, num ambiente Python próprio.", "", url,
+    )
+
+    private fun installer(id: String, name: String, command: String, install: String, description: String, url: String, note: String = "") =
+        AgentCliDefinition(id, name, command, description, install, "$command --version", "Instalador do fornecedor.", note, url)
+
     val agents: List<AgentCliDefinition> = listOf(
-        AgentCliDefinition(
-            id = "claude-code",
-            name = "Claude Code",
-            commandName = "claude",
-            description = "Agente de programação Anthropic para trabalhar em projetos diretamente no terminal.",
-            installCommand = "npm_global @anthropic-ai/claude-code@latest",
-            verifyCommand = "claude --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "ARM64 Linux é suportado pelo fornecedor; autenticação e disponibilidade dependem da região/conta.",
-            documentationUrl = "https://code.claude.com/docs/en/setup",
-        ),
-        AgentCliDefinition(
-            id = "codex",
-            name = "OpenAI Codex CLI",
-            commandName = "codex",
-            description = "Agente de programação OpenAI com TUI, edição de repositórios e execução de tarefas.",
-            installCommand = "npm_global @openai/codex@latest",
-            verifyCommand = "codex --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "O projeto publica binário Linux ARM64. A execução no PRoot Android ainda deve ser validada no aparelho.",
-            documentationUrl = "https://github.com/openai/codex",
-        ),
-        AgentCliDefinition(
-            id = "opencode",
-            name = "OpenCode",
-            commandName = "opencode",
-            description = "Agente open source com TUI e suporte a vários fornecedores e modelos.",
-            installCommand = "npm_global opencode-ai@latest",
-            verifyCommand = "opencode --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "O fornecedor publica também pacotes Linux ARM64. A compatibilidade de cada integração/provedor é independente.",
-            documentationUrl = "https://opencode.ai/",
-        ),
-        AgentCliDefinition(
-            id = "qwen-code",
-            name = "Qwen Code",
-            commandName = "qwen",
-            description = "Agente de código Qwen com modo interativo e autenticação por conta ou token/API.",
-            installCommand = "npm_global @qwen-code/qwen-code@latest",
-            verifyCommand = "qwen --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "O instalador escolhe o pacote disponível e pode recorrer ao npm. Validar o resultado com qwen --version.",
-            documentationUrl = "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
-        ),
-        AgentCliDefinition(
-            id = "muse-code",
-            name = "Meta Muse Code",
-            commandName = "muse",
-            description = "Agente Meta para terminal e CI, com execução interativa e modo headless.",
-            installCommand = "curl -fsSL https://dev.meta.ai/install.sh | bash",
-            verifyCommand = "muse --version",
-            runtimeRequirement = "Instalador nativo Linux; autenticação por sessão ou META_API_KEY.",
-            architectureNote = "A documentação declara Linux, mas não especifica claramente ARM64 para todos os releases. O teste de versão no PRoot é obrigatório.",
-            documentationUrl = "https://dev.meta.ai/docs/muse-code",
-        ),
-        AgentCliDefinition(
-            id = "antigravity",
-            name = "Google Antigravity CLI",
-            commandName = "agy",
-            description = "CLI oficial Antigravity para iniciar e controlar sessões de agentes.",
-            installCommand = "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-            verifyCommand = "agy --version",
-            runtimeRequirement = "Instalador oficial para Linux; a configuração inicial pode exigir autenticação Google.",
-            architectureNote = "A documentação apresenta instalador Linux, mas não publica garantia explícita para todas as variantes ARM64/Android. Validar no dispositivo.",
-            documentationUrl = "https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli",
-        ),
-        AgentCliDefinition(
-            id = "gemini-cli",
-            name = "Gemini CLI (legacy transition)",
-            commandName = "gemini",
-            description = "Agente de programação e assistência Gemini executado no terminal.",
-            installCommand = "npm_global @google/gemini-cli@latest",
-            verifyCommand = "gemini --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "A documentação atual indica migração do Gemini CLI para Antigravity. Mantido apenas para contas/instalações de transição; preferir agy em novas configurações.",
-            documentationUrl = "https://geminicli.com/docs/get-started/installation/",
-        ),
-        AgentCliDefinition(
-            id = "kiro",
-            name = "Kiro CLI",
-            commandName = "kiro-cli",
-            description = "Agente Kiro para terminal, com steering, hooks, agentes personalizados e MCP.",
-            installCommand = "curl -fsSL https://cli.kiro.dev/install | bash",
-            verifyCommand = "kiro-cli --version",
-            runtimeRequirement = "Linux com glibc 2.34 ou superior, ou variante musl.",
-            architectureNote = "Ubuntu 24.04 fornece glibc suficientemente recente; confirmar se o instalador disponibiliza binário para a ABI do dispositivo.",
-            documentationUrl = "https://kiro.dev/docs/cli/",
-        ),
-        AgentCliDefinition(
-            id = "goose",
-            name = "Goose CLI",
-            commandName = "goose",
-            description = "Agente open source extensível, com fornecedores LLM e extensões MCP.",
-            installCommand = "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
-            verifyCommand = "goose --version",
-            runtimeRequirement = "Instalador Linux; configuração do modelo é feita depois com goose configure.",
-            architectureNote = "O projeto publica release Linux ARM64. Serviços e dependências externas continuam sujeitos aos limites do Android/PRoot.",
-            documentationUrl = "https://github.com/aaif-goose/goose",
-        ),
-        AgentCliDefinition(
-            id = "kimi-code",
-            name = "Kimi Code CLI",
-            commandName = "kimi",
-            description = "Agente Kimi com TUI, modo de prompt, sessões, agentes personalizados e protocolo ACP.",
-            installCommand = "curl -fsSL https://code.kimi.ai/kimi-code/install.sh | bash",
-            verifyCommand = "kimi --version",
-            runtimeRequirement = "O instalador oficial inclui o runtime necessário; o método npm alternativo requer Node.js 22.19.0+.",
-            architectureNote = "Documenta Linux, mas não declara suporte ARM64 para todos os builds. Confirmar a instalação e executar uma tarefa no PRoot.",
-            documentationUrl = "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html",
-        ),
-        AgentCliDefinition(
-            id = "github-copilot",
-            name = "GitHub Copilot CLI",
-            commandName = "copilot",
-            description = "Agente de programação terminal-native com integração GitHub e fluxos de trabalho de repositório.",
-            installCommand = "npm_global @github/copilot@latest",
-            verifyCommand = "copilot --version",
-            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
-            architectureNote = "Documenta Linux, mas a página de instalação não garante explicitamente todas as variantes ARM64/PRoot. A conta necessita de acesso GitHub Copilot ou provider compatível.",
-            documentationUrl = "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
-        ),
-        AgentCliDefinition(
-            id = "minimax-code",
-            name = "MiniMax Code CLI",
-            commandName = "mcode",
-            description = "Agente MiniMax para terminal, com TUI, execução headless e protocolo ACP.",
-            installCommand = "curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
-            verifyCommand = "mcode --version",
-            runtimeRequirement = "Instalador oficial prepara runtime Node compatível; instalação manual requer Node.js 22.19.0+ ou Node.js 24, 25 ou 26.",
-            architectureNote = "A documentação declara Linux, mas não detalha suporte ARM64/PRoot. Validar a arquitetura do binário instalado e executar uma tarefa.",
-            documentationUrl = "https://code.minimax.io/docs/cli/quick-start",
-        ),
-        AgentCliDefinition(
-            id = "aider",
-            name = "Aider",
-            commandName = "aider",
-            description = "Agente de edição colaborativa de código com vários fornecedores de modelos.",
-            installCommand = "curl -LsSf https://aider.chat/install.sh | sh",
-            verifyCommand = "aider --version",
-            runtimeRequirement = "Instalador Python/uv; Ubuntu 24.04 inclui Python 3.12.",
-            architectureNote = "A compatibilidade depende do Python, uv e das dependências disponibilizadas para ARM64.",
-            documentationUrl = "https://aider.chat/docs/install.html",
-        ),
+        npm("claude-code", "Claude Code", "claude", "@anthropic-ai/claude-code", "Agente da Anthropic: lê o projeto, edita ficheiros e corre comandos.", "https://code.claude.com/docs/en/setup"),
+        npm("codex", "OpenAI Codex CLI", "codex", "@openai/codex", "Agente da OpenAI com interface completa no terminal.", "https://github.com/openai/codex"),
+        npm("opencode", "OpenCode", "opencode", "opencode-ai", "Agente aberto, compatível com dezenas de fornecedores de modelos.", "https://opencode.ai/"),
+        installer("muse-code", "Meta Muse Code", "muse", "curl -fsSL https://dev.meta.ai/install.sh | bash", "Agente da Meta para o terminal.", "https://dev.meta.ai/docs/muse-code", "No Android a proteção bwrap não funciona. Se uma ferramenta falhar, o agente aceita --disable-sandbox."),
+        installer("antigravity", "Google Antigravity CLI", "agy", "curl -fsSL https://antigravity.google/cli/install.sh | bash", "Agente da Google; sucede ao Gemini CLI.", "https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli", "Há relatos de falha ao arrancar em ARM64 cujo kernel usa endereços de 39 bits, comum em telemóveis."),
+        npm("gemini-cli", "Gemini CLI", "gemini", "@google/gemini-cli", "Agente aberto da Google. Para contas novas a Google recomenda o Antigravity.", "https://geminicli.com/docs/get-started/installation/"),
+        npm("github-copilot", "GitHub Copilot CLI", "copilot", "@github/copilot", "Agente do GitHub, integrado com issues e pull requests.", "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli"),
+        installer("cursor", "Cursor CLI", "cursor-agent", "curl -fsS https://cursor.com/install | bash", "Agente do Cursor no terminal.", "https://cursor.com/cli", "O fornecedor publica ARM64, mas há relatos de falhas nessa arquitetura."),
+        npm("grok", "Grok", "grok", "@xai-official/grok", "Agente oficial da xAI.", "https://x.ai/cli"),
+        npm("qwen-code", "Qwen Code", "qwen", "@qwen-code/qwen-code", "Agente aberto da Alibaba para os modelos Qwen.", "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/"),
+        npm("kimi-code", "Kimi Code CLI", "kimi", "@moonshot-ai/kimi-code", "Agente da Moonshot AI.", "https://github.com/MoonshotAI/kimi-code"),
+        npm("minimax-code", "MiniMax Code", "mcode", "@minimax-ai/code", "Agente da MiniMax.", "https://code.minimax.io/docs/cli/quick-start"),
+        npm("mimo-code", "Xiaomi MiMo Code", "mimo", "@mimo-ai/cli", "Agente aberto da Xiaomi.", "https://github.com/XiaomiMiMo/MiMo-Code"),
+        python("mistral-vibe", "Mistral Vibe", "vibe", "mistral-vibe", "Agente aberto da Mistral.", "https://github.com/mistralai/mistral-vibe"),
+        npm("junie", "JetBrains Junie", "junie", "@jetbrains/junie", "Agente da JetBrains.", "https://github.com/JetBrains/junie"),
+        installer("kiro", "Kiro CLI", "kiro-cli", "curl -fsSL https://cli.kiro.dev/install | bash", "Agente da AWS, sucessor do Amazon Q no terminal.", "https://kiro.dev/docs/cli/"),
+        npm("droid", "Factory Droid", "droid", "droid", "Agente da Factory.", "https://docs.factory.ai/"),
+        npm("amp", "Amp", "amp", "@ampcode/cli", "Agente Amp, criado na Sourcegraph.", "https://ampcode.com/"),
+        npm("auggie", "Augment Auggie", "auggie", "@augmentcode/auggie", "Agente da Augment Code.", "https://docs.augmentcode.com/cli/overview"),
+        npm("qoder", "Qoder CLI", "qodercli", "@qoder-ai/qodercli", "Agente Qoder, da Alibaba.", "https://qoder.com/cli"),
+        npm("codebuddy", "CodeBuddy Code", "codebuddy", "@tencent-ai/codebuddy-code", "Agente da Tencent.", "https://cnb.cool/codebuddy/codebuddy-code"),
+        npm("cline", "Cline CLI", "cline", "cline", "Agente aberto que planeia, edita e corre comandos.", "https://github.com/cline/cline"),
+        npm("kilo", "Kilo Code CLI", "kilo", "@kilocode/cli", "Agente aberto com centenas de modelos.", "https://github.com/Kilo-Org/kilocode"),
+        npm("crush", "Crush", "crush", "@charmland/crush", "Agente aberto da Charm, com uma interface muito cuidada.", "https://github.com/charmbracelet/crush"),
+        npm("pi", "Pi", "pi", "@earendil-works/pi-coding-agent", "Agente aberto, pequeno e extensível.", "https://github.com/earendil-works/pi"),
+        installer("goose", "Goose CLI", "goose", "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash", "Agente aberto com extensões MCP.", "https://github.com/aaif-goose/goose"),
+        npm("continue", "Continue CLI", "cn", "@continuedev/cli", "Agente aberto da Continue.", "https://github.com/continuedev/continue"),
+        npm("forge", "ForgeCode", "forge", "forgecode", "Agente aberto com mais de 300 modelos.", "https://github.com/antinomyhq/forge"),
+        npm("every-code", "Every Code", "coder", "@just-every/code", "Variante aberta do Codex com vários agentes e fornecedores.", "https://github.com/just-every/code"),
+        npm("letta-code", "Letta Code", "letta", "@letta-ai/letta-code", "Agente aberto com memória entre sessões.", "https://github.com/letta-ai/letta-code")
+            .let { it.copy(installCommand = "apt_install make g++ && ${it.installCommand}") }, // compila o node-pty
+        npm("nanocoder", "Nanocoder", "nanocoder", "@nanocollective/nanocoder", "Agente aberto pensado para modelos locais.", "https://github.com/Nano-Collective/nanocoder"),
+        npm("command-code", "Command Code", "command-code", "command-code", "Agente que aprende o teu estilo de código.", "https://commandcode.ai/"),
+        npm("freebuff", "Freebuff", "freebuff", "freebuff", "Agente gratuito; substitui o Codebuff.", "https://freebuff.com"),
+        python("openhands", "OpenHands CLI", "openhands", "openhands --with authlib", "Agente aberto OpenHands no terminal.", "https://github.com/All-Hands-AI/OpenHands"),
+        python("hermes", "Hermes Agent", "hermes", "hermes-agent", "Agente aberto da Nous Research, com memória e skills.", "https://github.com/NousResearch/hermes-agent"),
+        python("aider", "Aider", "aider", "aider-chat", "Edição a pares com integração Git.", "https://aider.chat/docs/install.html"),
+        python("gptme", "gptme", "gptme", "gptme", "Agente aberto que corre código e edita ficheiros.", "https://gptme.org/docs/"),
     )
 
     fun find(id: String): AgentCliDefinition? = agents.firstOrNull { it.id == id }

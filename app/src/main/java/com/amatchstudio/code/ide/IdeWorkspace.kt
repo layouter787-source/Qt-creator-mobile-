@@ -122,8 +122,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
     var aiOpen by remember { mutableStateOf(false) }
-    var localSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showLocalCompletion by remember { mutableStateOf(false) }
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -152,6 +150,9 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         viewModel.attachEditor { path -> handle.currentText(path) }
         onDispose { viewModel.attachEditor(null) }
     }
+
+    // As sugestões conhecem as declarações de todo o projeto.
+    LaunchedEffect(project) { ProjectSymbols.index(project) }
 
     // Salvamento automatico ~1,5 s depois da primeira edicao.
     LaunchedEffect(state.dirty, settings.autoSave) {
@@ -288,12 +289,11 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             if (state.activeFile != null) {
                                 DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = { Icon(IdeIcons.search, contentDescription = null) }, onClick = { menuOpen = false; findOpen = true })
                                 DropdownMenuItem(
-                                    text = { Text("Sugestões locais") },
+                                    text = { Text("Sugestões de código") },
                                     leadingIcon = { Icon(IdeIcons.code, contentDescription = null) },
                                     onClick = {
                                         menuOpen = false
-                                        localSuggestions = handle.editor?.completionSuggestions().orEmpty()
-                                        showLocalCompletion = true
+                                        handle.showSuggestions()
                                     },
                                 )
                                 DropdownMenuItem(text = { Text("Ir para linha…") }, leadingIcon = { Icon(IdeIcons.code, contentDescription = null) }, onClick = { menuOpen = false; dialog = TreeDialog.GoToLine })
@@ -444,47 +444,16 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             onChanged = {
                                 viewModel.markDirty()
                                 historyTick++
-                                localSuggestions = handle.editor?.completionSuggestions(8).orEmpty()
-                                showLocalCompletion = localSuggestions.isNotEmpty()
                             },
                             onJumped = viewModel::consumeJump,
                             onSave = viewModel::save,
                             onFind = { findOpen = true },
                         )
                     }
-                    if (showLocalCompletion && localSuggestions.isNotEmpty()) {
-                        Surface(
-                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(10.dp),
-                            tonalElevation = 8.dp,
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.width(230.dp).heightIn(max = 168.dp),
-                                verticalArrangement = Arrangement.spacedBy(1.dp),
-                            ) {
-                                items(localSuggestions.take(8)) { suggestion ->
-                                    Text(
-                                        suggestion,
-                                        modifier = Modifier.fillMaxWidth()
-                                            .clickable {
-                                                handle.editor?.applyCompletion(suggestion)
-                                                showLocalCompletion = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // ----- barra de simbolos -----
-                if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) SymbolBar(handle = handle, tabSize = settings.tabSize)
+                if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) SymbolBar(handle = handle)
 
                 // O dock inferior é compacto; Ficheiros abre-se pelo botão de sidebar no topo.
                 if (panel != Panel.BUILD && panel != Panel.TERMINAL) {
@@ -641,10 +610,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             )
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            WorkspaceTerminalPanel(
+                            TerminalPanel(
                                 projectRoot = project,
                                 onClose = { panel = Panel.NONE },
-                                onWorkspaceChanged = viewModel::refreshTree,
+                                onCommandFinished = viewModel::refreshTree,
                             )
                         }
                     }
@@ -825,7 +794,7 @@ private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
 }
 
 @Composable
-private fun SymbolBar(handle: EditorHandle, tabSize: Int) {
+private fun SymbolBar(handle: EditorHandle) {
     val symbols = listOf(
         "{", "}", "(", ")", ";", "=", ".", ",", "\"", "'", ":", "<", ">", "/", "*",
         "[", "]", "+", "-", "&", "|", "!", "?", "@", "#", "_", "%", "\\",
@@ -839,7 +808,9 @@ private fun SymbolBar(handle: EditorHandle, tabSize: Int) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SymbolKey("⇥", onClick = { handle.insert(" ".repeat(tabSize)) }, accent = true)
+        SymbolKey("⇥", onClick = { handle.insertTab() }, accent = true)
+        SymbolKey("←", onClick = { handle.moveCursor(EditorCommand.MOVE_CHAR, -1) }, accent = true)
+        SymbolKey("→", onClick = { handle.moveCursor(EditorCommand.MOVE_CHAR, 1) }, accent = true)
         Row(
             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
@@ -922,8 +893,8 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.weight(1f).height(42.dp),
             )
-            WorkspaceToolbarButton(IdeIcons.caretRight, "Correspondência anterior", onClick = { handle.findPrevious() }, boxSize = 30.dp, iconSize = 16.dp)
-            WorkspaceToolbarButton(IdeIcons.caretRight, "Correspondência seguinte", onClick = { handle.findNext() }, boxSize = 30.dp, iconSize = 16.dp)
+            WorkspaceToolbarButton(IdeIcons.caretUp, "Correspondência anterior", onClick = { handle.findPrevious() }, boxSize = 30.dp, iconSize = 16.dp)
+            WorkspaceToolbarButton(IdeIcons.caretDown, "Correspondência seguinte", onClick = { handle.findNext() }, boxSize = 30.dp, iconSize = 16.dp)
             WorkspaceToolbarButton(IdeIcons.close, "Fechar pesquisa", onClick = onClose, boxSize = 30.dp, iconSize = 16.dp)
         }
         Row(

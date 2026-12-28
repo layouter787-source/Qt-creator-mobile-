@@ -1,15 +1,5 @@
 package com.amatchstudio.code.ide
 
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
-
-data class ScopeColorRule(
-    val selectors: List<String>,
-    val foreground: Int?,
-    val fontStyle: String,
-)
-
 data class SyntaxThemePreset(
     val id: String,
     val name: String,
@@ -34,10 +24,7 @@ data class SyntaxThemePreset(
     val error: Int,
     val currentLine: Int,
     val bracket: Int,
-    val scopeRules: List<ScopeColorRule> = emptyList(),
 )
-
-data class SyntaxTokenStyle(val foreground: Int?, val fontStyle: String)
 
 private fun color(value: Long) = value.toInt()
 
@@ -51,42 +38,8 @@ val SyntaxThemePresets: List<SyntaxThemePreset> = listOf(
     SyntaxThemePreset("github_dark", "GitHub Dark", color(0xFF0D1117), color(0xFF161B22), color(0xFF161B22), color(0xFFE6EDF3), color(0xFF8B949E), color(0xFFFF7B72), color(0xFFFFA657), color(0xFFD2A8FF), color(0xFFE6EDF3), color(0xFF79C0FF), color(0xFF79C0FF), color(0xFFA5D6FF), color(0xFF8B949E), color(0xFFA5D6FF), color(0xFFD29922), color(0xFFD2A8FF), color(0xFF7EE787), color(0xFF79C0FF), color(0xFFFF7B72), color(0x1A388BFD), color(0x66388BFD)),
 )
 
-private val loadedScopeThemes = ConcurrentHashMap<String, SyntaxThemePreset>()
-
-@Synchronized
-internal fun registerScopeTheme(json: String): Boolean = runCatching {
-    val root = JSONObject(json)
-    val id = root.getString("id")
-    val base = SyntaxThemePresets.firstOrNull { it.id == id } ?: return false
-    val tokenColors = root.optJSONArray("tokenColors") ?: JSONArray()
-    val rules = buildList {
-        for (index in 0 until tokenColors.length()) {
-            val item = tokenColors.optJSONObject(index) ?: continue
-            val settings = item.optJSONObject("settings") ?: continue
-            val scopes = when (val scope = item.opt("scope")) {
-                is String -> scope.split(',').map(String::trim).filter(String::isNotEmpty)
-                is JSONArray -> (0 until scope.length()).mapNotNull { scope.optString(it).takeIf(String::isNotBlank) }
-                else -> emptyList()
-            }
-            if (scopes.isEmpty()) continue
-            add(ScopeColorRule(scopes, parseThemeColor(settings.optString("foreground")), settings.optString("fontStyle")))
-        }
-    }
-    loadedScopeThemes[id] = base.copy(scopeRules = rules)
-    true
-}.getOrDefault(false)
-
-private fun parseThemeColor(value: String): Int? = runCatching {
-    val hex = value.trim().removePrefix("#")
-    when (hex.length) {
-        6 -> (0xFF000000L or hex.toLong(16)).toInt()
-        8 -> hex.toLong(16).toInt()
-        else -> null
-    }
-}.getOrNull()
-
 fun syntaxTheme(id: String): SyntaxThemePreset =
-    loadedScopeThemes[id] ?: SyntaxThemePresets.firstOrNull { it.id == id } ?: SyntaxThemePresets.first()
+    SyntaxThemePresets.firstOrNull { it.id == id } ?: SyntaxThemePresets.first()
 
 fun syntaxTokenColor(theme: SyntaxThemePreset, kind: Int): Int? = when (kind) {
     0 -> theme.keyword
@@ -106,39 +59,4 @@ fun syntaxTokenColor(theme: SyntaxThemePreset, kind: Int): Int? = when (kind) {
     17 -> theme.todo
     18 -> theme.docTag
     else -> null
-}
-
-private fun selectorSpecificity(selector: String, scopePath: List<String>): Int? {
-    val terms = selector.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-    if (terms.isEmpty()) return null
-    var pathIndex = 0
-    var specificity = terms.size * 100
-    for (term in terms) {
-        val found = (pathIndex until scopePath.size).firstOrNull { scopePath[it].startsWith(term) } ?: return null
-        pathIndex = found + 1
-        specificity += term.length
-    }
-    return specificity
-}
-
-fun syntaxTokenStyle(theme: SyntaxThemePreset, kind: Int, scopePath: String): SyntaxTokenStyle {
-    val path = scopePath.split(' ').filter(String::isNotBlank)
-    var bestSpecificity = -1
-    var best: ScopeColorRule? = null
-    for (rule in theme.scopeRules) {
-        for (selector in rule.selectors) {
-            for (alternative in selector.split(',')) {
-                val specificity = selectorSpecificity(alternative, path) ?: continue
-                if (specificity >= bestSpecificity) {
-                    bestSpecificity = specificity
-                    best = rule
-                }
-            }
-        }
-    }
-    val selected = best
-    return SyntaxTokenStyle(
-        foreground = selected?.foreground ?: syntaxTokenColor(theme, kind),
-        fontStyle = selected?.fontStyle.orEmpty(),
-    )
 }

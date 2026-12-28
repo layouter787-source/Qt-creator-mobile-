@@ -99,7 +99,7 @@ import com.amatchstudio.code.aiclient.ProviderConfig
 import com.amatchstudio.code.aiclient.ProviderPresets
 import com.amatchstudio.code.ide.copyToClipboard
 import com.amatchstudio.code.ide.IdeIcons
-import com.amatchstudio.code.ide.nativeSyntaxHighlightedCode
+import com.amatchstudio.code.ide.highlightedCode
 import java.util.UUID
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -881,7 +881,7 @@ private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, streaming: Boo
     val context = LocalContext.current
     val highlighted = remember(context, block.language, numbered, streaming) {
         if (streaming) androidx.compose.ui.text.AnnotatedString(numbered)
-        else nativeSyntaxHighlightedCode(context, block.language, numbered)
+        else highlightedCode(block.language, numbered)
     }
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {

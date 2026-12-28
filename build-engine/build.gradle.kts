@@ -48,7 +48,7 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
     inputs.files(fileTree(cppDir) {
         include(
             "pty_core.h", "pty_core.cpp", "pty_core_test.cpp", "pty_stall_child.cpp",
-            "document_core.h", "document_core.cpp", "document_core_test.cpp",
+            "editor_core.h", "editor_core.cpp", "editor_core_test.cpp", "highlighter.h", "highlighter.cpp",
             "terminal_core.h", "terminal_core.cpp", "terminal_core_test.cpp", "terminal_width.h",
         )
     })
@@ -59,12 +59,12 @@ val ptyCoreHostTest by tasks.registering(Exec::class) {
         "set -euo pipefail; mkdir -p '${outputDir.absolutePath}'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_core.cpp pty_core_test.cpp -o '${outputDir.absolutePath}/pty_core_test'; " +
             "g++ -std=c++20 -O1 -Wall -Wextra -pthread pty_stall_child.cpp -o '${outputDir.absolutePath}/pty_stall_child'; " +
-            "g++ -std=c++20 -O1 -Wall -Wextra -Werror -pthread document_core.cpp document_core_test.cpp -o '${outputDir.absolutePath}/document_core_test'; " +
+            "g++ -std=c++20 -O1 -g -fsanitize=address,undefined -D_GLIBCXX_ASSERTIONS -Wall -Wextra -Werror editor_core.cpp highlighter.cpp terminal_core.cpp editor_core_test.cpp -o '${outputDir.absolutePath}/editor_core_test'; " +
             "g++ -std=c++20 -O1 -g -fsanitize=address,undefined -D_GLIBCXX_ASSERTIONS -Wall -Wextra -Werror terminal_core.cpp terminal_core_test.cpp -o '${outputDir.absolutePath}/terminal_core_test'; " +
             "test -x '${outputDir.absolutePath}/pty_stall_child'; " +
             "timeout 60 '${outputDir.absolutePath}/terminal_core_test'; " +
             "timeout 180 '${outputDir.absolutePath}/pty_core_test'; " +
-            "timeout 30 '${outputDir.absolutePath}/document_core_test'",
+            "timeout 120 '${outputDir.absolutePath}/editor_core_test' 20",
     )
     onlyIf {
         System.getProperty("os.name").lowercase().contains("linux") &&

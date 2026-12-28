@@ -70,26 +70,17 @@ jobs:
             fi
           done
 
-      - name: Run C++ document, syntax, grammar and completion core tests
+      - name: Run C++ editor and terminal core tests
         run: |
           set -euo pipefail
-          NATIVE_CORE="app/src/main/cpp"
-          g++ -std=c++20 -Wall -Wextra -pthread \
-            "$NATIVE_CORE/document_core.cpp" "$NATIVE_CORE/document_core_test.cpp" \
-            -o "$RUNNER_TEMP/document-core-test"
-          "$RUNNER_TEMP/document-core-test"
-          g++ -std=c++20 -Wall -Wextra -pthread \
-            "$NATIVE_CORE/syntax_core.cpp" "$NATIVE_CORE/grammar_engine.cpp" "$NATIVE_CORE/syntax_core_test.cpp" \
-            -o "$RUNNER_TEMP/syntax-core-test"
-          "$RUNNER_TEMP/syntax-core-test"
-          g++ -std=c++20 -Wall -Wextra -pthread \
-            "$NATIVE_CORE/syntax_core.cpp" "$NATIVE_CORE/grammar_engine.cpp" "$NATIVE_CORE/grammar_engine_test.cpp" \
-            -o "$RUNNER_TEMP/grammar-engine-test"
-          "$RUNNER_TEMP/grammar-engine-test"
-          g++ -std=c++20 -Wall -Wextra -pthread \
-            "$NATIVE_CORE/syntax_core.cpp" "$NATIVE_CORE/grammar_engine.cpp" "$NATIVE_CORE/completion_core.cpp" "$NATIVE_CORE/completion_core_test.cpp" \
-            -o "$RUNNER_TEMP/completion-core-test"
-          "$RUNNER_TEMP/completion-core-test"
+          cd app/src/main/cpp
+          FLAGS="-std=c++20 -O1 -g -fsanitize=address,undefined -D_GLIBCXX_ASSERTIONS -Wall -Wextra -Werror"
+          g++ $FLAGS editor_core.cpp highlighter.cpp terminal_core.cpp editor_core_test.cpp -o "$RUNNER_TEMP/editor-core-test" &
+          editor=$!
+          g++ $FLAGS terminal_core.cpp terminal_core_test.cpp -o "$RUNNER_TEMP/terminal-core-test"
+          wait "$editor"
+          "$RUNNER_TEMP/editor-core-test" 20
+          "$RUNNER_TEMP/terminal-core-test"
 
       - name: Restore private signing key
         env:

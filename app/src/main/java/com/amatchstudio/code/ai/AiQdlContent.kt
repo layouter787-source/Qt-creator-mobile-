@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
-import com.amatchstudio.code.ide.nativeSyntaxHighlightedCode
+import com.amatchstudio.code.ide.highlightedCode
 import com.amatchstudio.code.iui.Evaluator
 import com.amatchstudio.code.iui.QdlHost
 import com.amatchstudio.code.iui.QdlSession
@@ -195,7 +195,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
         "code" -> Text(node.text, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
         "codeblock" -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
             val language = string("language", "código")
-            val highlighted = remember(context, node.text, language) { nativeSyntaxHighlightedCode(context, language, node.text) }
+            val highlighted = remember(context, node.text, language) { highlightedCode(language, node.text) }
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(language, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(highlighted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.horizontalScroll(rememberScrollState()))
