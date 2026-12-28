@@ -31,12 +31,11 @@ object JavaCompileCommandBuilder {
 }
 
 /**
- * Inicia o compilador Kotlin pela cadeia JVM usada pelo launcher oficial,
- * sem executar bin/kotlinc nem depender de /usr/bin/env ou Bash no Android.
+ * Inicia o compilador Kotlin diretamente na JVM. O Preloader do launcher oficial usa um carregador de classes
+ * próprio, que impediria o arquivo de classes partilhadas de [JvmLaunch]. Funciona sem executar bin/kotlinc nem depender de /usr/bin/env ou Bash no Android.
  */
 object KotlinCompileCommandBuilder {
     private const val ANDROID_JAVA_RELEASE = "17"
-    private const val PRELOADER_MAIN = "org.jetbrains.kotlin.preloading.Preloader"
     private const val COMPILER_MAIN = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"
 
     private fun launcherPrefix(config: KotlinToolchainConfig): List<String> = buildList {
@@ -50,9 +49,6 @@ object KotlinCompileCommandBuilder {
         // Output is captured by the IDE, so ANSI colors and native terminal detection are unnecessary.
         add("-Djansi.mode=strip")
         add("-Djansi.graceful=true")
-        add("-cp")
-        add(File(config.kotlinHome, "lib/kotlin-preloader.jar").absolutePath)
-        add(PRELOADER_MAIN)
         add("-cp")
         add(File(config.kotlinHome, "lib/kotlin-compiler.jar").absolutePath)
         add(COMPILER_MAIN)

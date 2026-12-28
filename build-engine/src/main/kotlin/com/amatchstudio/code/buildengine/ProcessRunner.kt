@@ -54,6 +54,14 @@ class RealProcessRunner(
         run(command, workingDir, emptyMap())
 
     override fun run(command: List<String>, workingDir: File, env: Map<String, String>): ProcessResult {
+        val launched = JvmLaunch.tune(command) { base ->
+            emit("STAGE", "A preparar o Java para arrancar mais depressa (só uma vez)")
+            execute(base, workingDir, env)
+        }
+        return execute(launched, workingDir, env)
+    }
+
+    private fun execute(command: List<String>, workingDir: File, env: Map<String, String>): ProcessResult {
         emit("COMMAND", formatCommand(command))
         val builder = ProcessBuilder(command).directory(workingDir)
         // Nao alteramos MEMTAG_OPTIONS nem opcoes de heap tagging do Android.

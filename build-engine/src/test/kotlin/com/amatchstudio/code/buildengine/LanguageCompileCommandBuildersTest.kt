@@ -57,14 +57,12 @@ class KotlinCompileCommandBuilderTest {
     )
 
     @Test
-    fun `builds a Kotlin command through the JVM preloader without the shell launcher`() {
+    fun `builds a Kotlin command that starts the compiler without the shell launcher`() {
         val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "src/Main.kt", "build/app/classes/Main.class")
         val command = KotlinCompileCommandBuilder.build(task, plainConfig)
 
         assertEquals("/toolchain/java/bin/java", command[0])
-        assertTrue(command.contains("org.jetbrains.kotlin.preloading.Preloader"))
         assertTrue(command.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
-        assertTrue(command.contains("/toolchain/kotlin/lib/kotlin-preloader.jar"))
         assertTrue(command.contains("--enable-native-access=ALL-UNNAMED"))
         assertTrue(command.contains("--sun-misc-unsafe-memory-access=allow"))
         assertTrue(command.contains("-jvm-target"))

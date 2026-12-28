@@ -108,6 +108,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
 
             ProjectTemplates.ensureDefaultLauncherIcons(root)
             val toolchain = File(app.filesDir, "toolchain")
+            File(app.filesDir, "jdk/tmp").mkdirs() // pasta temporária do OpenJDK
             val javaRoot = File(toolchain, ToolchainLayout.subdirFor(Language.JAVA))
             val cppRoot = File(toolchain, ToolchainLayout.subdirFor(Language.CPP))
             val kotlinRoot = File(toolchain, ToolchainLayout.subdirFor(Language.KOTLIN))

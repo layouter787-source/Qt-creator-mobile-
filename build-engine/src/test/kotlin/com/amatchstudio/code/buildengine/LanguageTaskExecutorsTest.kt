@@ -76,7 +76,7 @@ class KotlinTaskExecutorTest {
     )
 
     @Test
-    fun `compiles Kotlin using the JVM preloader`() {
+    fun `compiles Kotlin on the JVM`() {
         val runner = FakeProcessRunner(ProcessResult(0, "ok", ""))
         val executor = KotlinTaskExecutor(config(), runner, temporaryWorkspace())
         val task = CompileTask("compile:app:Main.kt", Language.KOTLIN, "Main.kt", "build/Main.class")
@@ -84,7 +84,6 @@ class KotlinTaskExecutorTest {
 
         assertTrue(result.succeeded)
         assertEquals("/toolchain/java/bin/java", runner.lastCommand!!.first())
-        assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.preloading.Preloader"))
         assertTrue(runner.lastCommand!!.contains("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"))
         assertTrue(runner.lastCommand!!.any { it.endsWith("/Main.kt") })
     }

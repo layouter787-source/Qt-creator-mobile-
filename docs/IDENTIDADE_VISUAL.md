@@ -25,4 +25,4 @@ A barra do "A" no logótipo é um cursor. O que está selecionado é marcado por
 de destaque, em cima nas abas do editor e na navegação, em baixo nos separadores (`Modifier.selectionCursor`).
 
 ## Ícones
-Lucide (licença ISC). Os distintivos de linguagem são desenhados pela app em `FileIcons.kt`.
+Lucide (licença ISC). Os símbolos das linguagens são desenhos próprios, em `LanguageIcons.kt`: não são logótipos oficiais nem letras.

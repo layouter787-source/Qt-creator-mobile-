@@ -1,5 +1,7 @@
 # Sistema visual do AMATCH STUDIO CODE
 
+> Substituído por [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md). Fica como registo histórico: a app já não usa estas medidas de cantos, cores e tipografia.
+
 ## Referência estudada
 
 Foi feita uma leitura do código público do CodeAssist, com foco em:

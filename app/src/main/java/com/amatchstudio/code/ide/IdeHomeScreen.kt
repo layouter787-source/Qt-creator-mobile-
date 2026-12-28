@@ -531,18 +531,18 @@ private fun NewProjectTemplatePicker(
     }
 }
 
-/** The language mark of a template, in the same colours as the file tree. */
+/** Os símbolos das linguagens do modelo: um grande, dois na diagonal ou três em triângulo. */
 @Composable
 private fun TemplateIcon(languages: List<String>) {
-    fun has(name: String) = languages.any { it.equals(name, ignoreCase = true) }
-    val sample = when {
-        has("Kotlin") -> "a.kt"
-        has("Java") -> "a.java"
-        has("C++") -> "a.cpp"
-        has("C") -> "a.c"
-        else -> "a"
+    val icons = languages.mapNotNull(::languageIcon).distinct().take(3)
+    if (icons.size <= 1) {
+        Icon(icons.firstOrNull() ?: IdeIcons.app, null, Modifier.size(IdeUiMetrics.Icon.navigation + 4.dp), tint = if (icons.isEmpty()) HomePalette.Mint else Color.Unspecified)
+        return
     }
-    FileTypeIcon(sample, IdeUiMetrics.Icon.navigation)
+    val places = if (icons.size == 2) listOf(Alignment.TopStart, Alignment.BottomEnd) else listOf(Alignment.TopCenter, Alignment.BottomStart, Alignment.BottomEnd)
+    Box(Modifier.size(36.dp)) {
+        icons.zip(places).forEach { (icon, place) -> Icon(icon, null, Modifier.align(place).size(if (icons.size == 2) 20.dp else 17.dp), tint = Color.Unspecified) }
+    }
 }
 
 private fun relativeTime(time: Long): String {
