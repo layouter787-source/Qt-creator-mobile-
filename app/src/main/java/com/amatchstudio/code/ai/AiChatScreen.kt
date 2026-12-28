@@ -1042,6 +1042,7 @@ private fun ProviderEditorDialog(
                 IdeOutlinedButton(onClick = { onFetchModels(current()) }, enabled = !state.modelsLoading && baseUrl.isNotBlank()) {
                     Text(if (state.modelsLoading) "Buscando…" else "Buscar modelos / testar")
                 }
+                state.modelCheck?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
                 state.modelsError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (state.models.isNotEmpty()) {
                     Text("${state.models.size} modelos — toque para escolher", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

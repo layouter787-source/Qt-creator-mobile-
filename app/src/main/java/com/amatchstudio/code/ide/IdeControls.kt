@@ -58,6 +58,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -232,9 +234,12 @@ fun IdeTextField(
 ) {
     val source = remember { MutableInteractionSource() }
     val style = fieldTextStyle(textStyle)
+    // A key or password: the keyboard must not suggest it, correct it or learn it.
+    val secret = visualTransformation is PasswordVisualTransformation
+    val keyboard = if (secret) keyboardOptions.copy(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else keyboardOptions
     FieldFrame(value.isEmpty(), modifier, enabled, style, label, placeholder, leadingIcon, trailingIcon, singleLine, source) { field, decoration ->
         BasicTextField(
-            value, onValueChange, field, enabled, textStyle = style, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+            value, onValueChange, field, enabled, textStyle = style, keyboardOptions = keyboard, keyboardActions = keyboardActions,
             singleLine = singleLine, maxLines = maxLines, minLines = minLines, visualTransformation = visualTransformation,
             interactionSource = source, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), decorationBox = decoration,
         )

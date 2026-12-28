@@ -84,6 +84,7 @@ data class AiUiState(
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
     val modelsError: String? = null,
+    val modelCheck: String? = null,
     val transcribing: Boolean = false,
     val agentPlan: List<String> = emptyList(),
     val agentPlanStates: List<String> = emptyList(),
@@ -193,19 +194,24 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun fetchModels(config: ProviderConfig) {
-        _state.update { it.copy(modelsLoading = true, modelsError = null, models = emptyList()) }
+        _state.update { it.copy(modelsLoading = true, modelsError = null, modelCheck = null, models = emptyList()) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val models = AiClient(config).listModels()
+                val client = AiClient(config)
+                val models = client.listModels()
                 _state.update { it.copy(models = models, modelsLoading = false, modelsError = if (models.isEmpty()) "O provedor não devolveu modelos." else null) }
+                if (config.model.isBlank()) return@launch
+                _state.update { it.copy(modelsLoading = true, modelCheck = "A testar o modelo escolhido…") }
+                client.checkModel()
+                _state.update { it.copy(modelsLoading = false, modelCheck = "A chave e o modelo funcionam.") }
             } catch (e: Exception) {
-                _state.update { it.copy(modelsLoading = false, modelsError = e.message ?: "Falha ao buscar modelos.") }
+                _state.update { it.copy(modelsLoading = false, modelCheck = null, modelsError = e.message ?: "Falha ao buscar modelos.") }
             }
         }
     }
 
     fun clearModels() {
-        _state.update { it.copy(models = emptyList(), modelsError = null, modelsLoading = false) }
+        _state.update { it.copy(models = emptyList(), modelsError = null, modelCheck = null, modelsLoading = false) }
     }
 
     fun saveBraveSearchApiKey(value: String) {

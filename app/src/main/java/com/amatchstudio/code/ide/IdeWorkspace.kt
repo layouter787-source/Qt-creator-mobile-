@@ -78,6 +78,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontFamily
@@ -138,6 +141,9 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         .coerceAtLeast(0f).coerceAtMost(IdeUiMetrics.Layout.workspaceDrawerMaxWidth.value).dp
     // A lista de sugestões pertence ao texto: some quando outro painel fica por cima.
     LaunchedEffect(panel, aiOpen) { if (panel != Panel.NONE || aiOpen) handle.editor?.hideSuggestions() }
+    // The chat covers the editor: a physical keyboard must not go on typing or pressing buttons behind it.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(aiOpen) { if (aiOpen) focusManager.clearFocus(force = true) }
     val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE || panel == Panel.GIT
     val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
@@ -225,6 +231,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .offset(x = drawerOffset)
+                    .focusProperties { onEnter = { if (aiOpen) cancelFocusChange() } }
+                    .focusGroup()
                     .statusBarsPadding()
                     .navigationBarsPadding().imePadding(),
             ) {

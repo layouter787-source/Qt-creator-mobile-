@@ -129,6 +129,15 @@ class AiClientTest {
     }
 
     @Test
+    fun `checking a model needs a real answer`() {
+        val thinking = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hum\"}}]}"
+        AiClient(openai(), FakeTransport(lines = listOf(thinking))).checkModel()
+        AiClient(openai(), FakeTransport(lines = listOf("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}"))).checkModel()
+        assertFailsWith<AiException> { AiClient(openai(), FakeTransport(status = 403, body = "{\"detail\":\"Authorization failed\"}")).checkModel() }
+        assertFailsWith<AiException> { AiClient(openai(), FakeTransport(lines = listOf("data: [DONE]"))).checkModel() }
+    }
+
+    @Test
     fun `java transport disconnects a blocked stream when cancelled`() {
         val server = ServerSocket(0)
         val responseStarted = CountDownLatch(1)

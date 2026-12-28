@@ -248,6 +248,26 @@ class AiClient(
         }
     }
 
+    /**
+     * Prova que a chave e o modelo respondem: pede uma resposta e desliga ao primeiro sinal dela.
+     * Listar os modelos não chega, porque há provedores que mostram a lista a qualquer pessoa.
+     */
+    fun checkModel(timeoutMs: Long = 40_000) {
+        val start = System.nanoTime()
+        var answered = false
+        try {
+            completion(
+                listOf(ChatMessage(ChatMessage.USER, "Responde apenas: ok")), 64,
+                shouldStop = { answered || (System.nanoTime() - start) / 1_000_000 > timeoutMs },
+                onThinking = { answered = true },
+            ) { answered = true }
+        } catch (e: AiException) {
+            // Quem só teve tempo de pensar também respondeu.
+            if (!answered) throw e
+        }
+        if (!answered) throw AiException("O modelo não respondeu. Pode estar ocupado: tenta outra vez ou escolhe outro.")
+    }
+
     internal fun errorMessage(result: HttpResult): String {
         val detail = try {
             val json = JSONObject(result.body)
