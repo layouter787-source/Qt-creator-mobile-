@@ -7,7 +7,7 @@ package com.amatchstudio.code.buildengine
 data class NdkConfig(
     val clangPath: String,
     val sysrootPath: String,
-    val abi: String = "arm64-v8a",
+    val abi: String = DeviceAbi.current.abi,
     val apiLevel: Int = 26,
 )
 

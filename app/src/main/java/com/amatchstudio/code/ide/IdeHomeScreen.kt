@@ -1,5 +1,16 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.widthIn
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -11,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -90,7 +103,6 @@ fun IdeHomeScreen(
     onSettings: () -> Unit,
     onTerminal: () -> Unit,
     onRefresh: () -> Unit,
-    onSetIcon: (ProjectEntry, Uri) -> Unit,
     notice: @Composable (Modifier) -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(false) }
@@ -98,13 +110,6 @@ fun IdeHomeScreen(
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
     var projectQuery by remember { mutableStateOf("") }
     var sortByName by remember { mutableStateOf(false) }
-    var iconTarget by remember { mutableStateOf<ProjectEntry?>(null) }
-    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val target = iconTarget
-        if (uri != null && target != null) onSetIcon(target, uri)
-        iconTarget = null
-    }
-
     BackHandler(enabled = creating) {
         if (selectedTemplate != null) selectedTemplate = null else creating = false
     }
@@ -126,7 +131,7 @@ fun IdeHomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = HomePalette.Background) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val wideLayout = maxWidth >= IdeUiMetrics.Layout.wideHomeBreakpoint && !creating
-            Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 if (wideLayout) {
                     HomeWideSidebar(onProjects = onRefresh, onTerminal = onTerminal, onSettings = onSettings)
                 }
@@ -161,14 +166,8 @@ fun IdeHomeScreen(
                         )
                         HomeIconButton(IdeIcons.refresh, "Atualizar lista", onRefresh)
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        HomeAction("Novo projeto", IdeIcons.add, HomePalette.Mint, MaterialTheme.colorScheme.onPrimary, Modifier.weight(1f)) {
-                            creating = true; selectedTemplate = null
-                        }
-                        HomeAction(null, IdeIcons.terminal, HomePalette.MintDark, MaterialTheme.colorScheme.onPrimaryContainer, Modifier, onTerminal)
+                    NewProjectButton(Modifier.padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 18.dp)) {
+                        creating = true; selectedTemplate = null
                     }
                     notice(Modifier.padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 14.dp))
                     if (state.projects.isNotEmpty()) {
@@ -214,9 +213,10 @@ fun IdeHomeScreen(
                     ) {
                         items(visibleProjects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
+                            // Premir demoradamente abre as opções; o ícone muda-se no código do projeto.
                             Card(
-                                onClick = { onOpen(entry) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius))
+                                    .combinedClickable(onLongClickLabel = "Opções do projeto", onLongClick = { menu = true }) { onOpen(entry) },
                                 shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
                                 colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                             ) {
@@ -239,10 +239,8 @@ fun IdeHomeScreen(
                                         )
                                     }
                                     Box {
-                                        HomeIconButton(IdeIcons.more, "Opções do projeto") { menu = true }
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                             DropdownMenuItem(text = { Text("Abrir") }, leadingIcon = { Icon(IdeIcons.folderOpen, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; onOpen(entry) })
-                                            DropdownMenuItem(text = { Text("Mudar ícone da app") }, leadingIcon = { Icon(IdeIcons.image, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; iconTarget = entry; iconPicker.launch("image/*") })
                                             DropdownMenuItem(text = { Text("Apagar") }, leadingIcon = { Icon(IdeIcons.delete, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = { menu = false; pendingDelete = entry })
                                         }
                                     }
@@ -311,25 +309,11 @@ internal fun AppMark(size: Dp) {
 }
 
 @Composable
-private fun ProjectLauncherIcon(iconFile: java.io.File?) {
-    val bitmap = remember(iconFile?.absolutePath, iconFile?.lastModified()) {
-        iconFile?.takeIf { it.isFile }?.let { file ->
-            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
-        }
-    }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = "Ícone do aplicativo",
-            modifier = Modifier.size(IdeUiMetrics.Layout.projectTile),
-        )
+private fun ProjectLauncherIcon(icon: android.graphics.Bitmap?) {
+    if (icon != null) {
+        Image(icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Layout.projectTile))
     } else {
-        Icon(
-            IdeIcons.app,
-            contentDescription = "Ícone padrão do projeto",
-            tint = HomePalette.Mint,
-            modifier = Modifier.size(IdeUiMetrics.Icon.navigation),
-        )
+        Icon(IdeIcons.app, contentDescription = null, tint = HomePalette.Mint, modifier = Modifier.size(IdeUiMetrics.Icon.navigation))
     }
 }
 
@@ -405,19 +389,31 @@ private fun HomeSidebarItem(
     }
 }
 
-/** Large action of the home screen: wide with a label, square without one. */
+/** The main action of the home screen: centred, softly lit, and it yields a little when pressed. */
 @Composable
-private fun HomeAction(label: String?, icon: ImageVector, fill: Color, ink: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun NewProjectButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onPrimary
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, label = "newProjectPress")
+    val shape = RoundedCornerShape(IdeUiMetrics.Radius.large)
     Row(
-        modifier.height(IdeUiMetrics.Layout.homePrimaryAction)
-            .then(if (label == null) Modifier.width(IdeUiMetrics.Layout.homePrimaryAction) else Modifier)
-            .clip(if (label == null) RoundedCornerShape(12.dp, 26.dp, 12.dp, 26.dp) else RoundedCornerShape(26.dp, 12.dp, 26.dp, 12.dp))
-            .background(fill).clickable(onClick = onClick).padding(horizontal = 18.dp),
+        modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homePrimaryAction)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(14.dp, shape, ambientColor = accent, spotColor = accent)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.22f), accent, lerp(accent, Color.Black, 0.16f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)), shape)
+            .clickable(touch, LocalIndication.current, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = if (label == null) "Terminal" else null, tint = ink, modifier = Modifier.size(26.dp))
-        if (label != null) Text(label, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Box(Modifier.size(34.dp).background(ink, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(IdeIcons.add, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text("Novo projeto", color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -428,7 +424,7 @@ private fun HomeIconButton(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(IdeUiMetrics.Layout.homeActionButton).clickable(onClick = onClick),
+        Modifier.size(IdeUiMetrics.Layout.homeActionButton).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = HomePalette.Muted)

@@ -579,7 +579,7 @@ internal fun TerminalPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(
+                    DialogConfirmButton(
                         onClick = {
                             if (ubuntuInstalled) createSession(TerminalProfileKind.UBUNTU_USERLAND)
                             else ubuntuDialog = true

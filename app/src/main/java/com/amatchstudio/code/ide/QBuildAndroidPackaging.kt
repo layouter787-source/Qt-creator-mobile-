@@ -207,10 +207,10 @@ internal object QBuildAndroidPackaging {
         }
 
         nativeCompilation.moduleOutputs.values.forEach { output ->
-            addEntry("lib/arm64-v8a/${output.sharedLibrary.name}", output.sharedLibrary)
+            addEntry("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/${output.sharedLibrary.name}", output.sharedLibrary)
         }
         if (nativeCompilation.moduleOutputs.isNotEmpty() && nativeRuntimeLibrary != null) {
-            addEntry("lib/arm64-v8a/libc++_shared.so", nativeRuntimeLibrary)
+            addEntry("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/libc++_shared.so", nativeRuntimeLibrary)
         }
         return entries.mapValues { it.value.absolutePath }
     }

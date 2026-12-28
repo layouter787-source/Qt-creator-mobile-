@@ -81,8 +81,8 @@ data class ProjectEntry(
     val dir: File,
     val modified: Long,
     val languages: String,
-    /** Launcher artwork found in the project's mipmap resources, if available. */
-    val launcherIcon: File? = null,
+    /** O ícone que o código do projeto define, já desenhado. */
+    val launcherIcon: Bitmap? = null,
 )
 
 sealed interface BuildPanelState {
@@ -320,16 +320,15 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 val languages = runCatching {
                     ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)).languages.joinToString(" · ") { languageLabel(it) }
                 }.getOrDefault("")
-                val icon = listOf("xxxhdpi", "xxhdpi", "xhdpi", "hdpi", "mdpi")
-                    .asSequence()
-                    .map { File(dir, "res/mipmap-$it/ic_launcher.png") }
-                    .firstOrNull { it.isFile }
-                ProjectEntry(dir.name, dir, dir.lastModified(), languages, icon)
+                ProjectEntry(dir.name, dir, dir.lastModified(), languages, ProjectIcon.load(dir, 160))
             }
             .sortedByDescending { it.modified }
 
     fun refreshProjects() {
-        _state.update { it.copy(projects = scanProjects()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val projects = scanProjects()
+            _state.update { it.copy(projects = projects) }
+        }
     }
 
     /** Cria o projeto e o abre. Devolve a mensagem de erro, ou null se deu certo. */
@@ -352,75 +351,6 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         e.message ?: "Dados inválidos."
     } catch (e: Exception) {
         "Falha ao criar o projeto: ${e.message}"
-    }
-
-    /**
-     * Imports a user-selected image as the Android launcher icon. The operation is staged in temporary
-     * files first, so a failed decode/write never leaves a partially replaced icon set.
-     */
-    fun setProjectIcon(entry: ProjectEntry, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>()
-            val result = runCatching {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                    ?: error("Não foi possível abrir a imagem selecionada.")
-                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "O ficheiro selecionado não é uma imagem válida." }
-                val largest = maxOf(bounds.outWidth, bounds.outHeight)
-                val sample = Integer.highestOneBit((largest / 1024).coerceAtLeast(1))
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                val decoded = app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                    ?: error("Não foi possível descodificar a imagem.")
-                try {
-                    val densities = listOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
-                    val staged = densities.map { (density, pixels) ->
-                        val folder = File(entry.dir, "res/mipmap-$density")
-                        folder.mkdirs()
-                        val target = File(folder, "ic_launcher.png")
-                        val temporary = File(folder, "ic_launcher.png.tmp")
-                        // Preserve the source aspect ratio and leave launcher-mask safe padding.
-                        val rendered = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
-                        try {
-                            val canvas = Canvas(rendered)
-                            val scale = minOf(pixels * 0.84f / decoded.width, pixels * 0.84f / decoded.height)
-                            val width = decoded.width * scale
-                            val height = decoded.height * scale
-                            val destination = RectF(
-                                (pixels - width) / 2f,
-                                (pixels - height) / 2f,
-                                (pixels + width) / 2f,
-                                (pixels + height) / 2f,
-                            )
-                            canvas.drawBitmap(decoded, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                            FileOutputStream(temporary).use { output ->
-                                check(rendered.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Falha ao codificar o ícone." }
-                                output.fd.sync()
-                            }
-                        } finally {
-                            rendered.recycle()
-                        }
-                        temporary to target
-                    }
-                    staged.forEach { (temporary, target) ->
-                        if (!temporary.renameTo(target)) {
-                            temporary.copyTo(target, overwrite = true)
-                            temporary.delete()
-                        }
-                    }
-                } finally {
-                    decoded.recycle()
-                }
-            }
-            _state.update { current ->
-                current.copy(
-                    projects = scanProjects(),
-                    notice = result.fold(
-                        { "Ícone do projeto '${entry.name}' atualizado." },
-                        { "Não foi possível alterar o ícone: ${it.message ?: "erro desconhecido"}" },
-                    ),
-                )
-            }
-        }
     }
 
     fun suggestPackage(name: String): String = ProjectNames.suggestPackage(name)

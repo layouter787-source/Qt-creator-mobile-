@@ -21,7 +21,7 @@ object NativeSysroot {
     fun resolve(cppRoot: File): File = importedDir(cppRoot).takeIf(::isUsable) ?: cppRoot
 
     /** `libc++_shared.so` que tem de ir dentro do APK. */
-    fun cppRuntime(cppRoot: File, triple: String = "aarch64-linux-android"): File {
+    fun cppRuntime(cppRoot: File, triple: String = DeviceAbi.current.triple): File {
         val sysroot = resolve(cppRoot)
         return if (sysroot == cppRoot) File(cppRoot, "usr/lib/libc++_shared.so")
         else File(sysroot, "usr/lib/$triple/libc++_shared.so")

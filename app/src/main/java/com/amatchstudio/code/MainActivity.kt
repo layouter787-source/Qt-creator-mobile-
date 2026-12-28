@@ -4,8 +4,11 @@ import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
 import com.amatchstudio.code.ide.DialogDismissButton
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         // Se a execucao anterior terminou em falha, nao reabre o ultimo projeto sozinho (evita
         // um ciclo de falhas) e mostra o relatorio do erro.
         val crashAtLaunch = CrashLog.pending(this)
@@ -54,7 +58,7 @@ class MainActivity : ComponentActivity() {
             // As ferramentas instalam-se em segundo plano; a IDE abre logo.
             LaunchedEffect(Unit) {
                 if (cppState is ToolchainUiState.NotInstalled) {
-                    toolchainViewModel.startCppSetup()
+                    toolchainViewModel.startCppSetupIfFree()
                 }
             }
 

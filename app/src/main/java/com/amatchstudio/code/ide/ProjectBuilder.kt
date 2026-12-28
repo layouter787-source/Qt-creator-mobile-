@@ -230,7 +230,7 @@ class ProjectBuilder(private val app: Application) {
                 "legacy-android-v1", variant.label, model.packageName, model.name, target.id,
                 target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
                 target.entryPoint.name, spec.keyAlias, spec.keystore.absolutePath,
-                "arm64-v8a", target.minSdk.toString(),
+                com.amatchstudio.code.buildengine.DeviceAbi.current.abi, target.minSdk.toString(),
             ),
             inputFiles = ProjectBuildInputs.collect(projectDir) + toolchainInputs + previousCppDependencies + systemHeaderCandidates,
         )
@@ -390,7 +390,7 @@ class ProjectBuilder(private val app: Application) {
                 projectDir,
             ),
             nativeRuntimeLibraries = if (usesNative) {
-                mapOf("lib/arm64-v8a/libc++_shared.so" to NativeSysroot.cppRuntime(cppRoot).absolutePath)
+                mapOf("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/libc++_shared.so" to NativeSysroot.cppRuntime(cppRoot).absolutePath)
             } else {
                 emptyMap()
             },
@@ -463,11 +463,11 @@ class ProjectBuilder(private val app: Application) {
                 if (usesJvm && zip.getEntry("classes.dex") == null) {
                     return "APK inválido: o target usa Java/Kotlin, mas classes.dex não foi empacotado."
                 }
-                if (usesNative && zip.getEntry("lib/arm64-v8a/lib$targetId.so") == null) {
-                    return "APK inválido: biblioteca nativa lib$targetId.so ausente em arm64-v8a."
+                if (usesNative && zip.getEntry("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/lib$targetId.so") == null) {
+                    return "APK inválido: biblioteca nativa lib$targetId.so ausente em ${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}."
                 }
-                if (usesNative && zip.getEntry("lib/arm64-v8a/libc++_shared.so") == null) {
-                    return "APK inválido: runtime libc++_shared.so ausente em arm64-v8a."
+                if (usesNative && zip.getEntry("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/libc++_shared.so") == null) {
+                    return "APK inválido: runtime libc++_shared.so ausente em ${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}."
                 }
             }
         } catch (error: Exception) {

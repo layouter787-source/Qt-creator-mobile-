@@ -35,7 +35,7 @@ fun ToolchainSetupBanner(
     if (state is ToolchainUiState.Installed) return
     val failed = state is ToolchainUiState.Failed
     val detail = when (state) {
-        ToolchainUiState.NotInstalled -> "Necessárias só para compilar APKs."
+        ToolchainUiState.NotInstalled -> "Necessárias só para compilar APKs. Centenas de MB: melhor em Wi-Fi."
         is ToolchainUiState.Downloading -> "A descarregar, ${(state.fraction * 100).toInt().coerceIn(0, 100)}%. Já podes usar o editor e o terminal."
         is ToolchainUiState.Paused -> state.reason
         ToolchainUiState.Extracting -> "A validar e extrair os pacotes"
@@ -63,7 +63,7 @@ fun ToolchainSetupBanner(
             }
             when (state) {
                 is ToolchainUiState.Downloading -> DialogDismissButton(onClick = onPauseToggle) { Text("Pausar") }
-                is ToolchainUiState.Paused -> DialogDismissButton(onClick = onPauseToggle) { Text("Continuar") }
+                is ToolchainUiState.Paused -> if (state.reason == ToolchainViewModel.PAUSED_BY_USER) DialogDismissButton(onClick = onPauseToggle) { Text("Continuar") }
                 is ToolchainUiState.Failed -> DialogDismissButton(onClick = onStart) { Text("Repetir") }
                 ToolchainUiState.NotInstalled -> DialogDismissButton(onClick = onStart) { Text("Instalar") }
                 else -> Unit

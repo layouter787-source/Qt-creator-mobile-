@@ -459,7 +459,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             ).toMutableMap()
             if (dexPath != null) apkEntries["classes.dex"] = dexPath.absolutePath
             nativeResult.moduleOutputs[appModule.id]?.sharedLibrary?.let { appLibrary ->
-                apkEntries["lib/arm64-v8a/lib${target.id}.so"] = appLibrary.absolutePath
+                apkEntries["lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/lib${target.id}.so"] = appLibrary.absolutePath
             }
             if (apkEntries.isNotEmpty()) {
                 ApkAssembler.addEntries(unsigned.absolutePath, apkEntries)
@@ -546,8 +546,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             ZipFile(apk).use { zip ->
                 if (zip.getEntry("AndroidManifest.xml") == null) return "APK sem AndroidManifest.xml."
                 if (hasDex && zip.getEntry("classes.dex") == null) return "APK sem classes.dex."
-                if (hasNative && zip.getEntry("lib/arm64-v8a/lib$targetId.so") == null) {
-                    return "APK sem lib$targetId.so em arm64-v8a."
+                if (hasNative && zip.getEntry("lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/lib$targetId.so") == null) {
+                    return "APK sem lib$targetId.so em ${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}."
                 }
             }
         } catch (error: Exception) {

@@ -29,6 +29,8 @@ internal fun findRanges(text: String, query: String, ignoreCase: Boolean, regex:
 
 /** Operações do editor para a barra de ferramentas, a pesquisa e o assistente de IA. */
 internal class EditorController(private val view: EditorView) {
+    fun hideSuggestions() = view.hideSuggestions()
+
     private class Document(val engine: EditorEngine)
 
     /** Os ficheiros abertos mantêm o cursor e o histórico de anular ao trocar de separador. */

@@ -263,7 +263,6 @@ fun IdeApp(
                 viewModel.refreshProjects()
             },
             onRefresh = viewModel::refreshProjects,
-            onSetIcon = viewModel::setProjectIcon,
             notice = { modifier ->
                 ToolchainSetupBanner(cppState, toolchainViewModel::startCppSetup, toolchainViewModel::toggleManualPause, modifier)
             },

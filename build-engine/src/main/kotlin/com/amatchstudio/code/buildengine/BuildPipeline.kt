@@ -143,7 +143,7 @@ class BuildPipeline(
         //    que o linker disse ter gerado mas nao existe, disco cheio, etc.) vira uma etapa
         //    que FALHOU, em vez de derrubar o pipeline com uma excecao.
         val extraEntries = buildMap {
-            linkedSoPath?.let { put("lib/arm64-v8a/lib${target.id}.so", it) }
+            linkedSoPath?.let { put("lib/${DeviceAbi.current.abi}/lib${target.id}.so", it) }
             nativeRuntimeLibraries.forEach { (apkPath, filePath) -> if (File(filePath).isFile) put(apkPath, filePath) }
             dexPath?.let { put("classes.dex", it) }
         }

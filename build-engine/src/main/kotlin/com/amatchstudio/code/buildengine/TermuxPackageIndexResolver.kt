@@ -8,14 +8,14 @@ class TermuxPackageIndexResolver(
     // repository. Keep one verified index snapshot per repository/ABI instead of
     // downloading and parsing the complete Packages file for every package.
     private val indexCache = mutableMapOf<String, Map<String, AptPackage>>()
-    fun resolveDownloadUrl(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): String {
+    fun resolveDownloadUrl(repoBaseUrl: String, packageName: String, arch: String = DeviceAbi.current.termuxArch): String {
         val index = fetchIndex(repoBaseUrl, arch)
         val pkg = index[packageName]?.takeIf { supportsArchitecture(it, arch) }
             ?: throw BuildEngineException("Pacote '$packageName' para ABI '$arch' não encontrado no índice de $repoBaseUrl.")
         return "$repoBaseUrl/${pkg.filename}"
     }
 
-    fun resolveDependencyClosure(repoBaseUrl: String, packageName: String, arch: String = "aarch64"): DependencyClosure {
+    fun resolveDependencyClosure(repoBaseUrl: String, packageName: String, arch: String = DeviceAbi.current.termuxArch): DependencyClosure {
         val index = fetchIndex(repoBaseUrl, arch)
         val ordered = mutableListOf<AptPackage>()
         val visited = mutableSetOf<String>()
@@ -107,7 +107,7 @@ class TermuxPackageIndexResolver(
     @Synchronized
     private fun fetchIndex(repoBaseUrl: String, arch: String): Map<String, AptPackage> {
         val normalizedArch = normalizeArchitecture(arch)
-        require(normalizedArch in setOf("aarch64", "arm")) { "ABI APT não suportada: '$arch'." }
+        require(normalizedArch in setOf("aarch64", "arm", "x86_64")) { "ABI APT não suportada: '$arch'." }
         val cacheKey = "$repoBaseUrl|$normalizedArch"
         indexCache[cacheKey]?.let { return it }
         val index = AptIndexParser.parse(textFetcher.fetch("$repoBaseUrl/dists/stable/main/binary-$normalizedArch/Packages"))

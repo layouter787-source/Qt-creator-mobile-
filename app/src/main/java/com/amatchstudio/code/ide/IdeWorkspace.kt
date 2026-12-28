@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -130,6 +133,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     // left project drawer is open; the drawer itself never exceeds 320 dp.
     val drawerWidth = (configuration.screenWidthDp - IdeUiMetrics.Layout.workspaceEditorReveal.value)
         .coerceAtLeast(0f).coerceAtMost(IdeUiMetrics.Layout.workspaceDrawerMaxWidth.value).dp
+    // A lista de sugestões pertence ao texto: some quando outro painel fica por cima.
+    LaunchedEffect(panel, aiOpen) { if (panel != Panel.NONE || aiOpen) handle.editor?.hideSuggestions() }
     val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE
     val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
@@ -218,7 +223,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     .fillMaxWidth()
                     .offset(x = drawerOffset)
                     .statusBarsPadding()
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding().imePadding(),
             ) {
                 // ----- barra superior -----
                 Row(
@@ -313,7 +318,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Guardar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
-                            DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) }, onClick = { menuOpen = false; onSettings() })
+                            DropdownMenuItem(text = { Text("Definições") }, leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) }, onClick = { menuOpen = false; onSettings() })
                         }
                     }
                 }
@@ -446,8 +451,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 // ----- barra de simbolos -----
                 if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) SymbolBar(handle = handle)
 
-                // O dock inferior é compacto; Ficheiros abre-se pelo botão de sidebar no topo.
-                if (panel != Panel.BUILD && panel != Panel.TERMINAL) {
+                // O dock inferior é compacto; Ficheiros abre-se pelo botão de sidebar no topo. Com o teclado aberto o espaço é do código.
+                if (panel != Panel.BUILD && panel != Panel.TERMINAL && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                     WorkspaceBottomBar(
                         selected = panel,
                         aiOpen = aiOpen,
@@ -476,7 +481,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         .width(drawerWidth)
                         .offset(x = drawerOffset - drawerWidth)
                         .statusBarsPadding()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding().imePadding(),
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 0.dp,
                 ) {
@@ -566,7 +571,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .navigationBarsPadding().imePadding()
                         .height(buildPanelHeight.dp)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), terminalShape),
                     shape = terminalShape,
@@ -618,7 +623,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .navigationBarsPadding().imePadding()
                         .height(buildPanelHeight.dp)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), sheetShape),
                     shape = sheetShape,
@@ -1240,22 +1245,18 @@ private fun WorkspaceBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
+                WorkspaceBottomItem(IdeIcons.terminal, "Terminal", false, onTerminal, Modifier.weight(1f))
                 WorkspaceBottomItem(IdeIcons.aiAssistant, "IA", aiOpen, onAi, Modifier.weight(1f))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     WorkspaceBottomItem(IdeIcons.more, "Mais", moreOpen, { moreOpen = true }, Modifier.fillMaxWidth(), statusColor = buildStatus.takeIf { it != Color.Transparent })
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Terminal") },
-                            leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) },
-                            onClick = { moreOpen = false; onTerminal() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Console de compilação") },
-                            leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) },
+                            text = { Text("Consola de compilação") },
+                            leadingIcon = { Icon(IdeIcons.build, contentDescription = null) },
                             onClick = { moreOpen = false; onBuild() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Configurações") },
+                            text = { Text("Definições") },
                             leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) },
                             onClick = { moreOpen = false; onSettings() },
                         )
@@ -1313,6 +1314,7 @@ private fun WorkspaceBottomItem(
         Text(
             description,
             fontSize = 10.5.sp,
+            lineHeight = 13.sp,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
             maxLines = 1,
             softWrap = false,
@@ -1636,6 +1638,7 @@ private fun FileTreePanel(
                             )
                             else -> ProjectTreeIcon(file = entry.file, isDirectory = entry.isDirectory, expanded = expanded)
                         }
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             entry.displayName,
                             modifier = Modifier.weight(1f),

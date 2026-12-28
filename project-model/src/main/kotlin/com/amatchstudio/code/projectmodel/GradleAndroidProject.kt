@@ -27,7 +27,9 @@ internal object GradleAndroidProject {
             <activity
                 android:name="android.app.NativeActivity"
                 android:exported="true"
+                android:icon="@mipmap/ic_launcher"
                 android:label="$appName"
+                android:roundIcon="@mipmap/ic_launcher_round"
                 android:configChanges="orientation|keyboardHidden|screenSize">
                 <meta-data android:name="android.app.lib_name" android:value="app" />
                 <intent-filter>
@@ -131,7 +133,9 @@ internal object GradleAndroidProject {
             <manifest xmlns:android="http://schemas.android.com/apk/res/android">
                 <application
                     android:allowBackup="true"
+                    android:icon="@mipmap/ic_launcher"
                     android:label="$appName"
+                    android:roundIcon="@mipmap/ic_launcher_round"
                     android:supportsRtl="true"
                     android:theme="@android:style/Theme.Material.Light.NoActionBar">
             ${activity.prependIndent("            ")}

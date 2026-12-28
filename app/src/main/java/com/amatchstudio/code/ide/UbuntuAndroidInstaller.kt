@@ -3,6 +3,7 @@ package com.amatchstudio.code.ide
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import com.amatchstudio.code.buildengine.DeviceAbi
 import com.amatchstudio.code.buildengine.PrefixAliasLinker
 import com.amatchstudio.code.buildengine.TermuxToolchainInstaller
 import kotlinx.coroutines.Dispatchers
@@ -23,14 +24,17 @@ import java.util.concurrent.TimeUnit
 
 data class UbuntuInstallResult(val ubuntuVersion: String)
 
-/** Installs a private Ubuntu ARM64 rootfs and leaves CLI installation under the user's control. */
+/** Installs a private Ubuntu rootfs (ARM64 or x86_64) and leaves CLI installation under the user's control. */
 class UbuntuAndroidInstaller(private val context: Context) {
     companion object {
         private const val UBUNTU_VERSION = "24.04.5"
-        private const val ROOTFS_ARCHIVE = "ubuntu-base-$UBUNTU_VERSION-base-arm64.tar.gz"
-        private const val ROOTFS_URL =
+        private val ROOTFS_ARCHIVE = "ubuntu-base-$UBUNTU_VERSION-base-${DeviceAbi.current.ubuntuArch}.tar.gz"
+        private val ROOTFS_URL =
             "https://cdimages.ubuntu.com/ubuntu-base/releases/24.04/release/$ROOTFS_ARCHIVE"
-        private const val ROOTFS_SHA256 = "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"
+        private val ROOTFS_SHA256 = when (DeviceAbi.current) {
+            DeviceAbi.ARM64 -> "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"
+            DeviceAbi.X86_64 -> "e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86"
+        }
         private const val MAX_ROOTFS_ARCHIVE_BYTES = 64L * 1024 * 1024
         private const val MAX_UNPACKED_ROOTFS_BYTES = 900L * 1024 * 1024
         private const val MAX_TAR_ENTRIES = 120_000
@@ -75,8 +79,8 @@ class UbuntuAndroidInstaller(private val context: Context) {
 
     suspend fun install(onProgress: (String) -> Unit = {}): UbuntuInstallResult =
         withContext(Dispatchers.IO) {
-            require(Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) {
-                "O Ubuntu deste ambiente requer Android ARM64 (arm64-v8a)."
+            require(DeviceAbi.current.abi in Build.SUPPORTED_ABIS) {
+                "O Ubuntu deste ambiente requer um Android de 64 bits."
             }
             agentBin.mkdirs()
             checkLauncherCollision(ubuntuLauncher, UbuntuRuntimeScripts.LAUNCHER_MARKER)
@@ -85,7 +89,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
                 throw IOException("Liberta espaço: o Ubuntu precisa de pelo menos 700 MB livres.")
             }
 
-            onProgress("A preparar o proot ARM64 no armazenamento privado…")
+            onProgress("A preparar o proot no armazenamento privado…")
             val proot = ensureProot(onProgress)
             if (!isRootfsUsable(rootfs)) {
                 val stage = File(root, ".install-${UUID.randomUUID()}").apply { mkdirs() }
@@ -130,7 +134,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
         } else {
             ensureProotAlias()
         }
-        require(proot.isFile && proot.canExecute()) { "O pacote ARM64 não disponibilizou o executável proot." }
+        require(proot.isFile && proot.canExecute()) { "O pacote não disponibilizou o executável proot." }
         ensureProotTempDirectory()
         return proot
     }

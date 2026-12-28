@@ -89,12 +89,16 @@ class ProjectTemplatesTest {
                 assertTrue(manifest.readText().contains("android.intent.category.LAUNCHER"), template.id)
                 assertTrue(manifest.readText().contains("com.exemplo.app.MainActivity"), template.id)
             }
-            for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
-                val icon = File(dir, "res/mipmap-$density/ic_launcher.png")
-                assertTrue(icon.isFile, "${template.id} missing launcher icon at $density")
-                assertTrue(icon.readBytes().take(8).toByteArray().contentEquals(byteArrayOf(
-                    0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-                )), "${template.id} invalid PNG at $density")
+            for (path in listOf(
+                "mipmap-anydpi-v26/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher_round.xml",
+                "drawable/ic_launcher_background.xml", "drawable/ic_launcher_foreground.xml",
+            )) {
+                val icon = File(dir, "res/$path")
+                assertTrue(icon.isFile, "${template.id} missing $path")
+                javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(icon)
+            }
+            File(dir, "app/src/main/AndroidManifest.xml").takeIf { it.isFile }?.let {
+                assertTrue(it.readText().contains("android:icon=\"@mipmap/ic_launcher\""), template.id)
             }
             val sources = model.targets.single().sources
             val declared = sources.cpp + sources.java + sources.kotlin
@@ -123,13 +127,11 @@ class ProjectTemplatesTest {
         ProjectTemplates.ensureDefaultLauncherIcons(dir)
 
         assertTrue(custom.readBytes().contentEquals(customBytes))
-        for (density in listOf("mdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
-            assertFalse(File(dir, "res/mipmap-$density/ic_launcher.png").exists(), "Unexpected fallback in $density")
-        }
+        assertEquals(listOf(custom), File(dir, "res").walkTopDown().filter { it.isFile }.toList())
     }
 
     @Test
-    fun `removes only generated fallback pngs when a custom adaptive icon is added later`() {
+    fun `keeps an adaptive icon edited by the user`() {
         val dir = ProjectTemplates.create(ProjectTemplates.KOTLIN, "AdaptiveCustom", "com.exemplo.adaptive", root)
         val adaptive = File(dir, "res/mipmap-anydpi-v26/ic_launcher.xml")
         adaptive.parentFile.mkdirs()
@@ -145,9 +147,15 @@ class ProjectTemplatesTest {
 
         assertTrue(adaptive.isFile)
         assertEquals(customXml, adaptive.readText())
-        for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
-            assertFalse(File(dir, "res/mipmap-$density/ic_launcher.png").exists(), "Generated fallback survived in $density")
-        }
+    }
+
+    @Test
+    fun `a png added by the user is not hidden by the generated adaptive icon`() {
+        val dir = ProjectTemplates.create(ProjectTemplates.KOTLIN, "PngCustom", "com.exemplo.png", root)
+        val png = File(dir, "res/mipmap-xxhdpi/ic_launcher.png").apply { parentFile.mkdirs(); writeBytes(byteArrayOf(9, 9)) }
+        ProjectTemplates.ensureDefaultLauncherIcons(dir)
+        assertTrue(png.isFile)
+        assertFalse(File(dir, "res/mipmap-anydpi-v26/ic_launcher.xml").exists())
     }
 
     @Test

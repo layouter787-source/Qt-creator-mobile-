@@ -42,6 +42,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ToolchainViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        const val PAUSED_BY_USER = "Em pausa"
+    }
+
     private val toolchainRoot = File(application.filesDir, "toolchain")
     private val packagingDir = File(toolchainRoot, PackagingLayout.SUBDIR)
     private val downloadControl = DownloadControl()
@@ -69,6 +73,9 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         override fun onLost(network: Network) { refreshNetworkPause() }
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { refreshNetworkPause() }
     }
+
+    /** O utilizador (ou o Wi-Fi) já autorizou a transferência nesta sessão. */
+    @Volatile private var requested = false
 
     init {
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
@@ -146,6 +153,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             ?.firstOrNull()?.absolutePath
 
     fun startCppSetup() {
+        requested = true
         if (states.getValue(Language.CPP).value is ToolchainUiState.Downloading || activeJob?.isActive == true) return
         launchSetup(Language.CPP) { stateFlow, progress, stages ->
             val prefixAlias = "/data/data/${getApplication<Application>().packageName}/files/usr"
@@ -284,11 +292,10 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     private fun refreshNetworkPause() {
         val network = connectivity.activeNetwork
         val capabilities = network?.let(connectivity::getNetworkCapabilities)
-        val hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         if (hasInternet) autoPauseReasons -= "network" else autoPauseReasons += "network"
         syncPauseState()
-        if (hasInternet && !isPaused() && activeJob?.isActive != true) resumeSetup()
+        if (hasInternet && !isPaused() && activeJob?.isActive != true && (requested || !isMetered())) resumeSetup()
     }
 
     private fun isPaused() = manuallyPaused || autoPauseReasons.isNotEmpty()
@@ -307,7 +314,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun pauseMessage(): String = when {
-        manuallyPaused -> "Pausado por você"
+        manuallyPaused -> PAUSED_BY_USER
         "network" in autoPauseReasons -> "Aguardando conexão com a internet"
         else -> "Pausado enquanto o app está em segundo plano"
     }
@@ -352,7 +359,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                     } catch (e: IOException) {
                         if (isPaused()) {
                             // Desconectar a requisicao ao pausar pode gerar IOException.
-                        } else if (!hasValidatedInternet()) {
+                        } else if (!hasInternet()) {
                             autoPauseReasons += "network"
                             syncPauseState()
                         } else throw e
@@ -380,12 +387,17 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun hasValidatedInternet(): Boolean {
+    private fun hasInternet(): Boolean {
         val network = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // Sem exigir VALIDATED: essa prova depende de servidores da Google, bloqueados em algumas redes.
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
+
+    private fun isMetered(): Boolean = connectivity.isActiveNetworkMetered
+
+    /** No arranque: em Wi-Fi instala sozinho; em dados móveis espera que o utilizador peça. */
+    fun startCppSetupIfFree() { if (!isMetered()) startCppSetup() }
 
     private fun runStep(
         expectedFile: File,

@@ -154,51 +154,8 @@ object ProjectTemplates {
         return dir
     }
 
-    /**
-     * Supplies a default launcher icon only when the project has no user artwork.
-     *
-     * Older projects may contain just one density or an adaptive/vector launcher resource.
-     * Filling the other density buckets with our default artwork would make the project list
-     * display that fallback instead of the user's icon. If custom artwork is present, remove
-     * only PNGs that exactly match our generated fallback and preserve every user resource.
-     */
-    fun ensureDefaultLauncherIcons(projectDir: File) {
-        val buckets = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
-        val defaultBytes = buckets.associateWith { bucket ->
-            val resource = "/project-icons/ic_launcher_${bucket}.png"
-            ProjectTemplates::class.java.getResourceAsStream(resource)?.use { it.readBytes() }
-                ?: error("Recurso padrão do ícone ausente: $resource")
-        }
-
-        val resourceRoot = File(projectDir, "res")
-        val hasCustomLauncher = resourceRoot.takeIf { it.isDirectory }
-            ?.walkTopDown()
-            ?.filter { it.isFile && it.nameWithoutExtension == "ic_launcher" }
-            ?.any { file ->
-                val bucket = file.parentFile?.name?.removePrefix("mipmap-")
-                val generated = if (file.name == "ic_launcher.png") bucket?.let { defaultBytes[it] } else null
-                generated == null || !runCatching { file.readBytes().contentEquals(generated) }.getOrDefault(false)
-            } == true
-
-        if (hasCustomLauncher) {
-            for (bucket in buckets) {
-                val target = File(resourceRoot, "mipmap-$bucket/ic_launcher.png")
-                val generated = defaultBytes.getValue(bucket)
-                if (target.isFile && runCatching { target.readBytes().contentEquals(generated) }.getOrDefault(false)) {
-                    target.delete()
-                }
-            }
-            return
-        }
-
-        for (bucket in buckets) {
-            val target = File(resourceRoot, "mipmap-$bucket/ic_launcher.png")
-            if (!target.isFile) {
-                target.parentFile?.mkdirs()
-                target.writeBytes(defaultBytes.getValue(bucket))
-            }
-        }
-    }
+    /** Dá o ícone Android por omissão a um projeto que ainda não tem nenhum. */
+    fun ensureDefaultLauncherIcons(projectDir: File) = DefaultLauncherIcon.ensure(projectDir)
 
     private fun File.put(relative: String, text: String) {
         val target = File(this, relative)
