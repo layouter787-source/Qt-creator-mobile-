@@ -355,7 +355,7 @@ fun AiChatScreen(
             if (state.agentPlan.isNotEmpty() || state.agentStatus != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -410,7 +410,7 @@ fun AiChatScreen(
             }
 
             state.error?.let { error ->
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(IdeUiMetrics.Radius.card)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                     IconButton(onClick = viewModel::dismissError) { Icon(IdeIcons.close, contentDescription = "Fechar aviso") }
                 }
@@ -548,16 +548,16 @@ fun AiChatScreen(
                 Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("AMATCH STUDIO CODE", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Text(projectRoot?.name ?: "Terminal global", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                    Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.card)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(IdeIcons.add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp)); Text("Nova conversa", color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showProviders = true }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                    Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showProviders = true }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.card)) {
                         Text("Modelos e provedores", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurface)
                     }
-                    Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showSkills = true }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                    Surface(Modifier.fillMaxWidth().clickable { showHistory = false; showSkills = true }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.card)) {
                         Text("Skills do agente", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurface)
                     }
                     Text("Histórico deste projeto", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -569,7 +569,7 @@ fun AiChatScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = if (conversation.id == state.conversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(
@@ -604,7 +604,7 @@ fun AiChatScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Revê o conteúdo antes de alterar o documento aberto. Nada será escrito até confirmares.", style = MaterialTheme.typography.bodySmall)
                     if (pending.second.isNotBlank()) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
                             Text(
                                 pending.second.take(1800),
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -710,7 +710,7 @@ fun AiChatScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (pending.content.isNotBlank()) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
                             Text(
                                 pending.content.take(1800),
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -763,7 +763,7 @@ fun AiChatScreen(
                         "O comando corre como a aplicação, sem acesso root, e herda as permissões Android da app. Revê o comando completo antes de permitir a execução.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
                         SelectionContainer {
                             Text(
                                 pending.command,
@@ -891,7 +891,7 @@ private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, streaming: Boo
         if (streaming) androidx.compose.ui.text.AnnotatedString(numbered)
         else highlightedCode(block.language, numbered)
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
                 Text(block.language.ifBlank { "código" } + " · ${lines.size} linhas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
@@ -942,7 +942,7 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
             } else {
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.providers.forEach { provider ->
-                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = state.active?.id == provider.id, onClick = { viewModel.setActive(provider.id) })
                                 Column(modifier = Modifier.weight(1f).clickable { viewModel.setActive(provider.id) }) {

@@ -1,8 +1,14 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -25,11 +30,42 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+enum class CursorEdge { TOP, BOTTOM, START }
+
+/** Marca a seleção com o cursor da AMATCH: um traço curto na cor de destaque, encostado a uma das margens. */
+@Composable
+fun Modifier.selectionCursor(selected: Boolean, edge: CursorEdge = CursorEdge.BOTTOM): Modifier {
+    val progress by animateFloatAsState(if (selected) 1f else 0f, label = "selectionCursor")
+    val color = MaterialTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        if (progress <= 0f) return@drawWithContent
+        val thick = IdeUiMetrics.Cursor.thickness.toPx()
+        val available = if (edge == CursorEdge.START) size.height else size.width
+        val long = minOf(IdeUiMetrics.Cursor.length.toPx(), available) * progress
+        val topLeft = when (edge) {
+            CursorEdge.TOP -> Offset((size.width - long) / 2, 0f)
+            CursorEdge.BOTTOM -> Offset((size.width - long) / 2, size.height - thick)
+            CursorEdge.START -> Offset(0f, (size.height - long) / 2)
+        }
+        drawRoundRect(color, topLeft, if (edge == CursorEdge.START) Size(thick, long) else Size(long, thick), CornerRadius(thick / 2))
+    }
+}
+
+/** Painel plano com contorno fino: a superfície de cartões, grupos e listas. */
+@Composable
+fun Modifier.panel(radius: Dp = IdeUiMetrics.Radius.card): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+}
 
 /** Tela cheia com barra de titulo e conteudo rolavel. */
 @Composable
@@ -41,7 +77,7 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable Colum
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(IdeUiMetrics.Layout.settingsBackButton).clip(CircleShape).clickable(onClick = onBack),
+                    Modifier.size(IdeUiMetrics.Layout.settingsBackButton).clip(RoundedCornerShape(IdeUiMetrics.Radius.control)).clickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(IdeIcons.arrowBack, contentDescription = "Voltar", modifier = Modifier.size(IdeUiMetrics.Icon.standard))
@@ -59,25 +95,23 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable Colum
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 2.dp, top = 10.dp))
 }
 
 /** Cartao arredondado que agrupa linhas de configuracao. */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 6.dp), content = content)
-    }
+    Column(Modifier.fillMaxWidth().panel().padding(vertical = 4.dp), content = content)
 }
 
-/** Círculo com ícone. */
+/** Ícone num quadrado discreto. */
 @Composable
-fun IconTile(icon: ImageVector, size: androidx.compose.ui.unit.Dp = IdeUiMetrics.Layout.settingsIconTile) {
+fun IconTile(icon: ImageVector, size: Dp = IdeUiMetrics.Layout.settingsIconTile) {
     Box(
-        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(IdeUiMetrics.Radius.medium)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
     }
 }
 

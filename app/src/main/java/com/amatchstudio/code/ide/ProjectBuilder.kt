@@ -100,7 +100,7 @@ class ProjectBuilder(private val app: Application) {
         started: Long,
     ): BuildOutcome {
         onStage("Lendo o projeto")
-        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Build ${variant.title} started for ${projectDir.name}."))
+        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "A compilar ${projectDir.name} (${variant.title})."))
         val model = ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(projectDir))
         NativeProjectValidator.validate(model)
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")
@@ -115,7 +115,7 @@ class ProjectBuilder(private val app: Application) {
             "targetSdk deve estar entre minSdk e compileSdk."
         }
         if (variant == BuildVariant.RELEASE) {
-            checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
+            checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Definições > Chaves de assinatura)." }
         }
 
         if (com.amatchstudio.code.projectmodel.BuildWorkspaceLoader.fileFor(projectDir).isFile ||
@@ -176,17 +176,17 @@ class ProjectBuilder(private val app: Application) {
 
         // Android packaging tools are shared. Java/Kotlin compilers and D8 are conditional:
         // a NativeActivity made only from C/C++ must not need a JDK or a DEX toolchain.
-        check(aapt2.isFile) { "AAPT2 ausente. Reinstale as ferramentas Android em Configurações." }
-        check(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Configurações." }
+        check(aapt2.isFile) { "AAPT2 ausente. Reinstale as ferramentas Android em Definições." }
+        check(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Definições." }
         if (usesJvm) {
-            check(java.isFile) { "Runtime Java ausente. Instale o suporte Java/Kotlin em Configurações." }
-            check(d8Jar.isFile) { "D8 ausente. Instale as ferramentas Android de DEX em Configurações." }
+            check(java.isFile) { "Runtime Java ausente. Instale o suporte Java/Kotlin em Definições." }
+            check(d8Jar.isFile) { "D8 ausente. Instale as ferramentas Android de DEX em Definições." }
         }
         val clang = File(cppRoot, "usr/bin/clang")
         val sysroot = NativeSysroot.resolve(cppRoot)
         if (usesNative) {
             check(clang.isFile && File(sysroot, "usr/include/android/native_activity.h").isFile) {
-                "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e Toolchains."
+                "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e compiladores."
             }
         }
 
@@ -196,12 +196,12 @@ class ProjectBuilder(private val app: Application) {
             check(
                 File(javaRoot, PackagingLayout.JAVAC_BINARY).isFile &&
                     File(javaRoot, PackagingLayout.JVM_LIBRARY).isFile
-            ) { "OpenJDK Android 25 incompleto. Reinstale o ambiente Java em Configurações." }
+            ) { "OpenJDK Android 25 incompleto. Reinstale o ambiente Java em Definições." }
         }
 
         if (usesKotlin) {
             check(kotlinCompilerJar.isFile && kotlinPreloaderJar.isFile) {
-                "O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Configurações."
+                "O compilador Kotlin está incompleto. Reinstale o suporte Kotlin em Definições."
             }
         }
 
@@ -302,7 +302,7 @@ class ProjectBuilder(private val app: Application) {
         val unsigned = File(buildDir, "${target.id}-${variant.label}-unsigned.apk")
         unsigned.delete()
 
-        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Toolchains and packaging tools validated."))
+        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "Ferramentas verificadas."))
         val process = RealProcessRunner(
             com.amatchstudio.code.buildengine.ProcessOutputListener(onOutput),
         )

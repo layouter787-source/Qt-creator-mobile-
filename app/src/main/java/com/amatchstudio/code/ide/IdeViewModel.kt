@@ -362,7 +362,9 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openProject(dir: File) {
+    fun openProject(directory: File) {
+        // `filesDir` é um atalho para outro caminho; a árvore usa o real e os caminhos relativos têm de bater certo.
+        val dir = runCatching { directory.canonicalFile }.getOrDefault(directory)
         buffers.clear()
         dir.setLastModified(System.currentTimeMillis())
         // Expande as raízes de código mais comuns, incluindo projetos Android com app/src.

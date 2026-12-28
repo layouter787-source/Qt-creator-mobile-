@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -281,18 +282,15 @@ internal fun TerminalPanel(
             ) {
                 sessions.forEach { session ->
                     val selected = session.id == activeSession?.id || session.id == splitSession?.id
+                    val running = session.status.collectAsState().value.running
                     Surface(
                         modifier = Modifier.height(32.dp).clickable { activeSessionId = session.id },
-                        color = if (session.id == activeSession?.id) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        shape = RoundedCornerShape(8.dp),
+                        color = if (session.id == activeSession?.id) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
                         ),
                     ) {
                         Row(
@@ -302,7 +300,7 @@ internal fun TerminalPanel(
                         ) {
                             Box(
                                 Modifier.size(6.dp).background(
-                                    if (session.status.value.running) Color(0xFF64B887)
+                                    if (running) IdeColors.Success
                                     else MaterialTheme.colorScheme.outline,
                                     CircleShape,
                                 ),
@@ -482,7 +480,7 @@ internal fun TerminalPanel(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -509,7 +507,7 @@ internal fun TerminalPanel(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
             ) {
                 Text(
                     visibleError,
@@ -739,7 +737,7 @@ private fun TerminalViewport(
     Surface(
         modifier = modifier,
         color = Color(TerminalEngine.DEFAULT_PALETTE[1]),
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         TerminalSurface(session, controller, modifierManager, Modifier.fillMaxSize(), onFocused)
@@ -756,16 +754,16 @@ internal fun TerminalCompactChip(
 ) {
     Surface(
         modifier = Modifier.height(29.dp).clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
         color = when {
             !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+            selected -> MaterialTheme.colorScheme.primaryContainer
+            else -> Color.Transparent
         },
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
         Box(Modifier.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
@@ -792,12 +790,8 @@ private fun TerminalToolbarButton(
 ) {
     Box(
         modifier = Modifier.size(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .background(
-                if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                else Color.Transparent,
-            ),
+            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

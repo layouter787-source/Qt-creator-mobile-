@@ -54,6 +54,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -129,7 +134,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val configuration = LocalConfiguration.current
     val densityState = LocalDensity.current
     val density = densityState.density
-    // CodeAssist's compact layout keeps a 56 dp strip of the editor visible when the
+    // The compact layout keeps a 56 dp strip of the editor visible when the
     // left project drawer is open; the drawer itself never exceeds 320 dp.
     val drawerWidth = (configuration.screenWidthDp - IdeUiMetrics.Layout.workspaceEditorReveal.value)
         .coerceAtLeast(0f).coerceAtMost(IdeUiMetrics.Layout.workspaceDrawerMaxWidth.value).dp
@@ -179,7 +184,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(drawerWidth, aiPanelWidth) {
-                    // Edge gestures mirror the two CodeAssist mobile tool windows. Only a
+                    // Edge gestures open the two side tool windows. Only a
                     // 24 dp edge strip can open either drawer; ordinary editor pans stay owned
                     // by the editor. A horizontal swipe inside an open panel closes it.
                     awaitEachGesture {
@@ -314,7 +319,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                 DropdownMenuItem(text = { Text("Juntar à linha seguinte") }, onClick = { menuOpen = false; handle.joinLine() })
                             }
                             DropdownMenuItem(text = { Text("Terminal") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.TERMINAL })
-                            DropdownMenuItem(text = { Text("Console de compilação") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
+                            DropdownMenuItem(text = { Text("Consola de compilação") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
                             DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Guardar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
@@ -334,20 +339,17 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     ) {
                         Row(
                             modifier = Modifier.weight(1f).fillMaxHeight()
-                                .horizontalScroll(tabsScrollState)
-                                .padding(horizontal = 8.dp),
+                                .horizontalScroll(tabsScrollState),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             state.tabs.forEachIndexed { index, file ->
                                 val active = index == state.activeIndex
                                 val dirty = file.absolutePath in state.dirty
                                 Row(
-                                    modifier = Modifier.height(IdeUiMetrics.Layout.editorTab)
-                                        .background(
-                                            if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                            RoundedCornerShape(IdeUiMetrics.Radius.control),
-                                        )
-                                        .clickable { viewModel.selectTab(index) }
+                                    modifier = Modifier.fillMaxHeight()
+                                        .background(if (active) MaterialTheme.colorScheme.background else Color.Transparent)
+                                        .selectable(active, role = Role.Tab) { viewModel.selectTab(index) }
+                                        .selectionCursor(active, CursorEdge.TOP)
                                         .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -355,7 +357,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         file.name,
-                                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                        color = if (active) MaterialTheme.colorScheme.onSurface
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -534,7 +536,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 )
             }
 
-            // Right tool-window overlay (AI): its panel slides from the right like CodeAssist.
+            // Right tool-window overlay (AI): its panel slides from the right over the editor.
             if (aiOpen || aiPanelOffset < aiPanelWidth - 0.5.dp) {
                 if (aiOpen) BackHandler { aiOpen = false }
                 // O painel é fullscreen em qualquer largura, como a conversa do screenshot.
@@ -800,7 +802,7 @@ private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
             Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(IdeUiMetrics.Radius.card)), contentAlignment = Alignment.Center) {
                 Icon(IdeIcons.fileText, contentDescription = null, modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Spacer(Modifier.height(16.dp))
@@ -888,7 +890,7 @@ private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = fals
         modifier = Modifier.size(width = 38.dp, height = 36.dp)
             .background(
                 MaterialTheme.colorScheme.surfaceContainerHighest,
-                RoundedCornerShape(8.dp),
+                RoundedCornerShape(IdeUiMetrics.Radius.control),
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1118,11 +1120,9 @@ private fun WorkspaceToolbarButton(
     Box(
         modifier = Modifier
             .size(boxSize)
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                RoundedCornerShape(IdeUiMetrics.Radius.control),
-            )
-            .clickable(enabled = enabled, onClick = onClick),
+            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+            .clickable(enabled = enabled, onClick = onClick)
+            .selectionCursor(selected),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1131,7 +1131,7 @@ private fun WorkspaceToolbarButton(
             modifier = Modifier.size(iconSize),
             tint = when {
                 !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                selected -> MaterialTheme.colorScheme.onSecondaryContainer
+                selected -> MaterialTheme.colorScheme.primary
                 else -> tint
             },
         )
@@ -1154,7 +1154,7 @@ private fun WorkspaceSidebarHeader(
         Spacer(Modifier.weight(1f))
         WorkspaceToolbarButton(
             IdeIcons.close,
-            "Fechar sidebar",
+            "Fechar painel lateral",
             onClick = onClose,
             boxSize = IdeUiMetrics.Layout.compactActionButton,
             iconSize = IdeUiMetrics.Icon.small,
@@ -1172,18 +1172,16 @@ private fun WorkspaceSidebarTab(
     Box(
         Modifier
             .size(IdeUiMetrics.Layout.fileRowMinimum)
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                RoundedCornerShape(IdeUiMetrics.Radius.control),
-            )
-            .clickable(onClick = onClick),
+            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectionCursor(selected),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = description,
             modifier = Modifier.size(IdeUiMetrics.Icon.standard),
-            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -1204,7 +1202,7 @@ private fun WorkspaceBottomBar(
     var moreOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val buildStatus = when {
-        buildRunning -> IdeColors.Accent
+        buildRunning -> MaterialTheme.colorScheme.primary
         buildSucceeded -> IdeColors.Success
         buildFailed -> IdeColors.Error
         else -> Color.Transparent
@@ -1277,33 +1275,23 @@ private fun WorkspaceBottomItem(
     busy: Boolean = false,
     statusColor: Color? = null,
 ) {
-    val pillWidth by animateDpAsState(
-        targetValue = if (selected) IdeUiMetrics.Layout.workspaceNavPillSelected else IdeUiMetrics.Layout.workspaceNavPillIdle,
-        label = "workspaceBottomNavPill",
-    )
     Column(
-        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
+        modifier = modifier.fillMaxHeight().clickable(role = Role.Tab, onClick = onClick).selectionCursor(selected),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Box(
-            Modifier.width(pillWidth).height(IdeUiMetrics.Layout.workspaceNavPillHeight).background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                CircleShape,
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.width(44.dp).height(26.dp), contentAlignment = Alignment.Center) {
             Icon(
                 icon,
                 contentDescription = description,
-                modifier = Modifier.size(IdeUiMetrics.Icon.navigation),
-                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when {
                 busy -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(8.dp),
                     strokeWidth = 1.5.dp,
-                    color = IdeColors.Accent,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 statusColor != null -> Box(
                     Modifier.align(Alignment.TopEnd).padding(4.dp).size(6.dp)
@@ -1315,7 +1303,7 @@ private fun WorkspaceBottomItem(
             description,
             fontSize = 10.5.sp,
             lineHeight = 13.sp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
         )
@@ -1493,7 +1481,7 @@ private fun FileTreePanel(
                             },
                             color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
                                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                         ) {
                             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                                 Text(
@@ -1535,7 +1523,7 @@ private fun FileTreePanel(
                             Text(
                                 label,
                                 modifier = Modifier
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(7.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(IdeUiMetrics.Radius.small))
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2071,18 +2059,18 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
     val buildSucceeded = (state.build as? BuildPanelState.Done)?.outcome?.succeeded == true
     val buildFailed = state.build is BuildPanelState.Done && !buildSucceeded
     val statusText = when {
-        buildRunning -> "Running"
-        buildSucceeded -> "Succeeded"
-        buildFailed -> "Failed"
-        else -> "Ready"
+        buildRunning -> "A compilar"
+        buildSucceeded -> "Concluída"
+        buildFailed -> "Falhou"
+        else -> "Pronta"
     }
     val statusColor = when {
-        buildRunning -> IdeColors.Accent
+        buildRunning -> MaterialTheme.colorScheme.primary
         buildSucceeded -> IdeColors.Success
         buildFailed -> IdeColors.Error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val tabs = listOf("Problems", "Log", "Steps", "Logcat")
+    val tabs = listOf("Problemas", "Registo", "Etapas", "Logcat")
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp),
@@ -2091,7 +2079,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(IdeIcons.terminal, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
-                Text("Build", style = MaterialTheme.typography.titleMedium)
+                Text("Compilação", style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -2112,7 +2100,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             }
             WorkspaceToolbarButton(
                 IdeIcons.copy,
-                "Copiar log",
+                "Copiar registo",
                 enabled = state.buildLogEntries.isNotEmpty(),
                 onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
                 boxSize = IdeUiMetrics.Layout.compactActionButton,
@@ -2132,7 +2120,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
 
         (state.build as? BuildPanelState.Running)?.let { running ->
             Text(
-                "Working…  ${running.stage}",
+                running.stage,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
@@ -2148,22 +2136,17 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             tabs.forEachIndexed { index, title ->
                 val label = when (index) {
                     0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
-                    2 -> "$title ${state.buildSteps.count { it.status in setOf("UP-TO-DATE", "FROM-CACHE") }} reused · ${state.buildSteps.count { it.status == "INVALIDATED" }} invalidated · ${state.buildSteps.count { it.status == "RECOMPILED" }} compiled"
+                    2 -> "$title ${state.buildSteps.size}"
                     else -> title
                 }
                 Text(
                     label,
                     modifier = Modifier
-                        .background(
-                            if (selectedTab == index) IdeColors.Accent.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                            RoundedCornerShape(8.dp),
-                        )
-                        .clickable { selectedTab = index }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    color = if (selectedTab == index) IdeColors.Accent
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
+                        .selectable(selectedTab == index, role = Role.Tab) { selectedTab = index }
+                        .selectionCursor(selectedTab == index)
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    color = if (selectedTab == index) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                 )
             }
@@ -2176,7 +2159,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                         .map { BuildStepEntry(it.id, it.message, "FAILED", it.channel) }
                 if (problems.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No problems.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Sem problemas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f)) {
@@ -2209,7 +2192,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                                     )
                                     if (location != null) {
                                         Text(
-                                            "Ln ${location.second}",
+                                            "linha ${location.second}",
                                             color = MaterialTheme.colorScheme.primary,
                                             style = MaterialTheme.typography.labelSmall,
                                         )
@@ -2244,43 +2227,28 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.toolWindowHeader),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("Filter log…", style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = IdeColors.Accent) },
+                    placeholder = { Text("Filtrar registo", style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf("All", "Warnings", "Errors").forEachIndexed { index, label ->
-                        Text(
-                            label,
-                            modifier = Modifier
-                                .background(
-                                    if (logFilter == index) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                                    RoundedCornerShape(50),
-                                )
-                                .clickable { logFilter = index }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            color = if (logFilter == index) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                    listOf("Tudo", "Avisos", "Erros").forEachIndexed { index, label ->
+                        IdeChip(logFilter == index, { logFilter = index }, { Text(label, style = MaterialTheme.typography.labelMedium) })
                     }
                     Spacer(Modifier.weight(1f, fill = false))
                     WorkspaceToolbarButton(
                         IdeIcons.copy,
-                        "Copiar log",
+                        "Copiar registo",
                         onClick = { copyToClipboard(context, "build log", viewModel.fullBuildLog()) },
                         boxSize = 30.dp,
                         iconSize = 15.dp,
                     )
                     WorkspaceToolbarButton(
                         IdeIcons.delete,
-                        "Limpar log",
+                        "Limpar registo",
                         onClick = viewModel::clearBuildLogs,
                         boxSize = 30.dp,
                         iconSize = 15.dp,
@@ -2303,46 +2271,32 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 }
                 if (visibleLogs.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No build output yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Ainda não há nada para mostrar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
                         state = buildLogListState,
                         modifier = Modifier.weight(1f).fillMaxWidth()
-                            .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                     ) {
                         items(visibleLogs, key = { it.id }) { entry ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Text(
-                                    entry.displayTime(),
-                                    color = Color(0xFF858B99),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "[${entry.channel}]",
-                                    color = Color(0xFF858B99),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    entry.message,
-                                    color = when (entry.severity) {
-                                        "ERROR" -> Color(0xFFFF7777)
-                                        "WARNING" -> Color(0xFFFFC36B)
-                                        else -> Color(0xFFB8C6CB)
-                                    },
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
-                                    lineHeight = 14.sp,
-                                )
-                            }
+                            val colors = MaterialTheme.colorScheme
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(colors.outline)) { append(entry.displayTime() + "  ") }
+                                    append(entry.message)
+                                },
+                                Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                color = when (entry.severity) {
+                                    "ERROR" -> IdeColors.Error
+                                    "WARNING" -> IdeColors.Warning
+                                    else -> colors.onSurfaceVariant
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
                         }
                     }
                 }
@@ -2351,7 +2305,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             2 -> {
                 if (state.buildSteps.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No steps recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Ainda não há etapas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f)) {
@@ -2371,10 +2325,10 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                                     },
                                     color = when (step.status) {
                                         "SUCCESS", "UP-TO-DATE", "FROM-CACHE" -> IdeColors.Success
-                                        "RECOMPILED" -> IdeColors.Accent
+                                        "RECOMPILED" -> MaterialTheme.colorScheme.primary
                                         "INVALIDATED" -> IdeColors.Warning
                                         "FAILED" -> IdeColors.Error
-                                        else -> IdeColors.Accent
+                                        else -> MaterialTheme.colorScheme.primary
                                     },
                                     modifier = Modifier.width(24.dp),
                                 )
@@ -2395,7 +2349,15 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                                     }
                                 }
                                 Text(
-                                    step.status,
+                                    when (step.status) {
+                                        "SUCCESS" -> "feito"
+                                        "UP-TO-DATE" -> "sem alterações"
+                                        "FROM-CACHE" -> "reutilizado"
+                                        "RECOMPILED" -> "compilado"
+                                        "INVALIDATED" -> "mudou"
+                                        "FAILED" -> "falhou"
+                                        else -> step.status.lowercase()
+                                    },
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall,
                                 )
@@ -2444,11 +2406,11 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                     modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.toolWindowHeader),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("Filter Logcat…", style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = IdeColors.Accent) },
+                    placeholder = { Text("Filtrar Logcat", style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) },
                 )
                 Text(
-                    "Showing this IDE process only. Android restricts access to other apps' and system logs.",
+                    "Só mostra o registo desta app. O Android não deixa ver o das outras.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 9.sp,
                 )
@@ -2462,19 +2424,19 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 }
                 if (visibleLogs.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No Logcat entries.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Logcat vazio.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
                         state = logcatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth()
-                            .background(Color(0xFF17191D), shape = MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                     ) {
                         items(visibleLogs, key = { it.id }) { entry ->
                             Text(
                                 entry.message,
-                                color = Color(0xFFB8C6CB),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 lineHeight = 13.sp,

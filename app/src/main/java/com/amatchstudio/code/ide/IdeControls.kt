@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
@@ -92,7 +94,7 @@ fun IdeFormDialog(title: String, onDismiss: () -> Unit, subtitle: String? = null
                 .verticalScroll(rememberScrollState())
                 .padding(IdeUiMetrics.Dialog.padding),
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -163,7 +165,7 @@ fun DialogConfirmButton(onClick: () -> Unit, enabled: Boolean = true, destructiv
 @Composable
 fun DialogDismissButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    DialogButton(colors.surfaceContainerHighest, colors.onSurfaceVariant, enabled, onClick, content)
+    DialogButton(Color.Transparent, colors.onSurface, enabled, onClick, content)
 }
 
 @Composable
@@ -171,6 +173,7 @@ private fun DialogButton(fill: Color, ink: Color, enabled: Boolean, onClick: () 
     Box(
         Modifier.alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(IdeUiMetrics.Radius.control)).background(fill)
+            .border(1.dp, if (fill == Color.Transparent) MaterialTheme.colorScheme.outline else fill, RoundedCornerShape(IdeUiMetrics.Radius.control))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
@@ -270,8 +273,8 @@ private fun FieldFrame(
             }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = IdeUiMetrics.Layout.fieldHeight)
-                    .background(colors.surfaceContainerHighest, shape)
-                    .border(1.dp, if (focused) colors.primary else colors.outlineVariant, shape)
+                    .background(colors.surfaceContainerLowest, shape)
+                    .border(if (focused) 1.5.dp else 1.dp, if (focused) colors.primary else colors.outlineVariant, shape)
                     .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -289,22 +292,21 @@ private fun FieldFrame(
     }
 }
 
-/** Choice pill. */
+/** Escolha entre opções: contorno em repouso, destaque quando selecionada. */
 @Composable
 fun IdeChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(IdeUiMetrics.Radius.control)
     Box(
-        modifier.clip(CircleShape)
-            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHighest)
+        modifier.clip(shape)
+            .background(if (selected) colors.primaryContainer else Color.Transparent)
+            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant) {
-            ProvideTextStyle(
-                MaterialTheme.typography.bodyMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, lineHeight = MaterialTheme.typography.labelLarge.lineHeight),
-                label,
-            )
+            ProvideTextStyle(MaterialTheme.typography.labelLarge, label)
         }
     }
 }
@@ -312,13 +314,16 @@ fun IdeChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Uni
 @Composable
 fun IdeSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val position by animateDpAsState(if (checked) 20.dp else 0.dp, label = "switch")
+    val shape = RoundedCornerShape(IdeUiMetrics.Radius.control)
     Box(
-        modifier.size(44.dp, 26.dp).clip(CircleShape)
+        modifier.size(46.dp, 26.dp).clip(shape)
             .background(if (checked) colors.primary else colors.surfaceContainerHighest)
+            .border(1.dp, if (checked) colors.primary else colors.outline, shape)
             .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(3.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+            .padding(4.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.size(20.dp).background(if (checked) colors.onPrimary else colors.outline, CircleShape))
+        Box(Modifier.offset { IntOffset(position.roundToPx(), 0) }.size(18.dp).background(if (checked) colors.onPrimary else colors.outline, RoundedCornerShape(5.dp)))
     }
 }

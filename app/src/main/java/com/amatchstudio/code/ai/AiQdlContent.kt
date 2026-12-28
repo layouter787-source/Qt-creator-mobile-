@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeTextField
 import com.amatchstudio.code.ide.IdeSwitch
 import androidx.compose.foundation.BorderStroke
@@ -92,7 +93,7 @@ fun AiQdlContent(
             key(node.key) { QdlNodeView(node, session, host) { revision = session.revision } }
         }
         if (complete && document.nodes.isEmpty() && source.isNotBlank()) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(IdeUiMetrics.Radius.medium)) {
                 Text(
                     "Não foi possível mostrar este bloco interativo. A resposta textual continua disponível.",
                     modifier = Modifier.padding(12.dp),
@@ -143,7 +144,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
             val gap = number("gap", 8.0).toFloat().coerceIn(0f, 32f).dp
             val inset = number("padding", 0.0).toFloat().coerceIn(0f, 32f).dp
             val modifier = Modifier.fillMaxWidth().padding(inset)
-                .then(if (bool("border")) Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(12.dp)) else Modifier)
+                .then(if (bool("border")) Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(IdeUiMetrics.Radius.medium)) else Modifier)
             if (vertical) Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
                 node.children.forEach { key(it.key) { QdlNodeView(it, session, host, onChanged) } }
             } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +176,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
                 "warning" -> MaterialTheme.colorScheme.tertiaryContainer
                 else -> MaterialTheme.colorScheme.surfaceVariant
             }
-            Surface(color = container, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = container, shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (string("title").isNotBlank()) Text(string("title"), style = MaterialTheme.typography.titleSmall)
                     QdlChildren(node, session, host, onChanged)
@@ -193,7 +194,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
         "bold" -> Text(node.text, fontWeight = FontWeight.Bold)
         "italic" -> Text(node.text, fontStyle = FontStyle.Italic)
         "code" -> Text(node.text, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
-        "codeblock" -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
+        "codeblock" -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
             val language = string("language", "código")
             val highlighted = remember(context, node.text, language) { highlightedCode(language, node.text) }
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

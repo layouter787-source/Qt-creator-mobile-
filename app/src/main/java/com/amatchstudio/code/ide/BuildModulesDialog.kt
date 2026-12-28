@@ -122,7 +122,7 @@ internal fun BuildModulesDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { selectedModuleId = module.id },
                             color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                         ) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                                 Text(
@@ -190,7 +190,7 @@ internal fun BuildModulesDialog(
                         selected.dependencies.forEachIndexed { index, dependency ->
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f), RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f), RoundedCornerShape(IdeUiMetrics.Radius.control))
                                     .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {

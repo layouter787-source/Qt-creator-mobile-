@@ -65,9 +65,9 @@ class QBuildEngine(
         dependencyCacheDirectory: File = File(workspaceRoot, ".qbuild/cache"),
         generatedJavaSources: Map<String, List<File>> = emptyMap(),
         preResolvedDependencies: List<QBuildResolvedModuleDependencies>? = null,
+        /** Projetos simples não têm ficheiro de workspace: a app descreve-o em memória. */
+        workspace: BuildWorkspace = BuildWorkspaceLoader.loadFromFile(File(workspaceRoot, BuildWorkspaceLoader.FILE_NAME)),
     ): QBuildWorkspaceBuildResult {
-        val manifest = File(workspaceRoot, BuildWorkspaceLoader.FILE_NAME)
-        val workspace = BuildWorkspaceLoader.loadFromFile(manifest)
         val plan = ModuleBuildPlanner.plan(workspace, applicationModuleId)
         val dependencies = preResolvedDependencies
             ?: dependencyResolver.resolve(workspaceRoot, plan, dependencyCacheDirectory)

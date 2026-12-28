@@ -1,20 +1,13 @@
 package com.amatchstudio.code.ide
 
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.widthIn
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
@@ -48,8 +41,6 @@ import androidx.compose.foundation.verticalScroll
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,6 +48,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -193,7 +187,7 @@ fun IdeHomeScreen(
                     Box(Modifier.weight(1f).fillMaxWidth().padding(IdeUiMetrics.Layout.homeSide), contentAlignment = Alignment.TopCenter) {
                         Column(
                             Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(top = 12.dp)
-                                .background(HomePalette.Surface, RoundedCornerShape(28.dp)).padding(horizontal = 24.dp, vertical = 40.dp),
+                                .panel().padding(horizontal = 24.dp, vertical = 40.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -214,18 +208,16 @@ fun IdeHomeScreen(
                         items(visibleProjects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
                             // Premir demoradamente abre as opções; o ícone muda-se no código do projeto.
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius))
+                            Box(
+                                Modifier.fillMaxWidth().panel()
                                     .combinedClickable(onLongClickLabel = "Opções do projeto", onLongClick = { menu = true }) { onOpen(entry) },
-                                shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
-                                colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Surface(shape = RoundedCornerShape(16.dp), color = HomePalette.SurfaceRaised) {
+                                    Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), color = HomePalette.SurfaceRaised) {
                                         Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
                                             ProjectLauncherIcon(entry.launcherIcon)
                                         }
@@ -233,7 +225,7 @@ fun IdeHomeScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text(entry.name, color = HomePalette.Text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            entry.languages.ifBlank { "Android" } + " · " + DateUtils.getRelativeTimeSpanString(entry.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                                            entry.languages.ifBlank { "Android" } + " · " + relativeTime(entry.modified),
                                             Modifier.padding(top = 1.dp), color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
@@ -283,10 +275,11 @@ internal fun HomePrimaryNavigation(
     onTerminal: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val line = MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = Modifier.fillMaxWidth()
             .height(IdeUiMetrics.Layout.homeNavigation)
-            .background(HomePalette.Surface)
+            .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +294,7 @@ internal fun HomePrimaryNavigation(
 @Composable
 internal fun AppMark(size: Dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(Color(0xFF15171C)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.ic_amatch_foreground), contentDescription = null, modifier = Modifier.requiredSize(size * 1.45f))
@@ -328,7 +321,7 @@ private fun HomeWideSidebar(
             modifier = Modifier
                 .width(IdeUiMetrics.Layout.homeSidebarWidth)
                 .fillMaxHeight()
-                .background(HomePalette.SurfaceRaised)
+                .background(HomePalette.Surface)
                 .padding(horizontal = 12.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -362,11 +355,10 @@ private fun HomeSidebarItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(IdeUiMetrics.Layout.homeSidebarItemHeight)
-            .background(
-                if (selected) HomePalette.MintDark else Color.Transparent,
-                RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+            .background(if (selected) HomePalette.SurfaceRaised else Color.Transparent)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectionCursor(selected, CursorEdge.START)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -389,30 +381,25 @@ private fun HomeSidebarItem(
     }
 }
 
-/** The main action of the home screen: centred, softly lit, and it yields a little when pressed. */
+/** A ação principal do ecrã: centrada, cor cheia, e cede um pouco ao toque. */
 @Composable
 private fun NewProjectButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onPrimary
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, label = "newProjectPress")
-    val shape = RoundedCornerShape(IdeUiMetrics.Radius.large)
+    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, label = "newProjectPress")
     Row(
         modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homePrimaryAction)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(14.dp, shape, ambientColor = accent, spotColor = accent)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.22f), accent, lerp(accent, Color.Black, 0.16f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)), shape)
+            .clip(RoundedCornerShape(IdeUiMetrics.Radius.card))
+            .background(accent)
             .clickable(touch, LocalIndication.current, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(34.dp).background(ink, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(IdeIcons.add, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
+        Icon(IdeIcons.add, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
         Text("Novo projeto", color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -424,7 +411,7 @@ private fun HomeIconButton(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(IdeUiMetrics.Layout.homeActionButton).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(IdeUiMetrics.Layout.homeActionButton).clip(RoundedCornerShape(IdeUiMetrics.Radius.control)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = HomePalette.Muted)
@@ -439,39 +426,23 @@ private fun HomeNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pillWidth by animateDpAsState(
-        targetValue = if (selected) IdeUiMetrics.Layout.workspaceNavPillSelected else IdeUiMetrics.Layout.workspaceNavPillIdle,
-        label = "homeNavPill",
-    )
     Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(top = 12.dp),
+        modifier = modifier.fillMaxHeight()
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .selectionCursor(selected, CursorEdge.TOP),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Box(
-            modifier = Modifier
-                .width(pillWidth)
-                .height(IdeUiMetrics.Layout.homeNavigationPill)
-                .background(
-                    color = if (selected) HomePalette.MintDark else Color.Transparent,
-                    shape = RoundedCornerShape(IdeUiMetrics.Radius.pill),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(IdeUiMetrics.Layout.homeNavigationIcon),
-                tint = if (selected) HomePalette.Mint else HomePalette.Muted,
-            )
-        }
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(IdeUiMetrics.Layout.homeNavigationIcon),
+            tint = if (selected) HomePalette.Mint else HomePalette.Muted,
+        )
         Text(
             label,
             color = if (selected) HomePalette.Text else HomePalette.Muted,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )
     }
@@ -533,17 +504,12 @@ private fun NewProjectTemplatePicker(
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(filtered, key = { it.id }) { template ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onSelect(template) },
-                    shape = RoundedCornerShape(IdeUiMetrics.Layout.homeTemplateCardRadius),
-                    colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
-                ) {
+                Box(Modifier.fillMaxWidth().panel().clickable(role = Role.Button) { onSelect(template) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
+                        Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), color = HomePalette.SurfaceRaised) {
                             Box(Modifier.size(IdeUiMetrics.Layout.homeTemplateIconTile), contentAlignment = Alignment.Center) {
                                 TemplateIcon(template.languages)
                             }
@@ -577,6 +543,18 @@ private fun TemplateIcon(languages: List<String>) {
         else -> "a"
     }
     FileTypeIcon(sample, IdeUiMetrics.Icon.navigation)
+}
+
+private fun relativeTime(time: Long): String {
+    val minutes = (System.currentTimeMillis() - time).coerceAtLeast(0) / 60_000
+    fun plural(count: Long, one: String, many: String) = "há $count ${if (count == 1L) one else many}"
+    return when {
+        minutes < 1 -> "agora mesmo"
+        minutes < 60 -> plural(minutes, "minuto", "minutos")
+        minutes < 24 * 60 -> plural(minutes / 60, "hora", "horas")
+        minutes < 30 * 24 * 60 -> plural(minutes / (24 * 60), "dia", "dias")
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale("pt", "PT")).format(java.util.Date(time))
+    }
 }
 
 private fun androidReleaseLabel(api: Int): String = when (api) {
@@ -648,7 +626,7 @@ private fun NewProjectFlow(
             Text("Linguagens", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 template.languages.forEach { language ->
-                    Surface(shape = RoundedCornerShape(50), color = HomePalette.MintDark) {
+                    Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.control), color = HomePalette.MintDark) {
                         Text(language, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = HomePalette.Mint)
                     }
                 }
@@ -658,7 +636,7 @@ private fun NewProjectFlow(
             Box {
                 Surface(
                     modifier = Modifier.clickable { sdkMenuExpanded = true },
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                     color = HomePalette.MintDark,
                 ) {
                     Text(
@@ -691,7 +669,7 @@ private fun NewProjectFlow(
             Box {
                 Surface(
                     modifier = Modifier.clickable { targetSdkMenuExpanded = true },
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                     color = HomePalette.MintDark,
                 ) {
                     Text(
@@ -724,7 +702,7 @@ private fun NewProjectFlow(
 
             Text("SDK de compilação", color = HomePalette.Muted, fontWeight = FontWeight.SemiBold)
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
                 color = HomePalette.SurfaceRaised,
             ) {
                 Text(

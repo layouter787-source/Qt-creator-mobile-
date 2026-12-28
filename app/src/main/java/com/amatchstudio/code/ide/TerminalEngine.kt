@@ -113,7 +113,7 @@ class TerminalEngine(rows: Int, cols: Int, history: Int = 10_000) {
 
         /** Texto, fundo e as 16 cores ANSI. */
         val DEFAULT_PALETTE = longArrayOf(
-            0xFFD7DCE5, 0xFF0F1115,
+            0xFFDCE4F2, 0xFF080D18,
             0xFF1C2029, 0xFFF0717A, 0xFF7FD1A0, 0xFFE8C07A, 0xFF6EA8FE, 0xFFC79BF2, 0xFF63D3D8, 0xFFC9D1DC,
             0xFF5B6475, 0xFFFF8C94, 0xFF9BE8B8, 0xFFFFD58F, 0xFF93C0FF, 0xFFDAB6FF, 0xFF8BEAEE, 0xFFFFFFFF,
         ).map { it.toInt() }.toIntArray()

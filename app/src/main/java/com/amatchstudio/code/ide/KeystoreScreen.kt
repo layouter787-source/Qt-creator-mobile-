@@ -41,7 +41,7 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
     var toDelete by remember { mutableStateOf<KeystoreEntry?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importUri = uri }
 
-    ScreenScaffold("Gerenciador de keystore", onBack) {
+    ScreenScaffold("Chaves de assinatura", onBack) {
         Text(
             "A chave escolhida aqui assina o APK Release. Guarde uma cópia do arquivo e da senha: se você perder a chave, não consegue mais atualizar o app já instalado.",
             style = MaterialTheme.typography.bodyMedium,
@@ -56,7 +56,7 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
             Text("Nenhum keystore ainda. Crie um ou importe o seu (.jks, .keystore ou .p12).")
         }
         state.items.forEach { entry ->
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.large), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = state.selectedId == entry.id, onClick = { viewModel.select(entry.id) })

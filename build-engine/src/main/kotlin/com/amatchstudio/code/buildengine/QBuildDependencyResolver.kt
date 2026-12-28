@@ -45,7 +45,7 @@ class QBuildDependencyResolver(
         val extractedAars = HashMap<String, AarArtifactContents>()
         val aarKeys = HashMap<File, String>()
         fun resolveOnce(requests: List<MavenDependencyRequest>) =
-            resolutions.getOrPut(requests) { resolveMaven(cacheDirectory, requests) }
+            resolutions.getOrPut(requests) { resolveMaven(cacheDirectory, requests).also { aarKeys += it.hashes }.result }
         val modulesById = plan.orderedModules.associateBy { it.id }
 
         return plan.orderedModules.map { module ->
@@ -229,10 +229,11 @@ class QBuildDependencyResolver(
         return CollectedDependencies(maven, files)
     }
 
-    private fun resolveMaven(
-        cacheDirectory: File,
-        roots: List<MavenDependencyRequest>,
-    ): MavenResolutionResult =
-        if (roots.isEmpty()) MavenResolutionResult(emptyList(), emptyList())
-        else resolverFactory(cacheDirectory).resolve(roots)
+    private fun resolveMaven(cacheDirectory: File, roots: List<MavenDependencyRequest>): ResolutionStore.Entry {
+        if (roots.isEmpty()) return ResolutionStore.Entry(MavenResolutionResult(emptyList(), emptyList()), emptyMap())
+        val resolver = resolverFactory(cacheDirectory)
+        val store = ResolutionStore(File(cacheDirectory, "resolutions"))
+        val key = ResolutionStore.key(resolver, roots)
+        return store.load(key) ?: store.save(key, resolver.resolve(roots))
+    }
 }

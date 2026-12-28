@@ -91,6 +91,8 @@ class RealProcessRunner(
         stream.bufferedReader().use { reader ->
             while (true) {
                 val line = reader.readLine() ?: break
+                // O AAPT2 escreve isto por cada recurso novo mesmo quando corre tudo bem.
+                if ("No package ID 7f found for resource ID" in line) continue
                 result.append(line).append('\n')
                 emit(channel, line)
             }

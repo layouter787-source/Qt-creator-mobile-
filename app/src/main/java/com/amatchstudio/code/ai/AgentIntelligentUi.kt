@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeUiMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -274,7 +275,7 @@ private fun CalloutUi(component: AiUiComponent.Callout) {
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
         color = container,
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -291,7 +292,7 @@ private fun CardsUi(component: AiUiComponent.Cards, onInsert: (String) -> Unit, 
         component.items.forEach { item ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -324,7 +325,7 @@ private fun TableUi(component: AiUiComponent.Table) {
                         cell,
                         modifier = Modifier.width(120.dp).background(
                             MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(6.dp),
+                            RoundedCornerShape(IdeUiMetrics.Radius.small),
                         ).padding(8.dp),
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -375,12 +376,12 @@ private fun ChartUi(component: AiUiComponent.Chart) {
                 Text(item.label, modifier = Modifier.width(90.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 Box(
                     modifier = Modifier.weight(1f).height(12.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(IdeUiMetrics.Radius.control)),
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth((item.value.coerceAtLeast(0f) / max).coerceIn(0f, 1f))
                             .height(12.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(IdeUiMetrics.Radius.control)),
                     )
                 }
                 Text(item.value.toString(), style = MaterialTheme.typography.labelSmall)
@@ -401,11 +402,11 @@ private fun ProgressUi(component: AiUiComponent.Progress) {
         }
         Box(
             modifier = Modifier.fillMaxWidth().height(10.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(IdeUiMetrics.Radius.control)),
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(component.value / 100f).height(10.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(IdeUiMetrics.Radius.control)),
             )
         }
         if (component.detail.isNotBlank()) {
@@ -423,7 +424,7 @@ private fun MetricsUi(component: AiUiComponent.Metrics) {
         component.items.forEach { metric ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.medium),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Row(
@@ -488,7 +489,7 @@ private fun StatusUi(component: AiUiComponent.Status) {
         "warning", "pending", "working", "running" -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = container) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), color = container) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (component.title.isNotBlank()) Text(component.title, style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

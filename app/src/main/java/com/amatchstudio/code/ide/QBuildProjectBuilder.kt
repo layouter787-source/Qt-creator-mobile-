@@ -117,8 +117,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
             val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
             val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-            require(aapt2.isFile) { "As ferramentas Android ainda não estão instaladas. Abra Definições > SDK e Toolchains." }
-            require(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Configurações." }
+            require(aapt2.isFile) { "As ferramentas Android ainda não estão instaladas. Abra Definições > SDK e compiladores." }
+            require(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Definições." }
 
             val qbuildOutput = File(root, "build/qbuild")
             val buildDir = File(root, "build")
@@ -206,8 +206,9 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val compileCache = QBuildCompileCache(File(root, ".amatch/build-cache"))
             // A pasta de um AAR extraído tem o hash dele no nome: basta o nome, sem reler o conteúdo.
             val aarRoots = resolved.flatMap { it.aarDependencies }.map { it.contents.rootDirectory }.distinct()
+            val aarPrefixes = aarRoots.map { it.path + File.separator }
             val dependencyInputs = resolved.flatMap { it.compileClasspath + it.runtimeClasspath }.distinct()
-                .filter { jar -> aarRoots.none { jar.startsWith(it) } }
+                .filter { jar -> aarPrefixes.none { jar.path.startsWith(it) } }
             val toolchainInputs = listOf(
                 java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
                 androidJar, d8Jar, signerJar, aapt2,
@@ -223,6 +224,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     cppIncludeCandidates(source, listOf(File(ndk.sysrootPath, "usr/include")))
                 }
             }
+            stage("A verificar alterações")
             val buildFingerprint = compileCache.fingerprint(
                 signature = listOf(
                     "qbuild-android-v1", variant.label, model.packageName, model.name, target.id,
@@ -259,6 +261,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     "TASK_STATUS", "[INVALIDATED] android-apk:${target.id} (0 ms): source, dependency, Gradle/AMATCH config, SDK/NDK, toolchain or signing input changed.",
                 ))
             }
+            stage("A juntar manifesto e recursos")
             qbuildOutput.mkdirs()
             val dependencyManifests = appDependencyPlan.orderedModules
                 .filter { it.id != appModule.id && it.type.isAndroid }
@@ -282,16 +285,24 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     resourceInputs += "aar_${index}" to it
                 }
             }
-            val mergedResources = QBuildAndroidPackaging.mergeResources(
-                resourceInputs,
-                File(buildDir, "qbuild/merged-res"),
-            )
             val compiledResources = File(buildDir, "qbuild/compiled-resources.zip")
-            val compiledResourcesPath = if (mergedResources != null) {
-                val result = compileResourceDirectory("merged", mergedResources, compiledResources)
-                step("qbuild-resources:merged", result.succeeded, result.log, result.status, result.durationMs)
+            // As bibliotecas contam pelo nome, que já é o hash do conteúdo: assim só se lê o que é do projeto.
+            val resourcesKey = "qbuild-resources:${target.id}"
+            val resourcesFingerprint = compileCache.fingerprint(
+                listOf("qbuild-resources-v1") + resourceInputs.map { (owner, directory) -> "$owner:${directory.path}" },
+                resourceInputs.map { it.second }.filter { directory -> aarPrefixes.none { directory.path.startsWith(it) } } + aapt2,
+            )
+            val compiledResourcesPath = if (compileCache.isTaskUpToDate(resourcesKey, resourcesFingerprint, listOf(compiledResources))) {
+                step("qbuild-resources:merged", true, "Recursos sem alterações; arquivo compilado reutilizado.", "UP-TO-DATE")
                 compiledResources.absolutePath
-            } else null
+            } else {
+                QBuildAndroidPackaging.mergeResources(resourceInputs, File(buildDir, "qbuild/merged-res"))?.let { merged ->
+                    val result = compileResourceDirectory("merged", merged, compiledResources)
+                    step("qbuild-resources:merged", result.succeeded, result.log, result.status, result.durationMs)
+                    if (result.succeeded) compileCache.markTaskSuccessful(resourcesKey, resourcesFingerprint, listOf(compiledResources))
+                    compiledResources.absolutePath
+                }
+            }
             val generatedByModule = linkedMapOf<String, MutableList<File>>()
             val probeApk = File(buildDir, "qbuild/resources-probe.apk")
 
@@ -354,7 +365,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             if (hasNative) {
                 require(File(ndk.clangPath).isFile &&
                     File(ndk.sysrootPath, "usr/include/android/native_activity.h").isFile) {
-                    "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e Toolchains."
+                    "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e compiladores."
                 }
             }
 
@@ -373,6 +384,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 File(root, ".qbuild/cache"),
                 generatedByModule.mapValues { it.value.toList() },
                 resolved,
+                workspace,
             )
             jvmResult.compilation.steps.forEach { result ->
                 step(result.stepName, result.succeeded, result.log, result.status, result.durationMs)

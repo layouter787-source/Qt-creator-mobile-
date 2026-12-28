@@ -82,6 +82,9 @@ class MavenDependencyResolver(
         val scope: String,
     )
 
+    /** O que, além dos pedidos, decide o resultado: repositórios e bibliotecas incluídas na app. */
+    internal val identity: String get() = repositories.toString() + offline?.let { it.directory.path + it.versions }.orEmpty()
+
     private val pomCache = mutableMapOf<MavenCoordinate, PomModel>()
 
     fun resolve(roots: List<MavenDependencyRequest>): MavenResolutionResult {

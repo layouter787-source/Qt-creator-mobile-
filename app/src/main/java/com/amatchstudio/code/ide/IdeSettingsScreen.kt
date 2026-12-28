@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -43,22 +42,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amatchstudio.code.CrashLog
 
-/** Menu principal de configuracoes (estilo do app de referencia). */
+/** Menu principal das definições. */
 @Composable
 fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
-    ScreenScaffold("Configurações", onBack) {
+    ScreenScaffold("Definições", onBack) {
         SectionTitle("Aparência e editor")
         SettingsGroup {
             SettingsRow(IdeIcons.palette, "Aparência", "Cor de destaque e fundo") { onNavigate("appearance") }
-            SettingsRow(IdeIcons.code, "Editor", "Fonte, quebra de linha, tab e realce") { onNavigate("editor") }
+            SettingsRow(IdeIcons.code, "Editor", "Letra, quebra de linha, tabulação e realce") { onNavigate("editor") }
         }
-        SectionTitle("Build e execução")
+        SectionTitle("Compilação")
         SettingsGroup {
-            SettingsRow(IdeIcons.lock, "Gerenciador de keystore", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
+            SettingsRow(IdeIcons.lock, "Chaves de assinatura", "Criar, importar e escolher a chave de assinatura") { onNavigate("keystore") }
         }
-        SectionTitle("SDK e compiladores")
+        SectionTitle("Ferramentas")
         SettingsGroup {
-            SettingsRow(IdeIcons.build, "SDK e Toolchains", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
+            SettingsRow(IdeIcons.build, "SDK e compiladores", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
             SettingsRow(IdeIcons.terminal, "Ferramentas de desenvolvimento", "Git, Logcat e diagnóstico do depurador") { onNavigate("devtools") }
         }
         SectionTitle("Extensões")
@@ -67,7 +66,7 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         }
         SectionTitle("Sistema")
         SettingsGroup {
-            SettingsRow(IdeIcons.list, "Logs", "Falhas, eventos e log do build — compartilhe se algo der errado") { onNavigate("logs") }
+            SettingsRow(IdeIcons.list, "Registos", "Falhas, eventos e compilações, para partilhar se algo correr mal") { onNavigate("logs") }
             SettingsRow(IdeIcons.info, "Sobre", "Versão, componentes e licenças") { onNavigate("about") }
         }
     }
@@ -78,7 +77,7 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
     var hue by remember { mutableFloatStateOf(0f) }
     var hex by remember { mutableStateOf("") }
     ScreenScaffold("Aparência", onBack) {
-        SectionTitle("Temas da IDE")
+        SectionTitle("Tema")
         SettingsGroup {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IdeThemePresets.chunked(2).forEach { row ->
@@ -104,8 +103,8 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                             val selected = preset.argb == settings.accent
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onChange { it.copy(accent = preset.argb) } }) {
                                 Box(
-                                    modifier = Modifier.size(52.dp).background(Color(preset.argb), CircleShape)
-                                        .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onBackground, CircleShape),
+                                    modifier = Modifier.size(52.dp).background(Color(preset.argb), RoundedCornerShape(IdeUiMetrics.Radius.card))
+                                        .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onBackground, RoundedCornerShape(IdeUiMetrics.Radius.card)),
                                     contentAlignment = Alignment.Center,
                                 ) { if (selected) Text("✓", color = Color.Black, fontSize = 22.sp) }
                                 Text(preset.name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
@@ -141,12 +140,12 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
             Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Preto puro (AMOLED)", style = MaterialTheme.typography.titleMedium)
-                    Text("Economiza bateria em telas OLED", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Poupa bateria em ecrãs OLED", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IdeSwitch(checked = settings.amoled, onCheckedChange = { v -> onChange { it.copy(amoled = v) } })
             }
         }
-        SectionTitle("Prévia")
+        SectionTitle("Pré-visualização")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = {}) { Text("Botão principal") }
@@ -181,15 +180,15 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
                         )
                     }
                 }
-                Text("A paleta muda imediatamente no editor. O realce atual usa categorias lexicais; temas por escopos TextMate ainda estão em desenvolvimento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("A paleta muda imediatamente no editor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SectionTitle("Prévia do código")
+        SectionTitle("Pré-visualização do código")
         SettingsGroup {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 color = Color(previewTheme.background),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
             ) {
                 Text(
                     text = previewCode,
@@ -203,7 +202,7 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column {
-                    Text("Tamanho da fonte: ${settings.fontSizeSp.toInt()} sp")
+                    Text("Tamanho da letra: ${settings.fontSizeSp.toInt()} sp")
                     Slider(
                         value = settings.fontSizeSp,
                         onValueChange = { v -> onChange { it.copy(fontSizeSp = v.toInt().toFloat()) } },
@@ -211,7 +210,7 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
                     )
                 }
                 Column {
-                    Text("Tamanho do Tab: ${settings.tabSize}")
+                    Text("Tamanho da tabulação: ${settings.tabSize}")
                     Slider(
                         value = settings.tabSize.toFloat(),
                         onValueChange = { v -> onChange { it.copy(tabSize = v.toInt().coerceIn(2, 8)) } },
@@ -270,7 +269,7 @@ fun LogsScreen(buildLog: String?, onBack: () -> Unit) {
             OutlinedButton(onClick = { copyToClipboard(context, "log", text) }) { Text("Copiar") }
             Button(onClick = { shareText(context, "Compartilhar log", text) }) { Text("Compartilhar") }
         }
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             SelectionContainer {
                 Text(
                     text,

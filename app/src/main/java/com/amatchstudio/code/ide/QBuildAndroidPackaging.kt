@@ -42,30 +42,31 @@ internal object QBuildAndroidPackaging {
         usable.forEachIndexed { index, (owner, directory) ->
             val sourceRoot = directory.canonicalFile
             usableRootCheck(sourceRoot, directory)
+            val prefix = sourceRoot.path + File.separator
             sourceRoot.walkTopDown()
-                .onEnter { it.canonicalFile.toPath().startsWith(sourceRoot.toPath()) }
+                .onEnter { it == sourceRoot || it.canonicalPath.startsWith(prefix) }
                 .filter { it.isFile }
-                .sortedBy { it.relativeTo(sourceRoot).invariantSeparatorsPath }
-                .forEach { source ->
+                .map { it.path.removePrefix(prefix).replace(File.separatorChar, '/') to it }
+                .sortedBy { it.first }
+                .forEach { (relative, source) ->
                     val canonicalSource = source.canonicalFile
-                    if (!canonicalSource.toPath().startsWith(sourceRoot.toPath())) {
+                    if (!canonicalSource.path.startsWith(prefix)) {
                         throw BuildEngineException("Recurso simbólico sai da pasta de origem: ${source.path}")
                     }
                     if (canonicalSource.length() > MAX_MERGED_FILE_BYTES) {
                         throw BuildEngineException("Recurso excede o limite permitido: ${source.path}")
                     }
-                    val relative = source.relativeTo(sourceRoot).invariantSeparatorsPath
                     val valuesDirectory = relative.substringBefore('/').startsWith("values", ignoreCase = true)
                     val outputRelative = if (valuesDirectory) {
                         val parent = relative.substringBeforeLast('/', "")
                         val leaf = relative.substringAfterLast('/')
-                        val prefix = owner.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(30).ifBlank { "module$index" }
-                        listOf(parent, "qbuild_${prefix}_$leaf").filter { it.isNotBlank() }.joinToString("/")
+                        val ownerPrefix = owner.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(30).ifBlank { "module$index" }
+                        listOf(parent, "qbuild_${ownerPrefix}_$leaf").filter { it.isNotBlank() }.joinToString("/")
                     } else {
                         relative
                     }
                     val target = File(root, outputRelative).canonicalFile
-                    if (!target.toPath().startsWith(root.toPath())) {
+                    if (!target.path.startsWith(root.path + File.separator)) {
                         throw BuildEngineException("Caminho de recurso QBuild inválido: $outputRelative")
                     }
                     val previous = seen[outputRelative]

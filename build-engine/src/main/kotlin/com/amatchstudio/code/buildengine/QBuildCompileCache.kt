@@ -98,8 +98,10 @@ class QBuildCompileCache(private val outputRoot: File) {
         expanded.forEach { (path, file) ->
             add(path)
             if (file.isFile) {
-                add(file.length().toString())
-                digest.update(contentHash(file))
+                val length = file.length()
+                add(length.toString())
+                // JDK, compiladores e bibliotecas são centenas de MB: tamanho e data chegam para os identificar.
+                if (length >= LARGE_FILE) add(file.lastModified().toString()) else digest.update(contentHash(file))
             } else {
                 add("missing")
             }

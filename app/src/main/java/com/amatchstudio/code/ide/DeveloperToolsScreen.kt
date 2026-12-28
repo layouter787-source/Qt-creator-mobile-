@@ -528,7 +528,7 @@ fun DeveloperToolsScreen(
                         }
                         Surface(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
-                            color = androidx.compose.ui.graphics.Color(0xFF111318),
+                            color = IdeColors.Terminal,
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             TerminalSurface(session, terminalController, debuggerModifiers, Modifier.fillMaxSize())

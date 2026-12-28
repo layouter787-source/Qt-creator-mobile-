@@ -116,7 +116,7 @@ internal fun AgentCliManagerDialog(
                         leadingIcon = { Icon(IdeIcons.search, null, Modifier.size(18.dp)) },
                         singleLine = true,
                     )
-                    OutlinedButton(onClick = { adding = true }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    OutlinedButton(onClick = { adding = true }, shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(IdeIcons.add, null, Modifier.size(18.dp))
                         Text("Outro", Modifier.padding(start = 6.dp))
                     }
@@ -157,14 +157,14 @@ internal fun AgentCliManagerDialog(
 private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String) -> Unit, onRemove: (CustomAgent) -> Unit) {
     val uriHandler = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(IdeUiMetrics.Radius.card), modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val tint = agentColor(row.command)
-            Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.18f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.18f), RoundedCornerShape(IdeUiMetrics.Radius.control)), contentAlignment = Alignment.Center) {
                 Text(row.name.take(1).uppercase(), color = tint, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f)) {
@@ -175,8 +175,8 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
                 Text(row.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.note.isNotEmpty()) Text(row.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
-            if (installed) Button(onClick = { onRun(row.name, row.command) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Abrir") }
-            else OutlinedButton(onClick = { onRun(row.name, row.installLine) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Instalar") }
+            if (installed) Button(onClick = { onRun(row.name, row.command) }, shape = RoundedCornerShape(IdeUiMetrics.Radius.control), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Abrir") }
+            else OutlinedButton(onClick = { onRun(row.name, row.installLine) }, shape = RoundedCornerShape(IdeUiMetrics.Radius.control), contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Instalar") }
             Box {
                 Icon(IdeIcons.more, "Mais opções de ${row.name}", Modifier.clickable { menu = true }.padding(8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

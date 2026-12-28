@@ -3,10 +3,10 @@ package com.amatchstudio.code.ide
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared UI scale for AMATCH STUDIO CODE.
+ * Escala visual do AMATCH Studio Code.
  *
- * Sizes and spacing follow the measurements of the Code Assist app. The code, colours and
- * identity are our own.
+ * Linguagem própria: painéis planos com contorno fino, cantos curtos e um "cursor" na cor de
+ * destaque a marcar o que está selecionado, como a barra do A no logótipo.
  */
 object IdeUiMetrics {
     object Spacing {
@@ -23,14 +23,19 @@ object IdeUiMetrics {
     }
 
     object Radius {
-        val extraSmall = 6.dp
-        val small = 9.dp
-        val control = 12.dp
-        val medium = 14.dp
-        val card = 18.dp
-        val large = 24.dp
-        val sheet = 26.dp
-        val pill = 999.dp
+        val extraSmall = 4.dp
+        val small = 6.dp
+        val control = 8.dp
+        val medium = 10.dp
+        val card = 12.dp
+        val large = 14.dp
+        val sheet = 14.dp
+    }
+
+    /** O traço que marca a seleção. */
+    object Cursor {
+        val thickness = 3.dp
+        val length = 22.dp
     }
 
     object Icon {
@@ -53,7 +58,7 @@ object IdeUiMetrics {
         val bubbleMaxWidth = 320.dp
         val messageGap = 12.dp
         val sidePadding = 14.dp
-        val composerRadius = 24.dp
+        val composerRadius = 12.dp
         val sendButton = 48.dp
     }
 
@@ -71,9 +76,6 @@ object IdeUiMetrics {
         val workspaceEditorReveal = 56.dp
         val editorTabStrip = 40.dp
         val editorTab = 32.dp
-        val workspaceNavPillSelected = 76.dp
-        val workspaceNavPillIdle = 52.dp
-        val workspaceNavPillHeight = 34.dp
         val treeToolbar = 40.dp
         val treeDisclosureSlot = 18.dp
         val treeIndent = 16.dp
@@ -85,10 +87,9 @@ object IdeUiMetrics {
         val homeSearchField = 44.dp
         val homeProjectRow = 56.dp
         val homeTemplateIconTile = 44.dp
-        val homeNavigationPill = 32.dp
         val homeNavigationIcon = 22.dp
-        val homeProjectCardRadius = 26.dp
-        val homeTemplateCardRadius = 18.dp
+        val homeProjectCardRadius = 12.dp
+        val homeTemplateCardRadius = 12.dp
         val settingsBackButton = 44.dp
         val settingsIconTile = 40.dp
         val toolWindowHeader = 40.dp
@@ -97,6 +98,6 @@ object IdeUiMetrics {
         val fileRowMinimum = 40.dp
         val homeNavigation = 72.dp
         val buttonHeight = 40.dp
-        val cardRadius = 26.dp
+        val cardRadius = 12.dp
     }
 }

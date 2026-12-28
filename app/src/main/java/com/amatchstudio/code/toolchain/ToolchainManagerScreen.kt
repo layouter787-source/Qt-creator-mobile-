@@ -1,5 +1,6 @@
 package com.amatchstudio.code.toolchain
 
+import com.amatchstudio.code.ide.IdeUiMetrics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit, on
     val nativeState by viewModel.state(Language.CPP).collectAsState()
     val kotlinState by viewModel.state(Language.KOTLIN).collectAsState()
 
-    ScreenScaffold("SDK e Toolchains", onBack) {
+    ScreenScaffold("SDK e compiladores", onBack) {
         ToolchainCard(
             title = "Ambiente nativo e Java",
             subtitle = "Obrigatório para compilar e empacotar aplicações",
@@ -94,7 +95,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit, on
         )
 
         Card(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Column(
@@ -132,7 +133,7 @@ private fun ToolchainCard(
 ) {
     val isInstalled = state is ToolchainUiState.Installed
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(

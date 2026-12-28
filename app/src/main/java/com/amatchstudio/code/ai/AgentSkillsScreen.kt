@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
 import com.amatchstudio.code.ide.DialogDismissButton
@@ -167,7 +168,7 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
 private fun SkillCard(skill: AgentSkill, onClick: () -> Unit, onDelete: (() -> Unit)?) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(

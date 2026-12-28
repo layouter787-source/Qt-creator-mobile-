@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeColors
+import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
 import com.amatchstudio.code.ide.IdeTextField
@@ -159,7 +161,7 @@ fun AgentTuiScreen(
 
             Surface(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                color = Color(0xFF111318),
+                color = IdeColors.Terminal,
                 shape = MaterialTheme.shapes.medium,
             ) {
                 TerminalSurface(session, terminalController, nativeModifiers, Modifier.fillMaxSize())
@@ -311,7 +313,7 @@ fun AgentTuiScreen(
                             Text(
                                 status,
                                 fontSize = 8.sp,
-                                color = if (provider.readyToRun && provider.authenticated == true) Color(0xFF64B98A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (provider.readyToRun && provider.authenticated == true) IdeColors.Success else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
@@ -327,7 +329,7 @@ fun AgentTuiScreen(
         }
 
         val selected = state.selectedExecutable
-        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.control), color = MaterialTheme.colorScheme.surfaceVariant) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(selected?.agent?.label ?: "Agente", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Text(selected?.detail ?: "Estado não disponível.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -432,22 +434,22 @@ fun AgentTuiScreen(
             }
         }
 
-        Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF101318), shape = RoundedCornerShape(10.dp)) {
+        Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = IdeColors.Terminal, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
             if (state.lines.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
                     Text(
                         "Seleciona um agente disponível e descreve a tarefa.\n\nO registo de continuidade permite transferir o estado do trabalho entre fornecedores.",
-                        color = Color(0xFF9AA4B2), fontFamily = FontFamily.Monospace, fontSize = 10.sp,
+                        color = IdeColors.TextDim, fontFamily = FontFamily.Monospace, fontSize = 10.sp,
                     )
                 }
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
                     items(state.lines, key = { it.id }) { line ->
                         val color = when (line.stream) {
-                            "USER" -> Color(0xFF8FC7FF)
-                            "ERR" -> Color(0xFFFF8585)
-                            "SYSTEM" -> Color(0xFF8ED6A5)
-                            else -> Color(0xFFD1D7E0)
+                            "USER" -> IdeColors.Info
+                            "ERR" -> IdeColors.Error
+                            "SYSTEM" -> IdeColors.Success
+                            else -> IdeColors.Text
                         }
                         Text(
                             line.text, color = color, fontFamily = FontFamily.Monospace,

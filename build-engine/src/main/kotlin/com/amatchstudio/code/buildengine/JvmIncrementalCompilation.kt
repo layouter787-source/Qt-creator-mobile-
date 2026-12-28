@@ -142,6 +142,11 @@ internal object JvmSourceDependencyGraph {
     /** Conservative source-level edges; a changed declaration invalidates its in-module users. */
     fun index(sources: List<File>): Map<String, Set<String>> {
         val indexed = sources.map { source ->
+            if (source.name == "R.java") {
+                // Gerado pelo AAPT2: milhares de constantes que não usam nada do projeto.
+                val packageName = source.useLines { lines -> lines.firstNotNullOfOrNull { PACKAGE.find(it) } }?.groupValues?.get(1).orEmpty()
+                return@map SourceSymbols(source.canonicalPath, packageName, emptyList(), emptySet(), emptySet(), setOf("R"))
+            }
             val text = stripCommentsAndLiterals(source.readText())
             val packageName = PACKAGE.find(text)?.groupValues?.get(1).orEmpty()
             val imports = IMPORT.findAll(text).map { it.groupValues[1] }.toList()
@@ -207,7 +212,7 @@ internal object JvmSourceDependencyGraph {
         while (index < text.length) {
             val current = text[index]
             val next = text.getOrNull(index + 1)
-            val triple = text.startsWith("\"\"\"", index)
+            val triple = current == '"' && text.startsWith("\"\"\"", index)
             when (mode) {
                 Mode.CODE -> when {
                     current == '/' && next == '/' -> { output.append("  "); index += 2; mode = Mode.LINE_COMMENT; continue }
