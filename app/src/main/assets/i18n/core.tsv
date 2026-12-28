@@ -1,0 +1,87 @@
+en	es	fr	de	it	ru	zh	ja	ko	ar	hi	id	tr
+Projects	Proyectos	Projets	Projekte	Progetti	Проекты	项目	プロジェクト	프로젝트	المشاريع	प्रोजेक्ट	Proyek	Projeler
+Project	Proyecto	Projet	Projekt	Progetto	Проект	项目	プロジェクト	프로젝트	المشروع	प्रोजेक्ट	Proyek	Proje
+New project	Nuevo proyecto	Nouveau projet	Neues Projekt	Nuovo progetto	Новый проект	新建项目	新規プロジェクト	새 프로젝트	مشروع جديد	नया प्रोजेक्ट	Proyek baru	Yeni proje
+Create project	Crear proyecto	Créer le projet	Projekt erstellen	Crea progetto	Создать проект	创建项目	プロジェクトを作成	프로젝트 만들기	إنشاء المشروع	प्रोजेक्ट बनाएँ	Buat proyek	Proje oluştur
+Open project	Abrir proyecto	Ouvrir le projet	Projekt öffnen	Apri progetto	Открыть проект	打开项目	プロジェクトを開く	프로젝트 열기	فتح المشروع	प्रोजेक्ट खोलें	Buka proyek	Projeyi aç
+Close project	Cerrar proyecto	Fermer le projet	Projekt schließen	Chiudi progetto	Закрыть проект	关闭项目	プロジェクトを閉じる	프로젝트 닫기	إغلاق المشروع	प्रोजेक्ट बंद करें	Tutup proyek	Projeyi kapat
+Search project	Buscar proyecto	Rechercher un projet	Projekt suchen	Cerca progetto	Найти проект	搜索项目	プロジェクトを検索	프로젝트 검색	ابحث عن مشروع	प्रोजेक्ट खोजें	Cari proyek	Proje ara
+Recent  {}	Recientes  {}	Récents  {}	Zuletzt  {}	Recenti  {}	Недавние  {}	最近  {}	最近  {}	최근  {}	الأخيرة  {}	हाल के  {}	Terbaru  {}	Son  {}
+By name	Por nombre	Par nom	Nach Name	Per nome	По имени	按名称	名前順	이름순	حسب الاسم	नाम से	Menurut nama	Ada göre
+Refresh list	Actualizar lista	Actualiser la liste	Liste aktualisieren	Aggiorna elenco	Обновить список	刷新列表	一覧を更新	목록 새로고침	تحديث القائمة	सूची रीफ़्रेश करें	Segarkan daftar	Listeyi yenile
+Project options	Opciones del proyecto	Options du projet	Projektoptionen	Opzioni progetto	Параметры проекта	项目选项	プロジェクトのオプション	프로젝트 옵션	خيارات المشروع	प्रोजेक्ट विकल्प	Opsi proyek	Proje seçenekleri
+Project name	Nombre del proyecto	Nom du projet	Projektname	Nome del progetto	Имя проекта	项目名称	プロジェクト名	프로젝트 이름	اسم المشروع	प्रोजेक्ट का नाम	Nama proyek	Proje adı
+Package name	Nombre del paquete	Nom du package	Paketname	Nome del pacchetto	Имя пакета	包名	パッケージ名	패키지 이름	اسم الحزمة	पैकेज का नाम	Nama paket	Paket adı
+Search template	Buscar plantilla	Rechercher un modèle	Vorlage suchen	Cerca modello	Найти шаблон	搜索模板	テンプレートを検索	템플릿 검색	ابحث عن قالب	टेम्पलेट खोजें	Cari templat	Şablon ara
+Cloned project	Proyecto clonado	Projet cloné	Geklontes Projekt	Progetto clonato	Клонированный проект	克隆的项目	クローンしたプロジェクト	복제한 프로젝트	مشروع مستنسخ	क्लोन किया प्रोजेक्ट	Proyek kloning	Klonlanan proje
+Settings	Ajustes	Paramètres	Einstellungen	Impostazioni	Настройки	设置	設定	설정	الإعدادات	सेटिंग	Setelan	Ayarlar
+Appearance	Apariencia	Apparence	Darstellung	Aspetto	Внешний вид	外观	外観	모양	المظهر	दिखावट	Tampilan	Görünüm
+Appearance and editor	Apariencia y editor	Apparence et éditeur	Darstellung und Editor	Aspetto ed editor	Внешний вид и редактор	外观与编辑器	外観とエディター	모양 및 편집기	المظهر والمحرر	दिखावट और एडिटर	Tampilan dan editor	Görünüm ve düzenleyici
+Language	Idioma	Langue	Sprache	Lingua	Язык	语言	言語	언어	اللغة	भाषा	Bahasa	Dil
+Languages	Idiomas	Langues	Sprachen	Lingue	Языки	语言	言語	언어	اللغات	भाषाएँ	Bahasa	Diller
+App language	Idioma de la app	Langue de l'application	App-Sprache	Lingua dell'app	Язык приложения	应用语言	アプリの言語	앱 언어	لغة التطبيق	ऐप की भाषा	Bahasa aplikasi	Uygulama dili
+Automatic	Automático	Automatique	Automatisch	Automatico	Автоматически	自动	自動	자동	تلقائي	अपने आप	Otomatis	Otomatik
+Search language	Buscar idioma	Rechercher une langue	Sprache suchen	Cerca lingua	Найти язык	搜索语言	言語を検索	언어 검색	ابحث عن لغة	भाषा खोजें	Cari bahasa	Dil ara
+Theme	Tema	Thème	Design	Tema	Тема	主题	テーマ	테마	السمة	थीम	Tema	Tema
+Accent colour	Color de acento	Couleur d'accentuation	Akzentfarbe	Colore d'accento	Цвет акцента	强调色	アクセントカラー	강조 색상	لون التمييز	मुख्य रंग	Warna aksen	Vurgu rengi
+Background	Fondo	Arrière-plan	Hintergrund	Sfondo	Фон	背景	背景	배경	الخلفية	पृष्ठभूमि	Latar belakang	Arka plan
+Signing keys	Claves de firma	Clés de signature	Signaturschlüssel	Chiavi di firma	Ключи подписи	签名密钥	署名鍵	서명 키	مفاتيح التوقيع	साइनिंग कुंजियाँ	Kunci penandatanganan	İmza anahtarları
+Tools	Herramientas	Outils	Werkzeuge	Strumenti	Инструменты	工具	ツール	도구	الأدوات	टूल	Alat	Araçlar
+Developer tools	Herramientas de desarrollo	Outils de développement	Entwicklertools	Strumenti di sviluppo	Инструменты разработчика	开发者工具	開発者ツール	개발자 도구	أدوات المطور	डेवलपर टूल	Alat pengembang	Geliştirici araçları
+SDK and compilers	SDK y compiladores	SDK et compilateurs	SDK und Compiler	SDK e compilatori	SDK и компиляторы	SDK 与编译器	SDK とコンパイラ	SDK 및 컴파일러	SDK والمترجمات	SDK और कंपाइलर	SDK dan kompiler	SDK ve derleyiciler
+Extensions	Extensiones	Extensions	Erweiterungen	Estensioni	Расширения	扩展	拡張機能	확장	الإضافات	एक्सटेंशन	Ekstensi	Uzantılar
+AI	IA	IA	KI	IA	ИИ	AI	AI	AI	الذكاء الاصطناعي	एआई	AI	Yapay zekâ
+System	Sistema	Système	System	Sistema	Система	系统	システム	시스템	النظام	सिस्टम	Sistem	Sistem
+Logs	Registros	Journaux	Protokolle	Log	Журналы	日志	ログ	로그	السجلات	लॉग	Log	Günlükler
+About	Acerca de	À propos	Über	Informazioni	О приложении	关于	アプリについて	정보	حول	परिचय	Tentang	Hakkında
+Build	Compilación	Compilation	Build	Compilazione	Сборка	构建	ビルド	빌드	البناء	बिल्ड	Build	Derleme
+Run	Ejecutar	Exécuter	Ausführen	Esegui	Запустить	运行	実行	실행	تشغيل	चलाएँ	Jalankan	Çalıştır
+Stop	Detener	Arrêter	Stoppen	Ferma	Остановить	停止	停止	중지	إيقاف	रोकें	Hentikan	Durdur
+Building	Compilando	Compilation en cours	Wird erstellt	Compilazione in corso	Идёт сборка	正在构建	ビルド中	빌드 중	جارٍ البناء	बिल्ड हो रहा है	Sedang membangun	Derleniyor
+Build again	Compilar de nuevo	Recompiler	Erneut erstellen	Compila di nuovo	Собрать снова	重新构建	再ビルド	다시 빌드	إعادة البناء	फिर से बिल्ड करें	Bangun lagi	Yeniden derle
+Files	Archivos	Fichiers	Dateien	File	Файлы	文件	ファイル	파일	الملفات	फ़ाइलें	File	Dosyalar
+New file	Nuevo archivo	Nouveau fichier	Neue Datei	Nuovo file	Новый файл	新建文件	新規ファイル	새 파일	ملف جديد	नई फ़ाइल	File baru	Yeni dosya
+New folder	Nueva carpeta	Nouveau dossier	Neuer Ordner	Nuova cartella	Новая папка	新建文件夹	新規フォルダー	새 폴더	مجلد جديد	नया फ़ोल्डर	Folder baru	Yeni klasör
+Open	Abrir	Ouvrir	Öffnen	Apri	Открыть	打开	開く	열기	فتح	खोलें	Buka	Aç
+Close	Cerrar	Fermer	Schließen	Chiudi	Закрыть	关闭	閉じる	닫기	إغلاق	बंद करें	Tutup	Kapat
+Save	Guardar	Enregistrer	Speichern	Salva	Сохранить	保存	保存	저장	حفظ	सहेजें	Simpan	Kaydet
+Save all	Guardar todo	Tout enregistrer	Alles speichern	Salva tutto	Сохранить всё	全部保存	すべて保存	모두 저장	حفظ الكل	सभी सहेजें	Simpan semua	Tümünü kaydet
+Cancel	Cancelar	Annuler	Abbrechen	Annulla	Отмена	取消	キャンセル	취소	إلغاء	रद्द करें	Batal	İptal
+Confirm	Confirmar	Confirmer	Bestätigen	Conferma	Подтвердить	确认	確認	확인	تأكيد	पुष्टि करें	Konfirmasi	Onayla
+Create	Crear	Créer	Erstellen	Crea	Создать	创建	作成	만들기	إنشاء	बनाएँ	Buat	Oluştur
+Delete	Eliminar	Supprimer	Löschen	Elimina	Удалить	删除	削除	삭제	حذف	हटाएँ	Hapus	Sil
+Rename	Renombrar	Renommer	Umbenennen	Rinomina	Переименовать	重命名	名前を変更	이름 바꾸기	إعادة تسمية	नाम बदलें	Ganti nama	Yeniden adlandır
+Move	Mover	Déplacer	Verschieben	Sposta	Переместить	移动	移動	이동	نقل	ले जाएँ	Pindahkan	Taşı
+Copy	Copiar	Copier	Kopieren	Copia	Копировать	复制	コピー	복사	نسخ	कॉपी करें	Salin	Kopyala
+Paste	Pegar	Coller	Einfügen	Incolla	Вставить	粘贴	貼り付け	붙여넣기	لصق	चिपकाएँ	Tempel	Yapıştır
+Cut	Cortar	Couper	Ausschneiden	Taglia	Вырезать	剪切	切り取り	잘라내기	قص	काटें	Potong	Kes
+Undo	Deshacer	Annuler	Rückgängig	Annulla	Отменить	撤销	元に戻す	실행 취소	تراجع	पहले जैसा करें	Urungkan	Geri al
+Redo	Rehacer	Rétablir	Wiederholen	Ripeti	Повторить	重做	やり直す	다시 실행	إعادة	फिर से करें	Ulangi	Yinele
+Edit	Editar	Modifier	Bearbeiten	Modifica	Изменить	编辑	編集	편집	تعديل	बदलाव करें	Edit	Düzenle
+Add	Añadir	Ajouter	Hinzufügen	Aggiungi	Добавить	添加	追加	추가	إضافة	जोड़ें	Tambah	Ekle
+Share	Compartir	Partager	Teilen	Condividi	Поделиться	分享	共有	공유	مشاركة	शेयर करें	Bagikan	Paylaş
+Install	Instalar	Installer	Installieren	Installa	Установить	安装	インストール	설치	تثبيت	इंस्टॉल करें	Instal	Yükle
+Back	Atrás	Retour	Zurück	Indietro	Назад	返回	戻る	뒤로	رجوع	वापस	Kembali	Geri
+More	Más	Plus	Mehr	Altro	Ещё	更多	その他	더보기	المزيد	और	Lainnya	Daha fazla
+Search	Buscar	Rechercher	Suchen	Cerca	Поиск	搜索	検索	검색	بحث	खोजें	Cari	Ara
+Find	Buscar	Rechercher	Suchen	Trova	Найти	查找	検索	찾기	بحث	ढूँढें	Cari	Bul
+Replace	Reemplazar	Remplacer	Ersetzen	Sostituisci	Заменить	替换	置換	바꾸기	استبدال	बदलें	Ganti	Değiştir
+Find and replace	Buscar y reemplazar	Rechercher et remplacer	Suchen und ersetzen	Trova e sostituisci	Найти и заменить	查找和替换	検索と置換	찾기 및 바꾸기	بحث واستبدال	ढूँढें और बदलें	Cari dan ganti	Bul ve değiştir
+Done	Hecho	Terminé	Fertig	Fatto	Готово	完成	完了	완료	تم	हो गया	Selesai	Bitti
+Ready	Listo	Prêt	Bereit	Pronto	Готово	就绪	準備完了	준비됨	جاهز	तैयार	Siap	Hazır
+Failed	Error	Échec	Fehlgeschlagen	Non riuscito	Ошибка	失败	失敗	실패	فشل	विफल	Gagal	Başarısız
+Problems	Problemas	Problèmes	Probleme	Problemi	Проблемы	问题	問題	문제	المشكلات	समस्याएँ	Masalah	Sorunlar
+Agents and terminal use this account	Los agentes y la terminal usan esta cuenta	Les agents et le terminal utilisent ce compte	Agenten und Terminal nutzen dieses Konto	Agenti e terminale usano questo account	Агенты и терминал используют этот аккаунт	智能体和终端使用此账户	エージェントとターミナルでこのアカウントを使う	에이전트와 터미널에서 이 계정 사용	الوكلاء والطرفية يستخدمون هذا الحساب	एजेंट और टर्मिनल यही खाता इस्तेमाल करें	Agen dan terminal memakai akun ini	Ajanlar ve terminal bu hesabı kullanır
+New terminal	Nueva terminal	Nouveau terminal	Neues Terminal	Nuovo terminale	Новый терминал	新建终端	新しいターミナル	새 터미널	طرفية جديدة	नया टर्मिनल	Terminal baru	Yeni terminal
+New conversation	Nueva conversación	Nouvelle conversation	Neue Unterhaltung	Nuova conversazione	Новый чат	新建对话	新しい会話	새 대화	محادثة جديدة	नई बातचीत	Percakapan baru	Yeni sohbet
+Conversations	Conversaciones	Conversations	Unterhaltungen	Conversazioni	Чаты	对话	会話	대화	المحادثات	बातचीत	Percakapan	Sohbetler
+Message	Mensaje	Message	Nachricht	Messaggio	Сообщение	消息	メッセージ	메시지	رسالة	संदेश	Pesan	Mesaj
+Send message	Enviar mensaje	Envoyer le message	Nachricht senden	Invia messaggio	Отправить сообщение	发送消息	メッセージを送信	메시지 보내기	إرسال الرسالة	संदेश भेजें	Kirim pesan	Mesaj gönder
+AI agents	Agentes de IA	Agents IA	KI-Agenten	Agenti IA	ИИ-агенты	AI 智能体	AI エージェント	AI 에이전트	وكلاء الذكاء الاصطناعي	एआई एजेंट	Agen AI	Yapay zekâ ajanları
+Pull	Traer cambios	Récupérer	Abrufen	Scarica modifiche	Получить	拉取	プル	풀	سحب	पुल करें	Tarik	Çek
+Push	Enviar cambios	Envoyer	Hochladen	Invia modifiche	Отправить	推送	プッシュ	푸시	دفع	पुश करें	Kirim	Gönder
+Repositories	Repositorios	Dépôts	Repositorys	Repository	Репозитории	仓库	リポジトリ	저장소	المستودعات	रिपॉज़िटरी	Repositori	Depolar
+Commit message	Mensaje del commit	Message de commit	Commit-Nachricht	Messaggio del commit	Сообщение коммита	提交信息	コミットメッセージ	커밋 메시지	رسالة الإيداع	कमिट संदेश	Pesan commit	Commit mesajı
+Recent commits	Commits recientes	Commits récents	Letzte Commits	Commit recenti	Последние коммиты	最近的提交	最近のコミット	최근 커밋	الإيداعات الأخيرة	हाल के कमिट	Commit terbaru	Son commit'ler
+No changes	Sin cambios	Aucune modification	Keine Änderungen	Nessuna modifica	Нет изменений	没有更改	変更なし	변경 사항 없음	لا توجد تغييرات	कोई बदलाव नहीं	Tidak ada perubahan	Değişiklik yok
+Try again	Reintentar	Réessayer	Erneut versuchen	Riprova	Повторить	重试	再試行	다시 시도	إعادة المحاولة	फिर कोशिश करें	Coba lagi	Tekrar dene

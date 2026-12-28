@@ -6,7 +6,8 @@ A interface segue o idioma do telemóvel. Em **Definições > Idioma** pode esco
 | --- | --- |
 | Português | o original, escrito no código |
 | Inglês | `app/src/main/assets/i18n/en.tsv`, revisto à mão |
-| Outros 57 | traduzidos do inglês no próprio aparelho com o ML Kit da Google |
+| es, fr, de, it, ru, zh, ja, ko, ar, hi, id, tr | os textos mais vistos em `core.tsv`; o resto traduzido no aparelho |
+| Outros 45 | traduzidos do inglês no próprio aparelho com o ML Kit da Google |
 
 Se nenhum idioma do telemóvel estiver na lista, a app usa inglês.
 

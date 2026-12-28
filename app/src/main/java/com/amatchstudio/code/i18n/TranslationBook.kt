@@ -58,6 +58,13 @@ class TranslationBook(val entries: Map<String, String>) {
             if (tab <= 0) null else unescape(line.substring(0, tab)) to unescape(line.substring(tab + 1))
         }.toMap()
 
+        /** As traduções revistas para [language] numa tabela com um idioma por coluna, a partir do inglês. */
+        fun reviewed(table: String, language: String): Map<String, String> {
+            val rows = table.lineSequence().filter(String::isNotBlank).map { it.split('\t') }.toList()
+            val column = rows.first().indexOf(language)
+            return if (column < 0) emptyMap() else rows.drop(1).associate { it[0] to it[column] }
+        }
+
         fun format(entries: Map<String, String>): String =
             entries.entries.joinToString("") { (source, target) -> escape(source) + "\t" + escape(target) + "\n" }
 

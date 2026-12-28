@@ -87,18 +87,25 @@ object AppLanguage {
         status = TranslationStatus.Ready
         if (current == Languages.ORIGINAL) return use(null)
         val language = current
-        val source = context.assets.open("i18n/en.tsv").use { it.readBytes().decodeToString() }
+        val source = asset("i18n/en.tsv")
         val english = TranslationBook.parse(source)
         if (!Languages.isMachineTranslated(language)) return use(english)
 
+        // Os textos mais vistos têm uma tradução própria nas línguas mais faladas; o resto é automático.
+        val table = asset("i18n/core.tsv")
+        val reviewed = TranslationBook.reviewed(table, language)
+        val fixed = english.mapNotNull { (original, text) -> reviewed[text]?.let { original to it } }.toMap()
+
         // O nome leva a versão do catálogo: textos novos obrigam a traduzir de novo.
         val folder = File(context.filesDir, "i18n")
-        val file = File(folder, "$language-${Integer.toHexString(source.hashCode())}.tsv")
-        val saved = if (file.isFile) runCatching { TranslationBook.parse(file.readText()) }.getOrDefault(emptyMap()) else emptyMap()
+        val file = File(folder, "$language-${Integer.toHexString((source + table).hashCode())}.tsv")
+        val saved = if (file.isFile) runCatching { TranslationBook.parse(file.readText()) }.getOrDefault(fixed) else fixed
         use(english + saved)
         if (saved.size == english.size) return
         job = scope.launch { translate(language, english, saved, file, allowMobileData) }
     }
+
+    private fun asset(name: String) = context.assets.open(name).use { it.readBytes().decodeToString() }
 
     private suspend fun translate(language: String, english: Map<String, String>, saved: Map<String, String>, file: File, allowMobileData: Boolean) {
         try {

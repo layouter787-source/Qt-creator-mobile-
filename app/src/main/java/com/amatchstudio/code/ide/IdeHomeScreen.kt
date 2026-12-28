@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import android.icu.text.RelativeDateTimeFormatter
+import com.amatchstudio.code.i18n.AppLanguage
 import com.amatchstudio.code.i18n.RawText
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
@@ -544,15 +546,18 @@ private fun TemplateIcon(languages: List<String>) {
     }
 }
 
+/** Usa o formatador do Android, que conhece a gramática de cada língua. */
 private fun relativeTime(time: Long): String {
+    val locale = java.util.Locale.forLanguageTag(AppLanguage.current)
     val minutes = (System.currentTimeMillis() - time).coerceAtLeast(0) / 60_000
-    fun plural(count: Long, one: String, many: String) = "há $count ${if (count == 1L) one else many}"
+    val formatter = RelativeDateTimeFormatter.getInstance(locale)
+    fun ago(count: Long, unit: RelativeDateTimeFormatter.RelativeUnit) = formatter.format(count.toDouble(), RelativeDateTimeFormatter.Direction.LAST, unit)
     return when {
-        minutes < 1 -> "agora mesmo"
-        minutes < 60 -> plural(minutes, "minuto", "minutos")
-        minutes < 24 * 60 -> plural(minutes / 60, "hora", "horas")
-        minutes < 30 * 24 * 60 -> plural(minutes / (24 * 60), "dia", "dias")
-        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag(com.amatchstudio.code.i18n.AppLanguage.current)).format(java.util.Date(time))
+        minutes < 1 -> formatter.format(RelativeDateTimeFormatter.Direction.PLAIN, RelativeDateTimeFormatter.AbsoluteUnit.NOW)
+        minutes < 60 -> ago(minutes, RelativeDateTimeFormatter.RelativeUnit.MINUTES)
+        minutes < 24 * 60 -> ago(minutes / 60, RelativeDateTimeFormatter.RelativeUnit.HOURS)
+        minutes < 30 * 24 * 60 -> ago(minutes / (24 * 60), RelativeDateTimeFormatter.RelativeUnit.DAYS)
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale).format(java.util.Date(time))
     }
 }
 

@@ -65,4 +65,21 @@ class LanguageTest {
             assertEquals(source.split("{}").size, target.split("{}").size, source)
         }
     }
+
+    @Test
+    fun theReviewedTableMatchesTheCatalogue() {
+        val english = TranslationBook.parse(File("src/main/assets/i18n/en.tsv").readText()).values.toSet()
+        val table = File("src/main/assets/i18n/core.tsv").readText()
+        val languages = table.lineSequence().first().split('\t')
+        assertTrue(Languages.all.containsAll(languages))
+        languages.drop(1).forEach { language ->
+            TranslationBook.reviewed(table, language).forEach { (source, target) ->
+                assertTrue(source in english, source)
+                assertTrue(target.isNotBlank(), "$language: $source")
+                assertEquals(source.split("{}").size, target.split("{}").size, "$language: $source")
+            }
+        }
+        assertEquals("Rechercher un projet", TranslationBook.reviewed(table, "fr")["Search project"])
+        assertTrue(TranslationBook.reviewed(table, "sw").isEmpty())
+    }
 }
