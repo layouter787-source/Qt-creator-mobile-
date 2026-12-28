@@ -1275,3 +1275,6 @@ Os módulos e as dependências ficam em amatch.build.yaml e são usados na próx
 Dar acesso aos ficheiros do telemóvel	Allow access to phone files
 Abre um terminal novo: os ficheiros do telemóvel estão em /sdcard.	Open a new terminal: your phone files are in /sdcard.
 Sem permissão. Podes dá-la nas definições do Android.	Permission denied. You can grant it in Android settings.
+Para um servidor na internet usa https://. Com http:// a chave iria sem proteção; só é aceite neste aparelho ou na rede local.	For a server on the internet use https://. With http:// the key would travel unprotected; it is only accepted on this device or the local network.
+Modelo local (Ollama)	Local model (Ollama)
+não precisa de chave	no key needed

@@ -109,9 +109,7 @@ class AiClient(
 
     private fun base(): String {
         val base = normalizeBase(config.baseUrl)
-        if (!(base.startsWith("https://") || base.startsWith("http://"))) {
-            throw AiException("A URL base precisa come\u00e7ar com https:// (ou http://).")
-        }
+        EndpointPolicy.problemWith(base)?.let { throw AiException(it) }
         return base
     }
 

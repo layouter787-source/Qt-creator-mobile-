@@ -25,6 +25,7 @@
         android:allowBackup="true"
         android:allowNativeHeapPointerTagging="false"
         android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security"
         android:theme="@style/Theme.Amatch">
         <provider
             android:name="androidx.core.content.FileProvider"

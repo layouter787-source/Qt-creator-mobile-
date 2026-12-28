@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ai
 
+import androidx.compose.ui.text.style.TextAlign
+import com.amatchstudio.code.aiclient.EndpointPolicy
 import com.amatchstudio.code.i18n.tr
 import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeAlertDialog
@@ -307,6 +309,7 @@ fun AiChatScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Usa os provedores API já configurados, incluindo OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou gateways compatíveis. Sua chave fica cifrada no aparelho.",
+                            textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -319,6 +322,7 @@ fun AiChatScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "O agente pode explorar a árvore do projeto, procurar e ler ficheiros quando necessário, e propor alterações para aprovação. Nos blocos de código pode copiar ou inserir no editor.",
+                            textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -936,7 +940,7 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                 Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Nenhum provedor ainda", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou um gateway próprio (URL base + chave).", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("OpenAI, Anthropic, OpenRouter, NVIDIA, xAI, DeepSeek ou um gateway próprio (URL base + chave).", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     IdeButton(onClick = { creating = true }) { Text("Adicionar provedor") }
                 }
@@ -1055,7 +1059,7 @@ private fun ProviderEditorDialog(
                 val config = current()
                 error = when {
                     config.name.isEmpty() -> "Informe um nome."
-                    !(config.baseUrl.startsWith("https://") || config.baseUrl.startsWith("http://")) -> "A URL base precisa começar com https://"
+                    EndpointPolicy.problemWith(config.baseUrl) != null -> EndpointPolicy.problemWith(config.baseUrl)
                     config.model.isEmpty() -> "Informe o modelo (ou use Buscar modelos)."
                     else -> null
                 }

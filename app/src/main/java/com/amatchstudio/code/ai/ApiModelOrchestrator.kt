@@ -1,7 +1,7 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.aiclient.EndpointPolicy
 import com.amatchstudio.code.aiclient.ProviderConfig
-import java.net.URI
 
 enum class OrchestrationTaskProfile {
     CODE_CHANGE,
@@ -126,11 +126,8 @@ object LocalAgentOrchestrator {
         hasWorkspace: Boolean = true,
     ): String? = rankExternalAgents(availableAgentIds, prompt, hasWorkspace).firstOrNull()
     private fun isUsable(provider: ProviderConfig): Boolean {
-        if (provider.apiKey.isBlank() || provider.model.isBlank()) return false
-        return runCatching {
-            val uri = URI(provider.baseUrl.trim())
-            (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank()
-        }.getOrDefault(false)
+        if (provider.model.isBlank() || EndpointPolicy.problemWith(provider.baseUrl) != null) return false
+        return provider.apiKey.isNotBlank() || EndpointPolicy.isLocalEndpoint(provider.baseUrl)
     }
 
     /**

@@ -175,7 +175,7 @@ class AiClientTest {
     @Test
     fun `presets cover the requested providers`() {
         val ids = ProviderPresets.all.map { it.id }
-        assertEquals(listOf("openai", "anthropic", "openrouter", "nvidia", "xai", "deepseek", "custom"), ids)
+        assertEquals(listOf("openai", "anthropic", "openrouter", "nvidia", "xai", "deepseek", "local", "custom"), ids)
         assertEquals(ApiFormat.ANTHROPIC, ProviderPresets.ANTHROPIC.format)
         assertTrue(ProviderPresets.NVIDIA.baseUrl.startsWith("https://integrate.api.nvidia.com"))
         assertTrue(ProviderPresets.XAI.baseUrl.startsWith("https://api.x.ai"))

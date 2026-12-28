@@ -39,14 +39,16 @@ data class ProviderPreset(
 
 object ProviderPresets {
     val OPENAI = ProviderPreset("openai", "OpenAI", "https://api.openai.com/v1", ApiFormat.OPENAI_COMPATIBLE, "gpt-4o-mini", "sk-...")
-    val ANTHROPIC = ProviderPreset("anthropic", "Anthropic", "https://api.anthropic.com/v1", ApiFormat.ANTHROPIC, "claude-sonnet-4-5", "sk-ant-...")
+    val ANTHROPIC = ProviderPreset("anthropic", "Anthropic", "https://api.anthropic.com/v1", ApiFormat.ANTHROPIC, "claude-sonnet-5-6", "sk-ant-...")
     val OPENROUTER = ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", ApiFormat.OPENAI_COMPATIBLE, "openai/gpt-4o-mini", "sk-or-...")
     val NVIDIA = ProviderPreset("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", ApiFormat.OPENAI_COMPATIBLE, "meta/llama-3.1-70b-instruct", "nvapi-...")
     val XAI = ProviderPreset("xai", "xAI", "https://api.x.ai/v1", ApiFormat.OPENAI_COMPATIBLE, "grok-4.7", "xai-...")
     val DEEPSEEK = ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com", ApiFormat.OPENAI_COMPATIBLE, "deepseek-flash", "sk-...")
+    /** Modelo a correr neste aparelho (por exemplo com o Ollama instalado no terminal) ou, trocando o endereço, num computador da rede. */
+    val LOCAL = ProviderPreset("local", "Modelo local (Ollama)", "http://127.0.0.1:11434/v1", ApiFormat.OPENAI_COMPATIBLE, "", "não precisa de chave")
     val CUSTOM = ProviderPreset("custom", "Gateway personalizado", "", ApiFormat.OPENAI_COMPATIBLE, "", "chave da API")
 
-    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NVIDIA, XAI, DEEPSEEK, CUSTOM)
+    val all: List<ProviderPreset> = listOf(OPENAI, ANTHROPIC, OPENROUTER, NVIDIA, XAI, DEEPSEEK, LOCAL, CUSTOM)
 }
 
 /** Erro de rede, de protocolo ou devolvido pelo provedor, com mensagem pronta para mostrar. */

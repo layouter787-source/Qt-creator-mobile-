@@ -61,6 +61,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+/** A sessão que estava à vista em cada pasta, para voltar a ela ao regressar ao terminal. */
+private val lastActiveSession = mutableMapOf<String, String>()
+
 private val PHONE_FILES = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
 
 @Composable
@@ -82,7 +85,7 @@ internal fun TerminalPanel(
     val latestWorkspaceChanged by rememberUpdatedState(onCommandFinished)
     val installer = remember(appContext) { UbuntuAndroidInstaller(appContext) }
 
-    var activeSessionId by remember(workspaceKey) { mutableStateOf<String?>(null) }
+    var activeSessionId by remember(workspaceKey) { mutableStateOf(lastActiveSession[workspaceKey]) }
     var splitSessionId by remember(workspaceKey) { mutableStateOf<String?>(null) }
     var startupError by remember(workspaceKey) { mutableStateOf<String?>(null) }
     var creatingSession by remember { mutableStateOf(false) }
@@ -130,6 +133,7 @@ internal fun TerminalPanel(
         }
     }
 
+    LaunchedEffect(activeSessionId) { activeSessionId?.let { lastActiveSession[workspaceKey] = it } }
     LaunchedEffect(sessions, activeSessionId, splitSessionId) {
         if (sessions.isNotEmpty() &&
             (activeSessionId == null || sessions.none { it.id == activeSessionId })
