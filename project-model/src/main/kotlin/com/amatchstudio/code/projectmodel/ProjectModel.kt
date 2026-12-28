@@ -68,6 +68,8 @@ data class ProjectModel(
     val version: String,
     val languages: List<Language>,
     val targets: List<Target>,
+    /** Número que tem de subir em cada versão publicada; [version] é o nome que as pessoas veem. */
+    val versionCode: Int = 1,
 ) {
     /**
      * Valida consistencia entre `entryPoint` e as fontes declaradas.

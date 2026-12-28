@@ -15,6 +15,7 @@ object Aapt2LinkCommandBuilder {
         add(config.aapt2Path)
         add("link")
         addAll(listOf("-I", config.androidJarPath, "--manifest", manifestPath))
+        addAll(listOf("--version-code", config.versionCode.toString(), "--version-name", config.versionName))
         javaOutputDirectory?.let { addAll(listOf("--java", it)) }
         customPackage?.let { addAll(listOf("--custom-package", it)) }
         if (extraPackages.isNotEmpty()) addAll(listOf("--extra-packages", extraPackages.joinToString(":")))

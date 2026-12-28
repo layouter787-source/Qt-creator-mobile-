@@ -81,7 +81,8 @@ import com.amatchstudio.code.voice.VoiceModels
 /** A caixa de mensagem: escrever, ditar, enviar, parar e escolher quanto o agente pode fazer sozinho. */
 @Composable
 fun ChatComposer(
-    input: String,
+    /** Lido só aqui dentro, para escrever não redesenhar a conversa inteira. */
+    readInput: () -> String,
     onInput: (String) -> Unit,
     working: Boolean,
     enabled: Boolean,
@@ -93,6 +94,7 @@ fun ChatComposer(
     plusMenu: @Composable (dismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val input = readInput()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val dictation by Dictation.state.collectAsStateWithLifecycle()

@@ -54,6 +54,7 @@ internal object JksKeystoreReader {
 
         val certificates = CertificateFactory.getInstance("X.509")
         val entries = ArrayList<KeystoreKeyMaterial>()
+        var keyFailure: Throwable? = null
         repeat(count) {
             when (val tag = data.readInt()) {
                 KEY_ENTRY -> {
@@ -71,9 +72,10 @@ internal object JksKeystoreReader {
                         val encoded = readBlock(data, bytes.size)
                         chain += certificates.generateCertificate(ByteArrayInputStream(encoded)) as X509Certificate
                     }
-                    if (chain.isNotEmpty()) {
-                        entries += KeystoreKeyMaterial(alias, recoverPrivateKey(protectedKey, keyPassword), chain)
-                    }
+                    // Num ficheiro com várias chaves, cada uma pode ter a sua senha: ficam as que esta abre.
+                    if (chain.isNotEmpty()) runCatching { recoverPrivateKey(protectedKey, keyPassword) }
+                        .onSuccess { entries += KeystoreKeyMaterial(alias, it, chain) }
+                        .onFailure { keyFailure = it }
                 }
                 CERT_ENTRY -> {
                     data.readUTF()
@@ -85,6 +87,7 @@ internal object JksKeystoreReader {
             }
         }
         if (data.available() != 0) throw IOException("O JKS contém dados inesperados antes do digest final.")
+        if (entries.isEmpty()) keyFailure?.let { throw it }
         if (entries.isEmpty()) throw IOException("O JKS não contém uma chave privada com certificado.")
         return entries
     }

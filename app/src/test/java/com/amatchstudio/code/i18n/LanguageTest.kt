@@ -92,5 +92,7 @@ class LanguageTest {
         // O texto lê-se como a sua língua manda, seja qual for a direção da interface.
         assertTrue(readsRightToLeft("Kotlin · قبل ساعتين"))
         assertEquals(false, readsRightToLeft("O depurador não está instalado."))
+        assertEquals(false, readsRightToLeft("A palavra سلام quer dizer paz em português."))
+        assertTrue(readsRightToLeft("تم تثبيت Kotlin Compiler بنجاح"))
     }
 }

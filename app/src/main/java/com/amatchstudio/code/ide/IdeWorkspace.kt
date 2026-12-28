@@ -119,7 +119,7 @@ private sealed interface TreeDialog {
 }
 
 @Composable
-fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit, onOpenGitHub: () -> Unit) {
+fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit, onOpenGitHub: () -> Unit, onOpenKeys: () -> Unit) {
     val project = state.project ?: return
     val handle = remember { EditorHandle() }
     val fileTreeListState = rememberLazyListState()
@@ -127,6 +127,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
+    var releaseAsBundle by remember { mutableStateOf<Boolean?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
     var aiOpen by remember { mutableStateOf(false) }
     val aiViewModel: AiViewModel = viewModel()
@@ -176,10 +177,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
     // Ao iniciar um build, abre o console inferior. A tecla Voltar fecha o painel ativo.
     LaunchedEffect(state.build is BuildPanelState.Running) {
-        if (state.build is BuildPanelState.Running) {
-            aiOpen = false
-            panel = Panel.BUILD
-        }
+        // Com o chat aberto foi o agente a compilar: o resultado aparece na conversa.
+        if (state.build is BuildPanelState.Running && !aiOpen) panel = Panel.BUILD
     }
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
 
@@ -300,6 +299,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     Box {
                         WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true }, boxSize = IdeUiMetrics.Layout.workspaceToolbarButton, iconSize = IdeUiMetrics.Icon.standard)
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            // O que se faz ao projeto vem antes do que se faz à linha.
+                            DropdownMenuItem(text = { Text("APK Debug") }, leadingIcon = { Icon(IdeIcons.build, contentDescription = null) }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
+                            DropdownMenuItem(text = { Text("APK assinado") }, leadingIcon = { Icon(IdeIcons.key, contentDescription = null) }, onClick = { menuOpen = false; releaseAsBundle = false })
+                            DropdownMenuItem(text = { Text("AAB assinado") }, leadingIcon = { Icon(IdeIcons.packageBox, contentDescription = null) }, onClick = { menuOpen = false; releaseAsBundle = true })
                             if (state.activeFile != null) {
                                 DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = { Icon(IdeIcons.search, contentDescription = null) }, onClick = { menuOpen = false; findOpen = true })
                                 DropdownMenuItem(
@@ -326,8 +329,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             }
                             DropdownMenuItem(text = { Text("Terminal") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.TERMINAL })
                             DropdownMenuItem(text = { Text("Consola de compilação") }, leadingIcon = { Icon(IdeIcons.terminal, contentDescription = null) }, onClick = { menuOpen = false; aiOpen = false; panel = Panel.BUILD })
-                            DropdownMenuItem(text = { Text("Compilar APK Debug") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
-                            DropdownMenuItem(text = { Text("Compilar APK Release") }, onClick = { menuOpen = false; viewModel.build(BuildVariant.RELEASE, false) })
                             DropdownMenuItem(text = { Text("Guardar tudo") }, onClick = { menuOpen = false; viewModel.saveAll() })
                             DropdownMenuItem(text = { Text("Definições") }, leadingIcon = { Icon(IdeIcons.settings, contentDescription = null) }, onClick = { menuOpen = false; onSettings() })
                         }
@@ -676,6 +677,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         }
     }
 
+    releaseAsBundle?.let { bundle -> ReleaseDialog(project, bundle, viewModel, onOpenKeys = { releaseAsBundle = null; onOpenKeys() }, onDismiss = { releaseAsBundle = null }) }
     dialog?.let { current ->
         when (current) {
             is TreeDialog.NewFile -> NameDialog(
@@ -2121,7 +2123,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 WorkspaceToolbarButton(
                     IdeIcons.refresh,
                     "Compilar novamente",
-                    onClick = { viewModel.build(state.build.variant, false) },
+                    onClick = { viewModel.build(state.build.variant, false, state.build.bundle) },
                     boxSize = IdeUiMetrics.Layout.compactActionButton,
                     iconSize = 16.dp,
                 )
@@ -2138,6 +2140,8 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                 overflow = TextOverflow.Ellipsis,
             )
         }
+
+        (state.build as? BuildPanelState.Done)?.outcome?.takeIf { it.succeeded }?.output?.let { BuildOutputActions(it) }
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

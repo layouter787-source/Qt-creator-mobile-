@@ -93,7 +93,7 @@ object AgentTools {
         Arg("command", "string", "O comando completo."),
         Arg("description", "string", "O que faz, em poucas palavras, para o utilizador perceber o que aprova."),
     )
-    private val build = tool("build_project", "Compila o projeto com o motor da IDE e devolve os erros. Usa-a depois de alterar código, para provar que funciona. Não instala o APK.", Arg("variant", "string", "Variante.", required = false, values = listOf("debug", "release")))
+    private val build = tool("build_project", "Compila o projeto com o motor da IDE e devolve os erros. Usa-a depois de alterar código, para provar que funciona. Não instala o APK.", Arg("variant", "string", "debug e release dão um APK; bundle dá o AAB assinado para a Google Play.", required = false, values = listOf("debug", "release", "bundle")))
     private val openFile = tool("open_file", "Abre um ficheiro no editor, para o utilizador o ver.", path)
     private val github = tool(
         "github_api", "Chama a API REST do GitHub com a conta ligada: repositórios, branches, issues, pull requests e Actions. Pedidos que alteram algo esperam aprovação.",

@@ -121,14 +121,15 @@ fun installApk(context: Context, apk: File) {
     }
 }
 
-fun shareApk(context: Context, apk: File) {
+/** Partilha um APK ou um AAB. */
+fun shareBuild(context: Context, apk: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = "application/vnd.android.package-archive"
+        type = if (apk.extension == "aab") "application/octet-stream" else "application/vnd.android.package-archive"
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, tr("Compartilhar APK")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    context.startActivity(Intent.createChooser(send, tr("Partilhar")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 fun copyToClipboard(context: Context, label: String, text: String) {
@@ -175,7 +176,7 @@ fun IdeApp(
 
     LaunchedEffect(Unit) {
         val store = KeystoreStore(context)
-        viewModel.signingProvider = { store.selectedSpec() }
+        viewModel.signingProvider = { project -> store.specFor(project) }
     }
 
     LaunchedEffect(state.notice) {
@@ -240,7 +241,7 @@ fun IdeApp(
         }
         state.project != null -> {
             BackHandler { viewModel.closeProject() }
-            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings.resolved(appearance), onSettings = { route = "hub" }, onOpenGitHub = { route = "github" })
+            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings.resolved(appearance), onSettings = { route = "hub" }, onOpenGitHub = { route = "github" }, onOpenKeys = { route = "keystore" })
         }
         homeTab == "terminal" -> GlobalTerminalScreen(
             projectsRoot = projectsRoot,

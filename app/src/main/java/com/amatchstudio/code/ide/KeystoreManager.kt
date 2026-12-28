@@ -38,6 +38,14 @@ object KeystoreRules {
     fun validateAlias(alias: String): String? =
         if (ALIAS.matches(alias)) null else "O alias deve ter de 1 a 40 letras, números, '.', '_' ou '-'."
 
+    /** O que a Google Play não aceita numa chave, ou null se serve. */
+    fun publishingProblem(validUntil: Long, algorithm: String, bits: Int): String? = when {
+        validUntil < System.currentTimeMillis() -> "O certificado já expirou."
+        validUntil < KeystoreCrypto.PLAY_MINIMUM_EXPIRY -> "A Google Play não aceita esta chave: a validade tem de passar de 22 de outubro de 2033."
+        algorithm == "RSA" && bits < 2048 -> "A Google Play só aceita chaves RSA com 2048 bits ou mais."
+        else -> null
+    }
+
     fun validatePassword(password: String): String? =
         if (password.length >= 6) null else "A senha precisa ter pelo menos 6 caracteres."
 
@@ -55,39 +63,33 @@ object KeystoreRules {
 /** Lista de keystores guardados no aparelho. As senhas ficam cifradas pelo Android Keystore. */
 class KeystoreStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("keystores", Context.MODE_PRIVATE)
-    private val dir = File(context.filesDir, "keystores").apply { mkdirs() }
+    private val dir = File(context.filesDir, "keystores").apply {
+        mkdirs()
+        // Restos de uma criação ou importação que o sistema interrompeu.
+        val old = System.currentTimeMillis() - 3_600_000
+        listFiles()?.filter { it.extension != "keystore" && it.lastModified() < old }?.forEach { it.delete() }
+    }
 
     fun fileFor(id: String) = File(dir, "$id.keystore")
 
-    fun list(): List<KeystoreEntry> = try {
-        val array = JSONArray(prefs.getString("items", "[]"))
-        (0 until array.length()).mapNotNull { i ->
-            val o = array.getJSONObject(i)
-            val id = o.getString("id")
-            val file = fileFor(id)
-            if (!file.isFile) null else {
+    /** O registo tal como está guardado. Um registo ilegível falha aqui em vez de ser tratado como vazio e reescrito. */
+    private fun records(): JSONArray = JSONArray(prefs.getString("items", "[]"))
+
+    fun list(): List<KeystoreEntry> {
+        val array = runCatching { records() }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            runCatching {
+                val o = array.getJSONObject(i)
+                val file = fileFor(o.getString("id"))
                 val storePassword = KeyCipher.decrypt(o.optString("pw", ""))
                 val keyPassword = KeyCipher.decrypt(o.optString("kp", o.optString("pw", "")))
-                KeystoreEntry(id, o.getString("name"), file, o.getString("alias"), storePassword, keyPassword)
-            }
+                KeystoreEntry(o.getString("id"), o.getString("name"), file, o.getString("alias"), storePassword, keyPassword).takeIf { file.isFile }
+            }.getOrNull()
         }
-    } catch (_: Exception) {
-        emptyList()
     }
 
-    private fun save(items: List<KeystoreEntry>) {
-        val array = JSONArray()
-        items.forEach { e ->
-            array.put(
-                JSONObject()
-                    .put("id", e.id)
-                    .put("name", e.name)
-                    .put("alias", e.alias)
-                    .put("pw", KeyCipher.encrypt(e.password))
-                    .put("kp", KeyCipher.encrypt(e.keyPassword)),
-            )
-        }
-        prefs.edit().putString("items", array.toString()).apply()
+    private fun write(array: JSONArray) {
+        check(prefs.edit().putString("items", array.toString()).commit()) { "Não foi possível guardar o registo das chaves." }
     }
 
     var selectedId: String?
@@ -95,20 +97,46 @@ class KeystoreStore(private val context: Context) {
         set(value) { prefs.edit().putString("selected", value).apply() }
 
     fun add(entry: KeystoreEntry) {
-        save(list() + entry)
-        if (selectedId == null || list().none { it.id == selectedId }) selectedId = entry.id
+        val known = list().map { it.id }
+        write(
+            records().put(
+                JSONObject()
+                    .put("id", entry.id)
+                    .put("name", entry.name)
+                    .put("alias", entry.alias)
+                    .put("pw", KeyCipher.encrypt(entry.password))
+                    .put("kp", KeyCipher.encrypt(entry.keyPassword)),
+            ),
+        )
+        if (selectedId !in known) selectedId = entry.id
     }
 
     fun remove(id: String) {
+        val old = records()
+        val kept = JSONArray()
+        for (i in 0 until old.length()) old.getJSONObject(i).let { if (it.optString("id") != id) kept.put(it) }
+        write(kept)
         fileFor(id).delete()
-        save(list().filterNot { it.id == id })
         if (selectedId == id) selectedId = list().firstOrNull()?.id
     }
 
-    /** Chave escolhida para o build Release (ou null se não houver nenhuma). */
-    fun selectedSpec(): SigningSpec? {
+    /** Uma app só se atualiza com a chave da primeira versão, por isso cada projeto lembra-se da sua. */
+    fun useFor(project: File, id: String) = prefs.edit().putString("project:${project.absolutePath}", id).apply()
+
+    /**
+     * A chave do projeto ou, se ele ainda não tiver uma, a escolhida em Chaves de assinatura. Se a chave do
+     * projeto foi apagada, devolve null: assinar com outra faria um APK que não atualiza a app.
+     */
+    fun entryFor(project: File): KeystoreEntry? {
         val items = list()
-        val entry = items.firstOrNull { it.id == selectedId } ?: items.firstOrNull() ?: return null
+        prefs.getString("project:${project.absolutePath}", null)?.let { own -> return items.firstOrNull { it.id == own } }
+        return items.firstOrNull { it.id == selectedId } ?: items.firstOrNull()
+    }
+
+    fun specFor(project: File): SigningSpec? {
+        val entry = entryFor(project) ?: return null
+        check(entry.password.isNotEmpty()) { "A senha guardada da chave '${entry.name}' já não se consegue ler neste aparelho. Importa a chave outra vez." }
+        useFor(project, entry.id)
         return SigningSpec(entry.file, entry.password, entry.alias, entry.keyPassword)
     }
 }
@@ -117,15 +145,18 @@ data class KeystoreUiState(
     val items: List<KeystoreEntry> = emptyList(),
     val selectedId: String? = null,
     val busy: Boolean = false,
-    val details: String? = null,
+    val details: KeystoreDetails? = null,
 )
+
+/** [text] é o que se mostra; [warning] diz o que impede publicar com esta chave. */
+data class KeystoreDetails(val text: String, val warning: String? = null)
 
 class KeystoreViewModel(application: Application) : AndroidViewModel(application) {
     private val store = KeystoreStore(application)
     private val _state = MutableStateFlow(snapshot())
     val state: StateFlow<KeystoreUiState> = _state.asStateFlow()
 
-    private fun snapshot(busy: Boolean = false, details: String? = null): KeystoreUiState {
+    private fun snapshot(busy: Boolean = false, details: KeystoreDetails? = null): KeystoreUiState {
         val items = store.list()
         return KeystoreUiState(
             items,
@@ -158,12 +189,16 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
         organization: String,
         country: String,
         years: Int,
+        keySize: Int,
+        confirmation: String,
         onResult: (String?) -> Unit,
     ) {
         val problem = when {
             name.isBlank() -> "Informe um nome para o keystore."
             commonName.isBlank() -> "Informe o nome do titular (CN)."
             country.isNotBlank() && !country.matches(Regex("[A-Za-z]{2}")) -> "O país deve usar o código de duas letras (por exemplo, AO)."
+            years !in 1..100 -> "A validade deve estar entre 1 e 100 anos."
+            password != confirmation -> "As duas senhas não são iguais."
             else -> KeystoreRules.validateAlias(alias) ?: KeystoreRules.validatePassword(password)
         }
         if (problem != null) {
@@ -185,7 +220,7 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
                         organization.trim(),
                         country.trim(),
                         years,
-                        2048,
+                        keySize,
                     )
                     if (!result.succeeded || !file.isFile) {
                         file.delete()
@@ -279,25 +314,53 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
     fun describe(entry: KeystoreEntry) {
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val details = withContext(Dispatchers.IO) {
                 val info = KeystoreCrypto.inspect(
                     entry.file.toPath(), entry.password, entry.alias, entry.keyPassword,
                 )
                 if (info == null) {
                     val validation = KeystoreCrypto.validate(entry.file.toPath(), entry.password, entry.keyPassword)
-                    "Não foi possível ler: ${validation.error ?: "chave/certificado inválido."}"
+                    KeystoreDetails("Não foi possível ler: ${validation.error ?: "chave/certificado inválido."}")
                 } else {
-                    listOf(
-                        "Alias: ${info.alias}",
-                        "Titular: ${info.subject}",
-                        "Emissor: ${info.issuer}",
-                        "Válido de: ${Date(info.validFrom)} até ${Date(info.validUntil)}",
-                        "SHA-1: ${info.sha1}",
-                        "SHA-256: ${info.sha256}",
-                    ).joinToString("\n")
+                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG)
+                    KeystoreDetails(
+                        listOf(
+                            "Alias: ${info.alias}",
+                            "Titular: ${info.subject}",
+                            "Emissor: ${info.issuer}",
+                            "Chave: ${info.algorithm} ${info.keyBits} bits",
+                            "Válido de: ${date.format(Date(info.validFrom))}",
+                            "Válido até: ${date.format(Date(info.validUntil))}",
+                            "SHA-1: ${info.sha1}",
+                            "SHA-256: ${info.sha256}",
+                        ).joinToString("\n"),
+                        KeystoreRules.publishingProblem(info.validUntil, info.algorithm, info.keyBits),
+                    )
                 }
             }
-            _state.update { it.copy(busy = false, details = text) }
+            _state.update { it.copy(busy = false, details = details) }
+        }
+    }
+
+    /** Escreve uma cópia no sítio que a pessoa escolheu: a chave inteira ou só o certificado público. */
+    fun export(entry: KeystoreEntry, uri: Uri, certificateOnly: Boolean, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = if (certificateOnly) {
+                        KeystoreCrypto.certificatePem(entry.file.toPath(), entry.password, entry.alias, entry.keyPassword)?.toByteArray()
+                            ?: error("não foi possível ler o certificado")
+                    } else entry.file.readBytes()
+                    val resolver = getApplication<Application>().contentResolver
+                    (resolver.openOutputStream(uri, "wt") ?: error("o destino não abriu")).use { it.write(bytes) }
+                    val written = resolver.openInputStream(uri)?.use { it.readBytes() }
+                    check(written.contentEquals(bytes)) { "a cópia não ficou igual ao original" }
+                    if (certificateOnly) "Certificado guardado." else "Cópia da chave guardada e confirmada."
+                } catch (e: Exception) {
+                    "Falha ao exportar: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            onResult(message)
         }
     }
 }

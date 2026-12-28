@@ -18,7 +18,7 @@ import java.util.Locale
 
 /** Para que lado se lê a interface. O código e o terminal são sempre da esquerda para a direita. */
 enum class InterfaceDirection(val title: String) {
-    BY_LANGUAGE("Pela língua"),
+    BY_LANGUAGE("Padrão, pela língua"),
     LEFT_TO_RIGHT("Esquerda para a direita"),
     RIGHT_TO_LEFT("Direita para a esquerda");
 
@@ -53,6 +53,9 @@ object AppLanguage {
     private val cache = LruCache<String, String>(2_000)
 
     /** null: automático. */
+// Nome novo de propósito: toda a gente volta à direção padrão com esta versão e escolhe outra se quiser.
+    private const val DIRECTION = "interface_direction"
+
     var choice by mutableStateOf<String?>(null)
         private set
     /** A direção escolhida pela pessoa; [InterfaceDirection.BY_LANGUAGE] até ela escolher. */
@@ -73,13 +76,13 @@ object AppLanguage {
     fun start(application: Context) {
         context = application.applicationContext
         choice = prefs.getString("choice", null)?.takeIf { it in Languages.all }
-        direction = InterfaceDirection.entries.firstOrNull { it.name == prefs.getString("direction", null) } ?: InterfaceDirection.BY_LANGUAGE
+        direction = InterfaceDirection.entries.firstOrNull { it.name == prefs.getString(DIRECTION, null) } ?: InterfaceDirection.BY_LANGUAGE
         phoneChanged()
     }
 
     fun chooseDirection(value: InterfaceDirection) {
         direction = value
-        prefs.edit().putString("direction", value.name).apply()
+        prefs.edit().putString(DIRECTION, value.name).apply()
     }
 
     /** Volta a ver o idioma do telemóvel, que pode ter mudado com a app aberta. */
@@ -95,7 +98,13 @@ object AppLanguage {
     /** O idioma do ditado, com a região do telemóvel quando é o mesmo ("pt-AO", "en-GB"). */
     fun speechTag(): String = phoneLanguages.firstOrNull { it.language == current }?.toLanguageTag() ?: if (current == Languages.ORIGINAL) "pt-PT" else current
 
+    /**
+     * Um idioma que se lê ao contrário do anterior traz a sua direção com ele. Entre idiomas do mesmo
+     * sentido, a direção fica como estava.
+     */
     fun choose(tag: String?) {
+        val next = tag ?: detected ?: Languages.ENGLISH
+        if (Languages.isRightToLeft(next) != Languages.isRightToLeft(current)) chooseDirection(InterfaceDirection.BY_LANGUAGE)
         choice = tag
         prefs.edit().putString("choice", tag).apply()
         // Quem escolhe um idioma está a pedir o download.

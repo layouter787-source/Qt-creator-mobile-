@@ -18,6 +18,24 @@ object ProjectModelLoader {
         return if (current.isFile) current else File(projectRoot, LEGACY_FILE_NAME)
     }
 
+    const val MAX_VERSION_CODE = 2_100_000_000
+
+    /** Muda a versão no ficheiro do projeto e deixa o resto, comentários incluídos, como estava. */
+    fun writeVersion(file: File, code: Int, name: String) {
+        require(code in 1..MAX_VERSION_CODE) { "O número da versão deve estar entre 1 e $MAX_VERSION_CODE." }
+        require(name.isNotBlank() && name.length <= 60 && name.none { it == '"' || it == '\\' || it.isISOControl() }) { "O nome da versão não é válido." }
+        fun set(text: String, key: String, value: String): String {
+            val line = Regex("(?m)^$key:.*$")
+            if (line.containsMatchIn(text)) return line.replaceFirst(text, Regex.escapeReplacement("$key: $value"))
+            return Regex("(?m)^package:.*$").replaceFirst(text, "$0\n" + Regex.escapeReplacement("$key: $value"))
+        }
+        val before = file.readText()
+        val after = set(set(before, "version", "\"$name\""), "versionCode", code.toString())
+        val check = loadFromStream(after.byteInputStream())
+        check(check.versionCode == code && check.version == name) { "Não foi possível escrever a versão em ${file.name}." }
+        if (after != before) file.writeText(after)
+    }
+
     fun loadFromFile(file: File): ProjectModel {
         val source = if (file.isFile) file else if (file.name == FILE_NAME && file.parentFile != null) {
             fileFor(file.parentFile!!)
@@ -57,6 +75,7 @@ object ProjectModelLoader {
             version = version,
             languages = languages,
             targets = targets,
+            versionCode = (root["versionCode"] as? Number)?.toInt() ?: 1,
         )
         model.validate()
         return model

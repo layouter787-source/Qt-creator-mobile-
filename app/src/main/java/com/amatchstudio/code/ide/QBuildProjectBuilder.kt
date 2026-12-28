@@ -125,7 +125,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val buildDir = File(root, "build")
             buildDir.mkdirs()
             val process = RealProcessRunner(com.amatchstudio.code.buildengine.ProcessOutputListener(onOutput))
-            val aaptConfig = Aapt2Config(aapt2.absolutePath, androidJar.absolutePath)
+            val aaptConfig = Aapt2Config(aapt2.absolutePath, androidJar.absolutePath, model.versionCode, model.version)
             val ndk = NdkConfig(
                 File(cppRoot, "usr/bin/clang").absolutePath,
                 NativeSysroot.resolve(cppRoot).absolutePath,
@@ -228,7 +228,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             stage("A verificar alterações")
             val buildFingerprint = compileCache.fingerprint(
                 signature = listOf(
-                    "qbuild-android-v1", variant.label, model.packageName, model.name, target.id,
+                    "qbuild-android-v2", model.version, model.versionCode.toString(), variant.label, model.packageName, model.name, target.id,
                     target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
                     target.entryPoint.name, appMinSdk.toString(), spec.keyAlias, spec.keystore.absolutePath,
                     ndk.abi,

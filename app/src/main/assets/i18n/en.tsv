@@ -1267,7 +1267,7 @@ Importando {}...	Importing {}...
 novidade/ecra-inicial	feature/start-screen
 COLAR	PASTE
 Direção da interface	Interface direction
-Pela língua	By language
+Padrão, pela língua	Default, by language
 Esquerda para a direita	Left to right
 Direita para a esquerda	Right to left
 O código e o terminal ficam sempre da esquerda para a direita.	Code and the terminal always stay left to right.
@@ -1390,3 +1390,35 @@ Não foi possível abrir o microfone.	The microphone could not be opened.
 Falta memória para o modelo de voz. Fecha outras aplicações e tenta outra vez.	Not enough memory for the voice model. Close other apps and try again.
 A preparar a tarefa…	Preparing the task…
 À espera da resposta.	Waiting for the answer.
+Pergunta sobre o teu código	Ask about your code
+A Google Play não aceita esta chave: a validade tem de passar de 22 de outubro de 2033.	Google Play does not accept this key: it must be valid beyond 22 October 2033.
+A Google Play só aceita chaves RSA com 2048 bits ou mais.	Google Play only accepts RSA keys of 2048 bits or more.
+A criar o Android App Bundle	Creating the Android App Bundle
+A validade deve estar entre 1 e 100 anos.	Validity must be between 1 and 100 years.
+As duas senhas não são iguais.	The two passwords are not the same.
+Certificado guardado.	Certificate saved.
+Certificado	Certificate
+Cópia da chave guardada e confirmada.	Key copy saved and checked.
+Exportar	Export
+O certificado já expirou.	The certificate has expired.
+Repete a senha	Repeat the password
+Tamanho da chave RSA	RSA key size
+Uma app publicada só se atualiza com a mesma chave. Exporta uma cópia e guarda-a, com a senha, fora deste aparelho: se desinstalares a IDE, as chaves daqui desaparecem.	A published app can only be updated with the same key. Export a copy and keep it, with the password, away from this device: if you uninstall the IDE, the keys here are gone.
+O formato que a Google Play pede. Não se instala diretamente no telemóvel.	The format Google Play asks for. It cannot be installed directly on a phone.
+Para instalar no telemóvel ou distribuir fora da Google Play.	To install on a phone or distribute outside Google Play.
+Versão	Version
+Número	Number
+O número tem de subir em cada versão que publicares.	The number must go up with every version you publish.
+Chave de assinatura	Signing key
+Ainda não tens nenhuma chave.	You have no key yet.
+Criar ou importar	Create or import
+Gerir chaves	Manage keys
+O número da versão não é válido.	The version number is not valid.
+O nome da versão não é válido.	The version name is not valid.
+Não foi possível guardar a versão.	The version could not be saved.
+Guardar em…	Save to…
+Ficheiro guardado.	File saved.
+A senha do keystore está errada.	The keystore password is wrong.
+APK Debug	Debug APK
+APK assinado	Signed APK
+AAB assinado	Signed AAB

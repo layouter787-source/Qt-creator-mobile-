@@ -605,6 +605,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 var toolTurns = 0
+                var roundsWithoutTasks = 0
                 var nudges = 0
                 while (!stopRequested && isCurrentConversation(generation)) {
                     AgentTasks.compact(conversation)
@@ -780,7 +781,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             result = outcome.await()
                         }
                         if (!AgentTools.isParallel(name)) approvalOutcome = null
-                        val failed = FAILED_RESULT.containsMatchIn(result) || (name == "build_project" && "BUILD FAILED" in result)
+                        val failed = FAILED_RESULT.containsMatchIn(result) || (name == "build_project" && "BUILD FALHOU" in result)
                         updateStep { step ->
                             // Uma edição mostra as linhas que mudaram; o resto mostra o que devolveu.
                             val changed = waiting.pendingWrite?.preview?.takeIf { it.isNotBlank() && !failed }
@@ -793,6 +794,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     // As consultas seguidas correm juntas; o que altera ou pergunta corre sozinho e pela ordem pedida.
+                    roundsWithoutTasks = if (calls.any { AgentTools.canonicalName(it.name) == "update_tasks" }) 0 else roundsWithoutTasks + 1
                     var next = 0
                     while (next < calls.size && isCurrentConversation(generation)) {
                         val group = calls.drop(next).takeWhile { AgentTools.isParallel(AgentTools.canonicalName(it.name)) }.take(6).ifEmpty { listOf(calls[next]) }
@@ -805,6 +807,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             conversation += ChatMessage(ChatMessage.TOOL, result.ifBlank { "(sem resultado)" }, toolCallId = call.id)
                         }
                         next += group.size
+                    }
+                    // Com muito trabalho seguido, os modelos esquecem-se de marcar o que já fizeram.
+                    if (roundsWithoutTasks >= 2 && AgentTasks.unfinished(_state.value.tasks)) {
+                        roundsWithoutTasks = 0
+                        conversation[conversation.lastIndex] = conversation.last().let {
+                            it.copy(content = it.content + "\n\n[Lembrete da aplicação: a lista de tarefas está assim; atualiza-a com update_tasks se já mudou.]\n" + AgentTasks.describe(_state.value.tasks))
+                        }
                     }
                     if (!isCurrentConversation(generation)) return@launch
                     readQueue()

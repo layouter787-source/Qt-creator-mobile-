@@ -4,6 +4,9 @@ data class Aapt2Config(
     val aapt2Path: String,
     /** Caminho para o android.jar (framework) contra o qual os recursos sao resolvidos. */
     val androidJarPath: String,
+    /** Usados quando o manifesto não traz a sua própria versão. */
+    val versionCode: Int = 1,
+    val versionName: String = "1.0",
 )
 
 /** d8 e uma ferramenta Java: `java -cp d8.jar com.android.tools.r8.D8 ...`. */

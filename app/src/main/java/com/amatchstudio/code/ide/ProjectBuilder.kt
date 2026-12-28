@@ -31,6 +31,8 @@ import com.amatchstudio.code.buildengine.PackagingStepResult
 import com.amatchstudio.code.buildengine.PipelineStepResult
 import com.amatchstudio.code.buildengine.ProjectBuildInputs
 import com.amatchstudio.code.buildengine.QBuildCompileCache
+import com.amatchstudio.code.buildengine.AppBundle
+import com.amatchstudio.code.buildengine.KeystoreCrypto
 import com.amatchstudio.code.buildengine.RealProcessRunner
 import com.amatchstudio.code.buildengine.ToolchainLayout
 import com.amatchstudio.code.buildengine.readCppDependencies
@@ -66,7 +68,12 @@ data class BuildOutcome(
     val steps: List<PipelineStepResult>,
     val apk: File?,
     val durationMs: Long,
+    /** O Android App Bundle, quando foi pedido. */
+    val bundle: File? = null,
 ) {
+    /** O ficheiro que a pessoa pediu. */
+    val output: File? get() = bundle ?: apk
+
     val fullLog: String
         get() = steps.joinToString("\n\n") { "[${it.status}] ${it.stepName} (${it.durationMs} ms)\n${it.log}".trimEnd() }
 }
@@ -80,14 +87,57 @@ class ProjectBuilder(private val app: Application) {
         signing: SigningSpec?,
         onOutput: (com.amatchstudio.code.buildengine.ProcessOutputEvent) -> Unit = {},
         onStage: (String) -> Unit = {},
+        bundle: Boolean = false,
     ): BuildOutcome {
         val started = System.currentTimeMillis()
         return try {
-            execute(projectDir, variant, signing, onOutput, onStage, started)
+            val outcome = execute(projectDir, variant, signing, onOutput, onStage, started)
+            if (!bundle || !outcome.succeeded || outcome.apk == null) outcome
+            else {
+                onStage("A criar o Android App Bundle")
+                bundle(outcome, checkNotNull(signing) { "Um AAB precisa de uma chave de assinatura." }, onOutput, started)
+            }
         } catch (e: Exception) {
             val message = e.message ?: "Falha ao compilar o projeto."
             onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("ERROR", message))
             BuildOutcome(false, message, emptyList(), null, System.currentTimeMillis() - started)
+        }
+    }
+
+    private fun bundle(
+        outcome: BuildOutcome,
+        signing: SigningSpec,
+        onOutput: (com.amatchstudio.code.buildengine.ProcessOutputEvent) -> Unit,
+        started: Long,
+    ): BuildOutcome {
+        fun say(channel: String, message: String) = onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent(channel, message))
+        val apk = checkNotNull(outcome.apk)
+        val destination = File(apk.parentFile, apk.nameWithoutExtension + ".aab")
+        val proto = File(apk.parentFile, apk.nameWithoutExtension + ".proto.apk")
+        val unsigned = File(apk.parentFile, apk.nameWithoutExtension + ".unsigned.aab")
+        try {
+            // Um bundle antigo não pode passar por novo se este falhar.
+            destination.delete()
+            val aapt2 = File(app.filesDir, "toolchain/${PackagingLayout.SUBDIR}/${PackagingLayout.AAPT2_BINARY}")
+            val converted = RealProcessRunner().run(AppBundle.convertCommand(aapt2.absolutePath, apk, proto), apk.parentFile)
+            check(converted.exitCode == 0 && proto.isFile) { "O aapt2 não converteu os recursos: ${(converted.stderr + converted.stdout).trim().take(600)}" }
+            val abis = AppBundle.assemble(apk, proto, unsigned)
+            val signed = AppBundle.sign(unsigned, ApkSignerConfig("", "", signing.keystore.absolutePath, signing.storePassword, signing.keyAlias, signing.keyPassword))
+            check(signed.succeeded) { signed.log }
+            Files.move(unsigned.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            say("TASK_STATUS", "[EXECUTED] android-bundle: ${signed.log}")
+            if (abis.included.isNotEmpty()) say("INFO", "Processadores: ${abis.included.sorted().joinToString()}.")
+            if (abis.left.isNotEmpty()) say("WARNING", "Ficaram de fora ${abis.left.sorted().joinToString()}: o código C++ do projeto só foi compilado para este aparelho.")
+            if ("armeabi-v7a" in abis.included && "arm64-v8a" !in abis.included) say("WARNING", "A Google Play não aceita um AAB só com 32 bits. Compila num telemóvel de 64 bits.")
+            KeystoreCrypto.inspect(signing.keystore.toPath(), signing.storePassword, signing.keyAlias, signing.keyPassword)
+                ?.takeIf { it.validUntil < KeystoreCrypto.PLAY_MINIMUM_EXPIRY }
+                ?.let { say("WARNING", "A Google Play não aceita esta chave: a validade tem de passar de 22 de outubro de 2033.") }
+            say("SUCCESS", "AAB ${destination.name} criado, assinado e verificado.")
+            val step = PipelineStepResult("android-bundle", true, signed.log, "EXECUTED", signed.durationMs)
+            return outcome.copy(summary = "AAB assinado gerado.", steps = outcome.steps + step, bundle = destination, durationMs = System.currentTimeMillis() - started)
+        } finally {
+            proto.delete()
+            unsigned.delete()
         }
     }
 
@@ -237,7 +287,7 @@ class ProjectBuilder(private val app: Application) {
         )
         val buildFingerprint = compileCache.fingerprint(
             signature = listOf(
-                "legacy-android-v1", variant.label, model.packageName, model.name, target.id,
+                "legacy-android-v2", model.version, model.versionCode.toString(), variant.label, model.packageName, model.name, target.id,
                 target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
                 target.entryPoint.name, spec.keyAlias, spec.keystore.absolutePath,
                 com.amatchstudio.code.buildengine.DeviceAbi.current.abi, target.minSdk.toString(),
@@ -379,7 +429,7 @@ class ProjectBuilder(private val app: Application) {
             executor,
             CppLinkExecutor(ndk, process, projectDir),
             dexer,
-            Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath), process, projectDir, compiledResourcesPath),
+            Aapt2LinkExecutor(Aapt2Config(aapt2.absolutePath, androidJar.absolutePath, model.versionCode, model.version), process, projectDir, compiledResourcesPath),
             ApkSignerExecutor(
                 ApkSignerConfig(
                     javaPath = java.absolutePath,

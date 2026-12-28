@@ -87,8 +87,8 @@ data class ProjectEntry(
 
 sealed interface BuildPanelState {
     data object Idle : BuildPanelState
-    data class Running(val stage: String, val variant: BuildVariant) : BuildPanelState
-    data class Done(val outcome: BuildOutcome, val variant: BuildVariant, val autoInstall: Boolean) : BuildPanelState
+    data class Running(val stage: String, val variant: BuildVariant, val bundle: Boolean = false) : BuildPanelState
+    data class Done(val outcome: BuildOutcome, val variant: BuildVariant, val autoInstall: Boolean, val bundle: Boolean = false) : BuildPanelState
 }
 
 data class IdeUiState(
@@ -149,7 +149,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
 
     /** Preenchido pelo gerenciador de keystore: chave usada no build Release. */
-    var signingProvider: (() -> SigningSpec?)? = null
+    var signingProvider: ((File) -> SigningSpec?)? = null
 
     private fun loadPreviousBuildLog(): List<BuildLogEntry> = runCatching {
         if (!buildLogFile.isFile) return@runCatching emptyList()
@@ -1141,44 +1141,54 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------- build ----------
 
-    fun build(variant: BuildVariant, installAfter: Boolean) {
-        val project = _state.value.project ?: return
-        if (_state.value.build is BuildPanelState.Running) return
+    fun build(variant: BuildVariant, installAfter: Boolean, bundle: Boolean = false) {
+        val project = startBuild(variant, bundle, "") ?: return
+        viewModelScope.launch(Dispatchers.IO) { runBuild(project, variant, bundle, installAfter) }
+    }
+
+    /** Fecha a porta a uma segunda compilação antes de a primeira começar. */
+    private fun startBuild(variant: BuildVariant, bundle: Boolean, origin: String): File? {
+        val project = _state.value.project ?: return null
+        if (_state.value.build is BuildPanelState.Running) return null
         saveAll()
         _state.update {
             it.copy(
-                build = BuildPanelState.Running("Preparando", variant),
+                build = BuildPanelState.Running("Preparando", variant, bundle),
                 buildSteps = emptyList(),
                 buildLogPath = buildLogFile.absolutePath,
             )
         }
-        appendBuildLog("INFO", "===== ${variant.title} build: ${project.name} =====")
-        val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
-        viewModelScope.launch(Dispatchers.IO) {
-            val outcome = builder.build(
-                projectDir = project,
-                variant = variant,
-                signing = signing,
-                onOutput = ::onBuildOutput,
-                onStage = { stage ->
-                    appendBuildLog("STAGE", stage)
-                    _state.update { current ->
-                        val build = current.build
-                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
-                    }
-                },
+        appendBuildLog("INFO", "===== ${variant.title}${if (bundle) " AAB" else ""} build$origin: ${project.name} =====")
+        return project
+    }
+
+    private suspend fun runBuild(project: File, variant: BuildVariant, bundle: Boolean, installAfter: Boolean): BuildOutcome = withContext(Dispatchers.IO) {
+        val signing = runCatching { if (variant == BuildVariant.RELEASE) signingProvider?.invoke(project) else null }
+        val outcome = signing.exceptionOrNull()?.let { BuildOutcome(false, it.message ?: "Não foi possível ler a chave de assinatura.", emptyList(), null, 0) } ?: builder.build(
+            projectDir = project,
+            variant = variant,
+            signing = signing.getOrNull(),
+            onOutput = ::onBuildOutput,
+            onStage = { stage ->
+                appendBuildLog("STAGE", stage)
+                _state.update { current ->
+                    val build = current.build
+                    if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
+                }
+            },
+            bundle = bundle,
+        )
+        appendBuildLog(
+            if (outcome.succeeded) "SUCCESS" else "ERROR",
+            outcome.summary + " (${outcome.durationMs} ms)",
+        )
+        _state.update {
+            it.copy(
+                build = BuildPanelState.Done(outcome, variant, installAfter && outcome.succeeded, bundle),
+                lastApk = outcome.apk ?: it.lastApk,
             )
-            appendBuildLog(
-                if (outcome.succeeded) "SUCCESS" else "ERROR",
-                outcome.summary + " (${outcome.durationMs} ms)",
-            )
-            _state.update {
-                it.copy(
-                    build = BuildPanelState.Done(outcome, variant, installAfter && outcome.succeeded),
-                    lastApk = outcome.apk ?: it.lastApk,
-                )
-            }
         }
+        outcome
     }
 
     /**
@@ -1186,56 +1196,36 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
      * limitado para que o modelo possa diagnosticar falhas e continuar a tarefa.
      */
     suspend fun buildForAgent(variantName: String): String {
-        val variant = when (variantName.trim().lowercase()) {
-            "release" -> BuildVariant.RELEASE
+        val name = variantName.trim().lowercase()
+        val variant = when (name) {
+            "release", "bundle" -> BuildVariant.RELEASE
             "debug", "" -> BuildVariant.DEBUG
-            else -> return "Erro: variante inválida. Usa debug ou release."
+            else -> return "Erro: variante inválida. Usa debug, release ou bundle."
         }
-        val project = _state.value.project ?: return "Erro: nenhum projeto está aberto."
-        if (_state.value.build is BuildPanelState.Running) return "Erro: já existe uma compilação em execução."
-        saveAll()
-        _state.update {
-            it.copy(
-                build = BuildPanelState.Running("Preparando", variant),
-                buildSteps = emptyList(),
-                buildLogPath = buildLogFile.absolutePath,
-            )
-        }
-        appendBuildLog("INFO", "===== ${variant.title} build iniciado pelo agente: ${project.name} =====")
-        val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
-        val outcome = withContext(Dispatchers.IO) {
-            builder.build(
-                projectDir = project,
-                variant = variant,
-                signing = signing,
-                onOutput = ::onBuildOutput,
-                onStage = { stage ->
-                    appendBuildLog("STAGE", stage)
-                    _state.update { current ->
-                        val build = current.build
-                        if (build is BuildPanelState.Running) current.copy(build = build.copy(stage = stage)) else current
-                    }
-                },
-            )
-        }
-        appendBuildLog(
-            if (outcome.succeeded) "SUCCESS" else "ERROR",
-            outcome.summary + " (${outcome.durationMs} ms)",
-        )
-        _state.update {
-            it.copy(
-                build = BuildPanelState.Done(outcome, variant, false),
-                lastApk = outcome.apk ?: it.lastApk,
-            )
-        }
+        if (_state.value.project == null) return "Erro: nenhum projeto está aberto."
+        val project = startBuild(variant, name == "bundle", " iniciado pelo agente") ?: return "Erro: já existe uma compilação em execução."
+        val outcome = runBuild(project, variant, name == "bundle", installAfter = false)
         return buildString {
             append(if (outcome.succeeded) "BUILD CONCLUÍDO: " else "BUILD FALHOU: ")
             append(outcome.summary)
-            outcome.apk?.let { append("\nAPK gerado: ").append(it.absolutePath) }
+            outcome.output?.let { append("\nFicheiro gerado: ").append(it.absolutePath) }
             if (outcome.fullLog.isNotBlank()) {
                 append("\n\nLOG DO BUILD:\n")
                 append(outcome.fullLog.takeLast(12_000))
             }
+        }
+    }
+
+    /** A versão está no ficheiro do projeto, que pode estar aberto no editor. */
+    fun setVersion(code: Int, name: String): String? {
+        val project = _state.value.project ?: return "Nenhum projeto está aberto."
+        saveAll()
+        return try {
+            com.amatchstudio.code.projectmodel.ProjectModelLoader.run { writeVersion(fileFor(project), code, name.trim()) }
+            reloadAllFromDisk()
+            null
+        } catch (failure: Exception) {
+            failure.message ?: "Não foi possível guardar a versão."
         }
     }
 

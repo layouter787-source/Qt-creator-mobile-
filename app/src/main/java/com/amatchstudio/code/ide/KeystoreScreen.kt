@@ -37,11 +37,20 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
     var toDelete by remember { mutableStateOf<KeystoreEntry?>(null) }
+    var exporting by remember { mutableStateOf<Pair<KeystoreEntry, Boolean>?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val request = exporting
+        exporting = null
+        if (uri != null && request != null) viewModel.export(request.first, uri, request.second) { message ->
+            android.widget.Toast.makeText(context, com.amatchstudio.code.i18n.tr(message), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importUri = uri }
 
     ScreenScaffold("Chaves de assinatura", onBack) {
         Text(
-            "A chave escolhida aqui assina o APK Release. Guarde uma cópia do arquivo e da senha: se você perder a chave, não consegue mais atualizar o app já instalado.",
+            "Uma app publicada só se atualiza com a mesma chave. Exporta uma cópia e guarda-a, com a senha, fora deste aparelho: se desinstalares a IDE, as chaves daqui desaparecem.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -63,7 +72,9 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
                             Text("alias: ${entry.alias}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IdeTextButton(onClick = { exporting = entry to false; saver.launch(exportName(entry, "keystore")) }) { Text("Exportar") }
+                        IdeTextButton(onClick = { exporting = entry to true; saver.launch(exportName(entry, "pem")) }) { Text("Certificado") }
                         IdeTextButton(onClick = { viewModel.describe(entry) }) { Text("Detalhes") }
                         IdeTextButton(onClick = { toDelete = entry }) { Text("Excluir") }
                     }
@@ -87,25 +98,32 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
             dismissButton = { DialogDismissButton(onClick = { toDelete = null }) { Text("Cancelar") } },
         )
     }
-    state.details?.let { text ->
+    state.details?.let { details ->
         IdeAlertDialog(
             onDismissRequest = viewModel::dismissDetails,
             title = { Text("Detalhes da chave") },
             text = {
-                SelectionContainer {
-                    Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.verticalScroll(rememberScrollState()))
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    details.warning?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    SelectionContainer { RawText(details.text, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
                 }
             },
+            dismissButton = { DialogDismissButton(onClick = { copyToClipboard(context, "certificado", details.text) }) { Text("Copiar") } },
             confirmButton = { DialogConfirmButton(onClick = viewModel::dismissDetails) { Text("Fechar") } },
         )
     }
 }
+
+private fun exportName(entry: KeystoreEntry, extension: String) =
+    entry.name.map { if (it.isLetterOrDigit() || it in "._-") it else '-' }.joinToString("").trim('-', '.').ifBlank { "chave" } + ".$extension"
 
 @Composable
 private fun CreateKeystoreDialog(viewModel: KeystoreViewModel, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("Minha chave") }
     var alias by remember { mutableStateOf("key0") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var keySize by remember { mutableStateOf(2048) }
     var commonName by remember { mutableStateOf("") }
     var org by remember { mutableStateOf("") }
     var country by remember { mutableStateOf("") }
@@ -120,6 +138,11 @@ private fun CreateKeystoreDialog(viewModel: KeystoreViewModel, onDismiss: () -> 
                 IdeTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 IdeTextField(alias, { alias = it }, label = { Text("Alias da chave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 IdeTextField(password, { password = it }, label = { Text("Senha (mín. 6)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                IdeTextField(confirmation, { confirmation = it }, label = { Text("Repete a senha") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                Text("Tamanho da chave RSA", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(2048, 3072, 4096).forEach { size -> IdeChip(keySize == size, { keySize = size }, { RawText("$size") }) }
+                }
                 IdeTextField(commonName, { commonName = it }, label = { Text("Nome do titular (CN)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 IdeTextField(org, { org = it }, label = { Text("Organização (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 IdeTextField(country, { country = it }, label = { Text("País, 2 letras (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -132,7 +155,7 @@ private fun CreateKeystoreDialog(viewModel: KeystoreViewModel, onDismiss: () -> 
             DialogConfirmButton(enabled = !working, onClick = {
                 working = true
                 error = null
-                viewModel.create(name, alias.trim(), password, commonName, org, country, years.toIntOrNull() ?: 25) { result ->
+                viewModel.create(name, alias.trim(), password, commonName, org, country, years.toIntOrNull() ?: 0, keySize, confirmation) { result ->
                     working = false
                     if (result == null) onDismiss() else error = result
                 }

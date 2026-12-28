@@ -23,10 +23,20 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.Text as MaterialText
 
-/** Se [text] tem letras árabes ou hebraicas e por isso se lê da direita para a esquerda. */
-internal fun readsRightToLeft(text: CharSequence): Boolean = text.any {
-    val direction = Character.getDirectionality(it)
-    direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+/**
+ * Se [text] se lê da direita para a esquerda. Uma frase árabe pode ter nomes em latim pelo meio, mas uma
+ * palavra árabe solta não vira uma frase portuguesa ao contrário.
+ */
+internal fun readsRightToLeft(text: CharSequence): Boolean {
+    var rtl = 0
+    var ltr = 0
+    text.forEach {
+        when (Character.getDirectionality(it)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> rtl++
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> ltr++
+        }
+    }
+    return rtl > 0 && rtl * 3 >= ltr
 }
 
 /**
@@ -122,3 +132,21 @@ fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifi
 /** Para barras de teclas de código e de terminal, que têm a mesma ordem em todas as línguas. */
 @Composable
 fun LeftToRight(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
+
+@Composable
+fun RawText(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    style: TextStyle = LocalTextStyle.current,
+) = MaterialText(
+    text = text, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily, textAlign = textAlign,
+    overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style.readingDirection(text.text, fontFamily),
+)

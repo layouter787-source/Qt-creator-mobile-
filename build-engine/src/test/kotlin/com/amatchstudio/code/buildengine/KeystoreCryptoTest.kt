@@ -110,7 +110,7 @@ class KeystoreCryptoTest {
 }
 
 /** Small test-only temporary directory helper. */
-private inline fun <T> withTempDir(prefix: String, block: (Path) -> T): T {
+internal inline fun <T> withTempDir(prefix: String, block: (Path) -> T): T {
     val dir = Files.createTempDirectory(prefix)
     return try {
         block(dir)

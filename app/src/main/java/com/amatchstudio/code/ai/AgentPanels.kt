@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amatchstudio.code.i18n.Icon
 import com.amatchstudio.code.i18n.LeftToRight
+import com.amatchstudio.code.i18n.RawText
 import com.amatchstudio.code.i18n.Text
 import com.amatchstudio.code.ide.IdeButton
 import com.amatchstudio.code.ide.IdeChip
@@ -154,13 +155,13 @@ fun AgentApprovalCard(
 fun AgentQuestionCard(question: AgentQuestion, onAnswer: (String) -> Unit, modifier: Modifier = Modifier) {
     var chosen by remember(question) { mutableStateOf(emptySet<String>()) }
     PanelCard(modifier) {
-        androidx.compose.material3.Text(question.question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        RawText(question.question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             question.options.forEach { option ->
                 IdeChip(
                     selected = option in chosen,
                     onClick = { if (question.multiple) chosen = if (option in chosen) chosen - option else chosen + option else onAnswer(option) },
-                    label = { androidx.compose.material3.Text(option) },
+                    label = { RawText(option) },
                 )
             }
         }
@@ -180,7 +181,7 @@ fun QueuedMessages(messages: List<String>, onRemove: (Int) -> Unit, modifier: Mo
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("A seguir", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                androidx.compose.material3.Text(message, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RawText(message, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 androidx.compose.material3.IconButton(onClick = { onRemove(index) }, Modifier.size(36.dp)) { Icon(IdeIcons.close, "Retirar mensagem", Modifier.size(14.dp), tint = colors.onSurfaceVariant) }
             }
         }

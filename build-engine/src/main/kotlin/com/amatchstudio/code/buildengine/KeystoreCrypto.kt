@@ -49,6 +49,8 @@ data class KeystoreCertificateInfo(
     val validUntil: Long,
     val sha1: String,
     val sha256: String,
+    val algorithm: String = "",
+    val keyBits: Int = 0,
 )
 
 data class KeystoreKeyMaterial(
@@ -67,6 +69,9 @@ data class KeystoreKeyMaterial(
  */
 object KeystoreCrypto {
     private val bc: Provider by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { BouncyCastleProvider() }
+
+    /** 22 de outubro de 2033, UTC: a Google Play recusa certificados que acabem antes. */
+    const val PLAY_MINIMUM_EXPIRY = 2_013_552_000_000L
 
     fun create(
         destination: Path,
@@ -116,14 +121,7 @@ object KeystoreCrypto {
             certificate.verify(pair.public, bc)
 
             val password = storePassword.toCharArray()
-            if (disposable) {
-                Files.write(temporary, lightPkcs12(alias, pair.private, certificate, password))
-            } else {
-                val store = KeyStore.getInstance("PKCS12", bc)
-                store.load(null, null)
-                store.setKeyEntry(alias, pair.private, password, arrayOf(certificate))
-                Files.newOutputStream(temporary).use { store.store(it, password) }
-            }
+            Files.write(temporary, pkcs12(alias, pair.private, listOf(certificate), password, if (disposable) DISPOSABLE_ITERATIONS else ITERATIONS))
 
             // Verify the file using the same reader the signer will use before publishing it.
             val material = signingMaterial(temporary, storePassword, alias, storePassword)
@@ -139,19 +137,24 @@ object KeystoreCrypto {
         }
     }
 
-    /** PKCS12 normal, mas com poucas iterações na derivação da senha. */
-    private fun lightPkcs12(alias: String, key: PrivateKey, certificate: X509Certificate, password: CharArray): ByteArray {
+    /**
+     * PKCS12 com o perfil que qualquer Android e JDK abre. O escritor do Bouncy Castle faz 51 200 iterações por
+     * passo, sem forma de o mudar, e criar uma chave levava minutos num processador lento.
+     */
+    private fun pkcs12(alias: String, key: PrivateKey, chain: List<X509Certificate>, password: CharArray, iterations: Int): ByteArray {
         val encryptor = JcePKCSPBEOutputEncryptorBuilder(PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC)
-            .setProvider(bc).setIterationCount(DISPOSABLE_ITERATIONS).build(password)
-        val keyId = JcaX509ExtensionUtils().createSubjectKeyIdentifier(certificate.publicKey)
+            .setProvider(bc).setIterationCount(iterations).build(password)
+        val keyId = JcaX509ExtensionUtils().createSubjectKeyIdentifier(chain.first().publicKey)
         fun PKCS12SafeBagBuilder.named() = apply {
             addBagAttribute(PKCSObjectIdentifiers.pkcs_9_at_friendlyName, DERBMPString(alias))
             addBagAttribute(PKCSObjectIdentifiers.pkcs_9_at_localKeyId, keyId)
         }.build()
+        // Só o certificado da chave leva o nome; os da autoridade que o emitiu seguem atrás.
+        val certificates = chain.mapIndexed { index, certificate -> JcaPKCS12SafeBagBuilder(certificate).let { if (index == 0) it.named() else it.build() } }
         return PKCS12PfxPduBuilder()
-            .addEncryptedData(encryptor, arrayOf(JcaPKCS12SafeBagBuilder(certificate).named()))
+            .addEncryptedData(encryptor, certificates.toTypedArray())
             .addData(JcaPKCS12SafeBagBuilder(key, encryptor).named())
-            .build(JcePKCS12MacCalculatorBuilder().setProvider(bc).setIterationCount(DISPOSABLE_ITERATIONS), password)
+            .build(JcePKCS12MacCalculatorBuilder().setProvider(bc).setIterationCount(iterations), password)
             .getEncoded(ASN1Encoding.DL)
     }
 
@@ -187,8 +190,22 @@ object KeystoreCrypto {
                 validUntil = certificate.notAfter.time,
                 sha1 = fingerprint("SHA-1", der),
                 sha256 = fingerprint("SHA-256", der),
+                algorithm = certificate.publicKey.algorithm,
+                keyBits = when (val key = certificate.publicKey) {
+                    is java.security.interfaces.RSAKey -> key.modulus.bitLength()
+                    is java.security.interfaces.ECKey -> key.params.order.bitLength()
+                    is java.security.interfaces.DSAKey -> key.params.p.bitLength()
+                    else -> 0
+                },
             )
         }.getOrNull()
+
+    /** O certificado público em PEM, que a Google Play pede para registar a chave de envio. */
+    fun certificatePem(file: Path, storePassword: String, alias: String, keyPassword: String = storePassword): String? =
+        signingMaterial(file, storePassword, alias, keyPassword)?.certificateChain?.firstOrNull()?.let { certificate ->
+            val body = java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(certificate.encoded)
+            "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
+        }
 
     /**
      * Imports any supported JKS/PKCS12 key into an Android-readable PKCS12 file. The private key
@@ -212,15 +229,7 @@ object KeystoreCrypto {
             Files.createDirectories(parent)
             temporary = Files.createTempFile(parent, "amatch-import-", ".p12")
 
-            val output = KeyStore.getInstance("PKCS12", bc)
-            output.load(null, null)
-            output.setKeyEntry(
-                material.alias,
-                material.privateKey,
-                storePassword.toCharArray(),
-                material.certificateChain.toTypedArray(),
-            )
-            Files.newOutputStream(temporary).use { output.store(it, storePassword.toCharArray()) }
+            Files.write(temporary, pkcs12(material.alias, material.privateKey, material.certificateChain, storePassword.toCharArray(), ITERATIONS))
 
             val check = signingMaterial(temporary, storePassword, material.alias, storePassword)
                 ?: error("A cópia convertida não passou na validação.")
@@ -238,6 +247,8 @@ object KeystoreCrypto {
     }
 
     private const val DISPOSABLE_ITERATIONS = 1_000
+    /** O mesmo que o keytool usa. */
+    private const val ITERATIONS = 10_000
 
     /** Último keystore aberto. Abrir um PKCS12 é caro de propósito e uma compilação consulta-o várias vezes. */
     @Volatile private var lastRead: Pair<String, List<KeystoreKeyMaterial>>? = null
@@ -259,10 +270,11 @@ object KeystoreCrypto {
 
         var lastFailure: Throwable? = null
         // Android's stock provider first; Bouncy Castle handles PBES2/PBKDF2 PKCS12 files from newer JDKs.
-        for (provider in listOf<Provider?>(null, bc)) {
+        // BKS é o formato antigo do Android.
+        for ((type, provider) in listOf("PKCS12" to null, "PKCS12" to bc, "BKS" to bc)) {
             try {
-                val store = if (provider == null) KeyStore.getInstance("PKCS12")
-                    else KeyStore.getInstance("PKCS12", provider)
+                val store = if (provider == null) KeyStore.getInstance(type)
+                    else KeyStore.getInstance(type, provider)
                 Files.newInputStream(file).use { store.load(it, storePassword.toCharArray()) }
                 val result = store.aliases().toList().mapNotNull { entryAlias ->
                     if (!store.isKeyEntry(entryAlias)) return@mapNotNull null
@@ -276,11 +288,14 @@ object KeystoreCrypto {
                 if (result.isNotEmpty()) return result
                 lastFailure = IllegalArgumentException("O alias não contém uma chave privada que a senha fornecida consiga abrir.")
             } catch (t: Throwable) {
-                lastFailure = t
+                // O BKS é a última tentativa; o erro dele não diz nada sobre um PKCS12.
+                if (type == "PKCS12" || lastFailure == null) lastFailure = t
+                val reason = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ").lowercase()
+                if ("wrong password" in reason || "password was incorrect" in reason) throw IllegalArgumentException("A senha do keystore está errada.", t)
             }
         }
         throw IllegalArgumentException(
-            "Não foi possível ler o ficheiro como PKCS12/JKS: ${lastFailure?.message ?: "formato inválido"}.",
+            "O ficheiro não é um keystore PKCS12, JKS ou BKS legível: ${lastFailure?.message ?: "formato inválido"}.",
             lastFailure,
         )
     }
@@ -293,6 +308,6 @@ object KeystoreCrypto {
         }
     }
 
-    private fun fingerprint(algorithm: String, bytes: ByteArray): String =
+    internal fun fingerprint(algorithm: String, bytes: ByteArray): String =
         MessageDigest.getInstance(algorithm).digest(bytes).joinToString(":") { "%02X".format(it) }
 }

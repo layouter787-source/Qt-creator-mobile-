@@ -34,7 +34,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amatchstudio.code.i18n.Icon
 import com.amatchstudio.code.i18n.LeftToRight
+import com.amatchstudio.code.i18n.RawText as Text
 import com.amatchstudio.code.i18n.tr
 import com.amatchstudio.code.ide.IdeButton
 import com.amatchstudio.code.ide.IdeChip

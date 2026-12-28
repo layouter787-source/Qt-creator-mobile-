@@ -234,6 +234,9 @@ fun AiChatScreen(
     LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (moving, more) -> if (moving) follow = !more }
     }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val deciding = state.pendingWrite != null || state.pendingTerminalCommand != null
+    LaunchedEffect(deciding) { if (deciding) keyboard?.hide() }
     val last = state.messages.lastOrNull()
     LaunchedEffect(state.messages.size, last?.text?.length, last?.steps, state.tasks, state.pendingWrite, state.pendingTerminalCommand, state.pendingQuestion) {
         if (follow && state.messages.isNotEmpty()) {
@@ -279,7 +282,7 @@ fun AiChatScreen(
                     }
                 } else if (state.messages.isEmpty()) {
                     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Pergunte sobre seu código", style = MaterialTheme.typography.titleMedium)
+                        Text("Pergunta sobre o teu código", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "O agente pode explorar a árvore do projeto, procurar e ler ficheiros quando necessário, e propor alterações para aprovação. Nos blocos de código pode copiar ou inserir no editor.",
@@ -324,17 +327,20 @@ fun AiChatScreen(
             } else if (state.tasks.isNotEmpty()) {
                 AgentTaskCard(state.tasks, null, state.sending, state.turnStartedAt, onContinue = {}, modifier = panel, compact = true)
             }
-            state.pendingQuestion?.let { AgentQuestionCard(it, viewModel::answerQuestion, panel) }
-            if (state.pendingWrite != null || state.pendingTerminalCommand != null) AgentApprovalCard(
-                state.pendingWrite, state.pendingTerminalCommand,
-                onApprove = { if (state.pendingWrite != null) viewModel.approveWorkspaceWrite(onWorkspaceChanged) else viewModel.approveTerminalCommand(onComplete = onWorkspaceChanged) },
-                onApproveAlways = {
-                    if (state.pendingWrite != null) { viewModel.setMode(AgentMode.EDITS); viewModel.approveWorkspaceWrite(onWorkspaceChanged) }
-                    else viewModel.approveTerminalCommand(always = true, onComplete = onWorkspaceChanged)
-                },
-                onReject = { if (state.pendingWrite != null) viewModel.rejectWorkspaceWrite() else viewModel.rejectTerminalCommand() },
-                modifier = panel,
-            )
+            // Um diff grande nunca empurra a caixa de mensagem para fora do ecrã.
+            Column(Modifier.weight(2f, fill = false).verticalScroll(rememberScrollState())) {
+                state.pendingQuestion?.let { AgentQuestionCard(it, viewModel::answerQuestion, panel) }
+                if (state.pendingWrite != null || state.pendingTerminalCommand != null) AgentApprovalCard(
+                    state.pendingWrite, state.pendingTerminalCommand,
+                    onApprove = { if (state.pendingWrite != null) viewModel.approveWorkspaceWrite(onWorkspaceChanged) else viewModel.approveTerminalCommand(onComplete = onWorkspaceChanged) },
+                    onApproveAlways = {
+                        if (state.pendingWrite != null) { viewModel.setMode(AgentMode.EDITS); viewModel.approveWorkspaceWrite(onWorkspaceChanged) }
+                        else viewModel.approveTerminalCommand(always = true, onComplete = onWorkspaceChanged)
+                    },
+                    onReject = { if (state.pendingWrite != null) viewModel.rejectWorkspaceWrite() else viewModel.rejectTerminalCommand() },
+                    modifier = panel,
+                )
+            }
             if (state.queued.isNotEmpty()) QueuedMessages(state.queued, viewModel::removeQueued, panel)
 
             state.error?.let { error ->
@@ -352,7 +358,7 @@ fun AiChatScreen(
                 }
             }
             ChatComposer(
-                input = input, onInput = { input = it },
+                readInput = { input }, onInput = { input = it },
                 working = state.sending, enabled = state.providers.isNotEmpty(),
                 mode = state.mode, onMode = viewModel::setMode,
                 placeholder = when {
@@ -579,7 +585,7 @@ private fun MessageBubble(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    SelectionContainer { androidx.compose.material3.Text(message.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
+                    SelectionContainer { com.amatchstudio.code.i18n.RawText(message.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
                 } else {
                     // Texto e interfaces aparecem pela ordem em que o modelo os escreveu.
                     var uiIndex = 0

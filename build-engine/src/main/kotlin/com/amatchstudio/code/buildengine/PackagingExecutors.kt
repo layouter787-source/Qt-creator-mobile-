@@ -56,7 +56,7 @@ class Aapt2LinkExecutor(
             })
         val cache = QBuildCompileCache(File(workingDir, ".amatch/build-cache"))
         val fingerprint = cache.fingerprint(
-            signature = listOf("aapt2-link-v2", customPackage.orEmpty()) + command + listOf(javaOutputDirectory.orEmpty()),
+            signature = listOf("aapt2-link-v3", customPackage.orEmpty()) + command + listOf(javaOutputDirectory.orEmpty()),
             inputFiles = inputs,
         )
         val cacheKey = "aapt2-link:${javaOutputDirectory ?: "package"}:${output.absolutePath}"
@@ -210,6 +210,7 @@ class ApkSignerExecutor(
                 .setMinSdkVersion(config.minSdkVersion)
                 .setV1SigningEnabled(config.minSdkVersion < 24)
                 .setV2SigningEnabled(true)
+                .setV3SigningEnabled(true)
                 // Apksig alinha entries descomprimidas e bibliotecas nativas antes de assinar.
                 .setAlignmentPreserved(false)
                 .build()
@@ -226,7 +227,9 @@ class ApkSignerExecutor(
 
             phase = "publicar o APK assinado"
             Files.move(temporary.toPath(), input.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            PackagingStepResult(true, "APK assinado, alinhado e verificado com apksig em processo.")
+            PackagingStepResult(true, "APK assinado, alinhado e verificado (" + listOfNotNull(
+                "v1".takeIf { verification.isVerifiedUsingV1Scheme }, "v2".takeIf { verification.isVerifiedUsingV2Scheme }, "v3".takeIf { verification.isVerifiedUsingV3Scheme },
+            ).joinToString(" + ") + "). Certificado SHA-256 " + KeystoreCrypto.fingerprint("SHA-256", material.certificateChain.first().encoded))
         } catch (error: Throwable) {
             temporary.delete()
             PackagingStepResult(false, "Falha ao ${phase}: ${error.message ?: error.javaClass.simpleName}")
