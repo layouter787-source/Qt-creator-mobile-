@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,10 +71,22 @@ import androidx.compose.ui.window.DialogProperties
 
 // The controls every dialog and form of the IDE is made of. One place decides their size.
 
+/**
+ * A window over the whole screen. It opens in the direction of the interface: left to itself, a dialog
+ * is first drawn in the direction of the phone and only turns around at its next layout.
+ */
+@Composable
+internal fun FullScreenDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val direction = LocalLayoutDirection.current
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DialogWindow(onDismiss: () -> Unit, content: @Composable BoxScope.(available: Dp) -> Unit) {
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreenDialog(onDismiss) {
         val focus = LocalFocusManager.current
         val typing by rememberUpdatedState(WindowInsets.isImeVisible)
         BoxWithConstraints(

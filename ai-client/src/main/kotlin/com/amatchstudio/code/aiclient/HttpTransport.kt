@@ -2,6 +2,7 @@ package com.amatchstudio.code.aiclient
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,7 +38,9 @@ class JavaHttpTransport(
         shouldStop: () -> Boolean,
     ): HttpResult {
         val connection = try {
-            URL(url).openConnection() as HttpURLConnection
+            // Um servidor neste aparelho ou na rede de casa não se alcança através do proxy do Wi-Fi.
+            val direct = EndpointPolicy.isLocalEndpoint(url)
+            (if (direct) URL(url).openConnection(Proxy.NO_PROXY) else URL(url).openConnection()) as HttpURLConnection
         } catch (e: Exception) {
             throw AiException("URL inválida: $url")
         }
