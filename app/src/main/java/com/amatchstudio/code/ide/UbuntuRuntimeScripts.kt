@@ -110,6 +110,20 @@ internal object UbuntuRuntimeScripts {
         )
     }
 
+    /** Um Ubuntu novo não traz as listas de pacotes: sem isto o primeiro `apt install` diria que nada existe. */
+    private fun aptWrapper(name: String): String = sh(
+        """
+        #!/bin/sh
+        for argument in "@D@@"; do
+          if [ "@D@argument" = install ]; then
+            ls /var/lib/apt/lists/*_Packages* >/dev/null 2>&1 || /usr/bin/apt-get update || exit
+            break
+          fi
+        done
+        exec /usr/bin/$name "@D@@"
+        """,
+    )
+
     /** Ficheiros de configuração do rootfs, relativos à raiz. True = executável. */
     fun systemFiles(): Map<String, Pair<String, Boolean>> = mapOf(
         "usr/sbin/policy-rc.d" to (sh(
@@ -138,6 +152,26 @@ internal object UbuntuRuntimeScripts {
             esac
             """,
         ) to true),
+        // No PRoot já se é root: o sudo dos tutoriais só precisa de correr o comando.
+        "usr/local/bin/sudo" to (sh(
+            """
+            #!/bin/sh
+            while [ @D@# -gt 0 ]; do
+              case "@D@1" in
+                -u|-g|-p|-h|-C|--user|--group|--prompt|--host) shift; [ @D@# -gt 0 ] && shift ;;
+                --) shift; break ;;
+                -i|-s|--login|--shell) shift; [ @D@# -gt 0 ] || set -- /bin/bash -l ;;
+                -v|-k|-K|--validate|--reset-timestamp) exit 0 ;;
+                -*) shift ;;
+                *) break ;;
+              esac
+            done
+            [ @D@# -gt 0 ] || { echo "uso: sudo comando [argumentos]" >&2; exit 1; }
+            exec /usr/bin/env "@D@@"
+            """,
+        ) to true),
+        "usr/local/bin/apt" to (aptWrapper("apt") to true),
+        "usr/local/bin/apt-get" to (aptWrapper("apt-get") to true),
         "etc/hostname" to ("amatch\n" to false),
         "etc/hosts" to ("127.0.0.1 localhost amatch\n::1 localhost ip6-localhost ip6-loopback\n" to false),
         "root/.hushlogin" to ("" to false),
@@ -152,6 +186,10 @@ internal object UbuntuRuntimeScripts {
           alias ls='ls --color=auto' ll='ls -alF --color=auto' grep='grep --color=auto'
           command -v less >/dev/null 2>&1 || export PAGER=cat
           shopt -s checkwinsize histappend
+          command_not_found_handle() {
+            printf '%s: comando não encontrado. Para o instalar: apt install %s (ou procura com: apt search %s)\n' "@D@1" "@D@1" "@D@1" >&2
+            return 127
+          }
           if [[ "@D@{TERM_PROGRAM:-}" == "AMATCH STUDIO CODE" && -z "@D@{__amatch_active:-}" ]]; then
             __amatch_active=1
             __amatch_ready=0

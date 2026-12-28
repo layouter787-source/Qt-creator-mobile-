@@ -10,6 +10,10 @@
     <!-- So para localizar o zip do NDK que o usuario baixou na pasta Downloads (best effort;
          o seletor de arquivos funciona sem esta permissao). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- Pedida só quando o utilizador quer ver os ficheiros do telemóvel no terminal, em /sdcard. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- Uma descarga ou um agente no terminal continua com o ecrã apagado. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 

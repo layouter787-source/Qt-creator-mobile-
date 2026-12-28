@@ -1,5 +1,12 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.tr
+import androidx.core.content.ContextCompat
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import android.content.pm.PackageManager
+import android.Manifest
 import com.amatchstudio.code.i18n.LeftToRight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +61,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+private val PHONE_FILES = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+
 @Composable
 internal fun TerminalPanel(
     projectRoot: File,
@@ -81,6 +90,12 @@ internal fun TerminalPanel(
     var actionsMenu by remember { mutableStateOf(false) }
     var ubuntuInstalled by remember { mutableStateOf(false) }
     var ubuntuDialog by remember { mutableStateOf(false) }
+    var phoneFiles by remember { mutableStateOf(PHONE_FILES.all { ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED }) }
+    val askPhoneFiles = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer ->
+        phoneFiles = answer.values.all { it }
+        val message = if (phoneFiles) "Abre um terminal novo: os ficheiros do telemóvel estão em /sdcard." else "Sem permissão. Podes dá-la nas definições do Android."
+        Toast.makeText(appContext, tr(message), Toast.LENGTH_LONG).show()
+    }
     val ubuntuInstalling = UbuntuSetup.running
     val ubuntuProgress = UbuntuSetup.progress
     val ubuntuError = UbuntuSetup.error
@@ -382,6 +397,15 @@ internal fun TerminalPanel(
                             ubuntuDialog = true
                         },
                     )
+                    if (ubuntuInstalled && !phoneFiles) {
+                        DropdownMenuItem(
+                            text = { Text("Dar acesso aos ficheiros do telemóvel") },
+                            onClick = {
+                                actionsMenu = false
+                                askPhoneFiles.launch(PHONE_FILES)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Pesquisar histórico · Ctrl+R") },
                         enabled = activeStatus.running && activeSession != null,

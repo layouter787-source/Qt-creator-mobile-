@@ -2,6 +2,8 @@ package com.amatchstudio.code.ide
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.os.Build
 import com.amatchstudio.code.buildengine.DeviceAbi
 import com.amatchstudio.code.buildengine.PrefixAliasLinker
@@ -21,6 +23,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class UbuntuInstallResult(val ubuntuVersion: String)
 
@@ -39,6 +42,33 @@ class UbuntuAndroidInstaller(private val context: Context) {
         private const val MAX_UNPACKED_ROOTFS_BYTES = 900L * 1024 * 1024
         private const val MAX_TAR_ENTRIES = 120_000
         private const val MIN_FREE_BYTES = 700L * 1024 * 1024
+        private val followingNetwork = AtomicBoolean(false)
+
+        private fun dnsServersOf(link: LinkProperties): List<String> =
+            link.dnsServers.mapNotNull(InetAddress::getHostAddress).filter { it.isNotBlank() }
+
+        /** O glibc só lê três servidores: os dois primeiros da rede e um público, para o caso de esses falharem. */
+        internal fun resolvConf(network: List<String>): String =
+            (network.distinct().take(2) + listOf("1.1.1.1", "8.8.8.8")).distinct().take(3)
+                .joinToString("") { "nameserver $it\n" } + "options timeout:2 attempts:2\n"
+
+        private fun writeResolvConf(rootfs: File, network: List<String>) {
+            val file = File(rootfs, "etc/resolv.conf")
+            file.parentFile?.mkdirs()
+            file.writeText(resolvConf(network))
+        }
+
+        /** Ao trocar de Wi-Fi para dados móveis, os terminais já abertos passam a usar o DNS da rede nova. */
+        private fun followNetwork(manager: ConnectivityManager?, rootfs: File) {
+            if (manager == null || !followingNetwork.compareAndSet(false, true)) return
+            runCatching {
+                manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                    override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+                        if (rootfs.isDirectory) runCatching { writeResolvConf(rootfs, dnsServersOf(link)) }
+                    }
+                })
+            }.onFailure { followingNetwork.set(false) }
+        }
     }
 
     private val app = context.applicationContext
@@ -314,18 +344,10 @@ class UbuntuAndroidInstaller(private val context: Context) {
     private fun updateRootfsDns(targetRootfs: File) {
         val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val servers = runCatching {
-            manager?.let { connectivity ->
-                connectivity.activeNetwork?.let(connectivity::getLinkProperties)?.dnsServers
-            }
-                ?.mapNotNull(InetAddress::getHostAddress)
-                ?.filter { it.isNotBlank() }
-                .orEmpty()
+            manager?.activeNetwork?.let(manager::getLinkProperties)?.let(::dnsServersOf).orEmpty()
         }.getOrDefault(emptyList())
-        val nameservers = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
-            .distinct().take(4).joinToString("\n") { "nameserver $it" }
-        val resolv = File(targetRootfs, "etc/resolv.conf")
-        resolv.parentFile?.mkdirs()
-        resolv.writeText(nameservers + "\noptions timeout:2 attempts:2\n")
+        writeResolvConf(targetRootfs, servers)
+        followNetwork(manager, targetRootfs)
     }
 
     /** Troca o rootfs e conserva a pasta pessoal (logins, histórico e configuração dos agentes). */

@@ -213,6 +213,7 @@ class TerminalShellSession private constructor(
                     if (current == 0L) break
                     val count = TerminalPtyBridge.read(current, buffer, READ_POLL_MILLIS)
                     if (count > 0) {
+                        TerminalAwake.outputArrived(appContext)
                         shellIntegration.accept(buffer, count)
                         engine.feed(buffer, count)?.let { inputQueue.offer(it) }
                         engine.takeEvents().forEach(::handleEvent)
@@ -416,7 +417,9 @@ object TerminalSessionRegistry {
 
     private fun sessionsChanged(context: Context? = null) {
         context?.let { appContext = it.applicationContext }
-        appContext?.let { TerminalKeepAliveService.update(it, flows.values.sumOf { flow -> flow.value.size }) }
+        val open = flows.values.sumOf { it.value.size }
+        appContext?.let { TerminalKeepAliveService.update(it, open) }
+        if (open == 0) TerminalAwake.release()
     }
 
     suspend fun ensureDefault(

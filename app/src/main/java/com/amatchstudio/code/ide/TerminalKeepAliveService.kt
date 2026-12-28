@@ -21,7 +21,7 @@ class TerminalKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Terminais abertos", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL, tr("Terminais abertos"), NotificationManager.IMPORTANCE_LOW),
             )
         }
         val count = intent?.getIntExtra(COUNT, 1) ?: 1
@@ -35,7 +35,7 @@ class TerminalKeepAliveService : Service() {
             NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(tr("AMATCH Studio Code"))
-                .setContentText(if (count == 1) "1 terminal aberto" else "$count terminais abertos")
+                .setContentText(tr(if (count == 1) "1 terminal aberto" else "$count terminais abertos"))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build(),

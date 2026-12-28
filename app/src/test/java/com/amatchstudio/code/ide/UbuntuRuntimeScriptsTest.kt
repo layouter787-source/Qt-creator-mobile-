@@ -98,4 +98,28 @@ class UbuntuRuntimeScriptsTest {
         }
         assertTrue(UbuntuRuntimeScripts.fakeProcFiles(8).getValue("stat").contains("cpu7 "))
     }
+
+    private fun sudo(vararg arguments: String): Pair<Int, String> {
+        val script = File(root, "sudo").apply { writeText(UbuntuRuntimeScripts.systemFiles().getValue("usr/local/bin/sudo").first) }
+        val process = ProcessBuilder(listOf("sh", script.path) + arguments).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        return process.waitFor() to output
+    }
+
+    @Test
+    fun sudoRunsTheCommandAndDropsItsOwnOptions() {
+        assertEquals(0 to "a b", sudo("echo", "a b"))
+        assertEquals(0 to "-n", sudo("-E", "-u", "root", "printf", "%s", "-n"))
+        assertEquals(0 to "1", sudo("X=1", "printenv", "X"))
+        assertEquals(3, sudo("--", "sh", "-c", "exit 3").first)
+        assertEquals(0, sudo("-v").first)
+        assertEquals(1, sudo().first)
+    }
+
+    @Test
+    fun dnsKeepsAPublicServerWithinTheThreeGlibcReads() {
+        val lines = UbuntuAndroidInstaller.resolvConf(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3")).lines()
+        assertEquals(listOf("nameserver 10.0.0.1", "nameserver 10.0.0.2", "nameserver 1.1.1.1"), lines.take(3))
+        assertEquals(listOf("nameserver 1.1.1.1", "nameserver 8.8.8.8"), UbuntuAndroidInstaller.resolvConf(emptyList()).lines().take(2))
+    }
 }

@@ -1272,3 +1272,6 @@ Esquerda para a direita	Left to right
 Direita para a esquerda	Right to left
 O código e o terminal ficam sempre da esquerda para a direita.	Code and the terminal always stay left to right.
 Os módulos e as dependências ficam em amatch.build.yaml e são usados na próxima compilação.	Modules and dependencies are kept in amatch.build.yaml and used in the next build.
+Dar acesso aos ficheiros do telemóvel	Allow access to phone files
+Abre um terminal novo: os ficheiros do telemóvel estão em /sdcard.	Open a new terminal: your phone files are in /sdcard.
+Sem permissão. Podes dá-la nas definições do Android.	Permission denied. You can grant it in Android settings.
