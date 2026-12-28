@@ -13,8 +13,11 @@ import androidx.compose.ui.unit.dp
  * with a 1.7 dp stroke and rounded ends. Each icon is parsed the first time it is drawn.
  */
 object IdeIcons {
+    /** Setas que apontam para o início ou o fim da leitura e trocam de lado nas línguas da direita para a esquerda. */
+    private val DIRECTIONAL = setOf("arrow-left", "chevron-right", "chevron-left", "panel-left")
+
     private fun icon(name: String, filled: Boolean, vararg paths: String) = lazy(LazyThreadSafetyMode.NONE) {
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = name in DIRECTIONAL).apply {
             paths.forEach { path ->
                 addPath(
                     pathData = PathParser().parsePathString(path).toNodes(),

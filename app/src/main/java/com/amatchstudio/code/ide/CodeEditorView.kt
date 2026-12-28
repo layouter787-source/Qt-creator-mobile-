@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,6 +86,7 @@ internal fun CodeEditorView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             factory = { context ->
                 EditorView(context).also { view ->
+                    view.layoutDirection = View.LAYOUT_DIRECTION_LTR
                     val controller = EditorController(view)
                     view.client = object : EditorViewClient {
                         override fun onEdited() = changed()
@@ -95,7 +97,8 @@ internal fun CodeEditorView(
                     handle.editor = controller
                 }
             },
-            update = { view -> view.applySettings(settings) },
+            // O Compose passa a direção da interface à vista; o código é sempre da esquerda para a direita.
+            update = { view -> view.layoutDirection = View.LAYOUT_DIRECTION_LTR; view.applySettings(settings) },
             onRelease = {
                 handle.editor?.dispose()
                 handle.editor = null

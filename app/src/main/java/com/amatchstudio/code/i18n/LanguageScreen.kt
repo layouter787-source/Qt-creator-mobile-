@@ -52,7 +52,7 @@ fun LanguageScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().panel()) {
             shown.forEachIndexed { index, (tag, own, local) ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Choice(own, local.takeIf { !it.equals(own, true) }.orEmpty(), AppLanguage.choice == tag) { AppLanguage.choose(tag) }
+                Choice(own, local.takeIf { !it.equals(own, true) }.orEmpty(), AppLanguage.choice == tag) { AppLanguage.choose(tag); query = "" }
             }
         }
         Text("O agente de IA responde no idioma em que lhe escreveres.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

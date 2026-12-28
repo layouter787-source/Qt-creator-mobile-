@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.LeftToRight
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -604,22 +605,24 @@ internal fun TerminalPanel(
         }
 
         if (activeSession != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TerminalCompactChip("CTRL", activeModifiers.ctrlActive, activeModifiers::toggleCtrl, monospace = true)
-                TerminalCompactChip("ALT", activeModifiers.altActive, activeModifiers::toggleAlt, monospace = true)
-                TerminalCompactChip("SHIFT", activeModifiers.shiftActive, activeModifiers::toggleShift, monospace = true)
-                terminalQuickKeys.forEach { key ->
-                    TerminalCompactChip(
-                        label = key.label,
-                        selected = false,
-                        onClick = { key.send(activeController) },
-                        enabled = activeStatus.running,
-                        monospace = true,
-                    )
+            LeftToRight {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TerminalCompactChip("CTRL", activeModifiers.ctrlActive, activeModifiers::toggleCtrl, monospace = true)
+                    TerminalCompactChip("ALT", activeModifiers.altActive, activeModifiers::toggleAlt, monospace = true)
+                    TerminalCompactChip("SHIFT", activeModifiers.shiftActive, activeModifiers::toggleShift, monospace = true)
+                    terminalQuickKeys.forEach { key ->
+                        TerminalCompactChip(
+                            label = key.label,
+                            selected = false,
+                            onClick = { key.send(activeController) },
+                            enabled = activeStatus.running,
+                            monospace = true,
+                        )
+                    }
                 }
             }
             if (!activeStatus.running) Text(

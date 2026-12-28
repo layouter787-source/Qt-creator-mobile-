@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.i18n.LeftToRight
 import com.amatchstudio.code.ide.IdeColors
 import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.ide.IdeAlertDialog
@@ -167,18 +168,20 @@ fun AgentTuiScreen(
                 TerminalSurface(session, terminalController, nativeModifiers, Modifier.fillMaxSize())
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                terminalQuickKeys.forEach { key ->
-                    IdeOutlinedButton(
-                        onClick = { key.send(terminalController) },
-                        enabled = nativeStatus.running,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 3.dp),
-                    ) {
-                        Text(key.label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+            LeftToRight {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    terminalQuickKeys.forEach { key ->
+                        IdeOutlinedButton(
+                            onClick = { key.send(terminalController) },
+                            enabled = nativeStatus.running,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(key.label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        }
                     }
                 }
             }

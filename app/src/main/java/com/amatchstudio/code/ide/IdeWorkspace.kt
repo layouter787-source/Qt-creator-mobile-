@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import com.amatchstudio.code.i18n.LeftToRight
 import com.amatchstudio.code.i18n.RawText
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -68,7 +69,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -449,7 +449,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 }
 
                 // ----- barra de simbolos -----
-                if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) SymbolBar(handle = handle)
+                if (state.activeFile != null && panel != Panel.BUILD && panel != Panel.TERMINAL) LeftToRight { SymbolBar(handle = handle) }
 
                 // O dock inferior é compacto; Ficheiros abre-se pelo botão de sidebar no topo. Com o teclado aberto o espaço é do código.
                 if (panel != Panel.BUILD && panel != Panel.TERMINAL && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
@@ -1405,9 +1405,9 @@ private fun FileTreePanel(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Icon(
-                        IdeIcons.caretRight,
+                        IdeIcons.caretDown,
                         contentDescription = "Alterar visualização",
-                        modifier = Modifier.size(13.dp).rotate(90f),
+                        modifier = Modifier.size(13.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1604,9 +1604,9 @@ private fun FileTreePanel(
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Icon(
-                                    IdeIcons.caretRight,
+                                    if (expanded) IdeIcons.caretDown else IdeIcons.caretRight,
                                     contentDescription = if (expanded) "Recolher pasta" else "Expandir pasta",
-                                    modifier = Modifier.size(14.dp).then(if (expanded) Modifier.rotate(90f) else Modifier),
+                                    modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.outline,
                                 )
                             }
