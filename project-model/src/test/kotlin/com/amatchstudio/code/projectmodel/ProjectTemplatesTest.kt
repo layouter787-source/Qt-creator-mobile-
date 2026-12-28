@@ -71,7 +71,7 @@ class ProjectTemplatesTest {
             if (template.id != ProjectTemplates.CPP_NATIVE) {
                 assertTrue("java.srcDirs(\"../src/java\")" in appGradle, template.id)
                 assertFalse("java.srcDirs(\"../src/java\", \"../src/kotlin\")" in appGradle, template.id)
-                if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.KOTLIN_CPP ||
+                if (template.id == ProjectTemplates.KOTLIN || template.id == ProjectTemplates.COMPOSE || template.id == ProjectTemplates.KOTLIN_CPP ||
                     template.id == ProjectTemplates.KOTLIN_JAVA_CPP
                 ) {
                     assertTrue("compilerOptions" in appGradle, template.id)
@@ -179,7 +179,7 @@ class ProjectTemplatesTest {
         val target = ProjectModelLoader.loadFromFile(File(dir, "amatch.project.yaml")).targets.single()
         assertEquals(28, target.minSdk)
         assertEquals(32, target.targetSdk)
-        assertEquals(34, target.compileSdk)
+        assertEquals(AndroidSdkLevels.COMPILE_SDK, target.compileSdk)
     }
 
     @Test
@@ -188,10 +188,10 @@ class ProjectTemplatesTest {
             ProjectTemplates.create(ProjectTemplates.JAVA, "TooLow", "com.exemplo.toolow", root, minSdk = 32, targetSdk = 31)
         }
         assertFailsWith<IllegalArgumentException> {
-            ProjectTemplates.create(ProjectTemplates.JAVA, "TooHigh", "com.exemplo.toohigh", root, minSdk = 26, targetSdk = 35)
+            ProjectTemplates.create(ProjectTemplates.JAVA, "TooHigh", "com.exemplo.toohigh", root, minSdk = 26, targetSdk = AndroidSdkLevels.COMPILE_SDK + 1)
         }
         assertFailsWith<IllegalArgumentException> {
-            ProjectTemplates.create(ProjectTemplates.JAVA, "UnsupportedCompile", "com.exemplo.unsupported", root, compileSdk = 35)
+            ProjectTemplates.create(ProjectTemplates.JAVA, "UnsupportedCompile", "com.exemplo.unsupported", root, compileSdk = AndroidSdkLevels.COMPILE_SDK + 1)
         }
     }
 

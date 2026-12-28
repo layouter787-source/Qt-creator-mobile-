@@ -5,6 +5,7 @@ import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 /** Cache incremental por fingerprint de fontes, classpaths e configuração do compilador. */
 class QBuildCompileCache(private val outputRoot: File) {
@@ -87,30 +88,18 @@ class QBuildCompileCache(private val outputRoot: File) {
         }
         signature.forEach(::add)
 
-        val expanded = inputFiles.flatMap { input ->
-            when {
-                input.isDirectory -> input.walkTopDown()
-                    .filter { it.isFile }
-                    .sortedBy { it.relativeTo(input).invariantSeparatorsPath }
-                    .toList()
-                input.isFile -> listOf(input)
-                else -> listOf(input)
-            }
-        }.distinctBy { it.absoluteFile.normalize().path }
-            .sortedBy { it.absoluteFile.normalize().path }
+        // Caminho calculado uma vez por ficheiro: são milhares e a ordenação compara-os muitas vezes.
+        val expanded = java.util.TreeMap<String, File>()
+        inputFiles.mapTo(LinkedHashSet()) { it.absoluteFile.normalize() }.forEach { input ->
+            if (input.isDirectory) input.walkTopDown().filter { it.isFile }.forEach { expanded[it.path] = it }
+            else expanded[input.path] = input
+        }
 
-        expanded.forEach { file ->
-            add(file.absoluteFile.normalize().path)
+        expanded.forEach { (path, file) ->
+            add(path)
             if (file.isFile) {
                 add(file.length().toString())
-                file.inputStream().buffered().use { stream ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read < 0) break
-                        digest.update(buffer, 0, read)
-                    }
-                }
+                digest.update(contentHash(file))
             } else {
                 add("missing")
             }
@@ -140,20 +129,13 @@ class QBuildCompileCache(private val outputRoot: File) {
 
     private fun outputFingerprint(directory: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        directory.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(directory).invariantSeparatorsPath }
-            .forEach { file ->
-                digest.update(file.relativeTo(directory).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
+        directory.walkTopDown().filter { it.isFile }.map { it.relativeTo(directory).invariantSeparatorsPath to it }.sortedBy { it.first }
+            .forEach { (path, file) ->
+                digest.update(path.toByteArray(Charsets.UTF_8))
                 digest.update(0.toByte())
                 digest.update(file.length().toString().toByteArray(Charsets.UTF_8))
                 digest.update(0.toByte())
-                file.inputStream().buffered().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        digest.update(buffer, 0, count)
-                    }
-                }
+                digest.update(contentHash(file))
             }
         return digest.digest().hexString()
     }
@@ -161,16 +143,34 @@ class QBuildCompileCache(private val outputRoot: File) {
     private fun outputRecord(file: File): String {
         val path = Base64.getUrlEncoder().withoutPadding().encodeToString(file.absoluteFile.normalize().path.toByteArray(Charsets.UTF_8))
         if (file.isDirectory) return "$path:dir:${outputFingerprint(file)}"
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
+        return "$path:${contentHash(file).hexString()}"
+    }
+
+    private companion object {
+        const val LARGE_FILE = 1L shl 20
+        const val SETTLED_MS = 5_000L
+
+        /** Hash dos ficheiros grandes já lidos: JDK, compiladores e bibliotecas não mudam entre etapas. */
+        val largeFiles = ConcurrentHashMap<String, Pair<String, ByteArray>>()
+
+        fun contentHash(file: File): ByteArray {
+            val length = file.length()
+            val modified = file.lastModified()
+            // Um ficheiro acabado de escrever ainda pode mudar sem a data mudar.
+            val reusable = length >= LARGE_FILE && System.currentTimeMillis() - modified > SETTLED_MS
+            val state = "$length:$modified"
+            if (reusable) largeFiles[file.absolutePath]?.takeIf { it.first == state }?.let { return it.second }
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
             }
+            return digest.digest().also { if (reusable) largeFiles[file.absolutePath] = state to it }
         }
-        return "$path:${digest.digest().hexString()}"
     }
 
     private fun ByteArray.hexString(): String = joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }

@@ -45,8 +45,8 @@ data class TargetSources(
 /** API levels available to the current on-device Android packaging toolchain. */
 object AndroidSdkLevels {
     const val MIN_API = 26
-    const val COMPILE_SDK = 34
-    const val DEFAULT_TARGET_SDK = 34
+    const val COMPILE_SDK = 37
+    const val DEFAULT_TARGET_SDK = 37
 }
 
 data class Target(
@@ -81,7 +81,7 @@ data class ProjectModel(
                     "Target '${target.id}': minSdk deve estar entre API ${AndroidSdkLevels.MIN_API} e ${AndroidSdkLevels.COMPILE_SDK}."
                 )
             }
-            if (target.compileSdk != AndroidSdkLevels.COMPILE_SDK) {
+            if (target.compileSdk > AndroidSdkLevels.COMPILE_SDK) {
                 throw ProjectModelException(
                     "Target '${target.id}': este pipeline usa compileSdk ${AndroidSdkLevels.COMPILE_SDK}; outro nível ainda não está instalado."
                 )

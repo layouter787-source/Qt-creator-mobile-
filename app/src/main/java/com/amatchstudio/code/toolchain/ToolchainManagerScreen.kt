@@ -28,15 +28,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.amatchstudio.code.ide.IdeIcons
 import com.amatchstudio.code.ide.ScreenScaffold
-import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
+import com.amatchstudio.code.projectmodel.KotlinVersions
 import com.amatchstudio.code.projectmodel.Language
 
 /**
  * Shows the toolchains actually provisioned by this on-device build engine.
  *
  * This is intentionally not presented as a multi-version Android SDK downloader: the current
- * packaging pipeline bundles one android.jar (API 34), while Clang/runtime libraries, OpenJDK and
+ * packaging pipeline bundles one android.jar, while Clang/runtime libraries, OpenJDK and
  * packaging tools are provisioned as one resumable environment. The official NDK sysroot is
  * imported separately.
  */
@@ -75,46 +75,34 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit, on
 
         ToolchainCard(
             title = "Kotlin e Jetpack Compose",
-            subtitle = "Suporte opcional para projetos Kotlin",
+            subtitle = "Incluído na app, sem instalação",
             state = kotlinState,
             details = listOf(
-                "Compilador Kotlin CLI",
-                "Kotlin Standard Library",
-                "Compose Compiler Plugin",
-                "Bibliotecas Compose e Material 3",
+                "Compilador Kotlin ${KotlinVersions.KOTLIN}, com Compose, serialization e parcelize",
+                "Jetpack Compose ${KotlinVersions.COMPOSE} e Material 3 ${KotlinVersions.MATERIAL3}",
+                "Activity, Lifecycle, Navigation e Core KTX",
+                "Coroutines e serialization",
             ),
-            actionLabel = when (kotlinState) {
-                ToolchainUiState.Installed -> "Instalado"
-                is ToolchainUiState.Downloading, is ToolchainUiState.Extracting, is ToolchainUiState.Integrating -> "Pausar downloads"
-                is ToolchainUiState.Paused -> "Retomar downloads"
-                else -> "Instalar Kotlin"
+            status = when (val state = kotlinState) {
+                ToolchainUiState.Installed -> "Pronto a usar, também sem internet"
+                is ToolchainUiState.Failed -> "Falha: ${state.message}"
+                else -> "A preparar pela primeira vez…"
             },
-            actionEnabled = kotlinState !is ToolchainUiState.Installed &&
-                kotlinState !is ToolchainUiState.Extracting && kotlinState !is ToolchainUiState.Integrating,
-            onAction = {
-                when (kotlinState) {
-                    is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> viewModel.toggleManualPause()
-                    ToolchainUiState.Extracting, ToolchainUiState.Integrating -> Unit
-                    else -> viewModel.startKotlinSetup()
-                }
-            },
+            actionLabel = if (kotlinState is ToolchainUiState.Failed) "Tentar de novo" else null,
+            actionEnabled = true,
+            onAction = viewModel::prepareKotlin,
         )
 
         Card(
-            shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Plataforma Android do projeto", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text("Plataforma Android do projeto", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Text("Compile SDK: API ${AndroidSdkLevels.COMPILE_SDK}", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "O android.jar incluído no pipeline atual corresponde a uma única plataforma. O gestor ainda não instala várias versões de Android SDK lado a lado nem Android Sources / platform-tools como o CodeAssist.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Text(
                     "Para C/C++ já vêm os cabeçalhos do NDK, incluindo OpenGL ES. Só precisas de importar o NDK oficial se quiseres outra versão.",
                     style = MaterialTheme.typography.bodySmall,
@@ -137,9 +125,10 @@ private fun ToolchainCard(
     subtitle: String,
     state: ToolchainUiState,
     details: List<String>,
-    actionLabel: String,
+    actionLabel: String?,
     actionEnabled: Boolean,
     onAction: () -> Unit,
+    status: String = toolchainStatus(state),
 ) {
     val isInstalled = state is ToolchainUiState.Installed
     Card(
@@ -152,7 +141,7 @@ private fun ToolchainCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when (state) {
@@ -169,15 +158,6 @@ private fun ToolchainCard(
                 }
             }
 
-            val status = when (state) {
-                ToolchainUiState.NotInstalled -> "Não instalado"
-                is ToolchainUiState.Downloading -> "A descarregar ${(state.fraction * 100).toInt().coerceIn(0, 100)}%"
-                is ToolchainUiState.Paused -> "Pausado: ${state.reason}"
-                ToolchainUiState.Extracting -> "A validar e extrair arquivos"
-                ToolchainUiState.Integrating -> "A integrar e validar"
-                ToolchainUiState.Installed -> "Instalação verificada"
-                is ToolchainUiState.Failed -> "Falha: ${state.message}"
-            }
             Text(
                 status,
                 style = MaterialTheme.typography.bodySmall,
@@ -191,7 +171,7 @@ private fun ToolchainCard(
                 else -> Unit
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (actionLabel != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onAction, enabled = actionEnabled) {
                     Text(
                         when (state) {
@@ -210,4 +190,14 @@ private fun ToolchainCard(
             }
         }
     }
+}
+
+private fun toolchainStatus(state: ToolchainUiState): String = when (state) {
+    ToolchainUiState.NotInstalled -> "Não instalado"
+    is ToolchainUiState.Downloading -> "A descarregar ${(state.fraction * 100).toInt().coerceIn(0, 100)}%"
+    is ToolchainUiState.Paused -> "Pausado: ${state.reason}"
+    ToolchainUiState.Extracting -> "A validar e extrair arquivos"
+    ToolchainUiState.Integrating -> "A integrar e validar"
+    ToolchainUiState.Installed -> "Instalação verificada"
+    is ToolchainUiState.Failed -> "Falha: ${state.message}"
 }

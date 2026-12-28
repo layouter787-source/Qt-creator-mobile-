@@ -3,10 +3,7 @@ package com.amatchstudio.code.buildengine
 import java.io.File
 import java.io.IOException
 import java.util.ArrayDeque
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
-import org.xml.sax.SAXException
 
 data class MavenRepository(val id: String, val baseUrl: String) {
     init {
@@ -44,6 +41,8 @@ data class MavenVersionConflict(
 data class MavenResolutionResult(
     val artifacts: List<MavenResolvedArtifact>,
     val conflicts: List<MavenVersionConflict>,
+    /** `grupo:artefacto` → versão usada. */
+    val selectedVersions: Map<String, String> = emptyMap(),
 )
 
 private data class PomDependency(
@@ -64,13 +63,14 @@ private data class PomModel(
 
 /**
  * Resolvedor Maven leve para QBuild. Não executa Gradle nem scripts de terceiros.
- * A resolução é breadth-first: a versão encontrada no nível mais próximo vence.
+ * Como no Gradle, quando várias versões são pedidas vence a mais alta.
  */
 class MavenDependencyResolver(
     private val cacheDirectory: File,
     private val downloader: Downloader = HttpDownloader(),
     private val repositories: List<MavenRepository> = defaultRepositories(),
     private val maxPomBytes: Int = 5 * 1024 * 1024,
+    private val offline: OfflineMavenRepository? = null,
 ) {
     private data class Pending(
         val coordinate: MavenCoordinate,
@@ -89,80 +89,128 @@ class MavenDependencyResolver(
         require(repositories.isNotEmpty()) { "Configure pelo menos um repositório Maven." }
         cacheDirectory.mkdirs()
         pomCache.clear()
-
-        val queue = ArrayDeque<Pending>()
         roots.forEach { root ->
             validateCoordinate(root.coordinate)
             validateExtension(root.extension, true)
             validateScope(root.scope)
-            queue.addLast(Pending(root.coordinate, root.extension, root.classifier, 0, null, root.exclusions, root.scope))
         }
 
-        val selected = linkedMapOf<String, String>()
-        val artifacts = mutableListOf<MavenResolvedArtifact>()
-        val conflicts = mutableListOf<MavenVersionConflict>()
-
-        while (queue.isNotEmpty()) {
-            val pending = queue.removeFirst()
-            val key = pending.coordinate.group + ":" + pending.coordinate.artifact
-            if (key in pending.exclusions) continue
-
-            val selectedVersion = selected[key]
-            if (selectedVersion != null) {
-                if (selectedVersion != pending.coordinate.version) {
-                    conflicts += MavenVersionConflict(
-                        pending.coordinate.group,
-                        pending.coordinate.artifact,
-                        selectedVersion,
-                        pending.coordinate.version,
-                    )
-                }
-                continue
-            }
-            selected[key] = pending.coordinate.version
-
-            val model = loadPom(pending.coordinate, linkedSetOf())
-            val extension = when (pending.extension) {
-                "auto" -> when (model.packaging) {
-                    "aar" -> "aar"
-                    "pom" -> "pom"
-                    else -> "jar"
-                }
-                else -> pending.extension
-            }
-
-            if (extension != "pom") {
-                val artifactFile = cachedFile(pending.coordinate, extension, pending.classifier)
-                if (!artifactFile.isFile || artifactFile.length() == 0L) {
-                    downloadIntoCache(pending.coordinate, extension, pending.classifier, artifactFile)
-                }
-                artifacts += MavenResolvedArtifact(
-                    pending.coordinate, extension, artifactFile, pending.depth, pending.requestedBy, pending.scope
+        // As versões incluídas na app são um conjunto coerente. Só não se impõem quando o projeto pede
+        // de propósito uma versão mais antiga de alguma delas.
+        val bundled = offline?.versions.orEmpty()
+        val versions = HashMap<String, String>()
+        if (roots.none { root -> bundled[root.coordinate.key]?.let { compareVersions(root.coordinate.version, it) < 0 } == true }) {
+            versions.putAll(bundled)
+        }
+        val conflicts = LinkedHashSet<MavenVersionConflict>()
+        // Cada volta percorre o grafo com as versões conhecidas; subir uma versão pode mudar o grafo.
+        repeat(MAX_ROUNDS) {
+            walk(roots, versions, conflicts)?.let { all ->
+                // Numa biblioteca multiplataforma a variante Android substitui a de JVM: têm as mesmas classes.
+                val nodes = all.filterKeys { !it.endsWith("-jvm") || it.removeSuffix("jvm") + "android" !in all }
+                val artifacts = nodes.values.mapNotNull(::artifact)
+                val selected = nodes.values.associate { it.coordinate.key to it.coordinate.version }
+                return MavenResolutionResult(
+                    artifacts,
+                    conflicts.filter { selected[it.group + ":" + it.artifact] != it.ignoredVersion }
+                        .map { it.copy(selectedVersion = selected[it.group + ":" + it.artifact] ?: it.selectedVersion) }.distinct(),
+                    selected,
                 )
             }
+        }
+        throw BuildEngineException("As versões das dependências Maven não estabilizam.")
+    }
 
-            if (pending.scope != "provided") {
-                model.dependencies.forEach { dependency ->
-                    val dependencyKey = dependency.coordinate.group + ":" + dependency.coordinate.artifact
-                    if (dependencyKey !in pending.exclusions) {
-                        val effectiveScope = if (pending.scope == "runtime") "runtime" else dependency.scope
-                        queue.addLast(
-                            Pending(
-                                dependency.coordinate,
-                                dependency.type,
-                                dependency.classifier,
-                                pending.depth + 1,
-                                pending.coordinate.toString(),
-                                pending.exclusions + dependency.exclusions,
-                                effectiveScope,
-                            )
-                        )
-                    }
+    /** Percorre o grafo em largura. Devolve null se encontrou uma versão mais alta, já guardada em [versions]. */
+    private fun walk(
+        roots: List<MavenDependencyRequest>,
+        versions: MutableMap<String, String>,
+        conflicts: MutableSet<MavenVersionConflict>,
+    ): Map<String, Pending>? {
+        val queue = ArrayDeque<Pending>()
+        roots.forEach { queue.addLast(Pending(it.coordinate, it.extension, it.classifier, 0, null, it.exclusions, it.scope)) }
+        val nodes = LinkedHashMap<String, Pending>()
+        while (queue.isNotEmpty()) {
+            val requested = queue.removeFirst()
+            val key = requested.coordinate.key
+            if (key in requested.exclusions) continue
+            val known = versions[key]
+            if (known == null) {
+                versions[key] = requested.coordinate.version
+            } else if (known != requested.coordinate.version) {
+                val higher = compareVersions(requested.coordinate.version, known) > 0
+                val (selected, ignored) = if (higher) requested.coordinate.version to known else known to requested.coordinate.version
+                conflicts += MavenVersionConflict(requested.coordinate.group, requested.coordinate.artifact, selected, ignored)
+                if (higher) {
+                    versions[key] = selected
+                    return null
+                }
+            }
+            val pending = requested.copy(coordinate = requested.coordinate.copy(version = versions.getValue(key)))
+            val previous = nodes[key]
+            // Quem foi visto só para execução volta a ser percorrido se alguém o quiser também para compilar.
+            if (previous != null && SCOPE_ORDER.indexOf(previous.scope) >= SCOPE_ORDER.indexOf(pending.scope)) continue
+            nodes[key] = previous?.copy(scope = pending.scope) ?: pending
+            if (pending.scope == "provided") continue
+            val model = loadPom(pending.coordinate, linkedSetOf())
+            if (pending.coordinate.group.startsWith("androidx.") && align(model, versions, nodes.keys)) return null
+            model.dependencies.forEach { dependency ->
+                if (dependency.coordinate.key !in pending.exclusions) {
+                    queue.addLast(
+                        Pending(
+                            dependency.coordinate, dependency.type, dependency.classifier, pending.depth + 1,
+                            pending.coordinate.toString(), pending.exclusions + dependency.exclusions,
+                            if (pending.scope == "runtime") "runtime" else dependency.scope,
+                        ),
+                    )
                 }
             }
         }
-        return MavenResolutionResult(artifacts, conflicts.distinct())
+        return nodes
     }
+
+    /**
+     * A AndroidX publica em `dependencyManagement` as versões que os artefactos irmãos têm de ter (por
+     * exemplo `activity` e `activity-ktx`, que trocaram classes entre si). Devolve true se mudou a versão
+     * de algo que já tinha sido percorrido.
+     */
+    private fun align(model: PomModel, versions: MutableMap<String, String>, visited: Set<String>): Boolean {
+        var changed = false
+        model.managedVersions.forEach { (key, version) ->
+            val current = versions[key]
+            if (current == null || compareVersions(version, current) > 0) {
+                versions[key] = version
+                changed = changed || key in visited
+            }
+        }
+        return changed
+    }
+
+    private fun artifact(node: Pending): MavenResolvedArtifact? {
+        val packaging = loadPom(node.coordinate, linkedSetOf()).packaging
+        // O tipo omitido num POM lê-se como `jar`; quem sabe se é um AAR é o POM do próprio artefacto.
+        val extension = when {
+            node.extension == "pom" || packaging == "pom" -> return null
+            packaging == "aar" && node.classifier.isNullOrBlank() -> "aar"
+            node.extension == "auto" -> "jar"
+            else -> node.extension
+        }
+        val file = obtain(node.coordinate, extension, node.classifier)
+        return MavenResolvedArtifact(node.coordinate, extension, file, node.depth, node.requestedBy, node.scope)
+    }
+
+    /** O ficheiro incluído na app, o que já está em cache ou, em último caso, o da rede. */
+    private fun obtain(coordinate: MavenCoordinate, extension: String, classifier: String?): File {
+        offline?.find(coordinate.path(extension, classifier))?.let { return it }
+        val cached = cachedFile(coordinate, extension, classifier)
+        if (!cached.isFile || cached.length() == 0L) downloadIntoCache(coordinate, extension, classifier, cached)
+        return cached
+    }
+
+    /** POMs lidos pela última resolução, incluindo pais e BOMs. */
+    internal fun usedPoms(): List<File> = pomCache.keys.map { obtain(it, "pom", null) }
+
+    private val MavenCoordinate.key: String get() = "$group:$artifact"
 
     private fun loadPom(coordinate: MavenCoordinate, loading: LinkedHashSet<MavenCoordinate>): PomModel {
         pomCache[coordinate]?.let { return it }
@@ -171,10 +219,7 @@ class MavenDependencyResolver(
         }
 
         try {
-            val pomFile = cachedFile(coordinate, "pom", null)
-            if (!pomFile.isFile || pomFile.length() == 0L) {
-                downloadIntoCache(coordinate, "pom", null, pomFile)
-            }
+            val pomFile = obtain(coordinate, "pom", null)
             if (pomFile.length() > maxPomBytes) throw BuildEngineException("POM demasiado grande: " + coordinate)
 
             val document = parsePom(pomFile.readBytes())
@@ -207,10 +252,10 @@ class MavenDependencyResolver(
             properties["pom.version"] = version
 
             // Reavalia propriedades encadeadas, por exemplo compose.version -> bom.version.
-            repeat(8) {
-                properties.toMap().forEach { (name, value) ->
-                    properties[name] = resolve(value, properties, allowUnresolved = true)
-                }
+            for (round in 1..8) {
+                val chained = properties.filterValues { PROPERTY_START in it }
+                if (chained.isEmpty()) break
+                chained.forEach { (name, value) -> properties[name] = resolve(value, properties, allowUnresolved = true) }
             }
 
             val effective = MavenCoordinate(group, artifact, version)
@@ -226,7 +271,7 @@ class MavenDependencyResolver(
             root.child("dependencyManagement")?.child("dependencies")?.childElements("dependency")?.forEach { dep ->
                 val depGroup = dep.childText("groupId")?.let { resolve(it, properties) } ?: return@forEach
                 val depArtifact = dep.childText("artifactId")?.let { resolve(it, properties) } ?: return@forEach
-                val depVersion = dep.childText("version")?.let { resolve(it, properties, true) } ?: return@forEach
+                val depVersion = dep.childText("version")?.let { exactVersion(resolve(it, properties, true)) } ?: return@forEach
                 val depType = dep.childText("type")?.let { resolve(it, properties) } ?: "jar"
                 val depScope = dep.childText("scope")?.let { resolve(it, properties) } ?: "compile"
                 // BOM imports são tratados numa etapa própria; não os interpretamos como JARs.
@@ -248,7 +293,7 @@ class MavenDependencyResolver(
                 val depGroup = dep.childText("groupId")?.let { resolve(it, properties) } ?: return@forEach
                 val depArtifact = dep.childText("artifactId")?.let { resolve(it, properties) } ?: return@forEach
                 val key = depGroup + ":" + depArtifact
-                val rawVersion = dep.childText("version")?.let { resolve(it, properties, true) }
+                val rawVersion = dep.childText("version")?.let { exactVersion(resolve(it, properties, true)) }
                 val depVersion = rawVersion?.takeIf { !it.contains("$" + "{") } ?: managed[key]
                     ?: throw BuildEngineException("Dependência sem versão nem dependencyManagement: " + key)
                 val scope = dep.childText("scope")?.let { resolve(it, properties) } ?: "compile"
@@ -299,7 +344,9 @@ class MavenDependencyResolver(
         destination.parentFile?.mkdirs()
         val path = coordinate.path(extension, classifier)
         val failures = mutableListOf<String>()
-        repositories.forEach { repository ->
+        // Tudo o que é Android está no repositório da Google; o resto quase sempre no Maven Central.
+        val android = GOOGLE_GROUPS.any { coordinate.group == it || coordinate.group.startsWith("$it.") }
+        repositories.sortedBy { (it.id == "google") != android }.forEach { repository ->
             val url = repository.normalizedBaseUrl + "/" + path
             try {
                 downloader.download(url, destination, DownloadProgressListener {})
@@ -338,17 +385,7 @@ class MavenDependencyResolver(
     private fun parsePom(bytes: ByteArray): org.w3c.dom.Document {
         if (bytes.size > maxPomBytes) throw BuildEngineException("POM excede o limite de bytes.")
         try {
-            val factory = DocumentBuilderFactory.newInstance()
-            factory.isNamespaceAware = false
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
-            val builder = factory.newDocumentBuilder()
-            builder.setEntityResolver { _, _ -> throw SAXException("Entidades externas recusadas.") }
-            return builder.parse(bytes.inputStream())
+            return SafeXml.parse(bytes, namespaceAware = false)
         } catch (error: Exception) {
             throw BuildEngineException("POM XML inválido ou inseguro: " + error.message)
         }
@@ -356,33 +393,38 @@ class MavenDependencyResolver(
 
     private fun resolve(value: String, properties: Map<String, String>, allowUnresolved: Boolean = false): String {
         var result = value.trim()
-        val propertyPattern = Regex("""\$\{([^}]+)}""")
-        repeat(8) {
-            val next = propertyPattern.replace(result) { match ->
-                properties[match.groupValues[1]] ?: match.value
-            }
-            if (next == result) return@repeat
+        // Quase nenhum valor tem propriedades, e um grafo Compose lê milhares: evita a expressão regular.
+        for (round in 1..8) {
+            if (PROPERTY_START !in result) return result
+            val next = PROPERTY.replace(result) { match -> properties[match.groupValues[1]] ?: match.value }
+            if (next == result) break
             result = next
         }
-        if (!allowUnresolved && propertyPattern.containsMatchIn(result)) {
+        if (!allowUnresolved && PROPERTY.containsMatchIn(result)) {
             throw BuildEngineException("Propriedade Maven não resolvida: " + value)
         }
         return result
     }
 
+    private fun isToken(value: String): Boolean =
+        value.isNotEmpty() && value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '_' || it == '-' }
+
     private fun validateCoordinate(coordinate: MavenCoordinate) {
-        val token = Regex("^[A-Za-z0-9_.-]+$")
-        if (!token.matches(coordinate.group) || !token.matches(coordinate.artifact)) {
+        if (!isToken(coordinate.group) || !isToken(coordinate.artifact)) {
             throw BuildEngineException("Coordenada Maven inválida: " + coordinate)
         }
         validateVersion(coordinate.version, coordinate.group + ":" + coordinate.artifact)
     }
 
     private fun validateVersion(version: String, artifact: String) {
-        if (!Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$").matches(version)) {
+        if (!isToken(version) || version[0] in "._-") {
             throw BuildEngineException("Versão dinâmica ou inválida recusada em " + artifact + ": " + version)
         }
     }
+
+    /** `[1.2]` é, em Maven, "exatamente 1.2"; é assim que a AndroidX alinha os seus artefactos. */
+    private fun exactVersion(version: String): String =
+        if (version.startsWith('[') && version.endsWith(']') && ',' !in version) version.substring(1, version.length - 1).trim() else version
 
     private fun validateScope(scope: String) {
         if (scope !in setOf("compile", "runtime", "provided")) {
@@ -408,9 +450,54 @@ class MavenDependencyResolver(
     }
 
     companion object {
+        private const val MAX_ROUNDS = 500
+        private val GOOGLE_GROUPS = listOf("androidx", "com.android", "com.google.android", "com.google.firebase")
+        private val SCOPE_ORDER = listOf("provided", "runtime", "compile")
+
+        private const val PROPERTY_START = "\${"
+        private val PROPERTY = Regex("""\$\{([^}]+)\}""")
+
+        /** `1.10.0-rc01` -> 1, 10, 0, rc, 01. */
+        private fun versionParts(version: String): List<String> {
+            val parts = mutableListOf<String>()
+            var start = -1
+            for (index in 0..version.length) {
+                val char = version.getOrNull(index)
+                val previous = if (start >= 0) version[index - 1] else null
+                val continues = char != null && previous != null && char.isLetterOrDigit() && char.isDigit() == previous.isDigit()
+                if (continues) continue
+                if (start >= 0) parts += version.substring(start, index)
+                start = if (char != null && char.isLetterOrDigit()) index else -1
+            }
+            return parts
+        }
+
+        /** Compara versões como o Gradle: números por valor e uma pré-versão antes da versão final. */
+        fun compareVersions(first: String, second: String): Int {
+            if (first == second) return 0
+            val a = versionParts(first)
+            val b = versionParts(second)
+            for (index in 0 until maxOf(a.size, b.size)) {
+                val left = a.getOrNull(index)
+                val right = b.getOrNull(index)
+                val leftNumber = left?.toBigIntegerOrNull()
+                val rightNumber = right?.toBigIntegerOrNull()
+                val order = when {
+                    left == null -> if (rightNumber != null) -1 else 1
+                    right == null -> if (leftNumber != null) 1 else -1
+                    leftNumber != null && rightNumber != null -> leftNumber.compareTo(rightNumber)
+                    leftNumber != null -> 1
+                    rightNumber != null -> -1
+                    else -> left.compareTo(right, ignoreCase = true)
+                }
+                if (order != 0) return order
+            }
+            return 0
+        }
+
         fun defaultRepositories(): List<MavenRepository> = listOf(
-            MavenRepository("google", MavenArtifactDownloader.GOOGLE_MAVEN),
-            MavenRepository("maven-central", MavenArtifactDownloader.MAVEN_CENTRAL),
+            MavenRepository("google", "https://dl.google.com/dl/android/maven2"),
+            MavenRepository("maven-central", "https://repo1.maven.org/maven2"),
         )
     }
 }

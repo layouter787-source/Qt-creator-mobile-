@@ -159,4 +159,44 @@ class MavenDependencyResolverTest {
         assertTrue(result.artifacts.none { it.coordinate.artifact == "platform" })
     }
 
+    @Test
+    fun `highest version wins even when a lower one is nearer and bundled files need no network`() {
+        val temp = Files.createTempDirectory("qbuild-maven-highest").toFile()
+        val repository = File(temp, "offline")
+        fun add(notation: String, dependencies: String = "", packaging: String = "jar") {
+            val (group, artifact, version) = notation.split(':')
+            val coordinate = MavenCoordinate(group, artifact, version)
+            File(repository, coordinate.path("pom")).apply { parentFile.mkdirs() }.writeText(
+                pom("<groupId>$group</groupId><artifactId>$artifact</artifactId><version>$version</version><packaging>$packaging</packaging><dependencies>$dependencies</dependencies>"),
+            )
+            File(repository, coordinate.path(packaging)).writeText(notation)
+        }
+        fun dependency(artifact: String, version: String, scope: String) =
+            "<dependency><groupId>g</groupId><artifactId>$artifact</artifactId><version>$version</version><scope>$scope</scope></dependency>"
+        add("g:app:1", dependency("shared", "1.9.0", "runtime") + dependency("bridge", "1", "compile"))
+        add("g:bridge:1", dependency("shared", "[1.10.0]", "compile") + dependency("kmp-jvm", "1", "compile") + dependency("kmp-android", "1", "compile"))
+        add("g:kmp-jvm:1")
+        add("g:kmp-android:1", packaging = "aar")
+        add("g:shared:1.9.0", packaging = "aar")
+        add("g:shared:1.10.0", packaging = "aar")
+        val noNetwork = object : Downloader {
+            override fun download(url: String, destination: File, listener: DownloadProgressListener) = throw IOException("sem rede: $url")
+        }
+
+        val result = MavenDependencyResolver(
+            File(temp, "cache"), noNetwork, listOf(MavenRepository("test", "https://repo.test")), offline = OfflineMavenRepository(repository),
+        ).resolve(listOf(MavenDependencyRequest(MavenCoordinate("g", "app", "1"))))
+
+        val shared = result.artifacts.single { it.coordinate.artifact == "shared" }
+        assertEquals("1.10.0", shared.coordinate.version)
+        assertEquals("aar", shared.extension)
+        assertEquals("compile", shared.scope)
+        assertEquals(listOf("kmp-android"), result.artifacts.map { it.coordinate.artifact }.filter { it.startsWith("kmp") })
+    }
+
+    @Test
+    fun `orders versions like gradle`() {
+        val ordered = listOf("1.0-alpha01", "1.0-rc01", "1.0", "1.0.1", "1.9.0", "1.10.0", "2.0")
+        assertEquals(ordered, ordered.shuffled().sortedWith(MavenDependencyResolver.Companion::compareVersions))
+    }
 }

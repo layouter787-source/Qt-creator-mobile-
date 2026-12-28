@@ -84,3 +84,8 @@ class CppTaskExecutor(
         )
     }
 }
+
+/** Executor de uma linguagem cujo toolchain nao esta instalado: falha com mensagem clara. */
+class MissingToolchainExecutor(private val message: String) : TaskExecutor {
+    override fun execute(task: CompileTask) = TaskResult(task.id, false, message)
+}

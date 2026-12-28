@@ -107,11 +107,11 @@ class KotlinTaskExecutor(
         val compilerFiles = listOf(
             File(config.kotlinHome, "lib/kotlin-compiler.jar"),
             File(config.kotlinHome, "lib/kotlin-preloader.jar"),
-        ) + listOfNotNull(config.composeCompilerPluginJar?.let(::File))
+        ) + config.compilerPlugins.map(::File)
         val fingerprint = cache.fingerprint(
             signature = listOf(
                 "kotlin-task-v2", config.javaPath, config.kotlinHome,
-                config.composeCompilerPluginJar.orEmpty(), command.joinToString("\u0000"),
+                config.compilerPlugins.joinToString(), command.joinToString("\u0000"),
             ) + sources.map { it.absolutePath } + normalizedConfig.classpathJars + normalizedConfig.javaSourceStubs,
             inputFiles = sources + normalizedConfig.javaSourceStubs.map(::File) +
                 normalizedConfig.classpathJars.map { resolvePath(it, workingDir) } + compilerFiles + javaRuntimeInputs(config.javaPath, workingDir),

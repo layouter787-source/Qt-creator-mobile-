@@ -83,7 +83,7 @@ object KotlinCompileCommandBuilder {
             config.friendPaths.filter(String::isNotBlank).distinct().takeIf { paths -> paths.isNotEmpty() }?.let {
                 add("-Xfriend-paths=${it.joinToString(File.pathSeparator)}")
             }
-            config.composeCompilerPluginJar?.let { add("-Xplugin=$it") }
+            config.compilerPlugins.forEach { add("-Xplugin=$it") }
             add("-d")
             add(outputDir)
             addAll(sourcePaths)

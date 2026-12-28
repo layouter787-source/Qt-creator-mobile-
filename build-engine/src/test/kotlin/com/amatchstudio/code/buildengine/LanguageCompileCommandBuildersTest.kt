@@ -89,7 +89,7 @@ class KotlinCompileCommandBuilderTest {
     fun `includes Android and Compose classpath and compiler plugin when configured`() {
         val config = plainConfig.copy(
             classpathJars = listOf("/toolchain/packaging/android.jar", "/toolchain/kotlin/compose-libs/runtime.jar"),
-            composeCompilerPluginJar = "/toolchain/kotlin/compose-libs/kotlin-compose-compiler-plugin-embeddable.jar",
+            compilerPlugins = listOf("/toolchain/kotlin/lib/compose-compiler-plugin.jar", "/toolchain/kotlin/lib/parcelize-compiler.jar"),
         )
         val task = CompileTask("compile:app:Screen.kt", Language.KOTLIN, "src/Screen.kt", "build/Screen.class")
         val command = KotlinCompileCommandBuilder.build(task, config)
@@ -97,7 +97,7 @@ class KotlinCompileCommandBuilderTest {
 
         assertTrue(classpath.contains("android.jar"))
         assertTrue(classpath.contains("runtime.jar"))
-        assertTrue(command.any { it.startsWith("-Xplugin=") && it.contains("kotlin-compose-compiler-plugin") })
+        assertEquals(2, command.count { it.startsWith("-Xplugin=") })
     }
 
     @Test

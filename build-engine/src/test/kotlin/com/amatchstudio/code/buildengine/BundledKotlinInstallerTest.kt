@@ -38,11 +38,13 @@ class BundledKotlinInstallerTest {
         }.toTypedArray(),
     )
 
+    private val libraries = listOf("a/b/1/b-1.jar", "a/b/1/b-1.pom", "versions.txt")
+
     /** Monta o conteudo de assets que o Gradle geraria, com SHA256SUMS coerente. */
     private fun fakeBundle(withCompiler: Boolean = true): MutableMap<String, ByteArray> {
         val assets = LinkedHashMap<String, ByteArray>()
         assets[BundledKotlin.archivePath()] = compilerArchive(withCompiler)
-        BundledKotlin.libraryFileNames().forEach { assets[BundledKotlin.libraryPath(it)] = "jar:$it".toByteArray() }
+        libraries.forEach { assets["kotlin-toolchain/maven/$it"] = "jar:$it".toByteArray() }
         val sums = StringBuilder()
         assets.forEach { (path, bytes) -> sums.append(sha(bytes)).append("  ").append(bytes.size).append("  ").append(path).append('\n') }
         assets[BundledKotlin.CHECKSUMS] = sums.toString().toByteArray()
@@ -63,28 +65,25 @@ class BundledKotlinInstallerTest {
 
         assertTrue(File(root, "lib/kotlin-compiler.jar").isFile)
         assertTrue(File(root, "lib/kotlin-preloader.jar").isFile)
-        BundledKotlin.libraryFileNames().forEach { assertTrue(File(root, "compose-libs/$it").isFile, it) }
-        assertEquals(ComposeMaterial3Artifacts.KOTLIN_VERSION, File(root, ".kotlin-version").readText())
+        libraries.forEach { assertTrue(File(root, "maven/$it").isFile, it) }
+        assertTrue(BundledKotlin.isInstalled(sourceOf(fakeBundle()), root))
         assertTrue(fractions.isNotEmpty() && fractions.last() == 1f)
         // Nenhum arquivo temporario fica para tras.
         assertEquals(listOf("kotlin"), parent.listFiles().orEmpty().map { it.name })
     }
 
     @Test
-    fun `o bundle completo e reconhecido e um bundle incompleto nao`() {
-        val full = fakeBundle()
-        assertTrue(BundledKotlin.isAvailable(sourceOf(full)))
-
-        val partial = fakeBundle().also { it.remove(BundledKotlin.libraryPath(BundledKotlin.libraryFileNames().first())) }
-        assertFalse(BundledKotlin.isAvailable(sourceOf(partial)))
-
-        val noChecksums = fakeBundle().also { it.remove(BundledKotlin.CHECKSUMS) }
-        assertFalse(BundledKotlin.isAvailable(sourceOf(noChecksums)))
+    fun `uma app atualizada com outro Kotlin volta a instalar`() {
+        val root = File(workDir(), "kotlin")
+        assertFalse(BundledKotlin.isInstalled(sourceOf(fakeBundle()), root))
+        BundledKotlinInstaller(sourceOf(fakeBundle())).install(root)
+        val newer = fakeBundle().also { it[BundledKotlin.CHECKSUMS] = "outro".toByteArray() }
+        assertFalse(BundledKotlin.isInstalled(sourceOf(newer), root))
     }
 
     @Test
     fun `instalar um bundle incompleto falha dizendo o que falta`() {
-        val assets = fakeBundle().also { it.remove(BundledKotlin.archivePath()) }
+        val assets = fakeBundle().also { it[BundledKotlin.CHECKSUMS] = ByteArray(0) }
         val error = assertFailsWith<BuildEngineException> {
             BundledKotlinInstaller(sourceOf(assets)).install(File(workDir(), "kotlin"))
         }
@@ -94,15 +93,16 @@ class BundledKotlinInstallerTest {
     @Test
     fun `arquivo corrompido e recusado e nada parcial fica instalado`() {
         val assets = fakeBundle()
-        val victim = BundledKotlin.libraryFileNames().last()
-        assets[BundledKotlin.libraryPath(victim)] = "adulterado".toByteArray()
+        val victim = libraries.last()
+        assets["kotlin-toolchain/maven/$victim"] = "adulterado".toByteArray()
         val root = File(workDir(), "kotlin")
 
         val error = assertFailsWith<BuildEngineException> { BundledKotlinInstaller(sourceOf(assets)).install(root) }
 
         assertTrue(error.message!!.contains("corrompido"), error.message)
-        assertFalse(File(root, "compose-libs/$victim").exists())
-        assertFalse(File(root, "compose-libs/$victim.part").exists())
+        assertFalse(File(root, "maven/$victim").exists())
+        assertFalse(File(root, "maven/$victim.part").exists())
+        assertFalse(BundledKotlin.isInstalled(sourceOf(assets), root))
     }
 
     @Test

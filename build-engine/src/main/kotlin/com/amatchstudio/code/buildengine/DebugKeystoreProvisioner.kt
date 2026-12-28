@@ -43,6 +43,7 @@ class DebugKeystoreProvisioner(
                     country = "US",
                     validityYears = 30,
                     keySize = 2048,
+                    disposable = true,
                 )
                 check(created.succeeded) { created.message }
                 check(isUsable(temporary)) {

@@ -48,12 +48,14 @@ object ProjectTemplates {
     const val KOTLIN_JAVA_CPP = "kotlin-java-cpp"
     const val JAVA = "java"
     const val KOTLIN = "kotlin"
+    const val COMPOSE = "kotlin-compose"
 
     /** Níveis oferecidos pelo formulário e aceitos pelo compilador atual do AMATCH STUDIO CODE. */
     val supportedMinSdkLevels = (AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK).toList()
     val supportedTargetSdkLevels = (AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK).toList()
 
     val all: List<ProjectTemplate> = listOf(
+        ProjectTemplate(COMPOSE, "Kotlin + Jetpack Compose", "App moderna em Kotlin com Jetpack Compose e Material 3.", listOf("Kotlin", "Compose")),
         ProjectTemplate(CPP_NATIVE, "C/C++ Native + CMake", "Aplicativo Android nativo em C++ com CMakeLists.txt e NDK.", listOf("C++")),
         ProjectTemplate(JAVA_CPP, "Java + C/C++ + CMake", "Activity Java chamando uma biblioteca C++ via JNI e CMake.", listOf("Java", "C++")),
         ProjectTemplate(KOTLIN_CPP, "Kotlin + C/C++ + CMake", "Activity Kotlin chamando uma biblioteca C++ via JNI e CMake.", listOf("Kotlin", "C++")),
@@ -82,7 +84,7 @@ object ProjectTemplates {
         require(minSdk in supportedMinSdkLevels) {
             "minSdk não suportado pelo compilador atual. Escolha: ${supportedMinSdkLevels.joinToString()}."
         }
-        require(compileSdk == AndroidSdkLevels.COMPILE_SDK) {
+        require(compileSdk <= AndroidSdkLevels.COMPILE_SDK) {
             "compileSdk disponível neste ambiente: API ${AndroidSdkLevels.COMPILE_SDK}."
         }
         require(targetSdk in minSdk..compileSdk && targetSdk in supportedTargetSdkLevels) {
@@ -125,6 +127,10 @@ object ProjectTemplates {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("java"), cpp = false, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = false))
                 }
+                COMPOSE -> {
+                    dir.put("amatch.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
+                    dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", composeActivity(packageName))
+                }
                 KOTLIN -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("kotlin"), cpp = false, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = false, useJavaHelper = false))
@@ -141,10 +147,11 @@ object ProjectTemplates {
                     minSdk = minSdk,
                     targetSdk = targetSdk,
                     compileSdk = compileSdk,
-                    hasKotlin = templateId == KOTLIN || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
+                    hasKotlin = templateId == KOTLIN || templateId == COMPOSE || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
                     hasJava = templateId == JAVA || templateId == JAVA_CPP || templateId == KOTLIN_JAVA_CPP,
                     hasNative = templateId == JAVA_CPP || templateId == KOTLIN_CPP || templateId == KOTLIN_JAVA_CPP,
                     nativeActivity = false,
+                    hasCompose = templateId == COMPOSE,
                 )
             }
         } catch (e: Exception) {
@@ -315,6 +322,61 @@ object ProjectTemplates {
         appendLine("    }")
         appendLine("}")
     }
+
+    private fun composeActivity(packageName: String): String = """
+        package $packageName
+
+        import android.os.Bundle
+        import androidx.activity.ComponentActivity
+        import androidx.activity.compose.setContent
+        import androidx.activity.enableEdgeToEdge
+        import androidx.compose.foundation.isSystemInDarkTheme
+        import androidx.compose.foundation.layout.Arrangement
+        import androidx.compose.foundation.layout.Column
+        import androidx.compose.foundation.layout.fillMaxSize
+        import androidx.compose.foundation.layout.padding
+        import androidx.compose.material3.Button
+        import androidx.compose.material3.MaterialTheme
+        import androidx.compose.material3.Scaffold
+        import androidx.compose.material3.Text
+        import androidx.compose.material3.darkColorScheme
+        import androidx.compose.material3.lightColorScheme
+        import androidx.compose.runtime.Composable
+        import androidx.compose.runtime.getValue
+        import androidx.compose.runtime.mutableIntStateOf
+        import androidx.compose.runtime.saveable.rememberSaveable
+        import androidx.compose.runtime.setValue
+        import androidx.compose.ui.Alignment
+        import androidx.compose.ui.Modifier
+        import androidx.compose.ui.unit.dp
+
+        class MainActivity : ComponentActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+                super.onCreate(savedInstanceState)
+                enableEdgeToEdge()
+                setContent {
+                    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                        App()
+                    }
+                }
+            }
+        }
+
+        @Composable
+        fun App() {
+            var count by rememberSaveable { mutableIntStateOf(0) }
+            Scaffold(Modifier.fillMaxSize()) { padding ->
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Olá do Jetpack Compose!", style = MaterialTheme.typography.headlineSmall)
+                    Button(onClick = { count++ }) { Text("Toques: ${'$'}count") }
+                }
+            }
+        }
+    """.trimIndent() + "\n"
 
     private fun greeterJava(packageName: String): String = """
         package $packageName;

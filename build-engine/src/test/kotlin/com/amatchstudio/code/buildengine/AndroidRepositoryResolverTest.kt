@@ -101,6 +101,16 @@ class AndroidRepositoryResolverTest {
     }
 
     @Test
+    fun `picks the newest stable minor platform`() {
+        fun platform(path: String) = "<remotePackage path=\"platforms;android-$path\"><archives><archive><complete><url>$path.zip</url></complete></archive></archives></remotePackage>"
+        val manifest = "<r>" + listOf("37.0", "37.2-beta3", "37.2", "37.2-ext25", "37.1", "38.0-beta1").joinToString("", transform = ::platform) + "</r>"
+        val resolver = AndroidRepositoryResolver(TextFetcher { manifest })
+
+        assertEquals("https://dl.google.com/android/repository/37.2.zip", resolver.resolvePlatformUrl(37))
+        assertFailsWith<BuildEngineException> { resolver.resolvePlatformUrl(38) }
+    }
+
+    @Test
     fun `fails clearly when the requested platform is not in the manifest`() {
         val resolver = AndroidRepositoryResolver(TextFetcher { fakeManifest })
 

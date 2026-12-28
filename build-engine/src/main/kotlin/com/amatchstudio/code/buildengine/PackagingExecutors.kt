@@ -33,6 +33,7 @@ class Aapt2LinkExecutor(
     private val compiledResourcesZipPath: String? = null,
     private val javaOutputDirectory: String? = null,
     private val customPackage: String? = null,
+    private val extraPackages: List<String> = emptyList(),
 ) : Aapt2Linker {
     override fun link(manifestPath: String, outputApkPath: String): PackagingStepResult {
         val output = File(outputApkPath).let { if (it.isAbsolute) it else File(workingDir, it.path) }.canonicalFile
@@ -45,6 +46,7 @@ class Aapt2LinkExecutor(
             compiledResourcesZipPath,
             javaOutputDirectory,
             customPackage,
+            extraPackages,
         )
         val manifest = File(manifestPath).let { if (it.isAbsolute) it else File(workingDir, it.path) }
         val inputs = listOf(manifest, File(config.androidJarPath), File(config.aapt2Path)) +
@@ -108,14 +110,23 @@ class D8Executor(
     private val processRunner: ProcessRunner,
     private val workingDir: File,
 ) : Dexer {
-    override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult {
+    companion object {
+        /** `classes.dex`, `classes2.dex`, ... pela ordem em que o Android os lê. */
+        fun outputs(directory: File): List<File> = directory.listFiles { file -> file.extension == "dex" }.orEmpty()
+            .sortedBy { it.nameWithoutExtension.removePrefix("classes").toIntOrNull() ?: 1 }
+    }
+
+    override fun dex(classFilePaths: List<String>, outputDir: String): PackagingStepResult = dex(classFilePaths, outputDir, emptyList())
+
+    /** [classpath] são bibliotecas usadas pelas classes mas convertidas à parte. */
+    fun dex(classFilePaths: List<String>, outputDir: String, classpath: List<File>): PackagingStepResult {
         val destination = File(outputDir).let { if (it.isAbsolute) it else File(workingDir, it.path) }.canonicalFile
         destination.parentFile?.mkdirs()
         val inputs = classFilePaths.map { path ->
             val file = File(path)
             if (file.isAbsolute) file else File(workingDir, path)
-        } + listOfNotNull(config.d8JarPath, config.androidJarPath).map(::File)
-        val command = D8CommandBuilder.build(classFilePaths, destination.absolutePath, config)
+        } + listOfNotNull(config.d8JarPath, config.androidJarPath).map(::File) + classpath
+        val command = D8CommandBuilder.build(classFilePaths, destination.absolutePath, config, classpath.map { it.absolutePath })
         val cache = QBuildCompileCache(File(workingDir, ".amatch/build-cache"))
         val fingerprint = cache.fingerprint(
             signature = listOf("d8-v2", config.javaPath, config.minApi?.toString().orEmpty()) + command,
@@ -143,7 +154,11 @@ class D8Executor(
             )
         }
         cache.markTaskSuccessful(cacheKey, fingerprint, listOf(destination))
-        return PackagingStepResult(true, diagnostics.ifBlank { "classes.dex gerado." }, "RECOMPILED", (System.nanoTime() - started) / 1_000_000)
+        // O D8 ainda não lê os metadados do Kotlin mais novo e avisa por cada classe; o DEX não é afetado.
+        val useful = diagnostics.lines().filterNot {
+            it.isBlank() || it.startsWith("Info:") || it.startsWith("\tat ") || "parsing kotlin metadata" in it
+        }.joinToString("\n")
+        return PackagingStepResult(true, useful.ifBlank { "${outputs(destination).size} DEX gerado(s)." }, "RECOMPILED", (System.nanoTime() - started) / 1_000_000)
     }
 }
 

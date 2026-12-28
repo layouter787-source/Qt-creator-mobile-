@@ -1,6 +1,9 @@
 package com.amatchstudio.code.buildengine
 
+import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import java.io.File
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 
 /**
  * Instala o que o Packaging precisa do repositorio oficial do Android (menos o JDK, que fica em
@@ -9,42 +12,63 @@ import java.io.File
  * Tudo cai no mesmo `installRootDir` (`toolchain/packaging`).
  */
 class PackagingToolsInstaller(
-    private val platformApiLevel: Int = 34,
+    private val platformApiLevel: Int = AndroidSdkLevels.COMPILE_SDK,
     private val repositoryResolver: AndroidRepositoryResolver = AndroidRepositoryResolver(),
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
 ) : ToolchainInstaller {
 
+    companion object {
+        private const val PROGRESS_STEPS = 10_000L
+        const val TOOL_ID = "android-jar"
+        const val VERSION = "api-${AndroidSdkLevels.COMPILE_SDK}"
+
+        /** Há `android.jar` instalado e é o da plataforma que esta versão da app usa. */
+        fun isCurrent(installRootDir: File): Boolean =
+            File(installRootDir, PackagingLayout.ANDROID_JAR).isFile && InstallManifestStore.read(installRootDir, TOOL_ID)?.version == VERSION
+    }
+
     override fun install(installRootDir: File) {
         stageListener.onStageChanged(ToolchainStage.DOWNLOADING)
 
-        val steps = listOf<Pair<String, () -> Unit>>(
-            "build-tools" to {
-                downloadAndExtract(repositoryResolver.resolveLatestBuildToolsUrl(), FilteredZipExtractor.buildToolsJarsOnly(), installRootDir)
-            },
-            "platform" to {
-                downloadAndExtract(repositoryResolver.resolvePlatformUrl(platformApiLevel), FilteredZipExtractor.platformAndroidJarOnly(), installRootDir)
-            },
+        val downloads = listOf(
+            repositoryResolver.resolveLatestBuildToolsUrl() to FilteredZipExtractor.buildToolsJarsOnly(),
+            repositoryResolver.resolvePlatformUrl(platformApiLevel) to FilteredZipExtractor.platformAndroidJarOnly(),
         )
+        val fractions = FloatArray(downloads.size)
+        fun report(index: Int, fraction: Float) = synchronized(fractions) {
+            fractions[index] = fraction.coerceIn(0f, 1f)
+            progressListener.onProgress(DownloadProgress((fractions.sum() / fractions.size * PROGRESS_STEPS).toLong(), PROGRESS_STEPS))
+        }
 
-        steps.forEachIndexed { index, (_, action) ->
-            action()
-            progressListener.onProgress(DownloadProgress((index + 1).toLong(), steps.size.toLong()))
+        val pool = Executors.newFixedThreadPool(downloads.size)
+        try {
+            downloads.mapIndexed { index, (url, extractor) ->
+                pool.submit {
+                    downloadAndExtract(url, extractor, installRootDir) { report(index, it.fraction) }
+                    report(index, 1f)
+                }
+            }.forEach { task ->
+                try {
+                    task.get()
+                } catch (failure: ExecutionException) {
+                    throw failure.cause ?: failure
+                }
+            }
+        } finally {
+            pool.shutdownNow()
         }
     }
 
-    private fun downloadAndExtract(url: String, extractor: ArchiveExtractor, installRootDir: File) {
+    private fun downloadAndExtract(url: String, extractor: ArchiveExtractor, installRootDir: File, listener: DownloadProgressListener) {
         val stableKey = url.hashCode().toUInt().toString(16)
         val tempFile = File(installRootDir.parentFile ?: installRootDir, "packaging-$stableKey.tmp")
-        var extracted = false
-        try {
-            downloader.download(url, tempFile, DownloadProgressListener {})
-            extractor.extract(tempFile, installRootDir)
-            extracted = true
-        } finally {
-            if (extracted) tempFile.delete()
-        }
+        // Se falhar, a transferência fica no disco para continuar na próxima tentativa.
+        downloader.download(url, tempFile, listener)
+        extractor.extract(tempFile, installRootDir)
+        tempFile.delete()
+        File(tempFile.path + ".source").delete()
     }
 }
 

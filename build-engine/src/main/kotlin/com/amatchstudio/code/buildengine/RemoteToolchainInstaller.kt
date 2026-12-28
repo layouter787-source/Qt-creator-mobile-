@@ -15,6 +15,9 @@ interface Downloader {
     fun download(url: String, destination: File, listener: DownloadProgressListener)
 }
 
+/** O servidor respondeu que não tem ou não dá o ficheiro: repetir o pedido não muda nada. */
+class DownloadRejectedException(val code: Int, url: String) : IOException("Servidor respondeu HTTP $code para $url")
+
 class DownloadPausedException : IOException("Download pausado; será retomado quando continuar.")
 
 /** Controle compartilhado entre a UI e o downloader ativo. */
@@ -108,6 +111,9 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
                 return
             } catch (e: DownloadPausedException) {
                 throw e
+            } catch (e: DownloadRejectedException) {
+                partialSource.delete()
+                throw e
             } catch (e: IOException) {
                 if (control.isPaused()) throw DownloadPausedException()
                 if (attempt >= MAX_RETRIES) {
@@ -182,6 +188,7 @@ class HttpDownloader(private val control: DownloadControl = DownloadControl()) :
                 partial.delete()
                 throw IOException("O servidor rejeitou o intervalo de retoma; a transferência será reiniciada.")
             }
+            if (code in 400..499 && code != 408 && code != 429) throw DownloadRejectedException(code, url)
             if (code !in 200..299) throw IOException("Servidor respondeu HTTP $code para $url")
 
             val append = offset > 0L && code == HttpURLConnection.HTTP_PARTIAL

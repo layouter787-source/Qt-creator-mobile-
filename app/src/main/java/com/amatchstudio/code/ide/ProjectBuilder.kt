@@ -19,6 +19,9 @@ import com.amatchstudio.code.buildengine.JavaTaskExecutor
 import com.amatchstudio.code.buildengine.JavaToolchainConfig
 import com.amatchstudio.code.buildengine.KotlinCompileCommandBuilder
 import com.amatchstudio.code.buildengine.KotlinTaskExecutor
+import com.amatchstudio.code.buildengine.BundledKotlin
+import com.amatchstudio.code.buildengine.KotlinLibraries
+import com.amatchstudio.code.buildengine.OfflineMavenRepository
 import com.amatchstudio.code.buildengine.KotlinToolchainConfig
 import com.amatchstudio.code.buildengine.MissingToolchainExecutor
 import com.amatchstudio.code.buildengine.NativeSysroot
@@ -105,8 +108,8 @@ class ProjectBuilder(private val app: Application) {
         check(declared.minSdk in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
             "minSdk deve estar entre API ${AndroidSdkLevels.MIN_API} e ${AndroidSdkLevels.COMPILE_SDK}."
         }
-        check(declared.compileSdk == AndroidSdkLevels.COMPILE_SDK) {
-            "compileSdk disponível neste ambiente: API ${AndroidSdkLevels.COMPILE_SDK}."
+        check(declared.compileSdk <= AndroidSdkLevels.COMPILE_SDK) {
+            "A plataforma incluída é a API ${AndroidSdkLevels.COMPILE_SDK}; o projeto pede a ${declared.compileSdk}."
         }
         check(declared.targetSdk in declared.minSdk..declared.compileSdk) {
             "targetSdk deve estar entre minSdk e compileSdk."
@@ -115,8 +118,10 @@ class ProjectBuilder(private val app: Application) {
             checkNotNull(signing) { "Para o build Release escolha uma chave de assinatura (Configurações > Gerenciador de keystore)." }
         }
 
-        if (com.amatchstudio.code.projectmodel.BuildWorkspaceLoader.fileFor(projectDir).isFile) {
-            onStage("A iniciar o motor QBuild multi-módulo")
+        if (com.amatchstudio.code.projectmodel.BuildWorkspaceLoader.fileFor(projectDir).isFile ||
+            ProjectLibraries.requiredBy(projectDir).isNotEmpty()
+        ) {
+            onStage("A resolver módulos e bibliotecas")
             return QBuildProjectBuilder(app).build(
                 projectDir, variant, signing, onOutput, onStage, started,
             )
@@ -222,7 +227,7 @@ class ProjectBuilder(private val app: Application) {
         val toolchainInputs = listOf(
             java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
             androidJar, d8Jar, signerJar, aapt2,
-            File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
+            File(kotlinRoot, "lib"), File(cppRoot, "usr/bin/clang"),
             NativeSysroot.cppRuntime(cppRoot), spec.keystore,
         )
         val buildFingerprint = compileCache.fingerprint(
@@ -301,18 +306,12 @@ class ProjectBuilder(private val app: Application) {
         val process = RealProcessRunner(
             com.amatchstudio.code.buildengine.ProcessOutputListener(onOutput),
         )
-        val libs = if (usesKotlin) {
-            File(kotlinRoot, "compose-libs").listFiles()?.filter { it.extension == "jar" }.orEmpty()
-        } else {
-            emptyList()
-        }
-        val composeJars = libs.filter { !it.name.startsWith("kotlin-compose-compiler-plugin") }.map { it.absolutePath }
-        val kotlinPlugin = libs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }?.absolutePath
-        val usesCompose = target.sources.kotlin.any { File(projectDir, it).readText().contains("androidx.compose") }
-        val runtimeJars = composeJars.filter { path ->
-            usesCompose || File(path).name.startsWith("kotlin-stdlib")
-        }
-        val androidClasspath = listOf(androidJar.absolutePath) + composeJars
+        val kotlinSources = target.sources.kotlin.map { File(projectDir, it) }
+        val runtimeJars = if (usesKotlin) KotlinLibraries.runtime(kotlinRoot, kotlinSources).map { it.absolutePath } else emptyList()
+        // Juntar DEX já convertido é muito mais rápido do que converter outra vez a biblioteca Kotlin.
+        val offlineLibraries = OfflineMavenRepository(File(kotlinRoot, BundledKotlin.REPOSITORY))
+        val runtimeInputs = runtimeJars.map { (offlineLibraries.dexFor(File(it)) ?: File(it)).absolutePath }
+        val androidClasspath = listOf(androidJar.absolutePath) + runtimeJars
         val classesDir = File(buildDir, "intermediates/${target.id}/classes")
         val javaClassesDir = File(classesDir, "java")
         val kotlinClassesDir = File(classesDir, "kotlin")
@@ -322,13 +321,13 @@ class ProjectBuilder(private val app: Application) {
             androidJarPath = androidJar.absolutePath,
             classOutputDir = javaClassesDir.absolutePath,
             projectSources = target.sources.java,
-            classpathJars = composeJars + kotlinClassesDir.absolutePath,
+            classpathJars = runtimeJars + kotlinClassesDir.absolutePath,
         )
         val kotlinConfig = KotlinToolchainConfig(
             javaPath = java.absolutePath,
             kotlinHome = kotlinRoot.absolutePath,
             classpathJars = androidClasspath + javaClassesDir.absolutePath,
-            composeCompilerPluginJar = if (usesCompose) kotlinPlugin else null,
+            compilerPlugins = KotlinLibraries.compilerPlugins(kotlinRoot, kotlinSources).map { it.absolutePath },
             classOutputDir = kotlinClassesDir.absolutePath,
             projectSources = target.sources.kotlin,
             javaSourceStubs = target.sources.java,
@@ -367,7 +366,7 @@ class ProjectBuilder(private val app: Application) {
                     ),
                     process,
                     projectDir,
-                ).dex(classes + runtimeJars, outputDir)
+                ).dex(classes + runtimeInputs, outputDir)
             }
         }
 

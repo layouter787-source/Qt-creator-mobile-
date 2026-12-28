@@ -12,12 +12,21 @@ import java.security.Provider
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Date
+import org.bouncycastle.asn1.ASN1Encoding
+import org.bouncycastle.asn1.DERBMPString
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers
 import org.bouncycastle.asn1.x500.X500NameBuilder
 import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import org.bouncycastle.pkcs.PKCS12PfxPduBuilder
+import org.bouncycastle.pkcs.PKCS12SafeBagBuilder
+import org.bouncycastle.pkcs.jcajce.JcaPKCS12SafeBagBuilder
+import org.bouncycastle.pkcs.jcajce.JcePKCS12MacCalculatorBuilder
+import org.bouncycastle.pkcs.jcajce.JcePKCSPBEOutputEncryptorBuilder
 
 data class KeystoreOperationResult(
     val succeeded: Boolean,
@@ -68,6 +77,8 @@ object KeystoreCrypto {
         country: String = "",
         validityYears: Int = 25,
         keySize: Int = 2048,
+        /** Chave descartável com senha pública (debug): iterações altas só atrasariam cada compilação. */
+        disposable: Boolean = false,
     ): KeystoreOperationResult {
         if (storePassword.length < 6) return KeystoreOperationResult(false, "A senha precisa ter pelo menos 6 caracteres.")
         if (alias.isBlank()) return KeystoreOperationResult(false, "O alias da chave não pode ficar vazio.")
@@ -104,11 +115,15 @@ object KeystoreCrypto {
             certificate.checkValidity(Date())
             certificate.verify(pair.public, bc)
 
-            val store = KeyStore.getInstance("PKCS12", bc)
-            store.load(null, null)
             val password = storePassword.toCharArray()
-            store.setKeyEntry(alias, pair.private, password, arrayOf(certificate))
-            Files.newOutputStream(temporary).use { store.store(it, password) }
+            if (disposable) {
+                Files.write(temporary, lightPkcs12(alias, pair.private, certificate, password))
+            } else {
+                val store = KeyStore.getInstance("PKCS12", bc)
+                store.load(null, null)
+                store.setKeyEntry(alias, pair.private, password, arrayOf(certificate))
+                Files.newOutputStream(temporary).use { store.store(it, password) }
+            }
 
             // Verify the file using the same reader the signer will use before publishing it.
             val material = signingMaterial(temporary, storePassword, alias, storePassword)
@@ -122,6 +137,22 @@ object KeystoreCrypto {
         } finally {
             temporary?.let { runCatching { Files.deleteIfExists(it) } }
         }
+    }
+
+    /** PKCS12 normal, mas com poucas iterações na derivação da senha. */
+    private fun lightPkcs12(alias: String, key: PrivateKey, certificate: X509Certificate, password: CharArray): ByteArray {
+        val encryptor = JcePKCSPBEOutputEncryptorBuilder(PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC)
+            .setProvider(bc).setIterationCount(DISPOSABLE_ITERATIONS).build(password)
+        val keyId = JcaX509ExtensionUtils().createSubjectKeyIdentifier(certificate.publicKey)
+        fun PKCS12SafeBagBuilder.named() = apply {
+            addBagAttribute(PKCSObjectIdentifiers.pkcs_9_at_friendlyName, DERBMPString(alias))
+            addBagAttribute(PKCSObjectIdentifiers.pkcs_9_at_localKeyId, keyId)
+        }.build()
+        return PKCS12PfxPduBuilder()
+            .addEncryptedData(encryptor, arrayOf(JcaPKCS12SafeBagBuilder(certificate).named()))
+            .addData(JcaPKCS12SafeBagBuilder(key, encryptor).named())
+            .build(JcePKCS12MacCalculatorBuilder().setProvider(bc).setIterationCount(DISPOSABLE_ITERATIONS), password)
+            .getEncoded(ASN1Encoding.DL)
     }
 
     fun validate(file: Path, storePassword: String, keyPassword: String = storePassword): KeystoreValidationResult =
@@ -206,8 +237,21 @@ object KeystoreCrypto {
         }
     }
 
+    private const val DISPOSABLE_ITERATIONS = 1_000
+
+    /** Último keystore aberto. Abrir um PKCS12 é caro de propósito e uma compilação consulta-o várias vezes. */
+    @Volatile private var lastRead: Pair<String, List<KeystoreKeyMaterial>>? = null
+
     private fun readEntries(file: Path, storePassword: String, keyPassword: String): List<KeystoreKeyMaterial> {
         require(Files.isRegularFile(file)) { "Ficheiro de keystore não encontrado: ${file.fileName}" }
+        val digest = MessageDigest.getInstance("SHA-256").apply { update(Files.readAllBytes(file)) }
+        listOf(storePassword, keyPassword).forEach { digest.update(0); digest.update(it.toByteArray()) }
+        val key = digest.digest().joinToString("") { "%02x".format(it) }
+        lastRead?.takeIf { it.first == key }?.let { return it.second }
+        return openEntries(file, storePassword, keyPassword).also { lastRead = key to it }
+    }
+
+    private fun openEntries(file: Path, storePassword: String, keyPassword: String): List<KeystoreKeyMaterial> {
 
         if (JksKeystoreReader.looksLikeJks(file)) {
             return JksKeystoreReader.read(file, storePassword, keyPassword)

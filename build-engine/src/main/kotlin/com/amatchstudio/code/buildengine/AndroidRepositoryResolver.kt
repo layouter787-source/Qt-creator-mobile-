@@ -30,8 +30,14 @@ class AndroidRepositoryResolver(
         resolveLatest(pathPrefix = "build-tools;", hostOs = "linux")
 
     /** URL do .zip da plataforma Android [apiLevel] (contem android.jar). Nao depende de host. */
-    fun resolvePlatformUrl(apiLevel: Int): String =
-        resolveExact(path = "platforms;android-$apiLevel", hostOs = null)
+    /** Desde a API 37 a plataforma tem versões menores (`android-37.2`): usa a mais recente já estável. */
+    fun resolvePlatformUrl(apiLevel: Int): String {
+        val stable = Regex("platforms;android-$apiLevel(?:\\.(\\d+))?")
+        return loadPackages()
+            .mapNotNull { pkg -> stable.matchEntire(pkg.path)?.let { (it.groupValues[1].toIntOrNull() ?: 0) to pkg } }
+            .maxByOrNull { it.first }?.second?.archiveUrlFor(null)
+            ?: throw BuildEngineException("Plataforma Android $apiLevel nao encontrada no manifesto do Google.")
+    }
 
     private fun resolveLatest(pathPrefix: String, hostOs: String?): String {
         val candidates = loadPackages()
@@ -42,10 +48,6 @@ class AndroidRepositoryResolver(
         return candidates.maxWithOrNull(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))?.second
             ?: throw BuildEngineException("Nenhum pacote '$pathPrefix' (host: $hostOs) encontrado no manifesto do Google.")
     }
-
-    private fun resolveExact(path: String, hostOs: String?): String =
-        loadPackages().firstOrNull { it.path == path }?.archiveUrlFor(hostOs)
-            ?: throw BuildEngineException("Pacote '$path' nao encontrado no manifesto do Google.")
 
     private class SdkPackage(val path: String, val version: Triple<Int, Int, Int>, private val element: Element) {
         fun archiveUrlFor(hostOs: String?): String? {

@@ -63,6 +63,11 @@ object AarArtifactExtractor {
             }
         }
 
+        return describe(destinationDirectory)
+    }
+
+    /** O conteúdo de um AAR já extraído nesta pasta. */
+    fun describe(destinationDirectory: File): AarArtifactContents {
         val classJars = mutableListOf<File>()
         File(destinationDirectory, "classes.jar").takeIf { it.isFile }?.let(classJars::add)
         val libs = File(destinationDirectory, "libs")

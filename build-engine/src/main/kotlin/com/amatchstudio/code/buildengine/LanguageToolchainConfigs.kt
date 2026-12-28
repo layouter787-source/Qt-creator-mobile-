@@ -18,7 +18,8 @@ data class KotlinToolchainConfig(
     val javaPath: String,
     val kotlinHome: String,
     val classpathJars: List<String> = emptyList(),
-    val composeCompilerPluginJar: String? = null,
+    /** Jars passados ao compilador com -Xplugin (Compose, serialization, parcelize). */
+    val compilerPlugins: List<String> = emptyList(),
     val classOutputDir: String? = null,
     val projectSources: List<String> = emptyList(),
     val javaSourceStubs: List<String> = emptyList(),

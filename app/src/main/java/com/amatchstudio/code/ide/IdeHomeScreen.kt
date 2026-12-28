@@ -591,6 +591,7 @@ private fun androidReleaseLabel(api: Int): String = when (api) {
     34 -> "Android 14"
     35 -> "Android 15"
     36 -> "Android 16"
+    37 -> "Android 17"
     else -> "Android API $api"
 }
 

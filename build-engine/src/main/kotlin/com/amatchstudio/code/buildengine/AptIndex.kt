@@ -79,9 +79,9 @@ object AptIndexParser {
 
     private fun parseAlternative(raw: String): AptDependency {
         var value = raw.trim()
-        val restrictions = Regex("\\[([^]]+)]").find(value)
+        val restrictions = Regex("\\[([^\\]]+)\\]").find(value)
             ?.groupValues?.get(1)?.trim()?.split(Regex("\\s+")).orEmpty()
-        value = Regex("\\[[^]]+]").replace(value, " ").trim()
+        value = Regex("\\[[^\\]]+\\]").replace(value, " ").trim()
         val match = Regex(
             "^([A-Za-z0-9][A-Za-z0-9+._-]*)(?::([A-Za-z0-9-]+))?(?:\\s*\\((<<|<=|=|>=|>>)\\s*([^)]+)\\))?$"
         ).matchEntire(value) ?: throw BuildEngineException("Dependência APT não suportada ou inválida: '$raw'.")

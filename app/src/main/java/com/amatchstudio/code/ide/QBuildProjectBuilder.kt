@@ -9,6 +9,8 @@ import com.amatchstudio.code.buildengine.ApkAssembler
 import com.amatchstudio.code.buildengine.ApkSignerConfig
 import com.amatchstudio.code.buildengine.ApkSignerExecutor
 import com.amatchstudio.code.buildengine.BuildEngineException
+import com.amatchstudio.code.buildengine.BundledKotlin
+import com.amatchstudio.code.buildengine.KotlinLibraries
 import com.amatchstudio.code.buildengine.D8Config
 import com.amatchstudio.code.buildengine.D8Executor
 import com.amatchstudio.code.buildengine.DebugKeystoreDefaults
@@ -69,10 +71,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             ))
             if (!succeeded) throw BuildEngineException("$name: $log")
         }
-        fun stage(message: String) {
-            onStage(message)
-            onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("STAGE", message))
-        }
+        fun stage(message: String) = onStage(message)
 
         return try {
             val root = projectDir.canonicalFile
@@ -81,8 +80,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             require(target.minSdk in AndroidSdkLevels.MIN_API..AndroidSdkLevels.COMPILE_SDK) {
                 "minSdk deve estar entre API ${AndroidSdkLevels.MIN_API} e ${AndroidSdkLevels.COMPILE_SDK}."
             }
-            require(target.compileSdk == AndroidSdkLevels.COMPILE_SDK) {
-                "compileSdk disponível neste ambiente: API ${AndroidSdkLevels.COMPILE_SDK}."
+            require(target.compileSdk in target.targetSdk..AndroidSdkLevels.COMPILE_SDK) {
+                "compileSdk deve estar entre o targetSdk e a API ${AndroidSdkLevels.COMPILE_SDK}, a plataforma incluída."
             }
             require(target.targetSdk in target.minSdk..target.compileSdk) {
                 "targetSdk deve estar entre minSdk e compileSdk."
@@ -92,7 +91,8 @@ internal class QBuildProjectBuilder(private val app: Application) {
             }
 
             stage("A ler workspace QBuild")
-            val workspace = BuildWorkspaceLoader.loadFromFile(BuildWorkspaceLoader.fileFor(root))
+            val workspace = BuildWorkspaceLoader.fileFor(root).takeIf(File::isFile)?.let(BuildWorkspaceLoader::loadFromFile)
+                ?: ProjectLibraries.workspaceFor(root, model.name, model.packageName, target.minSdk)
             val appModules = workspace.modules.filter { it.type == BuildModuleType.ANDROID_APP }
             require(appModules.size == 1) {
                 "O QBuild exige exatamente um módulo android-app por APK. Encontrados: ${appModules.size}."
@@ -120,10 +120,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
             require(aapt2.isFile) { "As ferramentas Android ainda não estão instaladas. Abra Definições > SDK e Toolchains." }
             require(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Configurações." }
 
-            val kotlinLibs = File(kotlinRoot, "compose-libs").listFiles()
-                ?.filter { it.isFile && it.extension.equals("jar", true) }.orEmpty()
-            val kotlinPlugin = kotlinLibs.firstOrNull { it.name.startsWith("kotlin-compose-compiler-plugin") }
-            val kotlinRuntime = kotlinLibs.filterNot { it == kotlinPlugin }
             val qbuildOutput = File(root, "build/qbuild")
             val buildDir = File(root, "build")
             buildDir.mkdirs()
@@ -156,12 +152,19 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 module.id to com.amatchstudio.code.buildengine.QBuildModuleSourceScanner.scan(root, module)
             }
             val appSources = scanned.getValue(appModule.id)
+            val offlineLibraries = com.amatchstudio.code.buildengine.OfflineMavenRepository(File(kotlinRoot, BundledKotlin.REPOSITORY))
+            val kotlinSources = scanned.values.flatMap { it.kotlin }
+            val kotlinRuntime = if (kotlinSources.isEmpty()) emptyList() else KotlinLibraries.runtime(kotlinRoot, kotlinSources)
             val baseManifest = appSources.manifest ?: File(buildDir, "qbuild-base-manifest.xml").apply {
                 writeText(generatedManifest(
                     model.packageName, model.name, appMinSdk, target.targetSdk, target.entryPoint, target.id,
                 ))
             }
-            val resolver = com.amatchstudio.code.buildengine.QBuildDependencyResolver()
+            val resolver = com.amatchstudio.code.buildengine.QBuildDependencyResolver { cache ->
+                com.amatchstudio.code.buildengine.MavenDependencyResolver(
+                    cache, offline = offlineLibraries,
+                )
+            }
             val resolved = resolver.resolve(root, appDependencyPlan, File(root, ".qbuild/cache"))
             val appResolved = resolved.firstOrNull { it.moduleId == appModule.id }
             fun compileResourceDirectory(name: String, inputDirectory: File, outputArchive: File): PackagingStepResult {
@@ -201,16 +204,14 @@ internal class QBuildProjectBuilder(private val app: Application) {
             require(spec.keystore.isFile) { "Keystore não encontrado: ${spec.keystore.name}" }
             val finalApk = File(buildDir, "${target.id}-${variant.label}.apk")
             val compileCache = QBuildCompileCache(File(root, ".amatch/build-cache"))
-            val dependencyInputs = resolved.flatMap { module ->
-                module.compileClasspath + module.runtimeClasspath + module.aarDependencies.flatMap { dependency ->
-                    listOfNotNull(dependency.contents.rootDirectory, dependency.contents.manifestFile,
-                        dependency.contents.resourcesDirectory, dependency.contents.assetsDirectory) + dependency.contents.classJars
-                }
-            }
+            // A pasta de um AAR extraído tem o hash dele no nome: basta o nome, sem reler o conteúdo.
+            val aarRoots = resolved.flatMap { it.aarDependencies }.map { it.contents.rootDirectory }.distinct()
+            val dependencyInputs = resolved.flatMap { it.compileClasspath + it.runtimeClasspath }.distinct()
+                .filter { jar -> aarRoots.none { jar.startsWith(it) } }
             val toolchainInputs = listOf(
                 java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
                 androidJar, d8Jar, signerJar, aapt2,
-                File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
+                File(kotlinRoot, "lib"), File(cppRoot, "usr/bin/clang"),
                 NativeSysroot.cppRuntime(cppRoot), spec.keystore,
             )
             val previousCppDependencies = File(buildDir, "qbuild/native").walkTopDown()
@@ -228,7 +229,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     target.minSdk.toString(), target.targetSdk.toString(), target.compileSdk.toString(),
                     target.entryPoint.name, appMinSdk.toString(), spec.keyAlias, spec.keystore.absolutePath,
                     ndk.abi,
-                ),
+                ) + aarRoots.map { it.name },
                 inputFiles = ProjectBuildInputs.collect(root) + dependencyInputs + toolchainInputs +
                     previousCppDependencies + systemHeaderCandidates,
             )
@@ -294,58 +295,38 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val generatedByModule = linkedMapOf<String, MutableList<File>>()
             val probeApk = File(buildDir, "qbuild/resources-probe.apk")
 
-            fun generateR(namespace: String, resources: List<Pair<String, File>>, moduleId: String): List<File> {
-                val merged = QBuildAndroidPackaging.mergeResources(
-                    resources,
-                    File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}"),
-                ) ?: return emptyList()
-                val compiled = File(buildDir, "qbuild/r-res/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.zip")
-                val compileResult = compileResourceDirectory(moduleId, merged, compiled)
-                step("qbuild-resources:$moduleId", compileResult.succeeded, compileResult.log,
-                    compileResult.status, compileResult.durationMs)
-                val output = File(qbuildOutput, "generated/${moduleId.replace(Regex("[^A-Za-z0-9_-]"), "_")}/java")
+            // Uma só ligação dá os IDs de todos os pacotes: são os mesmos que ficam no APK.
+            if (compiledResourcesPath != null) {
+                val appNamespace = appModule.namespace ?: model.packageName
+                val libraryModules = appDependencyPlan.orderedModules.filter {
+                    it.id != appModule.id && it.type == BuildModuleType.ANDROID_LIBRARY && scanned[it.id]?.resourcesDirectory != null
+                }
+                val namespaces = libraryModules.associate { module ->
+                    module.id to (module.namespace ?: error("Módulo Android '${module.id}' sem namespace."))
+                }
+                val output = File(qbuildOutput, "generated/r/java")
                 probeApk.delete()
                 val linkResult = com.amatchstudio.code.buildengine.Aapt2LinkExecutor(
-                    aaptConfig, process, root, compiled.absolutePath, output.absolutePath, namespace,
+                    aaptConfig, process, root, compiledResourcesPath, output.absolutePath, appNamespace,
+                    extraPackages = namespaces.values.filter { it != appNamespace }.distinct(),
                 ).link(mergedManifest.absolutePath, probeApk.absolutePath)
-                step("qbuild-aapt2-generate-r:$moduleId", linkResult.succeeded, linkResult.log, linkResult.status, linkResult.durationMs)
+                step("qbuild-aapt2-generate-r", linkResult.succeeded, linkResult.log, linkResult.status, linkResult.durationMs)
+                require(linkResult.succeeded) { "AAPT2 não conseguiu ligar os recursos: ${linkResult.log}" }
                 probeApk.delete()
-                return output.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
-            }
-
-            // The application R class sees the merged resources from project modules and AARs.
-            if (mergedResources != null) {
-                generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generateR(
-                    appModule.namespace ?: model.packageName,
-                    resourceInputs,
-                    appModule.id,
-                )
-            }
-            // Android library modules receive R classes in their own namespaces.
-            appDependencyPlan.orderedModules.filter {
-                it.id != appModule.id && it.type == BuildModuleType.ANDROID_LIBRARY
-            }.forEach { module ->
-                val moduleResources = scanned[module.id]?.resourcesDirectory
-                    ?.let { listOf(module.id to it) }.orEmpty()
-                if (moduleResources.isNotEmpty()) {
-                    generatedByModule.getOrPut(module.id) { mutableListOf() } += generateR(
-                        module.namespace ?: error("Módulo Android '${module.id}' sem namespace."),
-                        moduleResources,
-                        module.id,
-                    )
+                fun generated(namespace: String) = File(output, namespace.replace('.', '/') + "/R.java")
+                generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generated(appNamespace)
+                namespaces.filterValues { it != appNamespace }.forEach { (id, namespace) ->
+                    generatedByModule.getOrPut(id) { mutableListOf() } += generated(namespace)
                 }
-            }
-            // AARs with a declared manifest package also receive their own generated R class.
-            appResolved?.aarDependencies?.forEachIndexed { index, dependency ->
-                val aarResources = dependency.contents.resourcesDirectory
-                    ?.let { listOf("aar_$index" to it) }.orEmpty()
-                val manifestText = dependency.contents.manifestFile?.takeIf { it.isFile }?.readText().orEmpty()
-                val aarNamespace = Regex("""<manifest[^>]*\bpackage\s*=\s*["']([^"']+)["']""")
-                    .find(manifestText)?.groupValues?.getOrNull(1)
-                if (aarResources.isNotEmpty() && !aarNamespace.isNullOrBlank()) {
-                    generatedByModule.getOrPut(appModule.id) { mutableListOf() } += generateR(
-                        aarNamespace, aarResources, "aar_$index",
-                    )
+                val appR = QBuildResources.parseR(generated(appNamespace))
+                val librariesOutput = File(qbuildOutput, "generated/libraries/java").apply { deleteRecursively() }
+                appResolved?.aarDependencies.orEmpty().groupBy { dependency ->
+                    dependency.contents.manifestFile?.takeIf(File::isFile)?.readText()?.let { MANIFEST_PACKAGE.find(it)?.groupValues?.get(1) }
+                }.forEach { (namespace, dependencies) ->
+                    if (namespace == null || namespace == appNamespace || namespace in namespaces.values) return@forEach
+                    dependencies.firstNotNullOfOrNull { dependency ->
+                        QBuildResources.writeLibraryR(appR, namespace, File(dependency.contents.rootDirectory, "R.txt"), librariesOutput)
+                    }?.let { generatedByModule.getOrPut(appModule.id) { mutableListOf() } += it }
                 }
             }
             val generatedSources = generatedByModule.values.flatten().distinctBy { it.canonicalPath }
@@ -386,7 +367,6 @@ internal class QBuildProjectBuilder(private val app: Application) {
                     java.absolutePath,
                     androidJar.absolutePath,
                     kotlinRoot.absolutePath,
-                    kotlinPlugin?.absolutePath,
                     kotlinRuntime,
                 ),
                 qbuildOutput,
@@ -422,20 +402,43 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 output.classesDirectory.walkTopDown().filter { it.isFile && it.extension == "class" }.toList()
             }
             val runtimeFiles = resolved.firstOrNull { it.moduleId == appModule.id }?.runtimeClasspath.orEmpty()
-            val kotlinRuntimeInputs = if (scanned.values.any { it.kotlin.isNotEmpty() }) kotlinRuntime else emptyList()
-            val dexInputs = (classFiles + runtimeFiles + kotlinRuntimeInputs).distinctBy { it.canonicalPath }
-            val dexDirectory = File(buildDir, "qbuild/dex")
-            var dexPath: File? = null
-            if (dexInputs.isNotEmpty()) {
+            val libraryJars = (runtimeFiles + kotlinRuntime.filterNot { jar ->
+                runtimeFiles.any { it.name.startsWith(jar.nameWithoutExtension + "-") }
+            }).filter { it.isFile && it.extension == "jar" }.distinctBy { it.canonicalPath }
+            val d8 = com.amatchstudio.code.buildengine.D8Executor(
+                D8Config(java.absolutePath, d8Jar.absolutePath, androidJar.absolutePath, appMinSdk), process, root,
+            )
+            val dexFiles = mutableListOf<File>()
+            if (classFiles.isNotEmpty()) {
                 stage("A converter classes para DEX")
-                val dexResult = com.amatchstudio.code.buildengine.D8Executor(
-                    D8Config(
-                        java.absolutePath, d8Jar.absolutePath, androidJar.absolutePath, appMinSdk,
-                    ), process, root,
-                ).dex(dexInputs.map { it.absolutePath }, dexDirectory.absolutePath)
+                val dexDirectory = File(buildDir, "qbuild/dex")
+                val dexResult = d8.dex(classFiles.map { it.absolutePath }, dexDirectory.absolutePath, libraryJars)
                 step("qbuild-d8", dexResult.succeeded, dexResult.log, dexResult.status, dexResult.durationMs)
                 require(dexResult.succeeded) { "D8 não conseguiu gerar classes.dex." }
-                dexPath = File(dexDirectory, "classes.dex")
+                dexFiles += com.amatchstudio.code.buildengine.D8Executor.outputs(dexDirectory)
+            }
+            val prebuiltDex = libraryJars.associateWith { offlineLibraries.dexFor(it) }
+            dexFiles += prebuiltDex.values.filterNotNull()
+            val remainingJars = prebuiltDex.filterValues { it == null }.keys.filter { jar ->
+                ZipFile(jar).use { zip -> zip.entries().asSequence().any { it.name.endsWith(".class") } }
+            }
+            if (remainingJars.isNotEmpty()) {
+                stage("A preparar bibliotecas")
+                // As bibliotecas mudam pouco: o DEX delas serve para todos os projetos que usem as mesmas.
+                val key = compileCache.fingerprint(listOf("library-dex-v1", appMinSdk.toString()), remainingJars + d8Jar).take(32)
+                val cacheRoot = File(app.cacheDir, "library-dex")
+                val directory = File(cacheRoot, key)
+                if (!File(directory, "classes.dex").isFile) {
+                    val temporary = File(cacheRoot, "$key.tmp")
+                    val result = d8.dex(remainingJars.map { it.absolutePath }, temporary.absolutePath, libraryJars - remainingJars.toSet())
+                    step("qbuild-d8-libraries", result.succeeded, result.log, result.status, result.durationMs)
+                    require(result.succeeded) { "D8 não conseguiu converter as bibliotecas do projeto." }
+                    directory.deleteRecursively()
+                    check(temporary.renameTo(directory)) { "Não foi possível guardar o DEX das bibliotecas." }
+                } else {
+                    step("qbuild-d8-libraries", true, "Bibliotecas já convertidas; DEX reutilizado.", "UP-TO-DATE")
+                }
+                dexFiles += com.amatchstudio.code.buildengine.D8Executor.outputs(directory)
             }
 
             stage("A empacotar recursos, assets e bibliotecas")
@@ -457,7 +460,10 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 nativeResult,
                 nativeRuntime.takeIf { it.isFile },
             ).toMutableMap()
-            if (dexPath != null) apkEntries["classes.dex"] = dexPath.absolutePath
+            dexFiles.forEachIndexed { index, file ->
+                apkEntries[if (index == 0) "classes.dex" else "classes${index + 1}.dex"] = file.absolutePath
+            }
+            apkEntries += QBuildResources.collectServices(libraryJars, File(buildDir, "qbuild/services"))
             nativeResult.moduleOutputs[appModule.id]?.sharedLibrary?.let { appLibrary ->
                 apkEntries["lib/${com.amatchstudio.code.buildengine.DeviceAbi.current.abi}/lib${target.id}.so"] = appLibrary.absolutePath
             }
@@ -481,7 +487,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             check(unsigned.renameTo(temporaryFinalApk) || runCatching {
                 unsigned.copyTo(temporaryFinalApk, true); unsigned.delete(); true
             }.getOrDefault(false)) { "Não foi possível preparar o APK final." }
-            val validation = validateArchive(temporaryFinalApk, model.packageName, target.entryPoint, target.id, appHasNative, dexPath != null)
+            val validation = validateArchive(temporaryFinalApk, model.packageName, target.entryPoint, target.id, appHasNative, dexFiles.isNotEmpty())
             if (validation != null) {
                 temporaryFinalApk.delete()
                 throw BuildEngineException(validation)
@@ -500,9 +506,12 @@ internal class QBuildProjectBuilder(private val app: Application) {
             BuildOutcome(true, "APK ${variant.title} QBuild gerado e validado.", steps, finalApk, System.currentTimeMillis() - started)
         } catch (error: Exception) {
             val message = error.message ?: "Falha ao compilar o workspace QBuild."
-            onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("ERROR", message))
             BuildOutcome(false, message, steps, null, System.currentTimeMillis() - started)
         }
+    }
+
+    private companion object {
+        val MANIFEST_PACKAGE = Regex("""<manifest[^>]*\bpackage\s*=\s*["']([^"']+)["']""")
     }
 
     private fun generatedManifest(

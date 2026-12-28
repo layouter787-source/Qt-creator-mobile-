@@ -13,6 +13,7 @@ internal object GradleAndroidProject {
     fun write(
         root: File, name: String, packageName: String, minSdk: Int, targetSdk: Int, compileSdk: Int,
         hasKotlin: Boolean, hasJava: Boolean, hasNative: Boolean, nativeActivity: Boolean,
+        hasCompose: Boolean = false,
     ) {
         val appName = xml(name)
         val nativeBlock = if (hasNative) """
@@ -59,8 +60,16 @@ internal object GradleAndroidProject {
         """.trimIndent() + "\n")
 
         root.put("build.gradle.kts", buildString {
+            if (hasCompose) {
+                // O plugin do Compose tem de ser da mesma versão que o Kotlin usado pelo AGP.
+                appendLine("buildscript {")
+                appendLine("    dependencies { classpath(\"org.jetbrains.kotlin:kotlin-gradle-plugin:${KotlinVersions.KOTLIN}\") }")
+                appendLine("}")
+                appendLine()
+            }
             appendLine("plugins {")
             appendLine("    alias(libs.plugins.android.application) apply false")
+            if (hasCompose) appendLine("    alias(libs.plugins.kotlin.compose) apply false")
             appendLine("}")
         })
 
@@ -78,14 +87,17 @@ internal object GradleAndroidProject {
         root.put("gradle/libs.versions.toml", buildString {
             appendLine("[versions]")
             appendLine("agp = \"$AGP_VERSION\"")
+            if (hasCompose) appendLine("kotlin = \"${KotlinVersions.KOTLIN}\"")
             appendLine()
             appendLine("[plugins]")
             appendLine("android-application = { id = \"com.android.application\", version.ref = \"agp\" }")
+            if (hasCompose) appendLine("kotlin-compose = { id = \"org.jetbrains.kotlin.plugin.compose\", version.ref = \"kotlin\" }")
         })
 
         root.put("app/build.gradle.kts", buildString {
             appendLine("plugins {")
             appendLine("    alias(libs.plugins.android.application)")
+            if (hasCompose) appendLine("    alias(libs.plugins.kotlin.compose)")
             appendLine("}")
             appendLine()
             appendLine("android {")
@@ -124,7 +136,13 @@ internal object GradleAndroidProject {
             }
             appendLine()
             appendLine("dependencies {")
-            appendLine("    // Add AndroidX or third-party libraries here.")
+            if (hasCompose) {
+                appendLine("    implementation(\"androidx.activity:activity-compose:${KotlinVersions.ACTIVITY}\")")
+                appendLine("    implementation(\"androidx.compose.ui:ui:${KotlinVersions.COMPOSE}\")")
+                appendLine("    implementation(\"androidx.compose.material3:material3:${KotlinVersions.MATERIAL3}\")")
+            } else {
+                appendLine("    // Add AndroidX or third-party libraries here.")
+            }
             appendLine("}")
         })
 

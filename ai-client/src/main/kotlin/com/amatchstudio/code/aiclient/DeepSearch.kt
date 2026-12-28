@@ -309,7 +309,7 @@ class DeepSearchEngine(
     /** Remove citacoes [n] inexistentes e acrescenta a lista de fontes realmente citadas. */
     private fun finalizeAnswer(raw: String, sources: List<DeepSearchSource>): String {
         val valid = sources.map { it.id }.toSet()
-        val citation = Regex("\\[(\\d{1,3})]")
+        val citation = Regex("\\[(\\d{1,3})\\]")
         val cleaned = citation.replace(raw) { match -> if (match.groupValues[1].toInt() in valid) match.value else "" }
         val cited = citation.findAll(cleaned).map { it.groupValues[1].toInt() }.toSet()
         val shown = if (cited.isEmpty()) sources else sources.filter { it.id in cited }

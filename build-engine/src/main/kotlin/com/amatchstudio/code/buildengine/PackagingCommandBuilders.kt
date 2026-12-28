@@ -10,13 +10,15 @@ object Aapt2LinkCommandBuilder {
         compiledResourcesZipPath: String? = null,
         javaOutputDirectory: String? = null,
         customPackage: String? = null,
+        extraPackages: List<String> = emptyList(),
     ): List<String> = buildList {
         add(config.aapt2Path)
         add("link")
         addAll(listOf("-I", config.androidJarPath, "--manifest", manifestPath))
         javaOutputDirectory?.let { addAll(listOf("--java", it)) }
         customPackage?.let { addAll(listOf("--custom-package", it)) }
-        compiledResourcesZipPath?.let { addAll(listOf("-R", it)) }
+        if (extraPackages.isNotEmpty()) addAll(listOf("--extra-packages", extraPackages.joinToString(":")))
+        compiledResourcesZipPath?.let { addAll(listOf("--auto-add-overlay", "-R", it)) }
         addAll(listOf("-o", outputApkPath))
     }
 }
@@ -28,6 +30,7 @@ object D8CommandBuilder {
         classFilePaths: List<String>,
         outputDir: String,
         config: D8Config,
+        classpathJars: List<String> = emptyList(),
     ): List<String> {
         require(classFilePaths.isNotEmpty()) { "Nenhum arquivo .class fornecido para o d8." }
 
@@ -37,6 +40,7 @@ object D8CommandBuilder {
             add(config.d8JarPath)
             add("com.android.tools.r8.D8")
             config.androidJarPath?.let { add("--lib"); add(it) }
+            classpathJars.forEach { add("--classpath"); add(it) }
             config.minApi?.let { add("--min-api"); add(it.toString()) }
             add("--output")
             add(outputDir)

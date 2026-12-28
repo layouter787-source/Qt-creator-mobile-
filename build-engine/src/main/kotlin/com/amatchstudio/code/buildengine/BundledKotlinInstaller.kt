@@ -13,45 +13,39 @@ fun interface BundledAssetSource {
 }
 
 /**
- * Layout do Kotlin embutido no APK, gerado em tempo de build pelo Gradle (`:app`):
+ * O Kotlin incluído no APK, gerado no build por [KotlinBundleGenerator]:
  *
  * ```
- * kotlin-toolchain/kotlin-compiler-<versao>.zip      distribuicao oficial do compilador (com os JARs de kotlinc/lib)
- * kotlin-toolchain (arquivo do compilador); compose-libs/<artefato>-<v>.jar (bibliotecas Compose/AndroidX)
- * kotlin-toolchain/SHA256SUMS                        "<sha256>  <tamanho>  <caminho>" por linha
+ * kotlin-toolchain/kotlin-compiler-<versão>.zip   distribuição oficial completa do compilador
+ * kotlin-toolchain/maven/...                      bibliotecas Compose, AndroidX e kotlinx (layout Maven)
+ * kotlin-toolchain/SHA256SUMS                     "<sha256>  <tamanho>  <caminho>" por linha
  * ```
  *
- * A lista de bibliotecas e a mesma de [ComposeMaterial3Artifacts]; se o APK trouxer algo a menos,
- * [isAvailable] devolve false e o app cai no instalador por rede ([KotlinInstaller]).
+ * O SHA256SUMS é a lista do que existe: não há outra lista para ficar desatualizada.
  */
 object BundledKotlin {
     const val ASSET_ROOT = "kotlin-toolchain"
     const val CHECKSUMS = "$ASSET_ROOT/SHA256SUMS"
+    const val REPOSITORY = "maven"
+    private const val READY_MARKER = ".bundle"
 
     data class ChecksumEntry(val sha256: String, val size: Long)
 
-    fun archivePath(): String = "$ASSET_ROOT/kotlin-compiler-${ComposeMaterial3Artifacts.KOTLIN_VERSION}.zip"
+    fun archivePath(): String = "$ASSET_ROOT/kotlin-compiler-${KotlinLibraries.KOTLIN_VERSION}.zip"
 
-    /** Nomes dos jars de bibliotecas, iguais aos que o instalador por rede produz em `compose-libs/`. */
-    fun libraryFileNames(): List<String> =
-        (listOf(ComposeMaterial3Artifacts.composeCompilerPlugin) + ComposeMaterial3Artifacts.artifacts.map { it.first })
-            .map { "${it.artifact}-${it.version}.jar" }
-
-    fun libraryPath(fileName: String): String = "$ASSET_ROOT/compose-libs/$fileName"
-
-    fun requiredPaths(): List<String> = listOf(archivePath(), CHECKSUMS) + libraryFileNames().map(::libraryPath)
-
-    fun missingAssets(source: BundledAssetSource): List<String> = requiredPaths().filter { path ->
-        val stream = runCatching { source.open(path) }.getOrNull()
-        if (stream == null) {
-            true
-        } else {
-            runCatching { stream.close() }
-            false
-        }
+    /** Instalado, completo e igual ao que vem neste APK. */
+    fun isInstalled(source: BundledAssetSource, installRootDir: File): Boolean {
+        val marker = File(installRootDir, READY_MARKER)
+        val expected = source.open(CHECKSUMS)?.use { it.readBytes() } ?: return false
+        return marker.isFile && marker.readBytes().contentEquals(expected)
     }
 
-    fun isAvailable(source: BundledAssetSource): Boolean = missingAssets(source).isEmpty()
+    internal fun markInstalled(source: BundledAssetSource, installRootDir: File) {
+        val sums = source.open(CHECKSUMS)?.use { it.readBytes() } ?: throw BuildEngineException("Lista do Kotlin incluído ausente.")
+        File(installRootDir, READY_MARKER).writeBytes(sums)
+    }
+
+    internal fun clearMarker(installRootDir: File) { File(installRootDir, READY_MARKER).delete() }
 
     fun parseChecksums(source: BundledAssetSource): Map<String, ChecksumEntry> {
         val stream = source.open(CHECKSUMS) ?: return emptyMap()
@@ -82,20 +76,15 @@ class BundledKotlinInstaller(
 ) : ToolchainInstaller {
 
     override fun install(installRootDir: File) {
-        val missing = BundledKotlin.missingAssets(source)
-        if (missing.isNotEmpty()) {
-            throw BuildEngineException(
-                "O Kotlin embutido esta incompleto neste APK (faltam: ${missing.joinToString()}). " +
-                    "Gere o APK de novo com o build completo."
-            )
-        }
         val checksums = BundledKotlin.parseChecksums(source)
         val archivePath = BundledKotlin.archivePath()
-        val libraryNames = BundledKotlin.libraryFileNames()
-
-        val total = (listOf(archivePath) + libraryNames.map(BundledKotlin::libraryPath))
-            .sumOf { checksums[it]?.size ?: 1L }
-            .coerceAtLeast(1L)
+        if (archivePath !in checksums) {
+            throw BuildEngineException("Este APK foi gerado sem o Kotlin incluído (falta $archivePath).")
+        }
+        val repositoryPrefix = "${BundledKotlin.ASSET_ROOT}/${BundledKotlin.REPOSITORY}/"
+        val libraries = checksums.keys.filter { it.startsWith(repositoryPrefix) }
+        val total = (libraries + archivePath).sumOf { checksums.getValue(it).size }.coerceAtLeast(1L)
+        BundledKotlin.clearMarker(installRootDir)
         var done = 0L
         fun advance(bytes: Int) {
             done += bytes
@@ -110,7 +99,7 @@ class BundledKotlinInstaller(
 
         try {
             stageListener.onStageChanged(ToolchainStage.EXTRACTING)
-            copyVerified(archivePath, archive, checksums[archivePath]?.sha256, ::advance)
+            copyVerified(archivePath, archive, checksums.getValue(archivePath).sha256, ::advance)
 
             staging.deleteRecursively()
             staging.mkdirs()
@@ -139,15 +128,12 @@ class BundledKotlinInstaller(
             AndroidJansiNativeSanitizer.sanitize(installRootDir)
 
             stageListener.onStageChanged(ToolchainStage.INTEGRATING)
-            val librariesDir = File(installRootDir, "compose-libs")
-            librariesDir.mkdirs()
-            for (name in libraryNames) {
-                val path = BundledKotlin.libraryPath(name)
-                copyVerified(path, File(librariesDir, name), checksums[path]?.sha256, ::advance)
+            val repository = File(installRootDir, BundledKotlin.REPOSITORY)
+            repository.deleteRecursively()
+            for (path in libraries) {
+                copyVerified(path, File(repository, path.removePrefix(repositoryPrefix)), checksums.getValue(path).sha256, ::advance)
             }
-            File(installRootDir, ".compose-bom-version")
-                .writeText(ComposeMaterial3Artifacts.COMPOSE_BOM_VERSION)
-            File(installRootDir, ".kotlin-version").writeText(ComposeMaterial3Artifacts.KOTLIN_VERSION)
+            BundledKotlin.markInstalled(source, installRootDir)
             progressListener.onProgress(DownloadProgress(total, total))
         } finally {
             archive.delete()
@@ -155,7 +141,7 @@ class BundledKotlinInstaller(
         }
     }
 
-    private fun copyVerified(assetPath: String, destination: File, expectedSha256: String?, onBytes: (Int) -> Unit) {
+    private fun copyVerified(assetPath: String, destination: File, expectedSha256: String, onBytes: (Int) -> Unit) {
         val input = source.open(assetPath)
             ?: throw BuildEngineException("Arquivo embutido ausente: $assetPath")
         destination.parentFile?.mkdirs()
@@ -175,7 +161,7 @@ class BundledKotlinInstaller(
                 }
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (expectedSha256 != null && !actual.equals(expectedSha256, ignoreCase = true)) {
+            if (!actual.equals(expectedSha256, ignoreCase = true)) {
                 throw BuildEngineException(
                     "O arquivo embutido $assetPath esta corrompido (SHA-256 $actual, esperado $expectedSha256). " +
                         "Reinstale o app."

@@ -193,7 +193,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         appendBuildLog(event.channel, event.message)
         if (event.channel != "TASK_STATUS" && event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
         val parsed = if (event.channel == "TASK_STATUS") {
-            val status = Regex("^\\[([A-Z-]+)]\\s*(.*)$").find(event.message)
+            val status = Regex("^\\[([A-Z-]+)\\]\\s*(.*)$").find(event.message)
             val body = status?.groupValues?.getOrNull(2).orEmpty()
             val timing = Regex("^(.*?)\\s+\\((\\d+) ms\\):\\s*(.*)$").find(body)
             val detail = timing?.groupValues?.getOrNull(3).orEmpty()

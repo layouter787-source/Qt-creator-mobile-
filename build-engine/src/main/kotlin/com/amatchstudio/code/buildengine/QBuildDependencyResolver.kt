@@ -4,7 +4,6 @@ import com.amatchstudio.code.projectmodel.BuildDependencyKind
 import com.amatchstudio.code.projectmodel.BuildDependencyScope
 import com.amatchstudio.code.projectmodel.BuildModule
 import java.io.File
-import java.security.MessageDigest
 
 data class QBuildAarDependency(
     val source: String,
@@ -41,26 +40,34 @@ class QBuildDependencyResolver(
         cacheDirectory: File,
     ): List<QBuildResolvedModuleDependencies> {
         val root = workspaceRoot.canonicalFile
+        // Compilar e executar pedem quase sempre o mesmo grafo, e os módulos partilham dependências.
+        val resolutions = HashMap<List<MavenDependencyRequest>, MavenResolutionResult>()
+        val extractedAars = HashMap<String, AarArtifactContents>()
+        val aarKeys = HashMap<File, String>()
+        fun resolveOnce(requests: List<MavenDependencyRequest>) =
+            resolutions.getOrPut(requests) { resolveMaven(cacheDirectory, requests) }
         val modulesById = plan.orderedModules.associateBy { it.id }
 
         return plan.orderedModules.map { module ->
             val compileInputs = collect(module, modulesById, root, forRuntime = false)
             val runtimeInputs = collect(module, modulesById, root, forRuntime = true)
 
-            val compileResult = resolveMaven(cacheDirectory, compileInputs.maven)
-            val runtimeResult = resolveMaven(cacheDirectory, runtimeInputs.maven)
+            val compileResult = resolveOnce(compileInputs.maven)
+            val runtimeResult = resolveOnce(runtimeInputs.maven)
 
             val compileClasspath = mutableListOf<File>()
             val runtimeClasspath = mutableListOf<File>()
             val aarDependencies = mutableListOf<QBuildAarDependency>()
-            val extractedAars = linkedMapOf<String, AarArtifactContents>()
 
             fun aarContents(file: File): AarArtifactContents {
-                val key = sha256(file)
+                val key = aarKeys.getOrPut(file) { sha256Of(file) }
                 return extractedAars.getOrPut(key) {
                     val output = File(File(cacheDirectory, "aar"), key)
-                    if (output.exists()) output.deleteRecursively()
-                    AarArtifactExtractor.extract(file, output)
+                    // O nome da pasta é o hash do AAR: uma extração completa nunca fica desatualizada.
+                    val ready = File(output.path + ".ready")
+                    if (ready.isFile) return@getOrPut AarArtifactExtractor.describe(output)
+                    output.deleteRecursively()
+                    AarArtifactExtractor.extract(file, output).also { ready.createNewFile() }
                 }
             }
 
@@ -228,17 +235,4 @@ class QBuildDependencyResolver(
     ): MavenResolutionResult =
         if (roots.isEmpty()) MavenResolutionResult(emptyList(), emptyList())
         else resolverFactory(cacheDirectory).resolve(roots)
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(32 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-    }
 }

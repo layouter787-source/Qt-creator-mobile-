@@ -17,6 +17,10 @@ class CachingToolchainProvisioner(
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
     private val manifest: ManifestSpec? = null,
 ) {
+    companion object {
+        const val UNTRACKED_VERSION = "nao registrada"
+    }
+
     fun ensureAvailable() {
         val binaryFile = File(expectedBinaryPath)
         val missingRequiredFiles = manifest?.requiredFiles.orEmpty().any { relative ->
@@ -27,7 +31,10 @@ class CachingToolchainProvisioner(
 
         if (manifest != null) {
             when (InstallManifestStore.verify(installRootDir, manifest.toolId)) {
-                is ManifestVerification.Ok -> Unit
+                // Ferramenta íntegra mas de outra versão da app: atualiza-se.
+                is ManifestVerification.Ok -> if (manifest.version != UNTRACKED_VERSION &&
+                    InstallManifestStore.read(installRootDir, manifest.toolId)?.version != manifest.version
+                ) needsInstall = true
                 is ManifestVerification.Missing -> manifestMissing = true
                 is ManifestVerification.Invalid -> {
                     InstallManifestStore.invalidate(installRootDir, manifest.toolId)

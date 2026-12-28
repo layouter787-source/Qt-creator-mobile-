@@ -7,7 +7,6 @@ import com.amatchstudio.code.projectmodel.BuildModuleType
 import com.amatchstudio.code.projectmodel.BuildWorkspace
 import java.io.File
 import java.security.MessageDigest
-import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -202,6 +201,9 @@ internal object QBuildAndroidPackaging {
                 }
             }
             dependency.contents.jniLibraries.forEach { (abi, libraries) ->
+                // Com código C++ próprio só há bibliotecas para este aparelho: outra pasta de ABI faria o
+                // Android escolhê-la e não encontrar o código da app.
+                if (nativeCompilation.moduleOutputs.isNotEmpty() && abi != com.amatchstudio.code.buildengine.DeviceAbi.current.abi) return@forEach
                 libraries.forEach { library -> addEntry("lib/$abi/${library.name}", library) }
             }
         }
@@ -216,24 +218,24 @@ internal object QBuildAndroidPackaging {
     }
 
     private fun parseManifest(file: File): Document = try {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            isXIncludeAware = false
-            isExpandEntityReferences = false
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-        }
-        factory.newDocumentBuilder().parse(file)
+        com.amatchstudio.code.buildengine.SafeXml.parse(file.readBytes(), namespaceAware = true)
     } catch (error: Exception) {
         throw BuildEngineException("Manifesto Android inválido ou inseguro (${file.name}): ${error.message}")
     }
 
     private fun replacePlaceholders(element: Element, applicationId: String) {
-        val attributes = element.attributes
-        for (index in 0 until attributes.length) {
-            val attribute = attributes.item(index)
+        val attributes = (0 until element.attributes.length).map { element.attributes.item(it) }
+        for (attribute in attributes) {
+            if (attribute.namespaceURI == TOOLS_NS) {
+                // `node="merge"` é o que já fazemos; as notas do lint não interessam ao APK.
+                val harmless = attribute.localName !in setOf("node", "replace", "remove", "removeAll", "strict") ||
+                    (attribute.localName == "node" && attribute.nodeValue == "merge")
+                if (!harmless) {
+                    throw BuildEngineException("A diretiva tools:${attribute.localName}=\"${attribute.nodeValue}\" não é suportada no merge QBuild de manifestos.")
+                }
+                element.removeAttributeNode(attribute as org.w3c.dom.Attr)
+                continue
+            }
             val replaced = attribute.nodeValue
                 .replace("${'$'}{applicationId}", applicationId)
                 .replace("${'$'}{packageName}", applicationId)
@@ -241,13 +243,6 @@ internal object QBuildAndroidPackaging {
                 throw BuildEngineException("Placeholder de manifesto não suportado: ${attribute.nodeValue}")
             }
             attribute.nodeValue = replaced
-            if (attribute.namespaceURI == TOOLS_NS &&
-                attribute.localName in setOf("node", "replace", "remove", "removeAll", "strict")
-            ) {
-                throw BuildEngineException(
-                    "A diretiva tools:${attribute.localName} não é suportada no merge QBuild de manifestos.",
-                )
-            }
         }
         childElements(element).forEach { replacePlaceholders(it, applicationId) }
     }

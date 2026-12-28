@@ -9,7 +9,6 @@ data class QBuildJvmToolchain(
     val javaPath: String,
     val androidJarPath: String? = null,
     val kotlinHome: String? = null,
-    val composeCompilerPluginJar: String? = null,
     val kotlinRuntimeClasspath: List<File> = emptyList(),
 )
 
@@ -82,6 +81,8 @@ class QBuildJvmModuleCompiler(
             val kotlinRuntimeClasspath = toolchain.kotlinRuntimeClasspath.map { it.absolutePath }
             val compileClasspath = (externalClasspath + projectClasspath.map { it.absolutePath } + kotlinRuntimeClasspath).distinct()
 
+            val compilerPlugins = toolchain.kotlinHome?.takeIf(String::isNotBlank)
+                ?.let { KotlinLibraries.compilerPlugins(File(it), sources.kotlin) }.orEmpty()
             val cache = QBuildCompileCache(outputRoot)
             val toolchainFiles = buildList {
                 add(File(toolchain.javaPath))
@@ -94,7 +95,7 @@ class QBuildJvmModuleCompiler(
                     add(File(home, "lib/kotlin-compiler.jar"))
                     add(File(home, "lib/kotlin-preloader.jar"))
                 }
-                toolchain.composeCompilerPluginJar?.let { add(File(it)) }
+                addAll(compilerPlugins)
             }
 
             val moduleSignature = listOf(
@@ -107,7 +108,7 @@ class QBuildJvmModuleCompiler(
                 "kotlin-jvm-target-17",
                 toolchain.javaPath,
                 toolchain.kotlinHome.orEmpty(),
-                toolchain.composeCompilerPluginJar.orEmpty(),
+                compilerPlugins.joinToString(File.pathSeparator),
                 toolchain.kotlinRuntimeClasspath.joinToString(File.pathSeparator),
                 compileClasspath.joinToString(File.pathSeparator),
             )
@@ -205,8 +206,6 @@ class QBuildJvmModuleCompiler(
                     }
                     kotlinStage.mkdirs()
                     val activeKotlinDirectories = if (fullRebuild) emptyList() else kotlinClassDirectories(kotlinClassesDirectory)
-                    val usesCompose = kotlinDirty.any { it.readText().contains("androidx.compose") } ||
-                        (!fullRebuild && sources.kotlin.any { it.readText().contains("androidx.compose") })
                     val groupName = "ic-${sha256(module.id + configurationFingerprint + kotlinDirty.joinToString { it.canonicalPath + sourceFingerprints[it.canonicalPath] } + System.nanoTime()).take(24)}"
                     kotlinGroupName = groupName
                     val kotlinModuleName = "amatch_$groupName"
@@ -215,7 +214,7 @@ class QBuildJvmModuleCompiler(
                         kotlinHome = activeKotlinHome.absolutePath,
                         classpathJars = listOfNotNull(toolchain.androidJarPath) + compileClasspath +
                             listOf(javaClassesDirectory.absolutePath) + activeKotlinDirectories.map { it.absolutePath },
-                        composeCompilerPluginJar = if (usesCompose) toolchain.composeCompilerPluginJar else null,
+                        compilerPlugins = compilerPlugins.map { it.absolutePath },
                         classOutputDir = kotlinStage.absolutePath,
                         javaSourceStubs = sources.java.map { it.absolutePath },
                         moduleName = if (fullRebuild) module.id else kotlinModuleName,
