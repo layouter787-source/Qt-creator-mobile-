@@ -51,8 +51,7 @@ class JavaTaskExecutor(
         val invalidation = if (cache.hasTaskState(cacheKey)) {
             "Fingerprint alterado: fontes Java, classpath, opções ou toolchain."
         } else null
-        output.deleteRecursively()
-        output.mkdirs()
+        ClassOutputCleaner.prepare(output, workingDir, sources, dedicated = config.classOutputDir != null)
         val started = System.nanoTime()
         val result = processRunner.run(command, workingDir)
         val duration = (System.nanoTime() - started) / 1_000_000
@@ -128,8 +127,7 @@ class KotlinTaskExecutor(
         val invalidation = if (cache.hasTaskState(cacheKey)) {
             "Fingerprint alterado: fontes Kotlin, stubs Java, classpath, opções ou toolchain."
         } else null
-        output.deleteRecursively()
-        output.mkdirs()
+        ClassOutputCleaner.prepare(output, workingDir, sources, dedicated = config.classOutputDir != null)
         val started = System.nanoTime()
         val result = processRunner.run(command, workingDir)
         val duration = (System.nanoTime() - started) / 1_000_000
