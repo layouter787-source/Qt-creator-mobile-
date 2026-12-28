@@ -15,6 +15,12 @@ class FakeProcessRunner(private val result: ProcessResult) : ProcessRunner {
 
     override fun run(command: List<String>, workingDir: File): ProcessResult {
         lastCommand = command
+        // Um compilador que termina bem deixa o ficheiro de -o; os executores exigem-no.
+        val output = command.indexOf("-o").takeIf { it >= 0 }?.let { command.getOrNull(it + 1) }
+        if (result.succeeded && output != null) {
+            val file = File(output).let { if (it.isAbsolute) it else File(workingDir, output) }
+            if (file.parentFile?.canWrite() == true || file.parentFile?.mkdirs() == true) file.writeText("output")
+        }
         return result
     }
 }

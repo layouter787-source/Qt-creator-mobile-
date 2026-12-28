@@ -28,7 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.amatchstudio.code.ai.AiProvidersScreen
 import com.amatchstudio.code.ai.AiViewModel
+import com.amatchstudio.code.ndk.NdkImportScreen
+import com.amatchstudio.code.ndk.NdkImportViewModel
 import com.amatchstudio.code.toolchain.ToolchainManagerScreen
+import com.amatchstudio.code.toolchain.ToolchainSetupBanner
 import com.amatchstudio.code.toolchain.ToolchainViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
@@ -148,13 +151,18 @@ fun copyToClipboard(context: Context, label: String, text: String) {
 
 /** Raiz da IDE: Home -> Workspace, com Configuracoes (hub e subtelas) por cima. */
 @Composable
-fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
+fun IdeApp(
+    viewModel: IdeViewModel,
+    toolchainViewModel: ToolchainViewModel,
+    ndkImportViewModel: NdkImportViewModel,
+    restoreLast: Boolean = true,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val editorSettings by viewModel.settings.editor.collectAsStateWithLifecycle()
     val appearance by viewModel.settings.appearance.collectAsStateWithLifecycle()
     val keystoreViewModel: KeystoreViewModel = viewModel()
     val aiViewModel: AiViewModel = viewModel()
-    val toolchainViewModel: ToolchainViewModel = viewModel()
+    val cppState by toolchainViewModel.state(com.amatchstudio.code.projectmodel.Language.CPP).collectAsStateWithLifecycle()
     val aiState by aiViewModel.state.collectAsStateWithLifecycle()
     // Rota de configuracoes: null = fechado; "hub" = menu; demais = subtelas.
     var route by remember { mutableStateOf<String?>(null) }
@@ -188,13 +196,26 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
     val current = route
     when {
         current != null -> {
-            val back: () -> Unit = { route = if (current == "hub") null else "hub" }
+            val back: () -> Unit = { route = when (current) { "hub" -> null; "ndk" -> "toolchains"; else -> "hub" } }
             BackHandler(onBack = back)
             when (current) {
                 "appearance" -> AppearanceScreen(appearance, viewModel.settings::updateAppearance, back)
                 "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
                 "keystore" -> KeystoreScreen(keystoreViewModel, back)
-                "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back)
+                "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back, onImportNdk = { route = "ndk" })
+                "ndk" -> {
+                    val ndk by ndkImportViewModel.state.collectAsStateWithLifecycle()
+                    NdkImportScreen(
+                        state = ndk,
+                        onSearch = ndkImportViewModel::searchDownloads,
+                        onStoragePermissionResult = ndkImportViewModel::onStoragePermissionResult,
+                        onPickedUri = ndkImportViewModel::importUri,
+                        onUseCandidate = ndkImportViewModel::importCandidate,
+                        onCancel = ndkImportViewModel::cancelImport,
+                        onDismissSuccess = { ndkImportViewModel.dismissSuccess(); back() },
+                        onBack = back,
+                    )
+                }
                 "devtools" -> DeveloperToolsScreen(
                     project = state.project,
                     logcatEntries = state.logcatEntries,
@@ -243,6 +264,9 @@ fun IdeApp(viewModel: IdeViewModel, restoreLast: Boolean = true) {
             },
             onRefresh = viewModel::refreshProjects,
             onSetIcon = viewModel::setProjectIcon,
+            notice = { modifier ->
+                ToolchainSetupBanner(cppState, toolchainViewModel::startCppSetup, toolchainViewModel::toggleManualPause, modifier)
+            },
         )
     }
 }

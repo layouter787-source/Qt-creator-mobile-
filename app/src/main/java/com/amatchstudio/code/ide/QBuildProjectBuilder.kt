@@ -13,6 +13,7 @@ import com.amatchstudio.code.buildengine.D8Config
 import com.amatchstudio.code.buildengine.D8Executor
 import com.amatchstudio.code.buildengine.DebugKeystoreDefaults
 import com.amatchstudio.code.buildengine.DebugKeystoreProvisioner
+import com.amatchstudio.code.buildengine.NativeSysroot
 import com.amatchstudio.code.buildengine.NdkConfig
 import com.amatchstudio.code.buildengine.PackagingLayout
 import com.amatchstudio.code.buildengine.PackagingStepResult
@@ -116,7 +117,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val d8Jar = File(packagingRoot, PackagingLayout.D8_JAR)
             val signerJar = File(packagingRoot, PackagingLayout.APKSIGNER_JAR)
             val aapt2 = File(packagingRoot, PackagingLayout.AAPT2_BINARY)
-            require(aapt2.isFile) { "AAPT2 ausente. Reinstale as ferramentas Android em Configurações." }
+            require(aapt2.isFile) { "As ferramentas Android ainda não estão instaladas. Abra Definições > SDK e Toolchains." }
             require(androidJar.isFile) { "android.jar ausente. Reinstale a plataforma Android em Configurações." }
 
             val kotlinLibs = File(kotlinRoot, "compose-libs").listFiles()
@@ -130,7 +131,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val aaptConfig = Aapt2Config(aapt2.absolutePath, androidJar.absolutePath)
             val ndk = NdkConfig(
                 File(cppRoot, "usr/bin/clang").absolutePath,
-                File(cppRoot, "sysroot").absolutePath,
+                NativeSysroot.resolve(cppRoot).absolutePath,
                 apiLevel = appMinSdk,
             )
 
@@ -210,7 +211,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
                 androidJar, d8Jar, signerJar, aapt2,
                 File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
-                File(cppRoot, "sysroot/usr/lib/aarch64-linux-android"), spec.keystore,
+                NativeSysroot.cppRuntime(cppRoot), spec.keystore,
             )
             val previousCppDependencies = File(buildDir, "qbuild/native").walkTopDown()
                 .filter { it.isFile && it.extension == "d" }
@@ -355,7 +356,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             val appHasNative = appSources.c.isNotEmpty() || appSources.cpp.isNotEmpty()
             if (target.entryPoint == EntryPoint.NATIVE_ACTIVITY) {
                 require(appHasNative) {
-                    "O entry point NativeActivity exige fontes C/C++ no módulo android-app '\${appModule.id}'."
+                    "O entry point NativeActivity exige fontes C/C++ no módulo android-app '${appModule.id}'."
                 }
             }
             if (hasJvm) {
@@ -372,7 +373,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             if (hasNative) {
                 require(File(ndk.clangPath).isFile &&
                     File(ndk.sysrootPath, "usr/include/android/native_activity.h").isFile) {
-                    "Toolchain C/C++ ou headers do NDK não estão instalados."
+                    "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e Toolchains."
                 }
             }
 
@@ -446,7 +447,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
             step("qbuild-aapt2-link", finalLink.succeeded, finalLink.log, finalLink.status, finalLink.durationMs)
             require(finalLink.succeeded) { "AAPT2 não conseguiu gerar o APK base." }
 
-            val nativeRuntime = File(cppRoot, "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+            val nativeRuntime = NativeSysroot.cppRuntime(cppRoot)
             val moduleAssets = scanned.mapNotNull { (id, sources) ->
                 sources.assetsDirectory?.let { id to it }
             }

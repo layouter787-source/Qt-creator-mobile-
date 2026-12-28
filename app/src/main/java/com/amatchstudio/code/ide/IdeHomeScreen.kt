@@ -91,6 +91,7 @@ fun IdeHomeScreen(
     onTerminal: () -> Unit,
     onRefresh: () -> Unit,
     onSetIcon: (ProjectEntry, Uri) -> Unit,
+    notice: @Composable (Modifier) -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(null) }
@@ -169,6 +170,7 @@ fun IdeHomeScreen(
                         }
                         HomeAction(null, IdeIcons.terminal, HomePalette.MintDark, MaterialTheme.colorScheme.onPrimaryContainer, Modifier, onTerminal)
                     }
+                    notice(Modifier.padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 14.dp))
                     if (state.projects.isNotEmpty()) {
                         IdeTextField(
                             value = projectQuery,

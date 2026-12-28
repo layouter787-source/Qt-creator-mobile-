@@ -41,7 +41,7 @@ import com.amatchstudio.code.projectmodel.Language
  * imported separately.
  */
 @Composable
-fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
+fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit, onImportNdk: () -> Unit = {}) {
     val nativeState by viewModel.state(Language.CPP).collectAsState()
     val kotlinState by viewModel.state(Language.KOTLIN).collectAsState()
 
@@ -51,7 +51,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
             subtitle = "Obrigatório para compilar e empacotar aplicações",
             state = nativeState,
             details = listOf(
-                "Clang para C e C++",
+                "Clang para C e C++, com cabeçalhos do NDK e OpenGL ES",
                 "Runtime do Clang (libunwind e libatomic)",
                 "OpenJDK 25, javac e keytool",
                 "AAPT2, D8 e APK Signer",
@@ -116,7 +116,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "O NDK oficial completo é descarregado fora do app e importado separadamente quando necessário.",
+                    "Para C/C++ já vêm os cabeçalhos do NDK, incluindo OpenGL ES. Só precisas de importar o NDK oficial se quiseres outra versão.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -125,6 +125,7 @@ fun ToolchainManagerScreen(viewModel: ToolchainViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                com.amatchstudio.code.ide.DialogDismissButton(onClick = onImportNdk) { Text("Importar NDK oficial") }
             }
         }
     }

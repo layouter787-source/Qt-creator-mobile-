@@ -34,7 +34,7 @@ class Aapt2LinkExecutorTest {
                 return ProcessResult(0, "linked", "")
             }
         }
-        val executor = Aapt2LinkExecutor(config, runner, File("."))
+        val executor = Aapt2LinkExecutor(config, runner, java.nio.file.Files.createTempDirectory("aapt2").toFile())
 
         val result = executor.link("Manifest.xml", "build/app.apk")
 

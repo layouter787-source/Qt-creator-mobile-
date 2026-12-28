@@ -1,6 +1,5 @@
 import java.net.HttpURLConnection
 import java.net.URI
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -30,6 +29,10 @@ plugins {
 abstract class BundleKotlinToolchain : DefaultTask() {
     @get:Input
     abstract val kotlinVersion: Property<String>
+
+    /** Hash do release oficial; rever ao mudar a versao. */
+    @get:Input
+    abstract val compilerSha256: Property<String>
 
     /** Linhas `grupo:artefato:versao:jar|aar:central|google`. */
     @get:Input
@@ -98,6 +101,11 @@ abstract class BundleKotlinToolchain : DefaultTask() {
         val archiveName = "kotlin-compiler-$version.zip"
         val archiveCache = File(cache, archiveName)
         download("https://github.com/JetBrains/kotlin/releases/download/v$version/$archiveName", archiveCache)
+        val actualSha256 = sha256(archiveCache)
+        if (actualSha256 != compilerSha256.get()) {
+            archiveCache.delete()
+            throw GradleException("SHA-256 invalido para $archiveName: $actualSha256")
+        }
         ZipFile(archiveCache).use { zip ->
             val names = zip.entries().asSequence().map { it.name }.toSet()
             val required = listOf("kotlinc/lib/kotlin-compiler.jar", "kotlinc/lib/kotlin-preloader.jar")
@@ -143,6 +151,7 @@ abstract class BundleKotlinToolchain : DefaultTask() {
 }
 
 val bundledKotlinVersion = "2.5.0"
+val bundledKotlinCompilerSha256 = "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
 val bundledKotlinLibraries = listOf(
     "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:$bundledKotlinVersion:jar:central",
     "org.jetbrains.kotlin:kotlin-stdlib:$bundledKotlinVersion:jar:central",
@@ -171,6 +180,7 @@ androidComponents {
             "bundle" + variant.name.replaceFirstChar { it.uppercase() } + "KotlinToolchain",
         ) {
             kotlinVersion.set(bundledKotlinVersion)
+            compilerSha256.set(bundledKotlinCompilerSha256)
             libraries.set(bundledKotlinLibraries)
             cacheDir.set(rootProject.layout.projectDirectory.dir(".gradle/bundled-toolchains"))
         }
@@ -190,92 +200,6 @@ val hasReleaseSigning = listOf(
     releaseKeyAlias,
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
-
-// O compilador CLI Kotlin fica dentro do APK; plugin Compose e bibliotecas do projeto continuam
-// opcionais e são transferidos pelo instalador quando o utilizador ativa Kotlin.
-// Atualizar junto com ComposeMaterial3Artifacts.KOTLIN_VERSION e rever o hash do release oficial.
-val bundledKotlinCompilerVersion = "2.5.0"
-val bundledKotlinCompilerSha256 = "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27"
-val bundledKotlinAssets = layout.buildDirectory.dir("generated/bundled-kotlin-assets")
-val bundledKotlinCompiler = bundledKotlinAssets.map {
-    it.file("bundled-toolchains/kotlin-compiler-$bundledKotlinCompilerVersion.zip")
-}
-val bundledKotlinCompilerCache = rootProject.layout.projectDirectory.file(
-    ".gradle/bundled-toolchains/kotlin-compiler-$bundledKotlinCompilerVersion.zip",
-)
-
-fun sha256Of(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().buffered().use { input ->
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
-        }
-    }
-    return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-}
-
-val prepareBundledKotlinCompiler by tasks.registering {
-    val output = bundledKotlinCompiler.get().asFile
-    inputs.property("compilerVersion", bundledKotlinCompilerVersion)
-    inputs.property("compilerSha256", bundledKotlinCompilerSha256)
-    outputs.file(output)
-    outputs.upToDateWhen { output.isFile && sha256Of(output) == bundledKotlinCompilerSha256 }
-
-    doLast {
-        if (output.isFile && sha256Of(output) == bundledKotlinCompilerSha256) return@doLast
-        val archiveCache = bundledKotlinCompilerCache.asFile
-        archiveCache.parentFile.mkdirs()
-        if (archiveCache.isFile && sha256Of(archiveCache) == bundledKotlinCompilerSha256) {
-            output.parentFile.mkdirs()
-            Files.copy(archiveCache.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            return@doLast
-        }
-        val temporary = File(archiveCache.parentFile, archiveCache.name + ".part")
-        output.parentFile.mkdirs()
-        temporary.delete()
-        val url = "https://github.com/JetBrains/kotlin/releases/download/v$bundledKotlinCompilerVersion/kotlin-compiler-$bundledKotlinCompilerVersion.zip"
-        val connection = URI(url).toURL().openConnection().apply {
-            connectTimeout = 30_000
-            readTimeout = 120_000
-            setRequestProperty("Accept-Encoding", "identity")
-        }
-        try {
-            connection.getInputStream().use { input ->
-                temporary.outputStream().buffered().use { destination -> input.copyTo(destination, 64 * 1024) }
-            }
-            val actualSha256 = sha256Of(temporary)
-            if (actualSha256 != bundledKotlinCompilerSha256) {
-                throw GradleException(
-                    "SHA-256 inválido para o compilador Kotlin $bundledKotlinCompilerVersion: $actualSha256"
-                )
-            }
-            try {
-                Files.move(
-                    temporary.toPath(), archiveCache.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(
-                    temporary.toPath(), archiveCache.toPath(), StandardCopyOption.REPLACE_EXISTING,
-                )
-            }
-            Files.copy(archiveCache.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } catch (error: Exception) {
-            temporary.delete()
-            throw error
-        } finally {
-            (connection as? HttpURLConnection)?.disconnect()
-        }
-    }
-}
-
-tasks.withType<BundleKotlinToolchain>().configureEach {
-    dependsOn(prepareBundledKotlinCompiler)
-}
 
 android {
     // O codigo continua nos pacotes com.amatchstudio.code.*; so o applicationId e curto.
@@ -339,7 +263,6 @@ android {
     androidResources {
         noCompress += listOf("zip", "jar")
     }
-    sourceSets.getByName("main").assets.srcDir(bundledKotlinAssets)
 
     externalNativeBuild {
         cmake {
@@ -377,10 +300,6 @@ android {
     }
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(prepareBundledKotlinCompiler)
-}
-
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
@@ -404,7 +323,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

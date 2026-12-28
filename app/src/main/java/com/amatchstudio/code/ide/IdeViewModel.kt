@@ -1249,7 +1249,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 buildLogPath = buildLogFile.absolutePath,
             )
         }
-        appendBuildLog("INFO", "===== \${variant.title} build iniciado pelo agente: \${project.name} =====")
+        appendBuildLog("INFO", "===== ${variant.title} build iniciado pelo agente: ${project.name} =====")
         val signing = if (variant == BuildVariant.RELEASE) signingProvider?.invoke() else null
         val outcome = withContext(Dispatchers.IO) {
             builder.build(
@@ -1268,7 +1268,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         }
         appendBuildLog(
             if (outcome.succeeded) "SUCCESS" else "ERROR",
-            outcome.summary + " (\${outcome.durationMs} ms)",
+            outcome.summary + " (${outcome.durationMs} ms)",
         )
         _state.update {
             it.copy(
@@ -1279,9 +1279,9 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         return buildString {
             append(if (outcome.succeeded) "BUILD CONCLUÍDO: " else "BUILD FALHOU: ")
             append(outcome.summary)
-            outcome.apk?.let { append("\\nAPK gerado: ").append(it.absolutePath) }
+            outcome.apk?.let { append("\nAPK gerado: ").append(it.absolutePath) }
             if (outcome.fullLog.isNotBlank()) {
-                append("\\n\\nLOG DO BUILD:\\n")
+                append("\n\nLOG DO BUILD:\n")
                 append(outcome.fullLog.takeLast(12_000))
             }
         }

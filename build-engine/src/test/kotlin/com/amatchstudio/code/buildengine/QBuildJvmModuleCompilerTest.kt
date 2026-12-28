@@ -161,7 +161,7 @@ class QBuildJvmModuleCompilerTest {
             parentFile.mkdirs()
             writeText("class Main { val value = 1 }")
         }
-        val kotlinHome = File(root, "toolchain/kotlin").apply { mkdirs() }
+        val kotlinHome = File(root, "toolchain/kotlin").apply { File(this, "lib").mkdirs() }
         File(kotlinHome, "lib/kotlin-compiler.jar").writeText("compiler")
         File(kotlinHome, "lib/kotlin-preloader.jar").writeText("preloader")
         val androidJar = File(root, "android.jar").apply { writeText("android") }
@@ -269,7 +269,7 @@ class QBuildJvmModuleCompilerTest {
         val helper = sourceRoot.resolve("Helper.kt").apply { writeText("package demo\nclass Helper { fun value() = 1 }") }
         sourceRoot.resolve("Main.kt").writeText("package demo\nclass Main { val helper = Helper() }")
         sourceRoot.resolve("Independent.kt").writeText("package demo\nclass Independent")
-        val kotlinHome = File(root, "toolchain/kotlin").apply { mkdirs() }
+        val kotlinHome = File(root, "toolchain/kotlin").apply { File(this, "lib").mkdirs() }
         File(kotlinHome, "lib/kotlin-compiler.jar").apply { parentFile.mkdirs(); writeText("compiler") }
         File(kotlinHome, "lib/kotlin-preloader.jar").writeText("preloader")
         val workspace = BuildWorkspace(1, "kotlin-file-incremental", listOf(

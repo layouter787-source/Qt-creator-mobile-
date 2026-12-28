@@ -25,20 +25,20 @@ class JavaTaskExecutor(
         if (config.projectSources.isNotEmpty() && projectCompiled) {
             return TaskResult(task.id, true, "Incluído na compilação incremental Java do módulo.", cachedStatus ?: "RECOMPILED", cachedDurationMs)
         }
-        val sources = (config.projectSources.ifEmpty { listOf(task.sourcePath) }).map(::resolveSource)
-        val output = resolveOutputDirectory(config.classOutputDir, task.outputPath)
+        val sources = (config.projectSources.ifEmpty { listOf(task.sourcePath) }).map { resolvePath(it, workingDir) }
+        val output = resolveOutputDirectory(config.classOutputDir, task.outputPath, workingDir)
         val normalizedConfig = config.copy(
             classOutputDir = output.absolutePath,
             projectSources = sources.map(File::getAbsolutePath),
-            classpathJars = config.classpathJars.filterNot { resolvePath(it).canonicalPath == output.canonicalPath },
+            classpathJars = config.classpathJars.filterNot { resolvePath(it, workingDir).canonicalPath == output.canonicalPath },
         )
         val command = JavaCompileCommandBuilder.build(task.copy(sourcePath = sources.firstOrNull()?.absolutePath ?: task.sourcePath), normalizedConfig, sources.map(File::getAbsolutePath))
         val cache = QBuildCompileCache(output.parentFile ?: workingDir)
         val fingerprint = cache.fingerprint(
             signature = listOf("java-task-v2", config.javaPath, config.androidJarPath.orEmpty(), command.joinToString("\u0000")) +
                 sources.map { it.absolutePath } + normalizedConfig.classpathJars,
-            inputFiles = sources + listOfNotNull(config.androidJarPath?.let(::resolvePath)) +
-                normalizedConfig.classpathJars.map(::resolvePath) + javaRuntimeInputs(config.javaPath),
+            inputFiles = sources + listOfNotNull(config.androidJarPath?.let { resolvePath(it, workingDir) }) +
+                normalizedConfig.classpathJars.map { resolvePath(it, workingDir) } + javaRuntimeInputs(config.javaPath, workingDir),
         )
         val cacheKey = "java:${output.absolutePath}"
         if (cache.isTaskUpToDate(cacheKey, fingerprint, listOf(output))) {
@@ -94,13 +94,13 @@ class KotlinTaskExecutor(
         if (config.projectSources.isNotEmpty() && projectCompiled) {
             return TaskResult(task.id, true, "Incluído na compilação incremental Kotlin do módulo.", cachedStatus ?: "RECOMPILED", cachedDurationMs)
         }
-        val sources = (config.projectSources.ifEmpty { listOf(task.sourcePath) }).map(::resolveSource)
-        val output = resolveOutputDirectory(config.classOutputDir, task.outputPath)
+        val sources = (config.projectSources.ifEmpty { listOf(task.sourcePath) }).map { resolvePath(it, workingDir) }
+        val output = resolveOutputDirectory(config.classOutputDir, task.outputPath, workingDir)
         val normalizedConfig = config.copy(
             classOutputDir = output.absolutePath,
             projectSources = sources.map(File::getAbsolutePath),
-            classpathJars = config.classpathJars.filterNot { resolvePath(it).canonicalPath == output.canonicalPath },
-            javaSourceStubs = config.javaSourceStubs.map(::resolveSource).map(File::getAbsolutePath),
+            classpathJars = config.classpathJars.filterNot { resolvePath(it, workingDir).canonicalPath == output.canonicalPath },
+            javaSourceStubs = config.javaSourceStubs.map { resolvePath(it, workingDir) }.map(File::getAbsolutePath),
         )
         val command = KotlinCompileCommandBuilder.build(task.copy(sourcePath = sources.firstOrNull()?.absolutePath ?: task.sourcePath), normalizedConfig, sources.map(File::getAbsolutePath))
         val cache = QBuildCompileCache(output.parentFile ?: workingDir)
@@ -114,7 +114,7 @@ class KotlinTaskExecutor(
                 config.composeCompilerPluginJar.orEmpty(), command.joinToString("\u0000"),
             ) + sources.map { it.absolutePath } + normalizedConfig.classpathJars + normalizedConfig.javaSourceStubs,
             inputFiles = sources + normalizedConfig.javaSourceStubs.map(::File) +
-                normalizedConfig.classpathJars.map(::resolvePath) + compilerFiles + javaRuntimeInputs(config.javaPath),
+                normalizedConfig.classpathJars.map { resolvePath(it, workingDir) } + compilerFiles + javaRuntimeInputs(config.javaPath, workingDir),
         )
         val cacheKey = "kotlin:${output.absolutePath}"
         if (cache.isTaskUpToDate(cacheKey, fingerprint, listOf(output))) {
@@ -144,13 +144,14 @@ class KotlinTaskExecutor(
     }
 }
 
-private fun resolvePath(path: String): File {
+/** Relativo = relativo ao projeto. No Android a pasta do processo é `/`, nunca serve de base. */
+private fun resolvePath(path: String, workingDir: File): File {
     val file = File(path)
-    return if (file.isAbsolute) file.canonicalFile else file.absoluteFile
+    return (if (file.isAbsolute) file else File(workingDir, path)).canonicalFile
 }
 
-private fun javaRuntimeInputs(javaPath: String): List<File> {
-    val javaBinary = resolvePath(javaPath)
+private fun javaRuntimeInputs(javaPath: String, workingDir: File): List<File> {
+    val javaBinary = resolvePath(javaPath, workingDir)
     if (!javaBinary.isFile) return listOf(javaBinary)
     val javaHome = javaBinary.parentFile?.parentFile ?: return listOf(javaBinary)
     return listOf(
@@ -160,11 +161,9 @@ private fun javaRuntimeInputs(javaPath: String): List<File> {
     )
 }
 
-private fun resolveSource(path: String): File = resolvePath(path)
-
-private fun resolveOutputDirectory(path: String?, fallbackOutput: String): File {
+private fun resolveOutputDirectory(path: String?, fallbackOutput: String, workingDir: File): File {
     val value = path?.takeIf(String::isNotBlank) ?: File(fallbackOutput).parentFile?.path ?: "."
-    return resolvePath(value)
+    return resolvePath(value, workingDir)
 }
 
 /** Encaminha cada [CompileTask] para o executor da linguagem certa. */

@@ -21,6 +21,7 @@ import com.amatchstudio.code.buildengine.KotlinCompileCommandBuilder
 import com.amatchstudio.code.buildengine.KotlinTaskExecutor
 import com.amatchstudio.code.buildengine.KotlinToolchainConfig
 import com.amatchstudio.code.buildengine.MissingToolchainExecutor
+import com.amatchstudio.code.buildengine.NativeSysroot
 import com.amatchstudio.code.buildengine.NdkConfig
 import com.amatchstudio.code.buildengine.PackagingLayout
 import com.amatchstudio.code.buildengine.PackagingStepResult
@@ -177,10 +178,10 @@ class ProjectBuilder(private val app: Application) {
             check(d8Jar.isFile) { "D8 ausente. Instale as ferramentas Android de DEX em Configurações." }
         }
         val clang = File(cppRoot, "usr/bin/clang")
-        val sysroot = File(cppRoot, "sysroot")
+        val sysroot = NativeSysroot.resolve(cppRoot)
         if (usesNative) {
             check(clang.isFile && File(sysroot, "usr/include/android/native_activity.h").isFile) {
-                "Toolchain C/C++ ou headers do NDK não estão instalados."
+                "As ferramentas C/C++ ainda não estão instaladas. Abra Definições > SDK e Toolchains."
             }
         }
 
@@ -222,7 +223,7 @@ class ProjectBuilder(private val app: Application) {
             java, File(javaRoot, "lib/modules"), File(javaRoot, PackagingLayout.JVM_LIBRARY),
             androidJar, d8Jar, signerJar, aapt2,
             File(kotlinRoot, "lib"), File(kotlinRoot, "compose-libs"), File(cppRoot, "usr/bin/clang"),
-            File(sysroot, "usr/lib/arm64-v8a"), spec.keystore,
+            NativeSysroot.cppRuntime(cppRoot), spec.keystore,
         )
         val buildFingerprint = compileCache.fingerprint(
             signature = listOf(
@@ -389,7 +390,7 @@ class ProjectBuilder(private val app: Application) {
                 projectDir,
             ),
             nativeRuntimeLibraries = if (usesNative) {
-                mapOf("lib/arm64-v8a/libc++_shared.so" to File(sysroot, "usr/lib/aarch64-linux-android/libc++_shared.so").absolutePath)
+                mapOf("lib/arm64-v8a/libc++_shared.so" to NativeSysroot.cppRuntime(cppRoot).absolutePath)
             } else {
                 emptyMap()
             },

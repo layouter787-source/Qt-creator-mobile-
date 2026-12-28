@@ -20,6 +20,7 @@ import com.amatchstudio.code.buildengine.JdkInstaller
 import com.amatchstudio.code.buildengine.KotlinInstaller
 import com.amatchstudio.code.buildengine.ManifestSpec
 import com.amatchstudio.code.buildengine.MavenArtifactDownloader
+import com.amatchstudio.code.buildengine.NativeSysroot
 import com.amatchstudio.code.buildengine.NdkRuntimeLibrariesInstaller
 import com.amatchstudio.code.buildengine.PackagingLayout
 import com.amatchstudio.code.buildengine.PackagingToolsInstaller
@@ -85,7 +86,7 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
     private fun isFullyInstalled(language: Language): Boolean {
         if (!mainBinaryFile(language).isFile) return false
         return when (language) {
-            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled()
+            Language.CPP, Language.C -> isPackagingInstalled() && isJdkInstalled() && isNdkRuntimeInstalled() && isSysrootInstalled()
             Language.KOTLIN -> {
                 val root = installRootDir(Language.KOTLIN)
                 val librariesDir = File(root, "compose-libs")
@@ -119,6 +120,10 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
             File(root, PackagingLayout.JAVAC_BINARY).isFile &&
             File(root, PackagingLayout.KEYTOOL_BINARY).isFile &&
             File(root, PackagingLayout.JVM_LIBRARY).isFile
+    }
+
+    private fun isSysrootInstalled(): Boolean = installRootDir(Language.CPP).let {
+        NativeSysroot.isUsable(NativeSysroot.resolve(it)) && File(it, NativeSysroot.GRAPHICS_HEADER).isFile
     }
 
     private fun isNdkRuntimeInstalled(): Boolean {
@@ -159,6 +164,15 @@ class ToolchainViewModel(application: Application) : AndroidViewModel(applicatio
                         rootPackage = "ndk-sysroot", downloader = downloader, prefixAlias = prefixAlias,
                         progressListener = progress, stageListener = stages,
                     )
+                )
+            }
+            runStep(
+                File(installRootDir(Language.CPP), NativeSysroot.GRAPHICS_HEADER), installRootDir(Language.CPP), stateFlow, stages,
+                "gles-headers", "packages.termux.dev (pacote ${NativeSysroot.GRAPHICS_HEADERS_PACKAGE})",
+            ) {
+                TermuxToolchainInstaller(
+                    rootPackage = NativeSysroot.GRAPHICS_HEADERS_PACKAGE, downloader = downloader, prefixAlias = prefixAlias,
+                    progressListener = progress, stageListener = stages,
                 )
             }
             val jdkPrefixAlias = "/data/data/${getApplication<Application>().packageName}/files/jdk"

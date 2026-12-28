@@ -2,6 +2,7 @@ package com.amatchstudio.code
 
 import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.DialogConfirmButton
+import com.amatchstudio.code.ide.DialogDismissButton
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,9 +29,7 @@ import com.amatchstudio.code.ide.IdeApp
 import com.amatchstudio.code.ide.IdeTheme
 import com.amatchstudio.code.ide.IdeViewModel
 import com.amatchstudio.code.ide.copyToClipboard
-import com.amatchstudio.code.ndk.NdkImportScreen
 import com.amatchstudio.code.ndk.NdkImportViewModel
-import com.amatchstudio.code.toolchain.MandatoryCppSetupOverlay
 import com.amatchstudio.code.toolchain.ToolchainUiState
 import com.amatchstudio.code.toolchain.ToolchainViewModel
 import com.amatchstudio.code.projectmodel.Language
@@ -50,11 +48,10 @@ class MainActivity : ComponentActivity() {
         CrashLog.event(this, "abriu o app")
         setContent {
             val cppState by toolchainViewModel.state(Language.CPP).collectAsStateWithLifecycle()
-            val ndkState by ndkImportViewModel.state.collectAsStateWithLifecycle()
             val appearance by ideViewModel.settings.appearance.collectAsStateWithLifecycle()
             var crash by remember { mutableStateOf(crashAtLaunch) }
 
-            // O setup do C/C++ roda sozinho; o usuario so espera a barra de progresso.
+            // As ferramentas instalam-se em segundo plano; a IDE abre logo.
             LaunchedEffect(Unit) {
                 if (cppState is ToolchainUiState.NotInstalled) {
                     toolchainViewModel.startCppSetup()
@@ -63,27 +60,10 @@ class MainActivity : ComponentActivity() {
 
             IdeTheme(appearance.accent, appearance.amoled, appearance.themeId) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    if (cppState is ToolchainUiState.Installed) {
-                        if (ndkState.ready && ndkState.successMessage == null) {
-                            IdeApp(ideViewModel, restoreLast = crashAtLaunch == null)
-                        } else {
-                            NdkImportScreen(
-                                state = ndkState,
-                                onSearch = ndkImportViewModel::searchDownloads,
-                                onStoragePermissionResult = ndkImportViewModel::onStoragePermissionResult,
-                                onPickedUri = ndkImportViewModel::importUri,
-                                onUseCandidate = ndkImportViewModel::importCandidate,
-                                onCancel = ndkImportViewModel::cancelImport,
-                                onDismissSuccess = ndkImportViewModel::dismissSuccess,
-                            )
-                        }
-                    } else {
-                        MandatoryCppSetupOverlay(
-                            state = cppState,
-                            onRetryClick = { toolchainViewModel.startCppSetup() },
-                            onPauseClick = { toolchainViewModel.toggleManualPause() },
-                        )
-                    }
+                    IdeApp(
+                        ideViewModel, toolchainViewModel, ndkImportViewModel,
+                        restoreLast = crashAtLaunch == null,
+                    )
 
                     crash?.let { report ->
                         IdeAlertDialog(
@@ -133,8 +113,8 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun Row2(onCopy: () -> Unit, onSafeMode: () -> Unit, onClose: () -> Unit) {
     androidx.compose.foundation.layout.Column {
-        TextButton(onClick = onCopy) { Text("Copiar") }
-        TextButton(onClick = onSafeMode) { Text("Modo seguro (sem realce)") }
-        TextButton(onClick = onClose) { Text("Fechar") }
+        DialogDismissButton(onClick = onCopy) { Text("Copiar") }
+        DialogDismissButton(onClick = onSafeMode) { Text("Modo seguro (sem realce)") }
+        DialogDismissButton(onClick = onClose) { Text("Fechar") }
     }
 }

@@ -11,6 +11,8 @@ import kotlin.test.assertTrue
 
 class CppLinkExecutorTest {
 
+    private val workspace = java.nio.file.Files.createTempDirectory("cpp-link").toFile()
+
     private val config = NdkConfig(clangPath = "/toolchain/cpp/usr/bin/clang", sysrootPath = "/toolchain/cpp/sysroot")
 
     private val target = Target(
@@ -25,14 +27,14 @@ class CppLinkExecutorTest {
     fun `links all compiled object files from the graph into the final so`() {
         val graph = BuildPlanner.plan(target)
         val runner = FakeProcessRunner(ProcessResult(0, "linked ok", ""))
-        val executor = CppLinkExecutor(config, runner, File("."))
+        val executor = CppLinkExecutor(config, runner, workspace)
 
         val result = executor.execute(graph.linkTasks[0], graph)
 
         assertTrue(result.succeeded)
         assertEquals(2, graph.compileTasks.size)
         graph.compileTasks.forEach { compileTask ->
-            assertTrue(runner.lastCommand!!.contains(compileTask.outputPath))
+            assertTrue(runner.lastCommand!!.any { it.endsWith(compileTask.outputPath) })
         }
     }
 
@@ -41,7 +43,7 @@ class CppLinkExecutorTest {
         val orphanLinkTask = LinkTask("link:ghost", "ghost", setOf("nonexistent"), "build/ghost/output/lib.so")
         val emptyGraph = TaskGraph(compileTasks = emptyList(), linkTasks = listOf(orphanLinkTask))
         val runner = FakeProcessRunner(ProcessResult(0, "", ""))
-        val executor = CppLinkExecutor(config, runner, File("."))
+        val executor = CppLinkExecutor(config, runner, workspace)
 
         assertFailsWith<BuildEngineException> { executor.execute(orphanLinkTask, emptyGraph) }
     }

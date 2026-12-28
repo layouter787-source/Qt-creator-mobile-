@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.amatchstudio.code.buildengine.NdkArchiveCandidate
+import com.amatchstudio.code.ide.ScreenScaffold
 import java.util.Locale
 
 private const val NDK_DOWNLOADS_URL = "https://developer.android.com/ndk/downloads"
@@ -51,6 +52,7 @@ fun NdkImportScreen(
     onUseCandidate: (NdkArchiveCandidate) -> Unit,
     onCancel: () -> Unit,
     onDismissSuccess: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -64,15 +66,7 @@ fun NdkImportScreen(
     LaunchedEffect(Unit) { onSearch() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onSearch() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("Falta o NDK do Android", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-
+    ScreenScaffold("Importar NDK oficial", onBack) {
         when {
             state.importing -> {
                 Text("Importando ${state.sourceName ?: "o NDK"}...", style = MaterialTheme.typography.titleMedium)
@@ -93,8 +87,7 @@ fun NdkImportScreen(
 
             else -> {
                 Text(
-                    "O NDK pesa cerca de 700 MB, por isso o download e feito por voce, uma unica vez. " +
-                        "Qualquer versao serve - de preferencia a mais recente.",
+                    "Opcional: a IDE já compila C/C++ sem isto. Importa o NDK (cerca de 700 MB) só se quiseres usar outra versão dele.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
