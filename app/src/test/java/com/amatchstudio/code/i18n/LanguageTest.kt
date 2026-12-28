@@ -82,4 +82,15 @@ class LanguageTest {
         assertEquals("Rechercher un projet", TranslationBook.reviewed(table, "fr")["Search project"])
         assertTrue(TranslationBook.reviewed(table, "sw").isEmpty())
     }
+
+    @Test
+    fun thePersonDecidesTheDirection() {
+        assertTrue(InterfaceDirection.BY_LANGUAGE.isRightToLeft("ar"))
+        assertEquals(false, InterfaceDirection.BY_LANGUAGE.isRightToLeft("pt"))
+        assertTrue(InterfaceDirection.RIGHT_TO_LEFT.isRightToLeft("pt"))
+        assertEquals(false, InterfaceDirection.LEFT_TO_RIGHT.isRightToLeft("ar"))
+        // O texto lê-se como a sua língua manda, seja qual for a direção da interface.
+        assertTrue(readsRightToLeft("Kotlin · قبل ساعتين"))
+        assertEquals(false, readsRightToLeft("O depurador não está instalado."))
+    }
 }

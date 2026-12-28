@@ -233,7 +233,8 @@ internal fun DebuggerPanel(project: File?, modifier: Modifier = Modifier) {
                 fun quoted(path: String) = "'" + path.replace("'", "'\\''") + "'"
                 val created = withContext(Dispatchers.IO) { TerminalShellSession.create(context, root) }
                 session = created
-                created.sendControlBytes("${quoted(lldb.absolutePath)} --file ${quoted(file.absolutePath)}\n".toByteArray())
+                // Pára em main, para que "Passo" e "Variáveis" sirvam logo depois de "Correr".
+                created.sendControlBytes("${quoted(lldb.absolutePath)} --file ${quoted(file.absolutePath)} --one-line 'breakpoint set --name main'\n".toByteArray())
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -16,6 +16,19 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
+/** Para que lado se lê a interface. O código e o terminal são sempre da esquerda para a direita. */
+enum class InterfaceDirection(val title: String) {
+    BY_LANGUAGE("Pela língua"),
+    LEFT_TO_RIGHT("Esquerda para a direita"),
+    RIGHT_TO_LEFT("Direita para a esquerda");
+
+    fun isRightToLeft(language: String): Boolean = when (this) {
+        BY_LANGUAGE -> Languages.isRightToLeft(language)
+        LEFT_TO_RIGHT -> false
+        RIGHT_TO_LEFT -> true
+    }
+}
+
 /** Em que ponto está a tradução automática. */
 sealed interface TranslationStatus {
     data object Ready : TranslationStatus
@@ -42,6 +55,10 @@ object AppLanguage {
     /** null: automático. */
     var choice by mutableStateOf<String?>(null)
         private set
+    /** A direção escolhida pela pessoa; [InterfaceDirection.BY_LANGUAGE] até ela escolher. */
+    var direction by mutableStateOf(InterfaceDirection.BY_LANGUAGE)
+        private set
+    val isRightToLeft: Boolean get() = direction.isRightToLeft(current)
     var current by mutableStateOf(Languages.ORIGINAL)
         private set
     /** O idioma do telemóvel que a app sabe mostrar; null se não há nenhum. */
@@ -56,7 +73,13 @@ object AppLanguage {
     fun start(application: Context) {
         context = application.applicationContext
         choice = prefs.getString("choice", null)?.takeIf { it in Languages.all }
+        direction = InterfaceDirection.entries.firstOrNull { it.name == prefs.getString("direction", null) } ?: InterfaceDirection.BY_LANGUAGE
         phoneChanged()
+    }
+
+    fun chooseDirection(value: InterfaceDirection) {
+        direction = value
+        prefs.edit().putString("direction", value.name).apply()
     }
 
     /** Volta a ver o idioma do telemóvel, que pode ter mudado com a app aberta. */

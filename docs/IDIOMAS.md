@@ -18,7 +18,7 @@ Se nenhum idioma do telemóvel estiver na lista, a app usa inglês.
 - `RawText` é para o que não é da app: nomes de projetos e ficheiros, commits, código. Nunca se traduz.
 - `{}` no catálogo marca uma parte variável. Uma tradução que perca ou troque uma dessas partes é rejeitada e fica o inglês.
 - Num idioma traduzido, o modelo (cerca de 35 MB) é descarregado uma vez. Em modo automático espera por Wi-Fi; quem escolhe o idioma à mão descarrega logo. As traduções ficam em `files/i18n/`.
-- Árabe, hebraico, persa e urdu usam a interface da direita para a esquerda.
+- A pessoa escolhe a direção da interface em qualquer idioma. Até escolher, árabe, hebraico, persa e urdu usam a direita para a esquerda e os outros a esquerda para a direita. O código e o terminal ficam sempre da esquerda para a direita.
 - O agente de IA responde no idioma da última mensagem da pessoa. O ditado usa o idioma da interface.
 
 ## Acrescentar um texto

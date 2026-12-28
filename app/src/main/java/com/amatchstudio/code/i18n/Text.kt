@@ -4,6 +4,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -22,9 +23,28 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.Text as MaterialText
 
-/** Código, comandos e registos leem-se sempre da esquerda para a direita, também numa interface em árabe. */
-private fun TextStyle.readingDirection(fontFamily: FontFamily?): TextStyle =
-    if (fontFamily == FontFamily.Monospace) copy(textDirection = TextDirection.Ltr) else this
+/** Se [text] tem letras árabes ou hebraicas e por isso se lê da direita para a esquerda. */
+internal fun readsRightToLeft(text: CharSequence): Boolean = text.any {
+    val direction = Character.getDirectionality(it)
+    direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+}
+
+/**
+ * A direção da interface pode ser diferente da do texto (português da direita para a esquerda, uma resposta em árabe numa
+ * interface em inglês). As frases leem-se como a sua língua manda e só o alinhamento segue a interface. O código fica como é.
+ */
+@Composable
+private fun TextStyle.readingDirection(text: CharSequence, fontFamily: FontFamily?): TextStyle {
+    if (fontFamily == FontFamily.Monospace) return copy(textDirection = TextDirection.Ltr)
+    val interfaceIsRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val textIsRtl = remember(text) { readsRightToLeft(text) }
+    if (interfaceIsRtl == textIsRtl) return this
+    val free = textAlign == TextAlign.Unspecified || textAlign == TextAlign.Start
+    return copy(
+        textDirection = if (textIsRtl) TextDirection.Rtl else TextDirection.Ltr,
+        textAlign = if (!free) textAlign else if (interfaceIsRtl) TextAlign.Right else TextAlign.Left,
+    )
+}
 
 /** Um texto da app, no idioma da interface. Para nomes, código e registos usa [RawText]. */
 @Composable
@@ -72,7 +92,7 @@ fun RawText(
 ) = MaterialText(
     text = text, modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = fontFamily,
     letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign, lineHeight = lineHeight, overflow = overflow,
-    softWrap = softWrap, maxLines = maxLines, minLines = minLines, style = style.readingDirection(fontFamily),
+    softWrap = softWrap, maxLines = maxLines, minLines = minLines, style = style.readingDirection(text, fontFamily),
 )
 
 @Composable
@@ -92,7 +112,7 @@ fun Text(
     style: TextStyle = LocalTextStyle.current,
 ) = MaterialText(
     text = text, modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = fontFamily, textAlign = textAlign, lineHeight = lineHeight,
-    overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style.readingDirection(fontFamily),
+    overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style.readingDirection(text, fontFamily),
 )
 
 @Composable

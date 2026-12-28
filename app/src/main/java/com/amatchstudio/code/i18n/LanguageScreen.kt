@@ -44,6 +44,14 @@ fun LanguageScreen(onBack: () -> Unit) {
                 AppLanguage.choice == null,
             ) { AppLanguage.choose(null) }
         }
+        SectionTitle("Direção da interface")
+        Column(Modifier.fillMaxWidth().panel()) {
+            InterfaceDirection.entries.forEachIndexed { index, direction ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Choice(tr(direction.title), "", AppLanguage.direction == direction) { AppLanguage.chooseDirection(direction) }
+            }
+        }
+        Text("O código e o terminal ficam sempre da esquerda para a direita.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SectionTitle("Idiomas")
         IdeTextField(value = query, onValueChange = { query = it }, placeholder = { Text("Procurar idioma") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val interfaceLocale = Locale.forLanguageTag(AppLanguage.current)

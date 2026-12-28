@@ -25,7 +25,9 @@ open class ToolPackage(private val name: String, private val alias: String, priv
     val progress: StateFlow<Float?> = _progress.asStateFlow()
 
     fun executable(context: Context): File = File(context.applicationContext.filesDir, "$directory/usr/bin/$program")
-    fun isInstalled(context: Context): Boolean = executable(context).let { it.isFile && it.canExecute() }
+    /** A ligação [alias] é o último passo da instalação: sem ela, uma instalação ficou a meio e tem de continuar. */
+    fun isInstalled(context: Context): Boolean =
+        executable(context).canExecute() && File(context.applicationContext.filesDir, "$alias/bin/$program").isFile
 
     suspend fun ensure(context: Context) = lock.withLock {
         if (isInstalled(context)) return@withLock

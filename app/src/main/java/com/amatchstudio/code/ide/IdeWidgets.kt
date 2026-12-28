@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 enum class CursorEdge { TOP, BOTTOM, START }
@@ -54,7 +55,7 @@ fun Modifier.selectionCursor(selected: Boolean, edge: CursorEdge = CursorEdge.BO
         val topLeft = when (edge) {
             CursorEdge.TOP -> Offset((size.width - long) / 2, 0f)
             CursorEdge.BOTTOM -> Offset((size.width - long) / 2, size.height - thick)
-            CursorEdge.START -> Offset(0f, (size.height - long) / 2)
+            CursorEdge.START -> Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - thick else 0f, (size.height - long) / 2)
         }
         drawRoundRect(color, topLeft, if (edge == CursorEdge.START) Size(thick, long) else Size(long, thick), CornerRadius(thick / 2))
     }

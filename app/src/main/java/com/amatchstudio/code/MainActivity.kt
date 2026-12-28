@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val direction = if (com.amatchstudio.code.i18n.Languages.isRightToLeft(com.amatchstudio.code.i18n.AppLanguage.current)) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val direction = if (com.amatchstudio.code.i18n.AppLanguage.isRightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
             IdeTheme(appearance.accent, appearance.amoled, appearance.themeId) {
                 Surface(modifier = Modifier.fillMaxSize()) {
