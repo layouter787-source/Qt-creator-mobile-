@@ -44,12 +44,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -342,7 +340,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     modifier = Modifier.height(IdeUiMetrics.Layout.editorTab)
                                         .background(
                                             if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                            RoundedCornerShape(10.dp),
+                                            RoundedCornerShape(IdeUiMetrics.Radius.control),
                                         )
                                         .clickable { viewModel.selectTab(index) }
                                         .padding(horizontal = 14.dp),
@@ -360,7 +358,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     )
                                     if (dirty) {
                                         Box(
-                                            Modifier.padding(start = 10.dp).size(6.dp)
+                                            Modifier.padding(start = 8.dp).size(7.dp)
                                                 .background(MaterialTheme.colorScheme.primary, CircleShape),
                                         )
                                     }
@@ -412,14 +410,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                     state.activeFile?.let { file ->
-                        Text(
-                            NativeWorkspaceFiles.relativePath(project, file).replace("/", "  ›  "),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp).padding(horizontal = 12.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Breadcrumb(NativeWorkspaceFiles.relativePath(project, file).split('/'))
                     }
                 }
 
@@ -570,7 +561,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
             // Terminal is a real project command panel. It shares the responsive dock height
             // with Build but owns an independent process session and output history.
             if (panel == Panel.TERMINAL) {
-                val terminalShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                val terminalShape = RoundedCornerShape(topStart = IdeUiMetrics.Radius.sheet, topEnd = IdeUiMetrics.Radius.sheet)
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -622,7 +613,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
             // Build is a bottom sheet over the editor, not another row that squeezes the code viewport.
             if (panel == Panel.BUILD) {
-                val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                val sheetShape = RoundedCornerShape(topStart = IdeUiMetrics.Radius.sheet, topEnd = IdeUiMetrics.Radius.sheet)
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -673,20 +664,20 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     dialog?.let { current ->
         when (current) {
             is TreeDialog.NewFile -> NameDialog(
-                title = "Novo arquivo",
+                title = "Novo ficheiro",
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                location = "Em ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
                 fieldLabel = "Nome ou caminho relativo",
                 helper = "Também podes escrever subpastas, por exemplo: src/native/engine.cpp",
                 onConfirm = { name -> viewModel.createFile(current.parent, name) },
-                onDismiss = { dialog = null; panel = Panel.NONE },
+                onDismiss = { dialog = null },
             )
             is TreeDialog.NewFolder -> NameDialog(
                 title = "Nova pasta",
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
+                location = "Em ${NativeWorkspaceFiles.relativePath(project, current.parent).ifBlank { "." }}",
                 fieldLabel = "Nome ou caminho relativo",
                 helper = "Também podes criar vários níveis, por exemplo: src/native/include",
                 onConfirm = { name -> viewModel.createFolder(current.parent, name) },
@@ -696,7 +687,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 title = current.title,
                 initial = "",
                 confirmLabel = "Criar",
-                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.parent)}",
+                location = "Em ${NativeWorkspaceFiles.relativePath(project, current.parent)}",
                 fieldLabel = if (current.relativeDirectory.isBlank()) "Nome" else "Nome do recurso",
                 helper = "A extensão ${current.extension} será adicionada automaticamente. " +
                     if (current.relativeDirectory.isBlank()) "" else "Será criado dentro de res/${current.relativeDirectory.removeSuffix("/")}/.",
@@ -716,7 +707,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 title = "Renomear",
                 initial = current.file.name,
                 confirmLabel = "Renomear",
-                location = "Local: ${NativeWorkspaceFiles.relativePath(project, current.file.parentFile ?: project).ifBlank { "." }}",
+                location = "Em ${NativeWorkspaceFiles.relativePath(project, current.file.parentFile ?: project).ifBlank { "." }}",
                 selectFileStem = !current.file.isDirectory,
                 onConfirm = { name -> viewModel.rename(current.file, name) },
                 onDismiss = { dialog = null },
@@ -745,23 +736,16 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 },
                 onDismiss = { dialog = null },
             )
-            is TreeDialog.Delete -> WorkspaceDialogCard(
-                title = "Excluir ${current.file.name}?",
-                onDismiss = { dialog = null },
-            ) {
+            is TreeDialog.Delete -> IdeFormDialog("Eliminar ${current.file.name}?", { dialog = null }) {
                 Text(
-                    if (current.file.isDirectory) "A pasta e tudo dentro dela serão apagados."
-                    else "O arquivo será apagado.",
+                    if (current.file.isDirectory) "A pasta e tudo o que tem dentro serão apagados." else "O ficheiro será apagado.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
-                DialogActionRow(
-                    onDismiss = { dialog = null },
-                    confirmLabel = "Excluir",
-                    destructive = true,
-                    onConfirm = { viewModel.delete(current.file); dialog = null },
-                )
+                DialogButtons(Modifier.padding(top = 12.dp)) {
+                    DialogDismissButton({ dialog = null }) { Text("Cancelar") }
+                    DialogConfirmButton({ viewModel.delete(current.file); dialog = null }, destructive = true) { Text("Eliminar") }
+                }
             }
         }
     }
@@ -783,13 +767,58 @@ private fun IdeViewModel.activeFileUndo(handle: EditorHandle) = handle.undo()
 
 
 @Composable
+private fun Breadcrumb(segments: List<String>) {
+    val scroll = rememberScrollState()
+    // The file name is the last part, so that is the end to show when the path is long.
+    LaunchedEffect(segments, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Row(
+        Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.breadcrumb).horizontalScroll(scroll).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        segments.forEachIndexed { index, segment ->
+            val last = index == segments.lastIndex
+            if (index > 0) Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.outline)
+            Text(
+                segment, maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                color = if (last) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        }
+    }
+}
+
+@Composable
 private fun EmptyEditor(onOpenFiles: () -> Unit, onSearch: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Nenhum arquivo aberto", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenFiles) { Text("Abrir arquivos") }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onSearch) { Text("Ir para arquivo") }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                Icon(IdeIcons.fileText, contentDescription = null, modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Nenhum ficheiro aberto", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text("Escolhe um ficheiro para começar a editar.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            EmptyEditorAction(IdeIcons.folder, "Abrir a árvore de ficheiros", onOpenFiles)
+            EmptyEditorAction(IdeIcons.search, "Ir para ficheiro", onSearch)
+        }
+    }
+}
+
+@Composable
+private fun EmptyEditorAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(IdeUiMetrics.Radius.medium)).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -885,7 +914,7 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(
+            IdeTextField(
                 value = query,
                 onValueChange = { query = it; refreshSearch() },
                 placeholder = { Text("Localizar", style = MaterialTheme.typography.bodySmall) },
@@ -902,13 +931,13 @@ private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(selected = caseSensitive, onClick = { caseSensitive = !caseSensitive; refreshSearch() }, label = { Text("Aa") })
-            FilterChip(selected = wholeWord, onClick = { wholeWord = !wholeWord; refreshSearch() }, label = { Text("Palavra inteira") })
-            FilterChip(selected = regex, onClick = { regex = !regex; refreshSearch() }, label = { Text(".*") })
+            IdeChip(selected = caseSensitive, onClick = { caseSensitive = !caseSensitive; refreshSearch() }, label = { Text("Aa") })
+            IdeChip(selected = wholeWord, onClick = { wholeWord = !wholeWord; refreshSearch() }, label = { Text("Palavra inteira") })
+            IdeChip(selected = regex, onClick = { regex = !regex; refreshSearch() }, label = { Text(".*") })
             Text("${handle.findMatchCount()} resultados", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(
+            IdeTextField(
                 value = replacement,
                 onValueChange = { replacement = it },
                 placeholder = { Text("Substituir", style = MaterialTheme.typography.bodySmall) },
@@ -950,99 +979,29 @@ private fun NameDialog(
         }
     }
 
-    WorkspaceDialogCard(title = title, onDismiss = onDismiss) {
-        location?.let {
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(IdeUiMetrics.Radius.small))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(IdeIcons.folder, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.small), tint = MaterialTheme.colorScheme.primary)
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Text(fieldLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
+    IdeFormDialog(title, onDismiss, subtitle = location) {
+        IdeTextField(
             value = field,
             onValueChange = { field = it; error = null },
             singleLine = true,
-            placeholder = { Text(if (selectFileStem) "Nome do arquivo" else fieldLabel) },
+            label = { Text(fieldLabel) },
+            placeholder = { Text(if (selectFileStem) "Nome do ficheiro" else fieldLabel) },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
-        helper?.let {
-            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        (error ?: helper)?.let {
+            Text(
+                it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelSmall,
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+            )
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        DialogActionRow(
-            onDismiss = onDismiss,
-            confirmLabel = confirmLabel,
-            enabled = value.isNotBlank(),
-            onConfirm = submit,
-        )
-    }
-}
-
-@Composable
-private fun WorkspaceDialogCard(
-    title: String,
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(IdeUiMetrics.Radius.sheet)
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).widthIn(max = IdeUiMetrics.Layout.dialogMaxWidth)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), shape),
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-        ) {
-            Column(
-                Modifier.padding(IdeUiMetrics.Layout.dialogPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                content()
-            }
+        DialogButtons(Modifier.padding(top = 12.dp)) {
+            DialogDismissButton(onDismiss) { Text("Cancelar") }
+            DialogConfirmButton(submit, enabled = value.isNotBlank()) { Text(confirmLabel) }
         }
     }
 }
-
-@Composable
-private fun DialogActionRow(
-    onDismiss: () -> Unit,
-    confirmLabel: String,
-    enabled: Boolean = true,
-    destructive: Boolean = false,
-    onConfirm: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onDismiss) { Text("Cancelar") }
-        Button(
-            onClick = onConfirm,
-            enabled = enabled,
-            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
-            colors = if (destructive) ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-            ) else ButtonDefaults.buttonColors(),
-        ) { Text(confirmLabel) }
-    }
-}
-
 
 @Composable
 private fun DirectoryPickerDialog(
@@ -1078,68 +1037,65 @@ private fun DirectoryPickerDialog(
     }
     val destination = NativeWorkspaceFiles.relativePath(root, safeCurrent).ifBlank { projectRoot.name }
 
-    WorkspaceDialogCard(title = if (copy) "Copiar para…" else "Mover para…", onDismiss = onDismiss) {
-        Text(
-            "Destino para ${source.name}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    // It cannot land where it already is, inside itself, or over something with the same name.
+    val blocked = remember(safeCurrent, source) {
+        val from = source.canonicalFile
+        safeCurrent.toPath().startsWith(from.toPath()) || File(safeCurrent, source.name).exists()
+    }
+    IdeFormDialog("${if (copy) "Copiar" else "Mover"} ${source.name}", onDismiss, subtitle = "Destino: $destination") {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             breadcrumbs.forEachIndexed { index, folder ->
                 val selected = folder == safeCurrent
-                Box(
-                    Modifier.clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
-                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .clickable { current = folder; error = null }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        if (index == 0) projectRoot.name else folder.name,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                if (index < breadcrumbs.lastIndex) Text("›", color = MaterialTheme.colorScheme.outline)
+                if (index > 0) Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+                Text(
+                    if (index == 0) projectRoot.name else folder.name,
+                    Modifier.clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(enabled = !selected) { current = folder; error = null }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
-        Text(destination, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-        ) {
-            items(folders, key = { it.absolutePath }) { folder ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = IdeUiMetrics.Layout.fileRowMinimum)
-                        .clip(RoundedCornerShape(IdeUiMetrics.Radius.extraSmall))
-                        .clickable { current = folder; error = null }
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ProjectTreeIcon(file = folder, isDirectory = true, expanded = false)
-                    Spacer(Modifier.width(10.dp))
-                    Text(folder.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.inline), tint = MaterialTheme.colorScheme.outline)
-                }
-            }
-        }
+        Spacer(Modifier.height(12.dp))
         if (folders.isEmpty()) {
-            Text("Esta pasta não contém subpastas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Esta pasta não tem subpastas.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(folders, key = { it.absolutePath }) { folder ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { current = folder; error = null }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ProjectTreeIcon(file = folder, isDirectory = true, expanded = false)
+                        Text(folder.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.small), tint = MaterialTheme.colorScheme.outline)
+                    }
+                }
+            }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        DialogActionRow(
-            onDismiss = onDismiss,
-            confirmLabel = if (copy) "Copiar aqui" else "Mover para aqui",
-            onConfirm = {
-                val message = onConfirm(safeCurrent)
-                if (message == null) onDismiss() else error = message
-            },
-        )
+        error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+        DialogButtons(Modifier.padding(top = 12.dp)) {
+            DialogDismissButton(onDismiss) { Text("Cancelar") }
+            DialogConfirmButton(
+                onClick = {
+                    val message = onConfirm(safeCurrent)
+                    if (message == null) onDismiss() else error = message
+                },
+                enabled = !blocked,
+            ) { Text(if (copy) "Copiar para aqui" else "Mover para aqui") }
+        }
     }
 }
 
@@ -1159,7 +1115,7 @@ private fun WorkspaceToolbarButton(
             .size(boxSize)
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(IdeUiMetrics.Radius.control),
             )
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1210,10 +1166,10 @@ private fun WorkspaceSidebarTab(
 ) {
     Box(
         Modifier
-            .size(width = 42.dp, height = 32.dp)
+            .size(IdeUiMetrics.Layout.fileRowMinimum)
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(IdeUiMetrics.Radius.control),
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1437,21 +1393,21 @@ private fun FileTreePanel(
     Column(modifier = Modifier.fillMaxSize()) {
         // Scope chooser and tree actions share one compact tool-window row.
         Row(
-            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.treeToolbar).padding(start = 10.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.toolWindowHeader).padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Box {
                 Row(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f), CircleShape)
                         .clickable { viewMenu = true }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
-                        if (state.treeMode == NativeWorkspaceFiles.TreeMode.PROJECT) "Project" else "All files",
+                        if (state.treeMode == NativeWorkspaceFiles.TreeMode.PROJECT) "Projeto" else "Todos os ficheiros",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -1463,10 +1419,10 @@ private fun FileTreePanel(
                     )
                 }
                 DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                    DropdownMenuItem(text = { Text("Project") }, onClick = {
+                    DropdownMenuItem(text = { Text("Projeto") }, onClick = {
                         viewMenu = false; onModeChange(NativeWorkspaceFiles.TreeMode.PROJECT)
                     })
-                    DropdownMenuItem(text = { Text("All files") }, onClick = {
+                    DropdownMenuItem(text = { Text("Todos os ficheiros") }, onClick = {
                         viewMenu = false; onModeChange(NativeWorkspaceFiles.TreeMode.ALL_FILES)
                     })
                 }
@@ -1616,7 +1572,7 @@ private fun FileTreePanel(
                             .height(IdeUiMetrics.Layout.fileRowMinimum)
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                             .drawBehind {
-                                // CodeAssist tree guides: one 1 dp guide per ancestor, aligned with the
+                                // One 1 dp guide per ancestor, aligned with the
                                 // 18 dp disclosure slot instead of relying on blank indentation alone.
                                 for (level in 0 until entry.depth) {
                                     val x = (13 + level * IdeUiMetrics.Layout.treeIndent.value).dp.toPx()
@@ -1628,7 +1584,7 @@ private fun FileTreePanel(
                                     )
                                 }
                             }
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
                             .background(
                                 when {
                                     active -> MaterialTheme.colorScheme.secondaryContainer
@@ -1693,7 +1649,7 @@ private fun FileTreePanel(
                         Box(Modifier.size(1.dp)) {
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (entry.isDirectory) {
-                                    DropdownMenuItem(text = { Text("Novo arquivo") }, leadingIcon = { Icon(IdeIcons.filePlus, null, Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = {
+                                    DropdownMenuItem(text = { Text("Novo ficheiro") }, leadingIcon = { Icon(IdeIcons.filePlus, null, Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = {
                                         menu = false; onDialog(TreeDialog.NewFile(entry.file))
                                     })
                                     DropdownMenuItem(text = { Text("Nova pasta") }, leadingIcon = { Icon(IdeIcons.folderPlus, null, Modifier.size(IdeUiMetrics.Icon.toolbar)) }, onClick = {
@@ -1889,7 +1845,7 @@ private fun projectDirectoryTint(name: String, fallback: Color): Color = when (n
     else -> fallback
 }
 
-/** File and folder marks follow CodeAssist's compact, language-coloured tree vocabulary. */
+/** The mark of a file or folder in the tree. */
 @Composable
 private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean) {
     if (isDirectory) {
@@ -1913,55 +1869,7 @@ private fun ProjectTreeIcon(file: File, isDirectory: Boolean, expanded: Boolean)
             }
         }
     } else {
-        val name = file.name.lowercase()
-        val tint = when {
-            name == "androidmanifest.xml" -> IdeColors.Android
-            name.endsWith(".java") -> IdeColors.Java
-            name.endsWith(".kt") || name.endsWith(".kts") -> IdeColors.Kotlin
-            name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") ||
-                name.endsWith(".hpp") || name.endsWith(".hxx") || name.endsWith(".hh") -> IdeColors.Cpp
-            name.endsWith(".c") || name.endsWith(".h") -> IdeColors.C
-            name.endsWith(".xml") || name.endsWith(".aidl") -> IdeColors.Xml
-            name.endsWith(".json") -> IdeColors.Json
-            name.endsWith(".gradle") -> IdeColors.Gradle
-            name == ".gitignore" || name == ".gitattributes" || name == ".gitmodules" -> IdeColors.Git
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        val badge = when {
-            name.endsWith(".java") -> "J"
-            name.endsWith(".kt") || name.endsWith(".kts") -> "K"
-            name.endsWith(".cpp") || name.endsWith(".cxx") || name.endsWith(".cc") -> "C+"
-            name.endsWith(".hpp") || name.endsWith(".hxx") || name.endsWith(".hh") -> "H+"
-            name.endsWith(".c") || name.endsWith(".h") -> "C"
-            name.endsWith(".xml") || name.endsWith(".aidl") -> "X"
-            name.endsWith(".json") -> "{}"
-            name.endsWith(".gradle") -> "G"
-            else -> null
-        }
-        if (badge == null) {
-            Icon(
-                imageVector = IdeIcons.file,
-                contentDescription = null,
-                modifier = Modifier.size(IdeUiMetrics.Icon.toolbar),
-                tint = tint,
-            )
-        } else {
-            Box(
-                Modifier.size(IdeUiMetrics.Icon.toolbar)
-                    .background(tint.copy(alpha = 0.16f), RoundedCornerShape(5.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    badge,
-                    color = tint,
-                    fontSize = if (badge.length > 1) 8.sp else 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
+        FileTypeIcon(file.name)
     }
 }
 
@@ -1972,12 +1880,12 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
     var fileQuery by remember { mutableStateOf("") }
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text("Ir para arquivo") })
+            IdeChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text("Ir para arquivo") })
             Spacer(Modifier.width(8.dp))
-            FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
+            IdeChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Buscar no projeto") })
         }
         if (mode == 0) {
-            OutlinedTextField(
+            IdeTextField(
                 value = fileQuery,
                 onValueChange = { fileQuery = it },
                 placeholder = { Text("Nome do arquivo", style = MaterialTheme.typography.bodySmall) },
@@ -1995,7 +1903,7 @@ private fun SearchPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () 
                 }
             }
         } else {
-            OutlinedTextField(
+            IdeTextField(
                 value = state.findQuery,
                 onValueChange = viewModel::findInFiles,
                 placeholder = { Text("Texto (mínimo 2 letras)", style = MaterialTheme.typography.bodySmall) },
@@ -2327,7 +2235,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             }
 
             1 -> {
-                OutlinedTextField(
+                IdeTextField(
                     value = logQuery,
                     onValueChange = { logQuery = it },
                     modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.toolWindowHeader),
@@ -2527,7 +2435,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
                         iconSize = 16.dp,
                     )
                 }
-                OutlinedTextField(
+                IdeTextField(
                     value = logcatQuery,
                     onValueChange = { logcatQuery = it },
                     modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.toolWindowHeader),

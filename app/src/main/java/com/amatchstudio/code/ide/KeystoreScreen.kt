@@ -12,12 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,16 +81,16 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
         ImportKeystoreDialog(viewModel, uri, onDismiss = { importUri = null })
     }
     toDelete?.let { entry ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Excluir \"${entry.name}\"?") },
             text = { Text("O arquivo do keystore será apagado do aparelho. Sem uma cópia, não dá para recuperá-lo.") },
-            confirmButton = { TextButton(onClick = { viewModel.delete(entry.id); toDelete = null }) { Text("Excluir") } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancelar") } },
+            confirmButton = { DialogConfirmButton(destructive = true, onClick = { viewModel.delete(entry.id); toDelete = null }) { Text("Excluir") } },
+            dismissButton = { DialogDismissButton(onClick = { toDelete = null }) { Text("Cancelar") } },
         )
     }
     state.details?.let { text ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = viewModel::dismissDetails,
             title = { Text("Detalhes da chave") },
             text = {
@@ -100,7 +98,7 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
                     Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.verticalScroll(rememberScrollState()))
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::dismissDetails) { Text("Fechar") } },
+            confirmButton = { DialogConfirmButton(onClick = viewModel::dismissDetails) { Text("Fechar") } },
         )
     }
 }
@@ -116,24 +114,24 @@ private fun CreateKeystoreDialog(viewModel: KeystoreViewModel, onDismiss: () -> 
     var years by remember { mutableStateOf("25") }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         title = { Text("Criar keystore") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(alias, { alias = it }, label = { Text("Alias da chave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Senha (mín. 6)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(commonName, { commonName = it }, label = { Text("Nome do titular (CN)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(org, { org = it }, label = { Text("Organização (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(country, { country = it }, label = { Text("País, 2 letras (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(years, { years = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("Validade (anos)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(alias, { alias = it }, label = { Text("Alias da chave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(password, { password = it }, label = { Text("Senha (mín. 6)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                IdeTextField(commonName, { commonName = it }, label = { Text("Nome do titular (CN)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(org, { org = it }, label = { Text("Organização (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(country, { country = it }, label = { Text("País, 2 letras (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(years, { years = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("Validade (anos)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (working) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            TextButton(enabled = !working, onClick = {
+            DialogConfirmButton(enabled = !working, onClick = {
                 working = true
                 error = null
                 viewModel.create(name, alias.trim(), password, commonName, org, country, years.toIntOrNull() ?: 25) { result ->
@@ -142,7 +140,7 @@ private fun CreateKeystoreDialog(viewModel: KeystoreViewModel, onDismiss: () -> 
                 }
             }) { Text("Criar") }
         },
-        dismissButton = { TextButton(enabled = !working, onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(enabled = !working, onClick = onDismiss) { Text("Cancelar") } },
     )
 }
 
@@ -154,22 +152,22 @@ private fun ImportKeystoreDialog(viewModel: KeystoreViewModel, uri: Uri, onDismi
     var keyPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         title = { Text("Importar keystore") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(alias, { alias = it }, label = { Text("Alias (opcional: primeira chave)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Senha do keystore") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(keyPassword, { keyPassword = it }, label = { Text("Senha da chave (opcional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                IdeTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(alias, { alias = it }, label = { Text("Alias (opcional: primeira chave)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(password, { password = it }, label = { Text("Senha do keystore") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                IdeTextField(keyPassword, { keyPassword = it }, label = { Text("Senha da chave (opcional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 Text("Deixe a senha da chave vazia quando for igual à senha do keystore. A importação converte o ficheiro para PKCS12 compatível com o assinador do Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (working) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            TextButton(enabled = !working, onClick = {
+            DialogConfirmButton(enabled = !working, onClick = {
                 working = true
                 error = null
                 viewModel.import(uri, name, alias.trim(), password, keyPassword.ifBlank { password }) { result ->
@@ -178,6 +176,6 @@ private fun ImportKeystoreDialog(viewModel: KeystoreViewModel, uri: Uri, onDismi
                 }
             }) { Text("Importar") }
         },
-        dismissButton = { TextButton(enabled = !working, onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(enabled = !working, onClick = onDismiss) { Text("Cancelar") } },
     )
 }

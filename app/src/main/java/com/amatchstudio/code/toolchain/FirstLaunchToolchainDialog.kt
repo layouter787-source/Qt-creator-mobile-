@@ -1,9 +1,11 @@
 package com.amatchstudio.code.toolchain
 
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
+import com.amatchstudio.code.ide.DialogDismissButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +29,7 @@ fun FirstLaunchToolchainDialog(
 ) {
     when (state) {
         is ToolchainUiState.NotInstalled -> {
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text("Baixar suporte a $languageLabel?") },
                 text = {
@@ -38,15 +40,15 @@ fun FirstLaunchToolchainDialog(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = onDownloadClick) { Text("Baixar agora") }
+                    DialogConfirmButton(onClick = onDownloadClick) { Text("Baixar agora") }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismiss) { Text("Agora nao") }
+                    DialogDismissButton(onClick = onDismiss) { Text("Agora nao") }
                 },
             )
         }
         is ToolchainUiState.Downloading, is ToolchainUiState.Paused -> {
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = {},
                 title = { Text("Baixando suporte a $languageLabel...") },
                 text = {
@@ -60,12 +62,12 @@ fun FirstLaunchToolchainDialog(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = onPauseClick) { Text(if (state is ToolchainUiState.Paused) "Continuar" else "Pausar") }
+                    DialogConfirmButton(onClick = onPauseClick) { Text(if (state is ToolchainUiState.Paused) "Continuar" else "Pausar") }
                 },
             )
         }
         is ToolchainUiState.Extracting, is ToolchainUiState.Integrating -> {
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = {},
                 title = { Text("A validar e instalar suporte a $languageLabel...") },
                 text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) },
@@ -73,15 +75,15 @@ fun FirstLaunchToolchainDialog(
             )
         }
         is ToolchainUiState.Failed -> {
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text("Nao foi possivel baixar") },
                 text = { Text(state.message) },
                 confirmButton = {
-                    TextButton(onClick = onDownloadClick) { Text("Tentar novamente") }
+                    DialogConfirmButton(onClick = onDownloadClick) { Text("Tentar novamente") }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismiss) { Text("Fechar") }
+                    DialogDismissButton(onClick = onDismiss) { Text("Fechar") }
                 },
             )
         }

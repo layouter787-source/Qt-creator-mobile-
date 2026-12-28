@@ -1,5 +1,7 @@
 package com.amatchstudio.code
 
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     crash?.let { report ->
-                        AlertDialog(
+                        IdeAlertDialog(
                             onDismissRequest = {},
                             title = { Text("O app fechou na última vez") },
                             text = {
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             confirmButton = {
-                                TextButton(onClick = {
+                                DialogConfirmButton(onClick = {
                                     val send = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, report)

@@ -1,9 +1,10 @@
 package com.amatchstudio.code.toolchain
 
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +46,7 @@ fun MandatoryCppSetupOverlay(
                 is ToolchainUiState.Paused -> state.fraction
                 else -> null
             }
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = {},
                 title = { Text("Preparando o AMATCH STUDIO CODE") },
                 text = {
@@ -79,14 +80,14 @@ fun MandatoryCppSetupOverlay(
                 },
                 confirmButton = {
                     when (state) {
-                        is ToolchainUiState.Downloading -> TextButton(onClick = onPauseClick) {
+                        is ToolchainUiState.Downloading -> DialogConfirmButton(onClick = onPauseClick) {
                             Text("Pausar")
                         }
                         is ToolchainUiState.Paused -> {
                             // Só mostrar "Continuar" quando a pausa foi solicitada manualmente.
                             // Pausas por rede/segundo plano terminam automaticamente quando a causa desaparece.
                             if (state.reason == "Pausado por você") {
-                                TextButton(onClick = onPauseClick) { Text("Continuar") }
+                                DialogConfirmButton(onClick = onPauseClick) { Text("Continuar") }
                             }
                         }
                         else -> Unit
@@ -95,12 +96,12 @@ fun MandatoryCppSetupOverlay(
             )
         }
         is ToolchainUiState.Failed -> {
-            AlertDialog(
+            IdeAlertDialog(
                 onDismissRequest = {},
                 title = { Text("Nao foi possivel preparar o ambiente") },
                 text = { Text("${state.message}\n\nSem isso o AMATCH STUDIO CODE nao consegue compilar C/C++.") },
                 confirmButton = {
-                    TextButton(onClick = onRetryClick) { Text("Tentar novamente") }
+                    DialogConfirmButton(onClick = onRetryClick) { Text("Tentar novamente") }
                 },
             )
         }

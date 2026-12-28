@@ -11,3 +11,7 @@
 /app/build/
 /build-engine/build/
 /project-model/build/
+# saídas de build de qualquer módulo e caches do próprio motor de build
+/*/build/
+.amatch/
+.qbuild-cache/

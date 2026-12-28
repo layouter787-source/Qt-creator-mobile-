@@ -1,5 +1,11 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeUiMetrics
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
+import com.amatchstudio.code.ide.DialogDismissButton
+import com.amatchstudio.code.ide.IdeTextField
+import com.amatchstudio.code.ide.IdeChip
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
@@ -47,27 +54,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -259,7 +252,7 @@ fun AiChatScreen(
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { showTerminalAgents = false }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao chat", tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(IdeIcons.arrowBack, contentDescription = "Voltar ao chat", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Text("Agentes do terminal", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text("PTY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -287,9 +280,22 @@ fun AiChatScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface)
+            Row(modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(IdeUiMetrics.Layout.workspaceToolbarButton)) {
+                    Icon(IdeIcons.arrowBack, contentDescription = "Voltar ao editor", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+                }
+                Icon(IdeIcons.aiAssistant, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("IA", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    state.active?.let {
+                        Text(it.model.ifBlank { it.name }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                IconButton(onClick = { showHistory = true }, modifier = Modifier.size(IdeUiMetrics.Layout.workspaceToolbarButton)) {
+                    Icon(IdeIcons.list, contentDescription = "Conversas", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+                }
+                IconButton(onClick = { viewModel.clearChat() }, modifier = Modifier.size(IdeUiMetrics.Layout.workspaceToolbarButton)) {
+                    Icon(IdeIcons.add, contentDescription = "Nova conversa", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
                 }
             }
 
@@ -317,7 +323,7 @@ fun AiChatScreen(
                         )
                     }
                 } else {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IdeUiMetrics.Chat.sidePadding), verticalArrangement = Arrangement.spacedBy(IdeUiMetrics.Chat.messageGap)) {
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
                             MessageBubble(
                                 message = message,
@@ -404,24 +410,25 @@ fun AiChatScreen(
             }
 
             state.error?.let { error ->
-                Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                    IconButton(onClick = viewModel::dismissError) { Icon(Icons.Default.Close, contentDescription = "Fechar aviso") }
+                    IconButton(onClick = viewModel::dismissError) { Icon(IdeIcons.close, contentDescription = "Fechar aviso") }
                 }
             }
 
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                shape = RoundedCornerShape(IdeUiMetrics.Chat.composerRadius),
                 color = MaterialTheme.colorScheme.surfaceVariant,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.padding(start = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
-                        IconButton(onClick = { plusMenu = true }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = "Adicionar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { plusMenu = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(IdeIcons.add, contentDescription = "Adicionar", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                         DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                             DropdownMenuItem(
@@ -466,7 +473,7 @@ fun AiChatScreen(
                     androidx.compose.foundation.text.BasicTextField(
                         value = input,
                         onValueChange = { input = it },
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 10.dp).onPreviewKeyEvent { event ->
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyUp && event.key == Key.Enter && !event.isShiftPressed) {
                                 submitInput()
                                 true
@@ -505,12 +512,13 @@ fun AiChatScreen(
                         },
                         enabled = state.sending || (state.pendingWrite == null && state.pendingTerminalCommand == null &&
                             (input.isNotBlank() || state.providers.isNotEmpty())),
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(IdeUiMetrics.Chat.sendButton),
                     ) {
                         Icon(
-                            when {
-                                state.sending -> Icons.Default.Close
-                                input.isNotBlank() -> Icons.Default.Send
+                            modifier = Modifier.size(20.dp),
+                            imageVector = when {
+                                state.sending -> IdeIcons.close
+                                input.isNotBlank() -> IdeIcons.arrowUp
                                 else -> IdeIcons.mic
                             },
                             contentDescription = when {
@@ -542,7 +550,7 @@ fun AiChatScreen(
                     Text(projectRoot?.name ?: "Terminal global", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(IdeIcons.add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp)); Text("Nova conversa", color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
@@ -575,7 +583,7 @@ fun AiChatScreen(
                                             Text("${conversation.messageCount} mensagens", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                         }
                                         IconButton(onClick = { viewModel.deleteConversation(conversation.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Apagar conversa guardada", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(IdeIcons.delete, contentDescription = "Apagar conversa guardada", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -589,7 +597,7 @@ fun AiChatScreen(
     }
 
     pendingEditorAction?.let { pending ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { pendingEditorAction = null },
             title = { Text(pending.first) },
             text = {
@@ -610,14 +618,14 @@ fun AiChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { pending.third(); pendingEditorAction = null }) { Text("Confirmar") }
+                DialogConfirmButton(onClick = { pending.third(); pendingEditorAction = null }) { Text("Confirmar") }
             },
-            dismissButton = { TextButton(onClick = { pendingEditorAction = null }) { Text("Cancelar") } },
+            dismissButton = { DialogDismissButton(onClick = { pendingEditorAction = null }) { Text("Cancelar") } },
         )
     }
 
     if (showWebSearchConfig) {
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { showWebSearchConfig = false },
             title = { Text("Pesquisa Web") },
             text = {
@@ -626,7 +634,7 @@ fun AiChatScreen(
                         "A pesquisa nativa OpenAI, Anthropic ou xAI é usada quando o fornecedor ativo a suporta. Para OpenRouter, NVIDIA, DeepSeek e outros gateways, podes configurar Brave Search. A chave fica cifrada no Android Keystore.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    OutlinedTextField(
+                    IdeTextField(
                         value = webSearchKeyInput,
                         onValueChange = { webSearchKeyInput = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -643,7 +651,7 @@ fun AiChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                DialogConfirmButton(
                     enabled = webSearchKeyInput.isNotBlank(),
                     onClick = {
                         viewModel.saveBraveSearchApiKey(webSearchKeyInput)
@@ -655,20 +663,20 @@ fun AiChatScreen(
             dismissButton = {
                 Row {
                     if (state.webSearchConfigured) {
-                        TextButton(onClick = {
+                        DialogDismissButton(onClick = {
                             viewModel.saveBraveSearchApiKey("")
                             webSearchKeyInput = ""
                             showWebSearchConfig = false
                         }) { Text("Remover chave") }
                     }
-                    TextButton(onClick = { showWebSearchConfig = false; webSearchKeyInput = "" }) { Text("Cancelar") }
+                    DialogDismissButton(onClick = { showWebSearchConfig = false; webSearchKeyInput = "" }) { Text("Cancelar") }
                 }
             },
         )
     }
 
     state.pendingWrite?.let { pending ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = viewModel::rejectWorkspaceWrite,
             title = {
                 Text(
@@ -716,7 +724,7 @@ fun AiChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
+                DialogConfirmButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
                     Text(
                         when (pending.kind) {
                             "pdf" -> if (pending.replacing) "Aprovar substituição" else "Aprovar e criar PDF"
@@ -731,13 +739,13 @@ fun AiChatScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
+                DialogDismissButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
             },
         )
     }
 
     state.pendingTerminalCommand?.let { pending ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = viewModel::rejectTerminalCommand,
             title = { Text("Aprovar comando do terminal") },
             text = {
@@ -768,12 +776,12 @@ fun AiChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.approveTerminalCommand(onWorkspaceChanged) }) {
+                DialogConfirmButton(onClick = { viewModel.approveTerminalCommand(onWorkspaceChanged) }) {
                     Text("Aprovar e executar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::rejectTerminalCommand) { Text("Cancelar") }
+                DialogDismissButton(onClick = viewModel::rejectTerminalCommand) { Text("Cancelar") }
             },
         )
     }
@@ -803,11 +811,11 @@ private fun MessageBubble(
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
         Surface(
-            shape = RoundedCornerShape(if (mine) 22.dp else 0.dp),
+            shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(0.dp),
             color = if (mine) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-            modifier = Modifier.fillMaxWidth(if (mine) 0.88f else 1f),
+            modifier = if (mine) Modifier.widthIn(max = IdeUiMetrics.Chat.bubbleMaxWidth) else Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(if (mine) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = if (mine) Modifier.padding(horizontal = 14.dp, vertical = 10.dp) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (mine) {
                     message.attachments.forEach { attachment ->
                         Text(
@@ -818,7 +826,7 @@ private fun MessageBubble(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    SelectionContainer { Text(parsed.text, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 15.sp, lineHeight = 23.sp) }
+                    SelectionContainer { Text(parsed.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
                 } else {
                     val blocks = MarkdownBlocks.split(parsed.text)
                     if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -851,20 +859,20 @@ private fun MessageBubble(
         if (!mine && message.text.isNotBlank()) {
             var feedback by remember(message.id) { mutableIntStateOf(0) }
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(32.dp)) {
+                    Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                    Icon(IdeIcons.thumbUp, contentDescription = "Marcar como útil", tint = if (feedback == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = { feedback = if (feedback == -1) 0 else -1 }, modifier = Modifier.size(34.dp)) {
-                    Icon(IdeIcons.thumbDown, contentDescription = "Marcar como não útil", tint = if (feedback == -1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                    Icon(IdeIcons.thumbDown, contentDescription = "Marcar como não útil", tint = if (feedback == -1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
                     context.startActivity(Intent.createChooser(send, "Partilhar resposta"))
                 }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "Partilhar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                    Icon(IdeIcons.share, contentDescription = "Partilhar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -919,9 +927,9 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                IconButton(onClick = onBack) { Icon(IdeIcons.arrowBack, contentDescription = "Voltar") }
                 Text("Provedores de IA", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { creating = true }) { Icon(Icons.Default.Add, contentDescription = "Adicionar provedor") }
+                IconButton(onClick = { creating = true }) { Icon(IdeIcons.add, contentDescription = "Adicionar provedor") }
             }
             if (state.providers.isEmpty()) {
                 Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -942,8 +950,8 @@ fun AiProvidersScreen(state: AiUiState, viewModel: AiViewModel, onBack: () -> Un
                                     Text(provider.model.ifBlank { "sem modelo" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     Text(provider.baseUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick = { editing = provider }) { Icon(Icons.Default.Edit, contentDescription = "Editar") }
-                                IconButton(onClick = { viewModel.deleteProvider(provider.id) }) { Icon(Icons.Default.Delete, contentDescription = "Excluir") }
+                                IconButton(onClick = { editing = provider }) { Icon(IdeIcons.rename, contentDescription = "Editar") }
+                                IconButton(onClick = { viewModel.deleteProvider(provider.id) }) { Icon(IdeIcons.delete, contentDescription = "Excluir") }
                             }
                         }
                     }
@@ -981,7 +989,7 @@ private fun ProviderEditorDialog(
 
     fun current() = ProviderConfig(initial?.id ?: UUID.randomUUID().toString(), name.trim(), baseUrl.trim(), format, model.trim(), apiKey.trim())
 
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Novo provedor" else "Editar provedor") },
         text = {
@@ -989,7 +997,7 @@ private fun ProviderEditorDialog(
                 Text("Modelo pronto", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ProviderPresets.all.forEach { preset ->
-                        FilterChip(
+                        IdeChip(
                             selected = false,
                             onClick = {
                                 name = preset.name
@@ -1002,8 +1010,8 @@ private fun ProviderEditorDialog(
                         )
                     }
                 }
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                IdeTextField(value = name, onValueChange = { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
                     label = { Text("URL base") },
@@ -1014,10 +1022,10 @@ private fun ProviderEditorDialog(
                 Text("Protocolo", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ApiFormat.entries.forEach { f ->
-                        FilterChip(selected = format == f, onClick = { format = f }, label = { Text(if (f == ApiFormat.ANTHROPIC) "Anthropic" else "OpenAI") })
+                        IdeChip(selected = format == f, onClick = { format = f }, label = { Text(if (f == ApiFormat.ANTHROPIC) "Anthropic" else "OpenAI") })
                     }
                 }
-                OutlinedTextField(
+                IdeTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     label = { Text("Chave de API") },
@@ -1025,7 +1033,7 @@ private fun ProviderEditorDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                IdeTextField(value = model, onValueChange = { model = it }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = { onFetchModels(current()) }, enabled = !state.modelsLoading && baseUrl.isNotBlank()) {
                     Text(if (state.modelsLoading) "Buscando…" else "Buscar modelos / testar")
                 }
@@ -1042,7 +1050,7 @@ private fun ProviderEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirmButton(onClick = {
                 val config = current()
                 error = when {
                     config.name.isEmpty() -> "Informe um nome."
@@ -1053,7 +1061,7 @@ private fun ProviderEditorDialog(
                 if (error == null) onSave(config)
             }) { Text("Salvar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }
 

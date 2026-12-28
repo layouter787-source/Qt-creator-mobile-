@@ -1,5 +1,10 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
+import com.amatchstudio.code.ide.DialogDismissButton
+import com.amatchstudio.code.ide.IdeTextField
+import com.amatchstudio.code.ide.IdeIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,12 +60,12 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
                 title = { Text("Skills do agente") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                        Icon(IdeIcons.arrowBack, contentDescription = "Voltar")
                     }
                 },
                 actions = {
                     IconButton(onClick = { creating = true; error = null }) {
-                        Icon(Icons.Default.Add, contentDescription = "Criar skill")
+                        Icon(IdeIcons.add, contentDescription = "Criar skill")
                     }
                 },
             )
@@ -115,7 +114,7 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
                 }
             }
             Button(onClick = { creating = true; error = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, contentDescription = null)
+                Icon(IdeIcons.add, contentDescription = null)
                 Text("  Criar skill")
             }
         }
@@ -138,7 +137,7 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
     }
 
     selected?.let { skill ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(skill.name) },
             text = {
@@ -159,7 +158,7 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Fechar") } },
+            confirmButton = { DialogConfirmButton(onClick = { selected = null }) { Text("Fechar") } },
         )
     }
 }
@@ -181,7 +180,7 @@ private fun SkillCard(skill: AgentSkill, onClick: () -> Unit, onDelete: (() -> U
             }
             if (onDelete != null) {
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Eliminar skill")
+                    Icon(IdeIcons.delete, contentDescription = "Eliminar skill")
                 }
             }
         }
@@ -197,7 +196,7 @@ private fun CreateSkillDialog(
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var instructions by remember { mutableStateOf("") }
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Skill Creator") },
         text = {
@@ -206,20 +205,20 @@ private fun CreateSkillDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Cria uma pasta com SKILL.md. O agente só carrega o conteúdo quando a tarefa corresponder à descrição.", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
+                IdeTextField(
                     value = name,
                     onValueChange = { name = it.lowercase().replace(' ', '-') },
                     label = { Text("Nome (ex.: analisar-layout)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IdeTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Descrição / quando ativar") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IdeTextField(
                     value = instructions,
                     onValueChange = { instructions = it },
                     label = { Text("Instruções da skill") },
@@ -230,8 +229,8 @@ private fun CreateSkillDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name, description, instructions) }) { Text("Guardar") }
+            DialogConfirmButton(onClick = { onCreate(name, description, instructions) }) { Text("Guardar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

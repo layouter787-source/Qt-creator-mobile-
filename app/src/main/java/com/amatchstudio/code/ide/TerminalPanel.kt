@@ -21,14 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -638,11 +636,11 @@ internal fun TerminalPanel(
 
     renameSessionId?.let { sessionId ->
         val session = sessions.firstOrNull { it.id == sessionId }
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { renameSessionId = null },
             title = { Text("Renomear terminal") },
             text = {
-                OutlinedTextField(
+                IdeTextField(
                     value = renameValue,
                     onValueChange = { renameValue = it.take(60) },
                     singleLine = true,
@@ -650,7 +648,7 @@ internal fun TerminalPanel(
                 )
             },
             confirmButton = {
-                TextButton(
+                DialogConfirmButton(
                     onClick = {
                         session?.rename(renameValue)
                         renameSessionId = null
@@ -659,18 +657,18 @@ internal fun TerminalPanel(
                 ) { Text("Guardar") }
             },
             dismissButton = {
-                TextButton(onClick = { renameSessionId = null }) { Text("Cancelar") }
+                DialogDismissButton(onClick = { renameSessionId = null }) { Text("Cancelar") }
             },
         )
     }
 
     closeSessionId?.let { sessionId ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { closeSessionId = null },
             title = { Text("Fechar sessão em execução?") },
             text = { Text("A shell e os processos associados a esta sessão serão terminados.") },
             confirmButton = {
-                TextButton(
+                DialogConfirmButton(
                     onClick = {
                         closeSessionId = null
                         closeSession(sessionId)
@@ -678,7 +676,7 @@ internal fun TerminalPanel(
                 ) { Text("Fechar sessão") }
             },
             dismissButton = {
-                TextButton(onClick = { closeSessionId = null }) { Text("Continuar") }
+                DialogDismissButton(onClick = { closeSessionId = null }) { Text("Continuar") }
             },
         )
     }
@@ -695,7 +693,7 @@ internal fun TerminalPanel(
     }
 
     if (ubuntuDialog) {
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { if (!ubuntuInstalling) ubuntuDialog = false },
             title = { Text(if (ubuntuInstalled) "Reparar Ubuntu 24.04" else "Preparar Ubuntu 24.04") },
             text = {
@@ -715,13 +713,13 @@ internal fun TerminalPanel(
                 }
             },
             confirmButton = {
-                TextButton(
+                DialogConfirmButton(
                     onClick = { installUbuntu() },
                     enabled = !ubuntuInstalling,
                 ) { Text(if (ubuntuInstalled) "Reparar" else "Instalar") }
             },
             dismissButton = {
-                TextButton(
+                DialogDismissButton(
                     onClick = { ubuntuDialog = false },
                     enabled = !ubuntuInstalling,
                 ) { Text("Cancelar") }

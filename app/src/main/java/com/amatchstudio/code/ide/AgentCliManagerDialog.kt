@@ -17,16 +17,13 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,14 +108,13 @@ internal fun AgentCliManagerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedTextField(
+                    IdeTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
                         placeholder = { Text("Procurar agente") },
                         leadingIcon = { Icon(IdeIcons.search, null, Modifier.size(18.dp)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
                     )
                     OutlinedButton(onClick = { adding = true }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(IdeIcons.add, null, Modifier.size(18.dp))
@@ -209,28 +205,28 @@ private fun AddAgentDialog(existing: List<CustomAgent>, onDismiss: () -> Unit, o
     var packageName by remember { mutableStateOf("") }
     var command by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Adicionar agente") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = source == "npm", onClick = { source = "npm" }, label = { Text("npm") })
-                    FilterChip(selected = source == "pip", onClick = { source = "pip" }, label = { Text("Python (PyPI)") })
+                    IdeChip(selected = source == "npm", onClick = { source = "npm" }, label = { Text("npm") })
+                    IdeChip(selected = source == "pip", onClick = { source = "pip" }, label = { Text("Python (PyPI)") })
                 }
-                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
-                OutlinedTextField(packageName, { packageName = it.trim() }, label = { Text("Pacote") }, placeholder = { Text("@empresa/agente") }, singleLine = true)
-                OutlinedTextField(command, { command = it.trim() }, label = { Text("Comando") }, placeholder = { Text("agente") }, singleLine = true)
+                IdeTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+                IdeTextField(packageName, { packageName = it.trim() }, label = { Text("Pacote") }, placeholder = { Text("@empresa/agente") }, singleLine = true)
+                IdeTextField(command, { command = it.trim() }, label = { Text("Comando") }, placeholder = { Text("agente") }, singleLine = true)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirmButton(onClick = {
                 val agent = CustomAgent(name.trim(), source, packageName, command)
                 error = CustomAgents.problem(agent, existing)
                 if (error == null) onAdd(agent)
             }) { Text("Instalar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

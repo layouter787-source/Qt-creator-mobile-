@@ -1,5 +1,9 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeAlertDialog
+import com.amatchstudio.code.ide.DialogConfirmButton
+import com.amatchstudio.code.ide.IdeTextField
+import com.amatchstudio.code.ide.IdeChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -17,16 +21,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -287,13 +288,13 @@ fun AgentTuiScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
+            IdeChip(
                 selected = state.autoMode,
                 onClick = { viewModel.setAutoMode(!state.autoMode) },
                 label = { Text("Auto") },
             )
             state.providers.forEach { provider ->
-                FilterChip(
+                IdeChip(
                     selected = !state.autoMode && state.selectedAgentId == provider.agent.id,
                     onClick = { viewModel.selectAgent(provider.agent.id) },
                     label = {
@@ -469,7 +470,7 @@ fun AgentTuiScreen(
             }
         }
 
-        OutlinedTextField(
+        IdeTextField(
             value = state.input,
             onValueChange = viewModel::setInput,
             modifier = Modifier.fillMaxWidth(),
@@ -497,7 +498,7 @@ fun AgentTuiScreen(
 @Composable
 private fun AgentSetupGuideDialog(onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Agentes externos no Android") },
         text = {
@@ -549,6 +550,6 @@ private fun AgentSetupGuideDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        confirmButton = { DialogConfirmButton(onClick = onDismiss) { Text("Fechar") } },
     )
 }

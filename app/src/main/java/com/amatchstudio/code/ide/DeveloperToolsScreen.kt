@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -379,7 +376,7 @@ fun DeveloperToolsScreen(
             }
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeveloperToolTab.entries.forEach { item ->
-                    FilterChip(
+                    IdeChip(
                         selected = tab == item,
                         onClick = { tab = item },
                         label = { Text(when (item) {
@@ -413,7 +410,7 @@ fun DeveloperToolsScreen(
                             Text(data.remotes.ifEmpty { listOf("Nenhum remoto configurado.") }.joinToString("\n"), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                         }
                         Text("Staging por caminho relativo", style = MaterialTheme.typography.titleSmall)
-                        OutlinedTextField(
+                        IdeTextField(
                             value = filePath,
                             onValueChange = { filePath = it },
                             label = { Text("src/Main.kt") },
@@ -465,10 +462,10 @@ fun DeveloperToolsScreen(
                             context.startActivity(Intent.createChooser(send, "Exportar Logcat"))
                         }, enabled = visibleLogcat.isNotEmpty()) { Text("Exportar") }
                     }
-                    OutlinedTextField(value = logcatQuery, onValueChange = { logcatQuery = it }, label = { Text("Filtrar por texto/tag") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    IdeTextField(value = logcatQuery, onValueChange = { logcatQuery = it }, label = { Text("Filtrar por texto/tag") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("ALL", "ERROR", "WARN", "INFO", "DEBUG").forEach { level ->
-                            FilterChip(selected = logcatLevel == level, onClick = { logcatLevel = level }, label = { Text(level) })
+                            IdeChip(selected = logcatLevel == level, onClick = { logcatLevel = level }, label = { Text(level) })
                         }
                     }
                     Text("PID da própria aplicação · ${visibleLogcat.size} entradas visíveis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -543,7 +540,7 @@ fun DeveloperToolsScreen(
                         }
                     } else {
                         Text("Depuração nativa do workspace", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(
+                        IdeTextField(
                             value = debugTarget,
                             onValueChange = { debugTarget = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -569,54 +566,54 @@ fun DeveloperToolsScreen(
     }
 
     if (showCommitDialog) {
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { showCommitDialog = false },
             title = { Text("Criar commit") },
             text = {
-                OutlinedTextField(value = commitMessage, onValueChange = { commitMessage = it }, label = { Text("Mensagem") }, modifier = Modifier.fillMaxWidth())
+                IdeTextField(value = commitMessage, onValueChange = { commitMessage = it }, label = { Text("Mensagem") }, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     val message = commitMessage
                     showCommitDialog = false
                     runGitAction("Commit") { git.commit(it, message) }
                 }, enabled = commitMessage.isNotBlank() && !gitActionPending) { Text("Criar commit") }
             },
-            dismissButton = { TextButton(onClick = { showCommitDialog = false }) { Text("Cancelar") } },
+            dismissButton = { DialogDismissButton(onClick = { showCommitDialog = false }) { Text("Cancelar") } },
         )
     }
 
     if (showBranchDialog) {
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { showBranchDialog = false },
             title = { Text("Branches locais") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Atual: ${snapshot?.branch ?: "—"}")
                     Text((snapshot?.branches ?: emptyList()).joinToString("\n").ifBlank { "Sem branches locais." }, fontFamily = FontFamily.Monospace)
-                    OutlinedTextField(value = branchName, onValueChange = { branchName = it }, label = { Text("Nome da branch") }, modifier = Modifier.fillMaxWidth())
+                    IdeTextField(value = branchName, onValueChange = { branchName = it }, label = { Text("Nome da branch") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
+                    DialogConfirmButton(onClick = {
                         val name = branchName
                         showBranchDialog = false
                         runGitAction("Criar branch") { git.createBranch(it, name) }
                     }, enabled = branchName.isNotBlank() && !gitActionPending) { Text("Criar") }
-                    TextButton(onClick = {
+                    DialogConfirmButton(onClick = {
                         val name = branchName
                         showBranchDialog = false
                         runGitAction("Mudar branch") { git.switchBranch(it, name) }
                     }, enabled = branchName.isNotBlank() && !gitActionPending) { Text("Mudar") }
                 }
             },
-            dismissButton = { TextButton(onClick = { showBranchDialog = false }) { Text("Fechar") } },
+            dismissButton = { DialogDismissButton(onClick = { showBranchDialog = false }) { Text("Fechar") } },
         )
     }
 
     pendingRemote?.let { operation ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { pendingRemote = null },
             title = { Text(if (operation == PendingRemoteOperation.PUSH) "Confirmar Push" else "Confirmar Pull") },
             text = {
@@ -628,14 +625,14 @@ fun DeveloperToolsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     pendingRemote = null
                     runGitAction(if (operation == PendingRemoteOperation.PUSH) "Push" else "Pull") {
                         if (operation == PendingRemoteOperation.PUSH) git.push(it) else git.pullFastForward(it)
                     }
                 }, enabled = !gitActionPending) { Text("Confirmar") }
             },
-            dismissButton = { TextButton(onClick = { pendingRemote = null }) { Text("Cancelar") } },
+            dismissButton = { DialogDismissButton(onClick = { pendingRemote = null }) { Text("Cancelar") } },
         )
     }
 }

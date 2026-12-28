@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.foundation.layout.widthIn
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,17 +34,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,8 +66,6 @@ import androidx.compose.ui.unit.sp
 import com.amatchstudio.code.R
 import com.amatchstudio.code.projectmodel.ProjectTemplate
 import com.amatchstudio.code.projectmodel.ProjectTemplates
-import java.text.DateFormat
-import java.util.Date
 
 /** Cores do ecrã inicial, tiradas do tema escolhido. */
 private object HomePalette {
@@ -101,7 +97,6 @@ fun IdeHomeScreen(
     var pendingDelete by remember { mutableStateOf<ProjectEntry?>(null) }
     var projectQuery by remember { mutableStateOf("") }
     var sortByName by remember { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
     var iconTarget by remember { mutableStateOf<ProjectEntry?>(null) }
     val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val target = iconTarget
@@ -151,96 +146,94 @@ fun IdeHomeScreen(
                     )
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (!wideLayout) AppMark(40.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(if (wideLayout) "Projetos" else "AMATCH Studio Code", color = HomePalette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(
-                            when (state.projects.size) { 0 -> "Sem projetos"; 1 -> "1 projeto"; else -> "${state.projects.size} projetos" },
-                            color = HomePalette.Muted, fontSize = 12.5.sp,
-                        )
-                    }
-                    Button(
-                        onClick = { creating = true; selectedTemplate = null },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
+                Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = IdeUiMetrics.Layout.homeMaxWidth).fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = IdeUiMetrics.Layout.homeSide, end = 14.dp, top = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(IdeIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Novo", Modifier.padding(start = 6.dp), fontWeight = FontWeight.SemiBold)
+                        if (!wideLayout) AppMark(IdeUiMetrics.Layout.homeActionButton)
+                        Text(
+                            if (wideLayout) "Projetos" else "AMATCH Studio Code",
+                            Modifier.weight(1f), color = HomePalette.Text, style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        HomeIconButton(IdeIcons.refresh, "Atualizar lista", onRefresh)
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = projectQuery,
-                        onValueChange = { projectQuery = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        placeholder = { Text("Procurar projeto") },
-                        leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    )
-                    Box {
-                        TextButton(onClick = { sortMenu = true }) {
-                            Text(if (sortByName) "Nome" else "Recentes", color = HomePalette.Muted, style = MaterialTheme.typography.labelMedium)
-                            Icon(IdeIcons.caretDown, contentDescription = null, modifier = Modifier.size(15.dp), tint = HomePalette.Muted)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        HomeAction("Novo projeto", IdeIcons.add, HomePalette.Mint, MaterialTheme.colorScheme.onPrimary, Modifier.weight(1f)) {
+                            creating = true; selectedTemplate = null
                         }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            DropdownMenuItem(text = { Text("Recentes primeiro") }, onClick = { sortByName = false; sortMenu = false })
-                            DropdownMenuItem(text = { Text("Por nome") }, onClick = { sortByName = true; sortMenu = false })
-                            DropdownMenuItem(text = { Text("Atualizar lista") }, onClick = { sortMenu = false; onRefresh() })
+                        HomeAction(null, IdeIcons.terminal, HomePalette.MintDark, MaterialTheme.colorScheme.onPrimaryContainer, Modifier, onTerminal)
+                    }
+                    if (state.projects.isNotEmpty()) {
+                        IdeTextField(
+                            value = projectQuery,
+                            onValueChange = { projectQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 20.dp),
+                            singleLine = true,
+                            placeholder = { Text("Procurar projeto") },
+                            leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar)) },
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = IdeUiMetrics.Layout.homeSide).padding(top = 12.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            IdeChip(!sortByName, { sortByName = false }, { Text("Recentes  ${visibleProjects.size}") })
+                            IdeChip(sortByName, { sortByName = true }, { Text("Por nome") })
                         }
                     }
                 }
 
                 if (visibleProjects.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (state.projects.isEmpty()) "Cria o teu primeiro projeto" else "Nenhum projeto encontrado", color = HomePalette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(8.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(IdeUiMetrics.Layout.homeSide), contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(top = 12.dp)
+                                .background(HomePalette.Surface, RoundedCornerShape(28.dp)).padding(horizontal = 24.dp, vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(if (state.projects.isEmpty()) IdeIcons.folderPlus else IdeIcons.search, null, Modifier.size(40.dp), tint = HomePalette.Mint)
+                            Text(if (state.projects.isEmpty()) "Cria o teu primeiro projeto" else "Nenhum projeto encontrado", color = HomePalette.Text, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (state.projects.isEmpty()) "Há modelos em Kotlin, Java, C e C++, prontos a compilar no telemóvel." else "Experimenta outro nome.",
-                                color = HomePalette.Muted,
-                                fontSize = 14.sp,
+                                color = HomePalette.Muted, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                         }
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
+                        modifier = Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = IdeUiMetrics.Layout.homeMaxWidth),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(start = IdeUiMetrics.Layout.homeSide, end = IdeUiMetrics.Layout.homeSide, top = 10.dp, bottom = 20.dp),
                     ) {
                         items(visibleProjects, key = { it.dir.absolutePath }) { entry ->
                             var menu by remember { mutableStateOf(false) }
                             Card(
-                                modifier = Modifier.fillMaxWidth().clickable { onOpen(entry) },
+                                onClick = { onOpen(entry) },
+                                modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(IdeUiMetrics.Layout.homeProjectCardRadius),
                                 colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
+                                    Surface(shape = RoundedCornerShape(16.dp), color = HomePalette.SurfaceRaised) {
                                         Box(Modifier.size(IdeUiMetrics.Layout.projectTile), contentAlignment = Alignment.Center) {
                                             ProjectLauncherIcon(entry.launcherIcon)
                                         }
                                     }
-                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(entry.name, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text(entry.languages.ifBlank { "Android" }, color = HomePalette.Muted, fontSize = 11.sp, maxLines = 1)
+                                        Text(entry.name, color = HomePalette.Text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.modified)),
-                                            color = HomePalette.Muted.copy(alpha = 0.75f), fontSize = 11.sp,
+                                            entry.languages.ifBlank { "Android" } + " · " + DateUtils.getRelativeTimeSpanString(entry.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                                            Modifier.padding(top = 1.dp), color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     Box {
@@ -273,12 +266,12 @@ fun IdeHomeScreen(
     }
 
     pendingDelete?.let { entry ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Apagar projeto?") },
             text = { Text("“${entry.name}” e todos os seus ficheiros serão apagados. Não é possível desfazer.") },
-            confirmButton = { TextButton(onClick = { onDelete(entry); pendingDelete = null }) { Text("Apagar") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+            confirmButton = { DialogConfirmButton(destructive = true, onClick = { onDelete(entry); pendingDelete = null }) { Text("Apagar") } },
+            dismissButton = { DialogDismissButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
         )
     }
 }
@@ -410,6 +403,22 @@ private fun HomeSidebarItem(
     }
 }
 
+/** Large action of the home screen: wide with a label, square without one. */
+@Composable
+private fun HomeAction(label: String?, icon: ImageVector, fill: Color, ink: Color, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(IdeUiMetrics.Layout.homePrimaryAction)
+            .then(if (label == null) Modifier.width(IdeUiMetrics.Layout.homePrimaryAction) else Modifier)
+            .clip(if (label == null) RoundedCornerShape(12.dp, 26.dp, 12.dp, 26.dp) else RoundedCornerShape(26.dp, 12.dp, 26.dp, 12.dp))
+            .background(fill).clickable(onClick = onClick).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = if (label == null) "Terminal" else null, tint = ink, modifier = Modifier.size(26.dp))
+        if (label != null) Text(label, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
 @Composable
 private fun HomeIconButton(
     icon: ImageVector,
@@ -492,23 +501,22 @@ private fun NewProjectTemplatePicker(
         matchesQuery && matchesCategory(template, category)
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
-                Text("Novo projeto", color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                Text("Escolhe por onde começar.", color = HomePalette.Muted, fontSize = 14.sp)
+                Text("Novo projeto", color = HomePalette.Text, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        IdeTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.homeSearchField),
+            modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Procurar modelo") },
             leadingIcon = { Icon(IdeIcons.search, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.standard)) },
         )
@@ -518,43 +526,38 @@ private fun NewProjectTemplatePicker(
         ) {
             categories.forEach { item ->
                 val count = templates.count { matchesCategory(it, item) }
-                FilterChip(
+                IdeChip(
                     selected = category == item,
                     onClick = { category = item },
                     label = { Text("$item  $count") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = HomePalette.SurfaceRaised,
-                        labelColor = HomePalette.Muted,
-                        selectedContainerColor = HomePalette.MintDark,
-                        selectedLabelColor = HomePalette.Mint,
-                    ),
                 )
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(filtered, key = { it.id }) { template ->
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onSelect(template) },
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onSelect(template) },
                     shape = RoundedCornerShape(IdeUiMetrics.Layout.homeTemplateCardRadius),
                     colors = CardDefaults.cardColors(containerColor = HomePalette.Surface),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = RoundedCornerShape(14.dp), color = HomePalette.SurfaceRaised) {
                             Box(Modifier.size(IdeUiMetrics.Layout.homeTemplateIconTile), contentAlignment = Alignment.Center) {
-                                Icon(IdeIcons.code, contentDescription = null, modifier = Modifier.size(IdeUiMetrics.Icon.navigation), tint = HomePalette.Green)
+                                TemplateIcon(template.languages)
                             }
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(template.title, color = HomePalette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(template.description, color = HomePalette.Muted, fontSize = 12.sp)
+                            Text(template.title, color = HomePalette.Text, style = MaterialTheme.typography.titleSmall)
+                            Text(template.description, color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 (template.languages + if (template.languages.any { it.equals("C++", true) || it.equals("C", true) }) listOf("CMake") else emptyList()).joinToString(" · "),
                                 color = HomePalette.Green,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                     }
@@ -562,6 +565,20 @@ private fun NewProjectTemplatePicker(
             }
         }
     }
+}
+
+/** The language mark of a template, in the same colours as the file tree. */
+@Composable
+private fun TemplateIcon(languages: List<String>) {
+    fun has(name: String) = languages.any { it.equals(name, ignoreCase = true) }
+    val sample = when {
+        has("Kotlin") -> "a.kt"
+        has("Java") -> "a.java"
+        has("C++") -> "a.cpp"
+        has("C") -> "a.c"
+        else -> "a"
+    }
+    FileTypeIcon(sample, IdeUiMetrics.Icon.navigation)
 }
 
 private fun androidReleaseLabel(api: Int): String = when (api) {
@@ -602,15 +619,14 @@ private fun NewProjectFlow(
         ) {
             HomeIconButton(IdeIcons.arrowBack, "Voltar", onBack)
             Column(Modifier.weight(1f)) {
-                Text(template.title, color = HomePalette.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                Text(template.description, color = HomePalette.Muted, fontSize = 13.sp)
+                Text(template.title, color = HomePalette.Text, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OutlinedTextField(
+            IdeTextField(
                 value = name,
                 onValueChange = {
                     name = it
@@ -622,7 +638,7 @@ private fun NewProjectFlow(
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
             )
-            OutlinedTextField(
+            IdeTextField(
                 value = packageName,
                 onValueChange = { packageName = it; packageEdited = true; error = null },
                 label = { Text("Nome do pacote") },
@@ -729,7 +745,7 @@ private fun NewProjectFlow(
                 if (result != null) error = result
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(44.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
         ) {
             Text("Criar projeto", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }

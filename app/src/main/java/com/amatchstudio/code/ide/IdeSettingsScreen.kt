@@ -21,13 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,7 +84,7 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                 IdeThemePresets.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { preset ->
-                            FilterChip(
+                            IdeChip(
                                 selected = settings.themeId == preset.id,
                                 onClick = { onChange { it.copy(themeId = preset.id, accent = preset.accent) } },
                                 label = { Text(preset.name) },
@@ -122,7 +119,7 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                     onValueChange = { hue = it; onChange { s -> s.copy(accent = Color.hsv(it, 0.62f, 0.96f).toArgb()) } },
                     valueRange = 0f..360f,
                 )
-                OutlinedTextField(
+                IdeTextField(
                     value = hex,
                     onValueChange = { text ->
                         hex = text
@@ -146,7 +143,7 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                     Text("Preto puro (AMOLED)", style = MaterialTheme.typography.titleMedium)
                     Text("Economiza bateria em telas OLED", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = settings.amoled, onCheckedChange = { v -> onChange { it.copy(amoled = v) } })
+                IdeSwitch(checked = settings.amoled, onCheckedChange = { v -> onChange { it.copy(amoled = v) } })
             }
         }
         SectionTitle("Prévia")
@@ -155,8 +152,8 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                 Button(onClick = {}) { Text("Botão principal") }
                 OutlinedButton(onClick = {}) { Text("Botão secundário") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = true, onClick = {}, label = { Text("Selecionado") })
-                    FilterChip(selected = false, onClick = {}, label = { Text("Normal") })
+                    IdeChip(selected = true, onClick = {}, label = { Text("Selecionado") })
+                    IdeChip(selected = false, onClick = {}, label = { Text("Normal") })
                 }
             }
         }
@@ -177,7 +174,7 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SyntaxThemePresets.forEach { preset ->
-                        FilterChip(
+                        IdeChip(
                             selected = settings.syntaxThemeId == preset.id,
                             onClick = { onChange { it.copy(syntaxThemeId = preset.id) } },
                             label = { Text(preset.name) },
@@ -239,7 +236,7 @@ private fun ToggleRow(label: String, hint: String?, checked: Boolean, onChecked:
             Text(label)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
+        IdeSwitch(checked = checked, onCheckedChange = onChecked)
     }
 }
 
@@ -267,7 +264,7 @@ fun LogsScreen(buildLog: String?, onBack: () -> Unit) {
     }
     ScreenScaffold("Logs", onBack) {
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            titles.forEachIndexed { index, title -> FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) }) }
+            titles.forEachIndexed { index, title -> IdeChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { copyToClipboard(context, "log", text) }) { Text("Copiar") }

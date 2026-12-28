@@ -6,6 +6,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,10 @@ object IdeColors {
     val Git = Color(0xFFDE6E43)
     val Proguard = Color(0xFF56B6C2)
     val Json = Color(0xFFC9A227)
+    val Toml = Color(0xFFB0703A)
+    val Yaml = Color(0xFFCB4B34)
+    val Config = Color(0xFF8B8D96)
+    val Markdown = Color(0xFF6C9BD1)
 }
 
 /**
@@ -77,7 +82,7 @@ data class IdeThemePreset(
 )
 
 val IdeThemePresets: List<IdeThemePreset> = listOf(
-    IdeThemePreset("qt", "Qt Creator", 0xFFCDF14A.toInt(), 0xFF161719.toInt(), 0xFF232428.toInt(), 0xFF2B2C31.toInt(), 0xFFB487F7.toInt(), 0xFFF2CF7A.toInt()),
+    IdeThemePreset("qt", "AMATCH", 0xFFCDF14A.toInt(), 0xFF161719.toInt(), 0xFF232428.toInt(), 0xFF2B2C31.toInt(), 0xFFB487F7.toInt(), 0xFFF2CF7A.toInt()),
     IdeThemePreset("vscode", "VS Code", 0xFF3794FF.toInt(), 0xFF1E1E1E.toInt(), 0xFF252526.toInt(), 0xFF333333.toInt(), 0xFF4FC1FF.toInt(), 0xFFDCDCAA.toInt()),
     IdeThemePreset("nord", "Nord", 0xFF88C0D0.toInt(), 0xFF2E3440.toInt(), 0xFF3B4252.toInt(), 0xFF434C5E.toInt(), 0xFF81A1C1.toInt(), 0xFFEBCB8B.toInt()),
     IdeThemePreset("dracula", "Dracula", 0xFFBD93F9.toInt(), 0xFF282A36.toInt(), 0xFF343746.toInt(), 0xFF44475A.toInt(), 0xFFFF79C6.toInt(), 0xFFF1FA8C.toInt()),
@@ -125,6 +130,11 @@ fun ideColorScheme(accentArgb: Int, amoled: Boolean, themeId: String = "qt"): Co
         surface = surface,
         onSurface = IdeColors.Text,
         surfaceVariant = surfaceHigh,
+        surfaceContainerLowest = background,
+        surfaceContainerLow = lerp(background, surface, 0.6f),
+        surfaceContainer = surface,
+        surfaceContainerHigh = surfaceHigh,
+        surfaceContainerHighest = lerp(surfaceHigh, Color.White, 0.06f),
         onSurfaceVariant = IdeColors.TextDim,
         outline = Color(0xFF8990A4),
         outlineVariant = Color(0xFF3F4759),

@@ -43,9 +43,9 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable Colum
                     Modifier.size(IdeUiMetrics.Layout.settingsBackButton).clip(CircleShape).clickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(IdeIcons.arrowBack, contentDescription = "Voltar", modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
+                    Icon(IdeIcons.arrowBack, contentDescription = "Voltar", modifier = Modifier.size(IdeUiMetrics.Icon.standard))
                 }
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(title, style = MaterialTheme.typography.titleLarge)
             }
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -58,40 +58,40 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable Colum
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
 }
 
 /** Cartao arredondado que agrupa linhas de configuracao. */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-        Column(content = content)
+    Surface(shape = RoundedCornerShape(IdeUiMetrics.Layout.cardRadius), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 6.dp), content = content)
     }
 }
 
-/** Quadrado arredondado com icone, no estilo do app de referencia. */
+/** Círculo com ícone. */
 @Composable
 fun IconTile(icon: ImageVector, size: androidx.compose.ui.unit.Dp = IdeUiMetrics.Layout.settingsIconTile) {
     Box(
-        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(IdeUiMetrics.Radius.control)),
+        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
     }
 }
 
 @Composable
 fun SettingsRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = IdeUiMetrics.Spacing.x3, vertical = IdeUiMetrics.Spacing.x2),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(IdeUiMetrics.Spacing.x3),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         IconTile(icon)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(IdeIcons.caretRight, contentDescription = "Abrir $title", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IdeUiMetrics.Icon.small))
+        Icon(IdeIcons.caretRight, contentDescription = "Abrir $title", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IdeUiMetrics.Icon.toolbar))
     }
 }

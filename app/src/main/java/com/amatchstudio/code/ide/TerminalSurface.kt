@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,19 +60,19 @@ fun TerminalSurface(
     // Um programa pode pedir para abrir uma ligação (login dos agentes); a decisão é sempre do utilizador.
     val url by session.urlRequest.collectAsStateWithLifecycle()
     url?.let { target ->
-        AlertDialog(
+        IdeAlertDialog(
             onDismissRequest = session::clearUrlRequest,
             title = { Text("Abrir no navegador?") },
             text = { Text(target.take(400)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     session.clearUrlRequest()
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }.onFailure { Toast.makeText(context, "Não há navegador disponível.", Toast.LENGTH_LONG).show() }
                 }) { Text("Abrir") }
             },
-            dismissButton = { TextButton(onClick = session::clearUrlRequest) { Text("Cancelar") } },
+            dismissButton = { DialogDismissButton(onClick = session::clearUrlRequest) { Text("Cancelar") } },
         )
     }
 }

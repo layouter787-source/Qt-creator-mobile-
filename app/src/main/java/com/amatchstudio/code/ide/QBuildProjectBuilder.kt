@@ -37,6 +37,8 @@ import com.amatchstudio.code.projectmodel.Language
 import com.amatchstudio.code.projectmodel.ProjectModelLoader
 import com.amatchstudio.code.projectmodel.ProjectTemplates
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 
 /**
@@ -484,7 +486,7 @@ internal class QBuildProjectBuilder(private val app: Application) {
                 throw BuildEngineException(validation)
             }
             try {
-                java.nio.file.Files.move(temporaryFinalApk.toPath(), finalApk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                Files.move(temporaryFinalApk.toPath(), finalApk.toPath(), StandardCopyOption.REPLACE_EXISTING)
             } catch (_: Exception) {
                 temporaryFinalApk.copyTo(finalApk, overwrite = true)
                 temporaryFinalApk.delete()

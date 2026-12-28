@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,7 +91,7 @@ internal fun BuildModulesDialog(
     val current = workspace
     val selected = current?.modules?.firstOrNull { it.id == selectedModuleId }
 
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Módulos e dependências") },
         text = {
@@ -242,7 +240,7 @@ internal fun BuildModulesDialog(
                                 }
                             }
                         }
-                        OutlinedTextField(
+                        IdeTextField(
                             value = dependencyNotation,
                             onValueChange = { dependencyNotation = it; error = null },
                             modifier = Modifier.fillMaxWidth(),
@@ -292,10 +290,10 @@ internal fun BuildModulesDialog(
             }
         },
         confirmButton = {
-            Button(
+            DialogConfirmButton(
                 enabled = current != null && !saving,
                 onClick = {
-                    val toSave = current ?: return@Button
+                    val toSave = current ?: return@DialogConfirmButton
                     saving = true
                     val result = runCatching {
                         val root = project.canonicalFile
@@ -341,7 +339,7 @@ internal fun BuildModulesDialog(
                 },
             ) { Text(if (saving) "A guardar…" else "Guardar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        dismissButton = { DialogDismissButton(onClick = onDismiss) { Text("Fechar") } },
     )
 
     moduleDraft?.let { draft ->
@@ -396,13 +394,13 @@ private fun ModuleEditorDialog(
     var typeMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    IdeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id.isBlank()) "Novo módulo" else "Editar módulo") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(id, { id = it; error = null }, label = { Text("ID") }, singleLine = true)
-                OutlinedTextField(path, { path = it; error = null }, label = { Text("Pasta relativa") }, singleLine = true)
+                IdeTextField(id, { id = it; error = null }, label = { Text("ID") }, singleLine = true)
+                IdeTextField(path, { path = it; error = null }, label = { Text("Pasta relativa") }, singleLine = true)
                 TextButton(onClick = { typeMenu = true }) { Text("Tipo: ${type.yamlValue}") }
                 DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
                     BuildModuleType.entries.forEach { option ->
@@ -413,14 +411,14 @@ private fun ModuleEditorDialog(
                     }
                 }
                 if (type.isAndroid) {
-                    OutlinedTextField(namespace, { namespace = it; error = null }, label = { Text("Namespace") }, singleLine = true)
-                    OutlinedTextField(minSdk, { minSdk = it; error = null }, label = { Text("minSdk") }, singleLine = true)
+                    IdeTextField(namespace, { namespace = it; error = null }, label = { Text("Namespace") }, singleLine = true)
+                    IdeTextField(minSdk, { minSdk = it; error = null }, label = { Text("minSdk") }, singleLine = true)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirmButton(onClick = {
                 val sdk = minSdk.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
                 val module = BuildModule(
                     id = id.trim(),
@@ -436,6 +434,6 @@ private fun ModuleEditorDialog(
                 if (message != null) error = message
             }) { Text("Guardar módulo") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { DialogDismissButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

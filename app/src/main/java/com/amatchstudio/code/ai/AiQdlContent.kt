@@ -1,5 +1,7 @@
 package com.amatchstudio.code.ai
 
+import com.amatchstudio.code.ide.IdeTextField
+import com.amatchstudio.code.ide.IdeSwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,10 +26,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -224,7 +224,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
                 Slider(value = value, onValueChange = { dispatch("onChange", it.toDouble()) }, valueRange = min..max)
             }
         }
-        "input" -> OutlinedTextField(
+        "input" -> IdeTextField(
             value = string("value"),
             onValueChange = { dispatch("onChange", it) },
             label = { if (string("label").isNotBlank()) Text(string("label")) },
@@ -239,7 +239,7 @@ private fun QdlNodeView(node: UiNode, session: QdlSession, host: QdlHost, onChan
         }
         "switch" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(string("label"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Switch(checked = bool("checked"), onCheckedChange = { dispatch("onChange", it) })
+            IdeSwitch(checked = bool("checked"), onCheckedChange = { dispatch("onChange", it) })
         }
         "select", "choice" -> {
             var expanded by remember(node.key) { mutableStateOf(false) }
