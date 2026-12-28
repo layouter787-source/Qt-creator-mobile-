@@ -344,6 +344,7 @@ class TerminalShellSession private constructor(
             val javaHome = File(toolchain, "java/usr/lib/jvm/java-25-openjdk")
             val binaries = listOf(
                 File(toolchain, "cpp/usr/bin"),
+                File(context.filesDir, WorkspaceGitManager.INSTALL_DIRECTORY + "/usr/bin"),
                 File(javaHome, "bin"),
                 File(toolchain, "kotlin/bin"),
                 File(toolchain, "packaging/bin"),
@@ -361,6 +362,7 @@ class TerminalShellSession private constructor(
 
             val libraries = listOf(
                 File(toolchain, "cpp/usr/lib"),
+                File(context.filesDir, WorkspaceGitManager.INSTALL_DIRECTORY + "/usr/lib"),
                 File(javaHome, "lib"),
                 File(javaHome, "lib/server"),
             ).filter { it.isDirectory }
@@ -387,6 +389,7 @@ class TerminalShellSession private constructor(
             if (ldPath.isNotBlank()) values["LD_LIBRARY_PATH"] = ldPath
             // Agent-specific variables (for example Claude's local proxy) never leak
             // into the global terminal or other providers' sessions.
+            values.putAll(GitHubAccount(context).agentEnvironment())
             values.putAll(extraEnvironment)
             return values.entries
                 .filter { it.key.isNotBlank() && !it.key.contains('=') && !it.value.contains('\u0000') }

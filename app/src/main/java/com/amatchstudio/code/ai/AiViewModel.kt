@@ -1,6 +1,9 @@
 package com.amatchstudio.code.ai
 
 import android.app.Application
+import com.amatchstudio.code.ide.GitHubAccount
+import com.amatchstudio.code.ide.GitHubClient
+import com.amatchstudio.code.ide.WorkspaceGitManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amatchstudio.code.aiclient.AiClient
@@ -55,7 +58,11 @@ data class PendingWorkspaceWrite(
 data class PendingTerminalCommand(
     val command: String,
     val workingDirectory: String,
+    val github: GitHubCall? = null,
 )
+
+/** Pedido à API do GitHub que altera alguma coisa e por isso espera aprovação. */
+data class GitHubCall(val method: String, val path: String, val body: String?)
 
 data class AiUiState(
     val providers: List<ProviderConfig> = emptyList(),
@@ -103,6 +110,8 @@ private const val SYSTEM_PROMPT =
         "Usa delegate_analyses para dividir análise/revisão em frentes independentes; o agente principal integra os resultados e valida as conclusões. " +
         "Depois de escrever um ficheiro aprovado, chama verify_file para confirmar existência/tamanho; antes de concluir tarefas de código, chama git_status e build_project quando fizer sentido. " +
         "git_status nunca altera o repositório. " +
+        "Com a conta do GitHub ligada, tens acesso à API REST com <qt_workspace_tool>{\"name\":\"github_api\",\"method\":\"GET\",\"path\":\"/user/repos?per_page=20\"}</qt_workspace_tool>: repositórios, branches, issues, pull requests, ficheiros e Actions. " +
+        "Para criar ou alterar usa method POST, PATCH, PUT ou DELETE com body (objeto JSON); esses pedidos esperam aprovação humana. Para enviar commits usa run_terminal_command com git push, que já está autenticado. " +
         "Para criar ficheiros emite write_file; para criar pastas usa create_directory. Para renomear ou mover usa rename_path/move_path com path e destination_path; para copiar usa copy_path; para remover do projeto usa delete_path. " +
         "Todas as operações que alteram a árvore do projeto exigem aprovação humana; eliminações são movidas para uma área privada de recuperação. write_file pode criar pastas intermédias automaticamente. " +
         "Para qualquer escrita emite <qt_workspace_tool>{\"name\":\"write_file\",\"path\":\"src/Main.kt\",\"content\":\"...\"}</qt_workspace_tool> " +
@@ -120,6 +129,9 @@ private const val SYSTEM_PROMPT =
         "Para interação usa button, input, slider, checkbox, switch, select ou choice apenas quando melhorarem a tarefa. O estado interativo fica local ao bloco. " +
         "Não emitas scripts, HTML arbitrário, JSON bruto nem tags de protocolo como texto normal. O formato JSON antigo em <qt_ui> continua compatível. " +
         "open_file seleciona no editor um ficheiro de texto do projeto sem o alterar. Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
+
+/** Ferramentas que só correm depois de a pessoa aprovar. */
+private val APPROVED_COMMANDS = setOf("run_terminal_command", "github_api")
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AiSettingsStore(application)
@@ -684,7 +696,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     if (!isCurrentConversation(generation)) return@launch
                     val awaitingApproval =
                         (call.name in setOf("write_file", "create_pdf", "create_directory", "rename_path", "move_path", "copy_path", "delete_path") && _state.value.pendingWrite != null) ||
-                            (call.name == "run_terminal_command" && _state.value.pendingTerminalCommand != null)
+                            (call.name in APPROVED_COMMANDS && _state.value.pendingTerminalCommand != null)
                     if (activePlanIndex >= 0) {
                         val resultFailed = result.startsWith("Erro", ignoreCase = true) ||
                             result.startsWith("Falha", ignoreCase = true) ||
@@ -724,10 +736,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         break
                     }
-                    if (call.name == "run_terminal_command" && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingTerminalCommand != null) {
+                    if (call.name in APPROVED_COMMANDS && snapshot.includeWorkspace && workspaceRoot != null && _state.value.pendingTerminalCommand != null) {
                         updateChat(generation) { s ->
                             s.copy(messages = s.messages.map {
-                                if (it.id == replyId) it.copy(text = "Comando preparado para ${workspaceRoot.name}. Aguarda a tua confirmação antes de executar no terminal.")
+                                if (it.id == replyId) it.copy(text = if (call.name == "github_api") "Pedido ao GitHub preparado. Aguarda a tua confirmação antes de o enviar." else "Comando preparado para ${workspaceRoot.name}. Aguarda a tua confirmação antes de executar no terminal.")
                                 else it
                             })
                         }
@@ -749,6 +761,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                     "create_project" -> "A preparar o projeto"
                                     "verify_file" -> "A verificar " + detail
                                     "git_status" -> "A consultar o estado do Git"
+                                    "github_api" -> "A consultar o GitHub"
                                     "delegate_analysis" -> "A obter uma revisão independente"
                                     "delegate_analyses" -> "A dividir a análise entre agentes"
                                     else -> "A trabalhar no workspace"
@@ -821,6 +834,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val projectName: String = "",
         val packageName: String = "",
         val templateId: String = "",
+        val method: String = "",
+        val body: String? = null,
         val command: String = "",
         val destinationPath: String = "",
         val tasks: List<String> = emptyList(),
@@ -841,6 +856,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 packageName = json.optString("package_name"),
                 templateId = json.optString("template_id"),
                 command = json.optString("command"),
+                method = json.optString("method", "GET").trim().uppercase(),
+                body = json.opt("body")?.takeIf { it != JSONObject.NULL }?.toString()?.takeIf { it.isNotBlank() },
                 destinationPath = json.optString("destination_path"),
                 tasks = json.optJSONArray("tasks")?.let { array ->
                     (0 until minOf(array.length(), 4)).map { array.optString(it).trim() }
@@ -848,7 +865,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }.orEmpty(),
             )
         }.getOrNull()?.takeIf {
-            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "delegate_analysis", "delegate_analyses")
+            it.name in setOf("list_files", "read_file", "open_file", "search_files", "write_file", "create_directory", "rename_path", "move_path", "copy_path", "delete_path", "create_pdf", "web_search", "build_project", "run_terminal_command", "create_project", "verify_file", "git_status", "github_api", "delegate_analysis", "delegate_analyses")
         }
     }
 
@@ -1127,46 +1144,39 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 "git_status" -> {
                     val app = getApplication<Application>()
-                    val candidates = listOf(
-                        File(app.filesDir, "usr/bin/git"),
-                        File(app.filesDir, "toolchain/cpp/usr/bin/git"),
-                        File("/system/bin/git"),
-                    )
-                    val git = candidates.firstOrNull { it.isFile && it.canExecute() }
-                        ?: return@runCatching "Git não está instalado nesta toolchain. Não foi simulada uma resposta."
-                    val outputFile = File(app.cacheDir, "agent-git-check-${System.nanoTime()}.log")
-                    fun runGit(args: List<String>): Pair<Int, String> {
-                        return try {
-                            val process = ProcessBuilder(listOf(git.absolutePath) + args)
-                                .directory(root)
-                                .redirectErrorStream(true)
-                                .redirectOutput(outputFile)
-                                .start()
-                            val finished = process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
-                            if (!finished) {
-                                process.destroyForcibly()
-                                process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                                -1 to "Comando Git excedeu 10 segundos."
-                            } else {
-                                process.exitValue() to outputFile.takeIf { it.isFile }?.readText()?.take(8_000).orEmpty()
-                            }
-                        } catch (error: Exception) {
-                            -2 to (error.message ?: error.javaClass.simpleName)
-                        } finally {
-                            outputFile.delete()
-                        }
-                    }
-                    val statusResult = runGit(listOf("status", "--short", "--branch"))
-                    if (statusResult.first != 0) {
-                        return@runCatching "Não foi possível consultar o Git (código ${statusResult.first}): ${statusResult.second}"
-                    }
-                    val diffResult = runGit(listOf("diff", "--check"))
+                    val git = WorkspaceGitManager(app.filesDir)
+                    if (!git.isAvailable()) return@runCatching "Git não está instalado. O utilizador pode instalá-lo no painel Git."
+                    val overview = git.overview(root) ?: return@runCatching "O projeto ainda não é um repositório Git."
                     buildString {
-                        appendLine("Git status --short --branch:")
-                        appendLine(statusResult.second.ifBlank { "Árvore de trabalho limpa." })
-                        appendLine("Verificação git diff --check:")
-                        appendLine(if (diffResult.first == 0 && diffResult.second.isBlank()) "Sem erros de whitespace no diff." else diffResult.second.ifBlank { "Código ${diffResult.first}." })
+                        appendLine("Branch ${overview.branch}; upstream ${overview.upstream ?: "nenhum"}; à frente ${overview.ahead}, atrás ${overview.behind}.")
+                        appendLine("Remoto origin: ${overview.remoteUrl?.let { GitHubClient.repositoryOf(it) ?: "outro servidor" } ?: "nenhum"}")
+                        if (overview.changes.isEmpty()) appendLine("Árvore de trabalho limpa.")
+                        overview.changes.take(200).forEach { appendLine("${it.staged}${it.unstaged} ${it.path}") }
                         append("Consulta somente de leitura; nenhuma alteração foi feita no repositório.")
+                    }
+                }
+                "github_api" -> {
+                    val account = GitHubAccount(getApplication())
+                    if (account.token.isBlank()) return@runCatching "Erro: a conta do GitHub não está ligada. O utilizador liga-a em Definições > GitHub."
+                    if (!account.sharedWithAgents) return@runCatching "Erro: o utilizador desligou o acesso dos agentes ao GitHub."
+                    if (!GitHubClient.isApiPath(call.path)) return@runCatching "Erro: path tem de ser um caminho da API, por exemplo /repos/dono/projeto/pulls."
+                    when (call.method) {
+                        "GET" -> GitHubClient(account.token).request("GET", call.path).let {
+                            if (it.length > 24_000) it.take(24_000) + "\n[resposta cortada: usa per_page e page]" else it
+                        }
+                        "POST", "PATCH", "PUT", "DELETE" -> {
+                            if (!isCurrentConversation(generation)) return@runCatching "Turno cancelado após mudar de conversa."
+                            pendingTerminalRoot = root.canonicalFile
+                            pendingTerminalMessageId = _state.value.messages.lastOrNull { it.role == ChatMessage.ASSISTANT }?.id
+                            pendingTerminalGeneration = generation
+                            val request = GitHubCall(call.method, call.path, call.body)
+                            val shown = "GitHub: ${request.method} ${request.path}" + request.body?.let { "\n$it" }.orEmpty()
+                            updateChat(generation) {
+                                it.copy(pendingTerminalCommand = PendingTerminalCommand(shown, "github.com, conta ${account.user?.login}", request))
+                            }
+                            "Pedido preparado. É necessária confirmação explícita antes de alterar algo no GitHub."
+                        }
+                        else -> "Erro: método não suportado."
                     }
                 }
                 "rename_path", "move_path", "copy_path", "delete_path" -> {
@@ -1359,6 +1369,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             var cancelled = false
             var processForTurn: Process? = null
             try {
+                pending.github?.let { request ->
+                    val response = GitHubClient(GitHubAccount(getApplication()).token).request(request.method, request.path, request.body)
+                    result = redactWorkspaceSecrets(response.take(24_000)).ifBlank { "Feito." }
+                    exitCode = 0
+                } ?: run {
                 val canonicalRoot = root.canonicalFile
                 check(canonicalRoot.isDirectory) { "A pasta do projeto já não está disponível." }
                 val app = getApplication<Application>()
@@ -1367,14 +1382,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val toolchain = File(app.filesDir, "toolchain")
                 val javaHome = File(toolchain, "java/usr/lib/jvm/java-25-openjdk")
                 val path = listOf(
-                    File(toolchain, "cpp/usr/bin"), File(javaHome, "bin"),
+                    File(toolchain, "cpp/usr/bin"), File(toolchain, "git/usr/bin"), File(javaHome, "bin"),
                     File(toolchain, "kotlin/bin"), File(toolchain, "packaging/bin"),
                     File(app.filesDir, "agents/bin"), File("/system/bin"), File("/system/xbin"),
                 ).filter { it.isDirectory }.map { it.absolutePath }
                     .plus(System.getenv("PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() })
                     .distinct().joinToString(File.pathSeparator)
                 val libraries = listOf(
-                    File(toolchain, "cpp/usr/lib"), File(javaHome, "lib"), File(javaHome, "lib/server"),
+                    File(toolchain, "cpp/usr/lib"), File(toolchain, "git/usr/lib"), File(javaHome, "lib"), File(javaHome, "lib/server"),
                 ).filter { it.isDirectory }.map { it.absolutePath }
                     .plus(System.getenv("LD_LIBRARY_PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() })
                     .distinct().joinToString(File.pathSeparator)
@@ -1383,6 +1398,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     .directory(canonicalRoot)
                     .redirectErrorStream(true)
                     .apply {
+                        environment().putAll(GitHubAccount(app).agentEnvironment())
                         environment()["HOME"] = home.absolutePath
                         environment()["TMPDIR"] = temporary.absolutePath
                         environment()["PWD"] = canonicalRoot.absolutePath
@@ -1429,6 +1445,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val raw = synchronized(output) { output.toString(Charsets.UTF_8.name()) }
                 result = redactWorkspaceSecrets(raw).ifBlank { "(sem saída)" }
                 if (raw.toByteArray(Charsets.UTF_8).size >= 48_000) result += "\n[saída limitada a 48 KB]"
+                }
             } catch (error: Exception) {
                 result = "Falha ao executar o comando: ${error.message ?: error.javaClass.simpleName}"
             } finally {
@@ -1727,7 +1744,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun redactWorkspaceSecrets(content: String): String =
         content.lineSequence().map { line ->
-            if (Regex("(?i)(password|token|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
+            if (Regex("(?i)(password|token|authorization|secret|api[_-]?key|storePassword|keyPassword|private[_-]?key)\\s*[:=]").containsMatchIn(line))
                 "[linha omitida: possível credencial]"
             else line
         }.joinToString("\n")

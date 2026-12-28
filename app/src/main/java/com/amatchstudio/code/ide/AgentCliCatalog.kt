@@ -32,7 +32,7 @@ internal data class TerminalRuntimeAction(
 
 internal object AgentCliCatalog {
     const val BASE_PACKAGES =
-        "ca-certificates curl wget git ripgrep less nano unzip zip xz-utils bzip2 file procps openssh-client python3"
+        "ca-certificates curl wget git gh ripgrep less nano unzip zip xz-utils bzip2 file procps openssh-client python3"
     const val BUILD_PACKAGES = "python3-venv python3-pip pipx build-essential pkg-config libssl-dev"
 
     val baseTools = TerminalRuntimeAction(

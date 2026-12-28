@@ -1213,7 +1213,7 @@ class AgentTuiViewModel(application: Application) : AndroidViewModel(application
                         ClaudeCodeAndroidProxyManager.open()
                     } else null
                     val invocationWithEnvironment = invocation.copy(
-                        environment = invocation.environment + proxyLease?.environment.orEmpty(),
+                        environment = com.amatchstudio.code.ide.GitHubAccount(getApplication()).agentEnvironment() + invocation.environment + proxyLease?.environment.orEmpty(),
                     )
                     val attemptOutput = StringBuilder()
                     try {

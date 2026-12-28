@@ -13,15 +13,18 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -42,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,13 +70,17 @@ import androidx.compose.ui.window.DialogProperties
 
 // The controls every dialog and form of the IDE is made of. One place decides their size.
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DialogWindow(onDismiss: () -> Unit, content: @Composable BoxScope.(available: Dp) -> Unit) {
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val focus = LocalFocusManager.current
+        val typing by rememberUpdatedState(WindowInsets.isImeVisible)
         BoxWithConstraints(
             // The window covers the screen, so a touch beside the card has to dismiss it here.
+            // While someone types it only closes the keyboard: a stray touch must not lose the text.
             Modifier.fillMaxSize()
-                .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+                .pointerInput(onDismiss) { detectTapGestures { if (typing) focus.clearFocus() else onDismiss() } }
                 .systemBarsPadding().imePadding(),
         ) { content(maxHeight) }
     }

@@ -1,7 +1,24 @@
 # Avisos de software de terceiros
 
-## Gramáticas e temas do editor
+## Incluído na aplicação
 
+| Componente | Uso | Licença |
+| --- | --- | --- |
+| Red Hat Display e Red Hat Text | letra da interface | SIL Open Font License 1.1 |
+| JetBrains Mono | letra do código e do terminal | SIL Open Font License 1.1 |
+| Lucide | ícones de linha da interface | ISC |
+| Ícone de lançador do Android Studio (AOSP) | ícone inicial dos projetos criados | Apache License 2.0 |
+| AndroidX, Jetpack Compose, Material 3 | interface e bibliotecas dos projetos | Apache License 2.0 |
+| kotlinx.coroutines, Kotlin | código e compilador | Apache License 2.0 |
+| Apache Commons Compress | leitura de arquivos | Apache License 2.0 |
+| PdfBox-Android | leitura de PDF no chat | Apache License 2.0 |
+
+Os símbolos das linguagens (Kotlin, C++, Java…) são desenhos próprios. As marcas pertencem aos seus donos.
+
+## Instalado a pedido, a partir dos repositórios do Termux e do Ubuntu
+
+O Git (GPL-2.0), o OpenJDK (GPL-2.0 com Classpath Exception), o Clang/LLVM (Apache-2.0 com LLVM Exception), o PRoot (GPL-2.0) e os pacotes do Ubuntu
+são descarregados para o aparelho e correm como processos separados; não estão ligados ao código da aplicação. Cada pacote mantém o seu ficheiro de licença.
 
 ## Distribuição do compilador Kotlin CLI
 

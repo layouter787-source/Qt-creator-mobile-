@@ -311,15 +311,20 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         Language.KOTLIN -> "Kotlin"
     }
 
+    /** Repositórios clonados e projetos Gradle, que não têm o manifesto desta app. */
+    private fun isImportedProject(dir: File): Boolean =
+        listOf(".git", "settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "CMakeLists.txt").any { File(dir, it).exists() }
+
     private fun scanProjects(): List<ProjectEntry> =
         (projectsRoot.listFiles() ?: emptyArray())
-            .filter { it.isDirectory && ProjectModelLoader.fileFor(it).isFile }
+            .filter { it.isDirectory && (ProjectModelLoader.fileFor(it).isFile || isImportedProject(it)) }
             .map { dir ->
                 // Migrate older project folders to a real default launcher icon before listing them.
-                runCatching { ProjectTemplates.ensureDefaultLauncherIcons(dir) }
+                val native = ProjectModelLoader.fileFor(dir).isFile
+                if (native) runCatching { ProjectTemplates.ensureDefaultLauncherIcons(dir) }
                 val languages = runCatching {
                     ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)).languages.joinToString(" · ") { languageLabel(it) }
-                }.getOrDefault("")
+                }.getOrDefault(if (native) "" else "Projeto clonado")
                 ProjectEntry(dir.name, dir, dir.lastModified(), languages, ProjectIcon.load(dir, 160))
             }
             .sortedByDescending { it.modified }
@@ -509,6 +514,21 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         if (index < 0) return
         _state.update { it.copy(dirty = it.dirty - path) }
         if (index == s.activeIndex) select(s.tabs, index) else buffers[path] = runCatching { file.readText() }.getOrDefault("")
+    }
+
+    /** Volta a ler os separadores abertos depois de o Git trocar ficheiros; os que deixaram de existir fecham. */
+    fun reloadAllFromDisk() {
+        val current = _state.value
+        val active = current.activeFile
+        // O texto ainda por guardar é de quem escreve e fica como está.
+        val kept = current.tabs.filter { it.isFile || it.absolutePath in current.dirty }
+        buffers.keys.retainAll(current.dirty)
+        refreshTree()
+        if (kept.isEmpty()) {
+            _state.update { it.copy(tabs = emptyList(), activeIndex = -1, activeText = "", editorRevision = it.editorRevision + 1) }
+        } else {
+            select(kept, kept.indexOf(active).coerceAtLeast(0))
+        }
     }
 
     /** Texto atual de um arquivo (do editor, se estiver aberto; senao do disco). */

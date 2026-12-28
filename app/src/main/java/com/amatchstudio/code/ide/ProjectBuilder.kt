@@ -101,6 +101,10 @@ class ProjectBuilder(private val app: Application) {
     ): BuildOutcome {
         onStage("Lendo o projeto")
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "A compilar ${projectDir.name} (${variant.title})."))
+        check(ProjectModelLoader.fileFor(projectDir).isFile) {
+            "Este projeto não foi criado na AMATCH Studio Code e não tem o ficheiro ${ProjectModelLoader.fileFor(projectDir).name}, que diz ao compilador o que construir. " +
+                "Podes editá-lo, usar o Git e os agentes; para o compilar, usa o Gradle no terminal ou no GitHub Actions."
+        }
         val model = ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(projectDir))
         NativeProjectValidator.validate(model)
         val declared = model.targets.firstOrNull() ?: error("O projeto precisa ter pelo menos um target.")

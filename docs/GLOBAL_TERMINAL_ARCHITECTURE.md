@@ -115,9 +115,9 @@ Esta implementação usa a sequência explícita PTY + fork + setsid + TIOCSCTTY
 
 ### 4.2. Emulador VT/ANSI
 
-A escolha inicial é **ConnectBot termlib 0.0.36**, adicionado como dependência Android. O componente Compose `Terminal` recebe o emulador criado por `TerminalEmulatorFactory`; os bytes de teclado seguem pelo callback para o PTY e a saída do PTY alimenta o emulador. Esta versão também encaminha texto de teclados Android que chega como `ACTION_MULTIPLE`.
+O emulador é próprio, em C++20 (`terminal_core.cpp`), e desenhado por uma `View` Android. Os bytes do teclado seguem para o PTY e a saída do PTY alimenta o emulador. Substituiu o ConnectBot termlib, que já não é uma dependência.
 
-A biblioteca fornece interpretação VT/ANSI, scrollback, cursor, seleção, cores e integração com o IME. A versão e os limites estão documentados em [TERMINAL_RUNTIME.md](TERMINAL_RUNTIME.md).
+O emulador fornece interpretação VT/ANSI, scrollback, cursor, seleção, cores e integração com o IME. A versão e os limites estão documentados em [TERMINAL_RUNTIME.md](TERMINAL_RUNTIME.md).
 
 A implementação ainda não deve anunciar compatibilidade universal com `vim`, `less`, `htop`, `nano` ou `tmux`. Esses programas dependem de estarem instalados, de modos de terminal específicos e de testes reais em Android. A TUI do fornecedor de agentes também não está incorporada automaticamente no emulador.
 

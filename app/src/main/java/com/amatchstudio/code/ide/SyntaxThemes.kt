@@ -39,8 +39,28 @@ val SyntaxThemePresets: List<SyntaxThemePreset> = listOf(
     SyntaxThemePreset("github_dark", "GitHub Dark", color(0xFF0D1117), color(0xFF161B22), color(0xFF161B22), color(0xFFE6EDF3), color(0xFF8B949E), color(0xFFFF7B72), color(0xFFFFA657), color(0xFFD2A8FF), color(0xFFE6EDF3), color(0xFF79C0FF), color(0xFF79C0FF), color(0xFFA5D6FF), color(0xFF8B949E), color(0xFFA5D6FF), color(0xFFD29922), color(0xFFD2A8FF), color(0xFF7EE787), color(0xFF79C0FF), color(0xFFFF7B72), color(0x1A388BFD), color(0x66388BFD)),
 )
 
+/** O realce do código usa o fundo e a cor de destaque escolhidos em Aparência. */
+const val SYNTAX_FOLLOWS_APP = "app"
+
+/** O identificador leva a aparência consigo, para o editor saber quando tem de se redesenhar. */
+fun appSyntaxThemeId(appearance: AppearanceSettings): String = "$SYNTAX_FOLLOWS_APP:${appearance.themeId}:${appearance.accent}:${appearance.amoled}"
+
 fun syntaxTheme(id: String): SyntaxThemePreset =
-    SyntaxThemePresets.firstOrNull { it.id == id } ?: SyntaxThemePresets.first()
+    SyntaxThemePresets.firstOrNull { it.id == id } ?: appSyntaxTheme(id) ?: SyntaxThemePresets.first()
+
+private fun appSyntaxTheme(id: String): SyntaxThemePreset? {
+    val parts = id.split(':')
+    if (parts.size != 4 || parts[0] != SYNTAX_FOLLOWS_APP) return null
+    val app = IdeThemePresets.firstOrNull { it.id == parts[1] } ?: return null
+    val accent = parts[2].toIntOrNull() ?: return null
+    val base = SyntaxThemePresets.first { it.id == (mapOf("vscode" to "dark_plus", "nord" to "one_dark", "dracula" to "dracula", "solarized" to "solarized")[app.id] ?: "amatch") }
+    val background = if (parts[3] == "true") 0xFF000000.toInt() else app.background
+    fun tint(alpha: Int) = (accent and 0x00FFFFFF) or (alpha shl 24)
+    return base.copy(
+        id = id, name = "Cor da app", background = background, gutterBackground = background, statusBackground = app.surface,
+        keyword = accent, tag = accent, currentLine = tint(0x16), bracket = tint(0x55),
+    )
+}
 
 fun syntaxTokenColor(theme: SyntaxThemePreset, kind: Int): Int? = when (kind) {
     0 -> theme.keyword

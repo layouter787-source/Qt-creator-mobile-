@@ -14,8 +14,13 @@ data class EditorSettings(
     val autoSave: Boolean = true,
     /** Desligar usa um editor sem realce de sintaxe (modo seguro). */
     val syntaxHighlight: Boolean = true,
+    /** Um dos temas de [SyntaxThemePresets], ou [SYNTAX_FOLLOWS_APP]. */
     val syntaxThemeId: String = "amatch",
-)
+) {
+    /** As mesmas definições com o tema de sintaxe já escolhido para esta aparência. */
+    fun resolved(appearance: AppearanceSettings): EditorSettings =
+        if (syntaxThemeId == SYNTAX_FOLLOWS_APP) copy(syntaxThemeId = appSyntaxThemeId(appearance)) else this
+}
 
 /** Guarda as preferencias em SharedPreferences e expoe o valor atual como fluxo. */
 class IdeSettings(context: Context) {

@@ -199,8 +199,8 @@ fun IdeApp(
             val back: () -> Unit = { route = when (current) { "hub" -> null; "ndk" -> "toolchains"; else -> "hub" } }
             BackHandler(onBack = back)
             when (current) {
-                "appearance" -> AppearanceScreen(appearance, viewModel.settings::updateAppearance, back)
-                "editor" -> EditorSettingsScreen(editorSettings, viewModel.settings::update, back)
+                "appearance" -> AppearanceScreen(appearance, viewModel.settings::updateAppearance, back, editorSettings.syntaxThemeId, { id -> viewModel.settings.update { it.copy(syntaxThemeId = id) } })
+                "editor" -> EditorSettingsScreen(editorSettings, appearance, viewModel.settings::update, back)
                 "keystore" -> KeystoreScreen(keystoreViewModel, back)
                 "toolchains" -> ToolchainManagerScreen(toolchainViewModel, back, onImportNdk = { route = "ndk" })
                 "ndk" -> {
@@ -225,8 +225,11 @@ fun IdeApp(
                     onStopLogcat = viewModel::stopLogcat,
                     onClearLogcat = viewModel::clearLogcat,
                     onOpenSdkManager = { route = "toolchains" },
+                    onOpenGitHub = { route = "github" },
+                    onFilesChanged = viewModel::reloadAllFromDisk,
                     onBack = back,
                 )
+                "github" -> GitHubScreen(onOpenProject = { route = null; viewModel.openProject(it) }, onBack = back)
                 "ai" -> AiProvidersScreen(aiState, aiViewModel, back)
                 "logs" -> LogsScreen(viewModel.fullBuildLog(), back)
                 "about" -> AboutScreen(back)
@@ -235,7 +238,7 @@ fun IdeApp(
         }
         state.project != null -> {
             BackHandler { viewModel.closeProject() }
-            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings, onSettings = { route = "hub" })
+            IdeWorkspace(viewModel = viewModel, state = state, settings = editorSettings.resolved(appearance), onSettings = { route = "hub" }, onOpenGitHub = { route = "github" })
         }
         homeTab == "terminal" -> GlobalTerminalScreen(
             projectsRoot = projectsRoot,

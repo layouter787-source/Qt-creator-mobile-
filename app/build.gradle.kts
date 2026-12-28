@@ -106,6 +106,8 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "0.0.1"
+        // Identificador público da OAuth App do GitHub (não é um segredo). Sem ele, a conta liga-se com um token.
+        resValue("string", "github_client_id", providers.gradleProperty("GITHUB_OAUTH_CLIENT_ID").getOrElse(""))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

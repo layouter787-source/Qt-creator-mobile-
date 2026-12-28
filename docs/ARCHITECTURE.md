@@ -40,7 +40,7 @@ O motor executa compiladores locais e produz APKs simples para um target por pro
 ## Terminal integrado
 
 `TerminalShellSession` mantem um shell interativo sobre o PTY nativo em C++
-(`pty_core.cpp`), com emulador ConnectBot, sessoes por workspace,
+(`pty_core.cpp`), com emulador proprio (`terminal_core.cpp`), sessoes por workspace,
 redimensionamento, sinais e clipboard. Filas limitadas com contrapressao evitam
 prender a thread da UI durante E/S volumosa. O shell usa o UID e as permissoes
 da aplicacao Android; nao e root. O `PATH` herda o ambiente do app e nao inclui

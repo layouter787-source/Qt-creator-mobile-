@@ -73,7 +73,7 @@ internal object AgentCliSetupScriptBuilder {
         |}
         |
         |ensure_base() {
-        |  if command -v curl >/dev/null && command -v git >/dev/null && command -v rg >/dev/null && command -v bzip2 >/dev/null &&
+        |  if command -v curl >/dev/null && command -v git >/dev/null && command -v gh >/dev/null && command -v rg >/dev/null && command -v bzip2 >/dev/null &&
         |     [ -s /etc/ssl/certs/ca-certificates.crt ]; then return 0; fi
         |  title "Ferramentas base"
         |  apt_install @BASE_PACKAGES@

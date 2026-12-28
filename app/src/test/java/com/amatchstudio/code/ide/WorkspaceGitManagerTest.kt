@@ -6,9 +6,12 @@ import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WorkspaceGitManagerTest {
@@ -160,6 +163,93 @@ class WorkspaceGitManagerTest {
         assertTrue(remotes.contains("[credentials]@"))
         assertFalse(remotes.contains("secret-token"))
         assertFalse(remotes.contains("user:"))
+    }
+
+    @Test
+    fun overviewDescribesChangesIncludingRenamesAndSpaces() {
+        File(repo, "README.md").renameTo(File(repo, "LEIA ME.md"))
+        command(repo, "add", "-A")
+        File(repo, "ola mundo.txt").writeText("novo\n")
+        val overview = assertNotNull(manager.overview(repo))
+        assertEquals(listOf("LEIA ME.md" to 'R', "ola mundo.txt" to 'N'), overview.changes.map { it.path to it.letter })
+        assertEquals("Initial test commit", overview.commits.single().subject)
+        assertNull(overview.remoteUrl)
+        assertNull(overview.upstream)
+        assertContains(manager.fileDiff(repo, overview.changes.last()), "+novo")
+    }
+
+    @Test
+    fun aFolderInsideAnotherRepositoryIsNotTakenForOne() {
+        assertNull(manager.overview(File(repo, "inner").apply { mkdirs() }))
+    }
+
+    @Test
+    fun aNewProjectGetsItsFirstCommit() {
+        val project = temp.resolve("novo").toFile().apply { mkdirs() }
+        File(project, "Main.kt").writeText("fun main() = Unit\n")
+        File(project, "build").mkdirs()
+        File(project, ".amatch/build-cache").mkdirs()
+        File(project, ".amatch/build-cache/x").writeText("x")
+        File(project, ".gitignore").writeText("/build/\nnotas.txt")
+        File(project, "build/app.apk").writeText("x")
+        assertTrue(manager.initialize(project).successful)
+        assertEquals("main", manager.overview(project)?.branch)
+        assertEquals(listOf(".gitignore", "Main.kt"), manager.overview(project)?.changes?.map { it.path })
+        assertTrue(File(project, ".gitignore").readText().startsWith("/build/\nnotas.txt\n.amatch/\n"))
+        assertTrue(manager.setIdentity(project, "Teste", "teste@example.invalid").successful)
+        val result = manager.commitChanges(project, "Primeiro commit")
+        assertTrue(result.successful, result.output)
+        val overview = assertNotNull(manager.overview(project))
+        assertTrue(overview.changes.isEmpty())
+        assertEquals("Primeiro commit", overview.commits.single().subject)
+    }
+
+    @Test
+    fun commitTakesOnlyTheChosenFiles() {
+        File(repo, "a.txt").writeText("a")
+        File(repo, "b.txt").writeText("b")
+        manager.stage(repo, "a.txt")
+        assertTrue(manager.commitChanges(repo, "Só o a").successful)
+        assertEquals(listOf("b.txt"), manager.overview(repo)?.changes?.map { it.path })
+    }
+
+    @Test
+    fun aDeletedFileCanBeStaged() {
+        File(repo, "README.md").delete()
+        val result = manager.stage(repo, "README.md")
+        assertTrue(result.successful, result.output)
+        assertEquals('D', manager.overview(repo)?.changes?.single()?.staged)
+    }
+
+    @Test
+    fun aheadAndBehindAreCounted() {
+        val remote = temp.resolve("remote.git").toFile().apply { mkdirs() }
+        command(remote, "init", "-q", "--bare")
+        command(repo, "remote", "add", "origin", remote.absolutePath)
+        val pushed = manager.push(repo)
+        assertTrue(pushed.successful, pushed.output)
+        File(repo, "a.txt").writeText("a")
+        manager.commitChanges(repo, "Mais um")
+        val overview = assertNotNull(manager.overview(repo))
+        assertEquals("origin/$initialBranch", overview.upstream)
+        assertEquals(1 to 0, overview.ahead to overview.behind)
+    }
+
+    @Test
+    fun sourceFilesThatMentionTokensAreNotSecrets() {
+        File(repo, "TokenParser.kt").writeText("class TokenParser")
+        assertTrue(manager.stage(repo, "TokenParser.kt").successful)
+        File(repo, "token.txt").writeText("x")
+        assertFailsWith<IllegalArgumentException> { manager.stage(repo, "token.txt") }
+    }
+
+    @Test
+    fun remotesWithCredentialsAreRefused() {
+        assertFailsWith<IllegalArgumentException> { manager.setOrigin(repo, "https://user:pass@github.com/a/b.git") }
+        assertFailsWith<IllegalArgumentException> { manager.clone("ext::sh -c id", temp.resolve("x").toFile()) }
+        assertTrue(manager.setOrigin(repo, "https://github.com/a/b.git").successful)
+        assertTrue(manager.setOrigin(repo, "https://github.com/a/c.git").successful)
+        assertEquals("https://github.com/a/c.git", manager.overview(repo)?.remoteUrl)
     }
 
     private fun commandStatus(directory: File): String {

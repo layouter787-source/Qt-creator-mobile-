@@ -58,7 +58,8 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
         SectionTitle("Ferramentas")
         SettingsGroup {
             SettingsRow(IdeIcons.build, "SDK e compiladores", "Clang, NDK, OpenJDK, Kotlin, AAPT2 e D8") { onNavigate("toolchains") }
-            SettingsRow(IdeIcons.terminal, "Ferramentas de desenvolvimento", "Git, Logcat e diagnóstico do depurador") { onNavigate("devtools") }
+            SettingsRow(IdeIcons.gitBranch, "GitHub", "Conta, repositórios, pull requests e acesso dos agentes") { onNavigate("github") }
+            SettingsRow(IdeIcons.terminal, "Ferramentas de desenvolvimento", "Git, Logcat, depurador e estado do SDK") { onNavigate("devtools") }
         }
         SectionTitle("Extensões")
         SettingsGroup {
@@ -73,7 +74,13 @@ fun SettingsHub(onNavigate: (String) -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSettings) -> AppearanceSettings) -> Unit, onBack: () -> Unit) {
+fun AppearanceScreen(
+    settings: AppearanceSettings,
+    onChange: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
+    onBack: () -> Unit,
+    syntaxThemeId: String,
+    onSyntaxTheme: (String) -> Unit,
+) {
     var hue by remember { mutableFloatStateOf(0f) }
     var hex by remember { mutableStateOf("") }
     ScreenScaffold("Aparência", onBack) {
@@ -145,6 +152,21 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
                 IdeSwitch(checked = settings.amoled, onCheckedChange = { v -> onChange { it.copy(amoled = v) } })
             }
         }
+        SectionTitle("Código")
+        SettingsGroup {
+            val follows = syntaxThemeId == SYNTAX_FOLLOWS_APP
+            Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("O código acompanha estas cores", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (follows) "O editor usa o fundo e a cor de destaque da app" else "O editor mantém o tema ${syntaxTheme(syntaxThemeId).name}, escolhido em Editor",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IdeSwitch(checked = follows, onCheckedChange = { onSyntaxTheme(if (it) SYNTAX_FOLLOWS_APP else SyntaxThemePresets.first().id) })
+            }
+            CodePreview(if (follows) appSyntaxThemeId(settings) else syntaxThemeId)
+        }
         SectionTitle("Pré-visualização")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -160,18 +182,17 @@ fun AppearanceScreen(settings: AppearanceSettings, onChange: ((AppearanceSetting
 }
 
 @Composable
-fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -> EditorSettings) -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val previewSource = "fun greet(name: String) = \"Hello, \$name\" // TODO: customize"
-    val previewCode = remember(context, settings.syntaxThemeId) {
-        highlightedCode("kotlin", previewSource, settings.syntaxThemeId)
-    }
-    val previewTheme = syntaxTheme(settings.syntaxThemeId)
+fun EditorSettingsScreen(settings: EditorSettings, appearance: AppearanceSettings, onChange: ((EditorSettings) -> EditorSettings) -> Unit, onBack: () -> Unit) {
     ScreenScaffold("Editor", onBack) {
         SectionTitle("Tema de sintaxe")
         SettingsGroup {
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IdeChip(
+                        selected = settings.syntaxThemeId == SYNTAX_FOLLOWS_APP,
+                        onClick = { onChange { it.copy(syntaxThemeId = SYNTAX_FOLLOWS_APP) } },
+                        label = { Text("Cor da app") },
+                    )
                     SyntaxThemePresets.forEach { preset ->
                         IdeChip(
                             selected = settings.syntaxThemeId == preset.id,
@@ -184,21 +205,7 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
             }
         }
         SectionTitle("Pré-visualização do código")
-        SettingsGroup {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                color = Color(previewTheme.background),
-                shape = RoundedCornerShape(IdeUiMetrics.Radius.control),
-            ) {
-                Text(
-                    text = previewCode,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(12.dp),
-                    color = Color(previewTheme.foreground),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                )
-            }
-        }
+        SettingsGroup { CodePreview(settings.resolved(appearance).syntaxThemeId) }
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column {
@@ -225,6 +232,20 @@ fun EditorSettingsScreen(settings: EditorSettings, onChange: ((EditorSettings) -
                 OutlinedButton(onClick = { onChange { EditorSettings() } }) { Text("Restaurar padrões") }
             }
         }
+    }
+}
+
+/** Um pouco de código com o tema indicado. */
+@Composable
+private fun CodePreview(themeId: String) {
+    val source = "// Saudação\nfun greet(name: String): String {\n    val count = 3\n    return \"Olá, \$name!\".repeat(count)\n}"
+    val code = remember(themeId) { highlightedCode("kotlin", source, themeId) }
+    val theme = syntaxTheme(themeId)
+    Surface(modifier = Modifier.fillMaxWidth().padding(12.dp), color = Color(theme.background), shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
+        Text(
+            code, Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), color = Color(theme.foreground),
+            fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp, softWrap = false,
+        )
     }
 }
 
@@ -295,15 +316,15 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("AMATCH STUDIO CODE", style = MaterialTheme.typography.titleLarge)
                 Text("Versão $version", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
-                Text("IDE para criar apps Android em C++, Java e Kotlin direto no aparelho.")
+                Text("Ambiente completo para criar apps Android em Kotlin, Java e C++ no próprio aparelho.")
             }
         }
         SectionTitle("Editor e componentes")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("• Editor próprio AMATCH STUDIO CODE: documento, histórico, tokenizer e sugestões locais em C++20; EditText ainda fornece a entrada e o desenho do texto.")
-                Text("• ConnectBot termlib e libvterm para emulação do terminal.")
-                Text("• Clang, AAPT2, OpenJDK e Kotlin — toolchains instaladas separadamente no armazenamento privado da app.")
+                Text("• Editor próprio: documento, histórico, realce e sugestões em C++20.")
+                Text("• Terminal próprio: emulador e ligação aos processos em C++20.")
+                Text("• Kotlin e Jetpack Compose vêm na app. Clang, OpenJDK e Git são instalados à parte.")
                 Text("• D8, apksigner e android.jar para compilar e empacotar projetos Android.")
                 Text("Os avisos de licença das bibliotecas acompanham a distribuição.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -311,7 +332,7 @@ fun AboutScreen(onBack: () -> Unit) {
         SectionTitle("Privacidade")
         SettingsGroup {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Seus projetos ficam só no aparelho. O chat de IA envia o texto da conversa (e o arquivo aberto, se você ligar \"Arquivo atual\") ao provedor que você configurou. As chaves de API ficam cifradas no aparelho.")
+                Text("Os teus projetos ficam no aparelho até os enviares. O chat de IA envia a conversa, e os ficheiros que o agente ler, ao fornecedor que configuraste. As chaves de API e o token do GitHub ficam cifrados no aparelho; com a partilha ligada, os agentes do terminal também recebem o acesso ao GitHub.")
             }
         }
     }

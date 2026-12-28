@@ -99,7 +99,7 @@ import com.amatchstudio.code.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
 import java.io.File
 
-private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, BUILD, TERMINAL }
+private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, GIT, BUILD, TERMINAL }
 
 private sealed interface TreeDialog {
     data class NewFile(val parent: File) : TreeDialog
@@ -118,7 +118,7 @@ private sealed interface TreeDialog {
 }
 
 @Composable
-fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit) {
+fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSettings, onSettings: () -> Unit, onOpenGitHub: () -> Unit) {
     val project = state.project ?: return
     val handle = remember { EditorHandle() }
     val fileTreeListState = rememberLazyListState()
@@ -140,7 +140,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         .coerceAtLeast(0f).coerceAtMost(IdeUiMetrics.Layout.workspaceDrawerMaxWidth.value).dp
     // A lista de sugestões pertence ao texto: some quando outro painel fica por cima.
     LaunchedEffect(panel, aiOpen) { if (panel != Panel.NONE || aiOpen) handle.editor?.hideSuggestions() }
-    val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE
+    val drawerVisible = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE || panel == Panel.GIT
     val drawerEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     val drawerWidthPx = with(densityState) { drawerWidth.toPx() }
     val drawerOffset by animateDpAsState(if (drawerVisible) drawerWidth else 0.dp, label = "workspacePushDrawer")
@@ -189,7 +189,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     // by the editor. A horizontal swipe inside an open panel closes it.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE
+                        val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE || panel == Panel.GIT
                         val canOpenLeft = !leftOpen && panel != Panel.BUILD && !aiOpen && down.position.x <= drawerEdgeSwipePx
                         val canCloseLeft = leftOpen && down.position.x <= drawerWidthPx
                         val canOpenRight = !aiOpen && !leftOpen && panel != Panel.BUILD &&
@@ -463,6 +463,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             if (panel == Panel.SEARCH) panel = Panel.NONE
                             else { viewModel.loadFileIndex(); panel = Panel.SEARCH }
                         },
+                        onGit = { aiOpen = false; viewModel.save(); panel = if (panel == Panel.GIT) Panel.NONE else Panel.GIT },
                         onAi = { panel = Panel.NONE; aiOpen = !aiOpen },
                         onBuild = { aiOpen = false; panel = if (panel == Panel.BUILD) Panel.NONE else Panel.BUILD },
                         onTerminal = { aiOpen = false; panel = Panel.TERMINAL },
@@ -519,6 +520,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     editRevision = historyTick,
                                     onNavigate = { panel = Panel.NONE },
                                 )
+                                Panel.GIT -> GitPanel(project, onOpenGitHub, viewModel::reloadAllFromDisk)
                                 else -> Unit
                             }
                         }
@@ -1151,6 +1153,7 @@ private fun WorkspaceSidebarHeader(
         WorkspaceSidebarTab(IdeIcons.folder, "Ficheiros", selected == Panel.FILES) { onSelect(Panel.FILES) }
         WorkspaceSidebarTab(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH) { onSelect(Panel.SEARCH) }
         WorkspaceSidebarTab(IdeIcons.code, "Estrutura", selected == Panel.STRUCTURE) { onSelect(Panel.STRUCTURE) }
+        WorkspaceSidebarTab(IdeIcons.gitBranch, "Git", selected == Panel.GIT) { onSelect(Panel.GIT) }
         Spacer(Modifier.weight(1f))
         WorkspaceToolbarButton(
             IdeIcons.close,
@@ -1191,6 +1194,7 @@ private fun WorkspaceBottomBar(
     selected: Panel,
     aiOpen: Boolean,
     onSearch: () -> Unit,
+    onGit: () -> Unit,
     onAi: () -> Unit,
     onBuild: () -> Unit,
     onTerminal: () -> Unit,
@@ -1243,6 +1247,7 @@ private fun WorkspaceBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WorkspaceBottomItem(IdeIcons.search, "Pesquisar", selected == Panel.SEARCH, onSearch, Modifier.weight(1f))
+                WorkspaceBottomItem(IdeIcons.gitBranch, "Git", selected == Panel.GIT, onGit, Modifier.weight(1f))
                 WorkspaceBottomItem(IdeIcons.terminal, "Terminal", false, onTerminal, Modifier.weight(1f))
                 WorkspaceBottomItem(IdeIcons.aiAssistant, "IA", aiOpen, onAi, Modifier.weight(1f))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
