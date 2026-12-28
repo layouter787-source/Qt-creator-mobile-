@@ -91,6 +91,35 @@ object AiUiPayloadParser {
         return ParsedAssistantMessage(result.visible.trim(), components.take(4), qdlContent.take(4))
     }
 
+    private val uiBlock = Regex("""<\s*qt_?ui\s*>(.*?)(<\s*/\s*qt_?ui\s*>|\z)""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    /** A mensagem em pedaços, cada um com um texto e a interface que vem logo a seguir. */
+    fun segments(message: String): List<ParsedAssistantMessage> {
+        val out = mutableListOf<ParsedAssistantMessage>()
+        var cursor = 0
+        uiBlock.findAll(message).forEach { match ->
+            val text = parse(message.substring(cursor, match.range.first)).text
+            val ui = parse(match.value)
+            out += ParsedAssistantMessage(text, ui.components, ui.qdlContent)
+            cursor = match.range.last + 1
+        }
+        if (cursor < message.length) out += parse(message.substring(cursor))
+        return out.filter { it.text.isNotBlank() || it.components.isNotEmpty() || it.qdlContent.isNotEmpty() }
+    }
+
+    /** O estado guardado de um bloco, nos tipos que a interface usa. */
+    fun savedState(json: String, block: Int): Map<String, Any?> {
+        val values = runCatching { JSONObject(json).optJSONObject(block.toString()) }.getOrNull() ?: return emptyMap()
+        fun plain(value: Any?): Any? = when (value) {
+            null, JSONObject.NULL -> null
+            is Number -> value.toDouble()
+            is JSONArray -> (0 until value.length()).map { plain(value.opt(it)) }
+            is JSONObject -> value.keys().asSequence().associateWith { plain(value.opt(it)) }
+            else -> value
+        }
+        return values.keys().asSequence().associateWith { plain(values.opt(it)) }
+    }
+
     fun internalBlocks(message: String): List<AssistantProtocolBlock> = scan(message).blocks
 
     fun internalBlock(message: String, name: String): AssistantProtocolBlock? =

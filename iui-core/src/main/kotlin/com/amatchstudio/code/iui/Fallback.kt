@@ -56,7 +56,7 @@ object FallbackMarkdown {
                 }
                 out.append('\n')
             }
-            "slider", "input", "checkbox", "switch", "select", "choice" -> {
+            "slider", "input", "checkbox", "switch", "select", "choice", "tabs" -> {
                 val label = node.props["label"] as? String
                 val value = node.props["value"] ?: node.props["checked"]
                 if (!label.isNullOrBlank()) out.append("- ").append(label).append(": ").append(Evaluator.display(value)).append('\n')

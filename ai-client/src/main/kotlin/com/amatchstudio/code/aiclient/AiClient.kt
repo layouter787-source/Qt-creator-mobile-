@@ -29,6 +29,46 @@ internal class DeltaParser(private val format: ApiFormat) {
     var thinking = false
         private set
 
+    /** A resposta acabou por falta de espaço, não porque o modelo tivesse terminado. */
+    var truncated = false
+        private set
+
+    private class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
+    private val calls = sortedMapOf<Int, PartialCall>()
+
+    fun toolCalls(): List<ToolCall> = calls.values.filter { it.name.isNotBlank() }.mapIndexed { index, call ->
+        ToolCall(call.id.ifBlank { "call_$index" }, call.name, call.arguments.toString().ifBlank { "{}" })
+    }
+
+    /** Os pedidos chegam aos bocados: primeiro o nome, depois os argumentos letra a letra. */
+    private fun collectCalls(json: JSONObject) {
+        when (format) {
+            ApiFormat.OPENAI_COMPATIBLE -> {
+                val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return
+                if (choice.opt("finish_reason") == "length") truncated = true
+                val items = (choice.optJSONObject("delta") ?: choice.optJSONObject("message"))?.optJSONArray("tool_calls") ?: return
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val call = calls.getOrPut(item.optInt("index", i)) { PartialCall() }
+                    item.text("id")?.let { call.id = it }
+                    val function = item.optJSONObject("function") ?: continue
+                    function.text("name")?.let { call.name = it }
+                    when (val arguments = function.opt("arguments")) {
+                        is String -> call.arguments.append(arguments)
+                        is JSONObject -> call.arguments.append(arguments.toString())
+                    }
+                }
+            }
+            ApiFormat.ANTHROPIC -> when (json.optString("type")) {
+                "content_block_start" -> json.optJSONObject("content_block")?.takeIf { it.optString("type") == "tool_use" }?.let {
+                    calls[json.optInt("index")] = PartialCall(it.optString("id"), it.optString("name"))
+                }
+                "content_block_delta" -> json.optJSONObject("delta")?.text("partial_json")?.let { calls[json.optInt("index")]?.arguments?.append(it) }
+                "message_delta" -> if (json.optJSONObject("delta")?.optString("stop_reason") == "max_tokens") truncated = true
+            }
+        }
+    }
+
     fun accept(line: String): String? {
         val t = line.trim()
         if (t.isEmpty() || t.startsWith(":") || t.startsWith("event:")) return null
@@ -56,6 +96,7 @@ internal class DeltaParser(private val format: ApiFormat) {
             error = "Erro do provedor"
             return null
         }
+        collectCalls(json)
         val delta = when (format) {
             ApiFormat.OPENAI_COMPATIBLE -> json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
             ApiFormat.ANTHROPIC -> if (json.optString("type") == "content_block_delta") json.optJSONObject("delta") else null
@@ -74,6 +115,7 @@ internal class DeltaParser(private val format: ApiFormat) {
         if (body.isEmpty()) return null
         return try {
             val json = JSONObject(body)
+            if (format == ApiFormat.OPENAI_COMPATIBLE) collectCalls(json)
             when (format) {
                 ApiFormat.OPENAI_COMPATIBLE ->
                     json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "")
@@ -134,25 +176,95 @@ class AiClient(
 
     internal fun chatUrl(): String = base() + if (config.format == ApiFormat.ANTHROPIC) "/messages" else "/chat/completions"
 
-    internal fun chatBody(messages: List<ChatMessage>, maxTokens: Int): String {
+    internal fun chatBody(messages: List<ChatMessage>, maxTokens: Int, tools: List<ToolSpec> = emptyList()): String {
         val json = JSONObject()
         json.put("model", config.model.trim())
         json.put("stream", true)
         when (config.format) {
             ApiFormat.OPENAI_COMPATIBLE -> {
-                json.put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", it.content) }))
+                json.put("messages", JSONArray(messages.map(::openAiMessage)))
+                if (tools.isNotEmpty()) {
+                    json.put("max_tokens", maxTokens)
+                    json.put("tools", JSONArray(tools.map {
+                        JSONObject().put("type", "function").put(
+                            "function",
+                            JSONObject().put("name", it.name).put("description", it.description).put("parameters", JSONObject(it.parameters)),
+                        )
+                    }))
+                }
             }
             ApiFormat.ANTHROPIC -> {
                 json.put("max_tokens", maxTokens)
                 val system = messages.filter { it.role == ChatMessage.SYSTEM }.joinToString("\n\n") { it.content }
                 if (system.isNotBlank()) json.put("system", system)
-                json.put(
-                    "messages",
-                    JSONArray(messages.filter { it.role != ChatMessage.SYSTEM }.map { JSONObject().put("role", it.role).put("content", it.content) }),
-                )
+                json.put("messages", anthropicMessages(messages.filter { it.role != ChatMessage.SYSTEM }))
+                if (tools.isNotEmpty()) {
+                    json.put("tools", JSONArray(tools.map {
+                        JSONObject().put("name", it.name).put("description", it.description).put("input_schema", JSONObject(it.parameters))
+                    }))
+                }
             }
         }
         return json.toString()
+    }
+
+    private fun openAiMessage(message: ChatMessage): JSONObject = JSONObject().put("role", message.role).put("content", message.content).apply {
+        message.toolCallId?.let { put("tool_call_id", it) }
+        if (message.toolCalls.isNotEmpty()) {
+            put("tool_calls", JSONArray(message.toolCalls.map {
+                JSONObject().put("id", it.id).put("type", "function").put("function", JSONObject().put("name", it.name).put("arguments", it.arguments))
+            }))
+        }
+    }
+
+    /** Aqui os resultados são blocos de uma mensagem do utilizador, e os de um mesmo turno têm de ir juntos. */
+    private fun anthropicMessages(messages: List<ChatMessage>): JSONArray {
+        val out = JSONArray()
+        var results: JSONArray? = null
+        for (message in messages) {
+            if (message.role == ChatMessage.TOOL) {
+                val blocks = results ?: JSONArray().also {
+                    results = it
+                    out.put(JSONObject().put("role", ChatMessage.USER).put("content", it))
+                }
+                blocks.put(JSONObject().put("type", "tool_result").put("tool_use_id", message.toolCallId).put("content", message.content))
+                continue
+            }
+            results = null
+            if (message.toolCalls.isEmpty()) {
+                out.put(JSONObject().put("role", message.role).put("content", message.content))
+                continue
+            }
+            val blocks = JSONArray()
+            if (message.content.isNotBlank()) blocks.put(JSONObject().put("type", "text").put("text", message.content))
+            message.toolCalls.forEach {
+                val input = runCatching { JSONObject(it.arguments) }.getOrDefault(JSONObject())
+                blocks.put(JSONObject().put("type", "tool_use").put("id", it.id).put("name", it.name).put("input", input))
+            }
+            out.put(JSONObject().put("role", message.role).put("content", blocks))
+        }
+        return out
+    }
+
+    /** Um turno do agente: o modelo pode falar, pedir ferramentas, ou as duas coisas. */
+    fun agentTurn(
+        messages: List<ChatMessage>,
+        tools: List<ToolSpec>,
+        maxTokens: Int = 16_384,
+        shouldStop: () -> Boolean = { false },
+        onThinking: () -> Unit = {},
+        onDelta: (String) -> Unit,
+    ): AgentReply {
+        if (config.model.isBlank()) throw AiException("Escolha um modelo nas configurações do provedor.")
+        val query = DeepSearchCommand.queryOf(messages)
+        if (query != null) return AgentReply(deepSearch(query, maxTokens, shouldStop, onDelta))
+        return try {
+            reply(messages, maxTokens, tools, shouldStop, onThinking, onDelta)
+        } catch (e: AiException) {
+            // Há modelos com um limite de resposta mais baixo, e recusam o pedido inteiro por isso.
+            if (e.status != 400 || maxTokens <= 4_096 || e.message?.contains("tokens", ignoreCase = true) != true) throw e
+            reply(messages, 4_096, tools, shouldStop, onThinking, onDelta)
+        }
     }
 
     /** Envia a conversa e entrega o texto aos poucos em [onDelta]. Devolve a resposta completa. */
@@ -214,11 +326,20 @@ class AiClient(
         shouldStop: () -> Boolean,
         onThinking: () -> Unit,
         onDelta: (String) -> Unit,
-    ): String {
+    ): String = reply(messages, maxTokens, emptyList(), shouldStop, onThinking, onDelta).text
+
+    private fun reply(
+        messages: List<ChatMessage>,
+        maxTokens: Int,
+        tools: List<ToolSpec>,
+        shouldStop: () -> Boolean,
+        onThinking: () -> Unit,
+        onDelta: (String) -> Unit,
+    ): AgentReply {
         val parser = DeltaParser(config.format)
         val full = StringBuilder()
         val result = transport.send(
-            "POST", chatUrl(), headers(), chatBody(messages, maxTokens),
+            "POST", chatUrl(), headers(), chatBody(messages, maxTokens, tools),
             onLine = { line ->
                 val before = parser.thinking
                 parser.accept(line)?.let { full.append(it); onDelta(it) }
@@ -226,14 +347,15 @@ class AiClient(
             },
             shouldStop = shouldStop,
         )
-        if (result.status == 499) return full.toString()
+        if (result.status == 499) return AgentReply(full.toString())
         if (result.status !in 200..299) throw AiException(errorMessage(result), result.status)
         parser.error?.let { throw AiException(it) }
         if (full.isEmpty()) {
             parser.fallback()?.let { full.append(it); onDelta(it) }
         }
-        if (full.isEmpty() && parser.thinking) throw AiException("O modelo pensou mas terminou sem escrever a resposta. Tenta outra vez ou escolhe outro modelo.")
-        return full.toString()
+        val calls = parser.toolCalls()
+        if (full.isEmpty() && calls.isEmpty() && parser.thinking) throw AiException("O modelo pensou mas terminou sem escrever a resposta. Tenta outra vez ou escolhe outro modelo.")
+        return AgentReply(full.toString(), calls, parser.truncated)
     }
 
     /** Lista os modelos do provedor (tambem serve de teste de chave/URL). */

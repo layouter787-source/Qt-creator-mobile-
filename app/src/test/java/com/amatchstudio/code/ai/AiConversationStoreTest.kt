@@ -29,9 +29,10 @@ class AiConversationStoreTest {
             updatedAt = 20L,
             messages = listOf(
                 UiMessage(1L, "user", "Resume este documento", listOf(AiAttachmentMetadata("relatorio.pdf", "PDF", 4096L))),
-                UiMessage(2L, "assistant", "O documento descreve o projeto."),
+                UiMessage(2L, "assistant", "O documento descreve o projeto.", steps = listOf(AgentStep("read_file", "A.kt", AgentStepState.DONE, "1 linha")), uiState = """{"0":{"n":3}}"""),
             ),
             sessionStatus = "saved",
+            tasks = listOf(AgentTask("Ler", "A ler", AgentTaskStatus.COMPLETED)),
         )
 
         store.save(record)

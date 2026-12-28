@@ -1284,3 +1284,109 @@ O modelo pensou mas terminou sem escrever a resposta. Tenta outra vez ou escolhe
 A testar o modelo escolhido…	Testing the chosen model…
 A chave e o modelo funcionam.	The key and the model work.
 O modelo não respondeu. Pode estar ocupado: tenta outra vez ou escolhe outro.	The model did not answer. It may be busy: try again or choose another one.
+Alterar no GitHub?	Change this on GitHub?
+Executar este comando?	Run this command?
+Criar esta pasta?	Create this folder?
+Mover este item?	Move this item?
+Copiar este item?	Copy this item?
+Remover este item?	Remove this item?
+Substituir este PDF?	Replace this PDF?
+Criar este PDF?	Create this PDF?
+Fazer esta alteração?	Make this change?
+Substituir este ficheiro?	Replace this file?
+Criar este ficheiro?	Create this file?
+Fica uma cópia na área de recuperação.	A copy stays in the recovery area.
+Permitir	Allow
+Permitir sempre este comando	Always allow this command
+Permitir todas as edições	Allow all edits
+Recusar	Decline
+Responder	Answer
+Ou escreve a tua resposta em baixo.	Or type your own answer below.
+A seguir	Next
+Retirar mensagem	Remove message
+Para ditar, permite o microfone nas definições do Android.	To dictate, allow the microphone in Android settings.
+Cancelar ditado	Cancel dictation
+Parar e rever	Stop and review
+Ditar	Dictate
+Podes falar. A preparar a transcrição…	You can speak. Preparing the transcription…
+A acabar a transcrição…	Finishing the transcription…
+Transcrição de voz	Voice transcription
+O microfone transcreve em tempo real dentro do teu telemóvel, com pontuação e sem internet. A tua voz nunca sai daqui.	The microphone transcribes in real time inside your phone, with punctuation and without internet. Your voice never leaves it.
+É preciso descarregar o modelo uma vez:	The model has to be downloaded once:
+Este telemóvel tem pouca memória para este modelo. Pode ficar lento ou fechar outras aplicações.	This phone has little memory for this model. It may become slow or close other apps.
+A instalar…	Installing…
+A descarregar…	Downloading…
+Tentar outra vez	Try again
+Descarregar	Download
+Continuar em segundo plano	Continue in the background
+A trabalhar…	Working…
+Tarefas concluídas	Tasks completed
+Continuar tarefas	Continue tasks
+A trabalhar	Working
+Trabalhou	Worked
+Não conseguiu	Failed
+À espera da tua aprovação	Waiting for your approval
+A ver a pasta	Looking at the folder
+Viu a pasta	Looked at the folder
+A ler	Reading
+Abriu	Opened
+A procurar	Searching
+Procurou	Searched
+A escrever	Writing
+Escreveu	Wrote
+A editar	Editing
+Editou	Edited
+A criar o PDF	Creating the PDF
+Criou o PDF	Created the PDF
+A criar a pasta	Creating the folder
+Criou a pasta	Created the folder
+A procurar ficheiros	Finding files
+Procurou ficheiros	Found files
+A ler a página	Reading the page
+Leu a página	Read the page
+A ver as alterações	Looking at the changes
+Viu as alterações	Looked at the changes
+Ajudante a investigar	Helper investigating
+Ajudante terminou	Helper finished
+A perguntar	Asking
+Perguntou	Asked
+A mover	Moving
+Moveu	Moved
+A copiar	Copying
+Copiou	Copied
+A remover	Removing
+Removeu	Removed
+Compilou	Built
+A executar	Running
+Executou	Ran
+A pesquisar na Web	Searching the web
+Pesquisou na Web	Searched the web
+A criar o projeto	Creating the project
+Criou o projeto	Created the project
+A consultar o Git	Checking Git
+Consultou o Git	Checked Git
+A falar com o GitHub	Talking to GitHub
+Falou com o GitHub	Talked to GitHub
+Não foi possível mostrar este bloco interativo.	This interactive block could not be shown.
+A subir	Going up
+A descer	Going down
+Máximo	Maximum
+Continua as tarefas que faltam.	Continue the remaining tasks.
+Escreve outra resposta	Type another answer
+Junta algo enquanto trabalha	Add something while it works
+Pede, pergunta ou dita	Ask, request or dictate
+Perguntar	Ask first
+Cada alteração espera pela tua aprovação.	Every change waits for your approval.
+Aceitar edições	Accept edits
+Cria e edita ficheiros sozinho. Comandos, mudanças de lugar e remoções continuam a perguntar.	Creates and edits files on its own. Commands, moves and removals still ask.
+Só planear	Plan only
+Lê e investiga, e apresenta um plano sem mudar nada.	Reads and investigates, and presents a plan without changing anything.
+O detetor de voz chegou danificado. Tenta outra vez.	The voice detector arrived damaged. Try again.
+O modelo de voz chegou danificado. Tenta outra vez.	The voice model arrived damaged. Try again.
+Não foi possível guardar o modelo de voz.	The voice model could not be saved.
+O microfone não está disponível. Outra aplicação pode estar a usá-lo.	The microphone is not available. Another app may be using it.
+O microfone deixou de responder.	The microphone stopped responding.
+Não foi possível abrir o microfone.	The microphone could not be opened.
+Falta memória para o modelo de voz. Fecha outras aplicações e tenta outra vez.	Not enough memory for the voice model. Close other apps and try again.
+A preparar a tarefa…	Preparing the task…
+À espera da resposta.	Waiting for the answer.

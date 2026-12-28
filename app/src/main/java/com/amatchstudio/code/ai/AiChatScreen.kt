@@ -13,7 +13,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
-import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -85,6 +84,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amatchstudio.code.aiclient.ApiFormat
@@ -122,19 +122,14 @@ fun AiChatScreen(
         viewModel.openProject(projectRoot)
     }
     var showTerminalAgents by remember { mutableStateOf(false) }
-    var activityDetailsExpanded by remember { mutableStateOf(false) }
     var pendingEditorAction by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var showProviders by remember { mutableStateOf(false) }
     var showWebSearchConfig by remember { mutableStateOf(false) }
     var webSearchKeyInput by remember { mutableStateOf("") }
     var showSkills by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var plusMenu by remember { mutableStateOf(false) }
     var orchestratorEnabled by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
-    var liveSpeech by remember { mutableStateOf<LiveSpeechInput?>(null) }
-    var sendAfterVoice by remember { mutableStateOf(false) }
-    var liveSpeechBase by remember { mutableStateOf("") }
     var documentAttachment by remember { mutableStateOf<ExtractedDocument?>(null) }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -172,9 +167,12 @@ fun AiChatScreen(
             }
         }
     }
+    // A conversa acompanha o fim enquanto a pessoa não a puxar para cima.
+    var follow by remember { mutableStateOf(true) }
     val sendMessage: (String) -> Unit = { rawText ->
         val clean = rawText.trim()
-        if (clean.isNotEmpty() && !state.sending && state.pendingWrite == null && state.pendingTerminalCommand == null) {
+        if (clean.isNotEmpty() && state.providers.isNotEmpty()) {
+            follow = true
             input = ""
             viewModel.send(
                 clean,
@@ -187,46 +185,6 @@ fun AiChatScreen(
             )
         }
     }
-    val startVoiceInput: () -> Unit = {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            Toast.makeText(context, tr("Este Android não tem um serviço de reconhecimento de voz disponível. Ativa um serviço de voz do sistema."), Toast.LENGTH_LONG).show()
-        } else {
-            liveSpeechBase = input.trim()
-            sendAfterVoice = false
-            val session = LiveSpeechInput(
-                context = context,
-                onPartial = { partial ->
-                    input = listOf(liveSpeechBase, partial).filter { it.isNotBlank() }.joinToString(" ")
-                },
-                onResult = { finalText ->
-                    val recognized = listOf(liveSpeechBase, finalText.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                    liveSpeech?.close()
-                    liveSpeech = null
-                    input = recognized
-                    if (sendAfterVoice) {
-                        sendAfterVoice = false
-                        sendMessage(recognized)
-                    }
-                },
-                onError = { message ->
-                    liveSpeech?.close()
-                    liveSpeech = null
-                    sendAfterVoice = false
-                    if (message != "Não foi detetada fala.") Toast.makeText(context, tr(message), Toast.LENGTH_SHORT).show()
-                },
-            )
-            liveSpeech = session
-            runCatching { session.start(com.amatchstudio.code.i18n.AppLanguage.speechTag()) }.onFailure { error ->
-                session.close()
-                liveSpeech = null
-                Toast.makeText(context, tr("Não foi possível iniciar o ditado: ${error.message}"), Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceInput()
-        else Toast.makeText(context, tr("É necessária permissão de microfone para ditar texto."), Toast.LENGTH_SHORT).show()
-    }
     val listState = rememberLazyListState()
     var previousSendState by remember { mutableStateOf(false) }
     LaunchedEffect(state.sending) {
@@ -234,8 +192,8 @@ fun AiChatScreen(
         previousSendState = state.sending
     }
 
-    DisposableEffect(Unit) {
-        onDispose { liveSpeech?.close() }
+    LaunchedEffect(state.draft) {
+        state.draft?.let { draft -> input = listOf(draft, input).filter { it.isNotBlank() }.joinToString("\n\n"); viewModel.takeDraft() }
     }
 
     BackHandler(enabled = showHistory) { showHistory = false }
@@ -273,11 +231,14 @@ fun AiChatScreen(
         return
     }
 
-    val submitInput: () -> Unit = { sendMessage(input) }
-
-    val lastLength = state.messages.lastOrNull()?.text?.length ?: 0
-    LaunchedEffect(state.messages.size, lastLength) {
-        if (state.messages.isNotEmpty()) listState.scrollToItem(state.messages.lastIndex)
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (moving, more) -> if (moving) follow = !more }
+    }
+    val last = state.messages.lastOrNull()
+    LaunchedEffect(state.messages.size, last?.text?.length, last?.steps, state.tasks, state.pendingWrite, state.pendingTerminalCommand, state.pendingQuestion) {
+        if (follow && state.messages.isNotEmpty()) {
+            listState.scrollToItem(state.messages.lastIndex, 1_000_000)
+        }
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -336,10 +297,10 @@ fun AiChatScreen(
                                 onInsert = { code -> pendingEditorAction = Triple("Inserir código no editor", code) { onInsert(code) } },
                                 onReplaceFile = { code -> pendingEditorAction = Triple("Substituir o ficheiro atual", code) { onReplaceFile(code) } },
                                 hasFile = fileName != null,
-                                onSpeak = {},
-                                speechReady = false,
-                                speaking = false,
-                                onQdlTurn = { prompt -> viewModel.send(prompt, documentAttachment?.name ?: fileName, documentAttachment?.text ?: fileText(), projectRoot, onBuildProject, orchestratorEnabled = orchestratorEnabled, openFile = onOpenFile) },
+                                working = state.sending,
+                                onQdlTurn = sendMessage,
+                                onQdlFile = { path -> projectRoot?.let { root -> AgentTools.projectFile(root, path)?.let(onOpenFile) } },
+                                onQdlState = { block, values -> viewModel.saveUiState(message.id, block, values) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
                                 onQdlInsert = { code -> pendingEditorAction = Triple("Inserir conteúdo no editor", code) { onInsert(code) } },
                             )
@@ -357,62 +318,24 @@ fun AiChatScreen(
                 )
             }
 
-            if (state.agentPlan.isNotEmpty() || state.agentStatus != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (state.agentPlan.isEmpty()) "Estado do agente" else "Atividade do agente", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            state.agentStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
-                            IdeTextButton(onClick = { activityDetailsExpanded = !activityDetailsExpanded }) {
-                                Text(if (activityDetailsExpanded) "Ocultar" else "Detalhes")
-                            }
-                        }
-                        if (activityDetailsExpanded) {
-                            state.agentPlan.forEachIndexed { index, step ->
-                                val stepState = state.agentPlanStates.getOrNull(index) ?: "PENDING"
-                                val marker = when (stepState) {
-                                    "WORKING" -> "…"
-                                    "DONE" -> "✓"
-                                    "FAILED" -> "!"
-                                    "WAITING_APPROVAL" -> "◷"
-                                    else -> "○"
-                                }
-                                val markerColor = when (stepState) {
-                                    "FAILED" -> MaterialTheme.colorScheme.error
-                                    "DONE" -> MaterialTheme.colorScheme.primary
-                                    "WORKING", "WAITING_APPROVAL" -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                val stateLabel = when (stepState) {
-                                    "WORKING" -> "A decorrer"
-                                    "DONE" -> "Concluído"
-                                    "FAILED" -> "Falhou"
-                                    "WAITING_APPROVAL" -> "A aguardar aprovação"
-                                    else -> "Pendente"
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(marker, style = MaterialTheme.typography.bodySmall, color = markerColor)
-                                    Text("${index + 1}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(step, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    Text(stateLabel, style = MaterialTheme.typography.labelSmall, color = markerColor)
-                                }
-                            }
-                            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            state.active?.let { provider ->
-                                Text("Modelo: ${provider.name} · ${provider.model}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            projectRoot?.let { root ->
-                                Text("Workspace: ${root.absolutePath}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text("O estado de cada etapa reflete o resultado observado pelo agente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+            val panel = Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)
+            if (state.pendingQuestion == null && state.pendingWrite == null && state.pendingTerminalCommand == null) {
+                AgentTaskCard(state.tasks, state.agentStatus, state.sending, state.turnStartedAt, onContinue = { sendMessage(tr("Continua as tarefas que faltam.")) }, modifier = panel)
+            } else if (state.tasks.isNotEmpty()) {
+                AgentTaskCard(state.tasks, null, state.sending, state.turnStartedAt, onContinue = {}, modifier = panel, compact = true)
             }
+            state.pendingQuestion?.let { AgentQuestionCard(it, viewModel::answerQuestion, panel) }
+            if (state.pendingWrite != null || state.pendingTerminalCommand != null) AgentApprovalCard(
+                state.pendingWrite, state.pendingTerminalCommand,
+                onApprove = { if (state.pendingWrite != null) viewModel.approveWorkspaceWrite(onWorkspaceChanged) else viewModel.approveTerminalCommand(onComplete = onWorkspaceChanged) },
+                onApproveAlways = {
+                    if (state.pendingWrite != null) { viewModel.setMode(AgentMode.EDITS); viewModel.approveWorkspaceWrite(onWorkspaceChanged) }
+                    else viewModel.approveTerminalCommand(always = true, onComplete = onWorkspaceChanged)
+                },
+                onReject = { if (state.pendingWrite != null) viewModel.rejectWorkspaceWrite() else viewModel.rejectTerminalCommand() },
+                modifier = panel,
+            )
+            if (state.queued.isNotEmpty()) QueuedMessages(state.queued, viewModel::removeQueued, panel)
 
             state.error?.let { error ->
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(IdeUiMetrics.Radius.card)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -421,126 +344,64 @@ fun AiChatScreen(
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                shape = RoundedCornerShape(IdeUiMetrics.Chat.composerRadius),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box {
-                        IconButton(onClick = { plusMenu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(IdeIcons.add, contentDescription = "Adicionar", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        }
-                        DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+            documentAttachment?.let { document ->
+                Row(panel.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IdeIcons.attach, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(document.name, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = { documentAttachment = null }, Modifier.size(32.dp)) { Icon(IdeIcons.close, "Remover documento", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            ChatComposer(
+                input = input, onInput = { input = it },
+                working = state.sending, enabled = state.providers.isNotEmpty(),
+                mode = state.mode, onMode = viewModel::setMode,
+                placeholder = when {
+                    state.pendingQuestion != null -> "Escreve outra resposta"
+                    state.sending -> "Junta algo enquanto trabalha"
+                    else -> "Pede, pergunta ou dita"
+                },
+                onSend = sendMessage, onStop = viewModel::stop,
+                plusMenu = { dismiss ->
                             DropdownMenuItem(
                                 text = { Text("Nova conversa") },
-                                onClick = { plusMenu = false; viewModel.clearChat(); input = ""; documentAttachment = null },
+                                onClick = { dismiss(); viewModel.clearChat(); input = ""; documentAttachment = null },
                             )
                             DropdownMenuItem(
                                 text = { Text(if (documentAttachment == null) "Anexar documento" else "Trocar documento") },
-                                enabled = !documentLoading && !state.sending,
-                                onClick = { plusMenu = false; documentPicker.launch(arrayOf("*/*")) },
+                                enabled = !documentLoading,
+                                onClick = { dismiss(); documentPicker.launch(arrayOf("*/*")) },
                             )
                             if (documentAttachment != null) {
                                 DropdownMenuItem(
                                     text = { Text("Remover documento") },
-                                    onClick = { plusMenu = false; documentAttachment = null },
+                                    onClick = { dismiss(); documentAttachment = null },
                                 )
                             }
                             DropdownMenuItem(
                                 text = { Text(if (state.includeWorkspace) "Desativar acesso ao projeto" else "Permitir acesso ao projeto") },
                                 enabled = projectRoot != null,
-                                onClick = { plusMenu = false; viewModel.setIncludeWorkspace(!state.includeWorkspace) },
+                                onClick = { dismiss(); viewModel.setIncludeWorkspace(!state.includeWorkspace) },
                             )
                             DropdownMenuItem(
                                 text = { Text(if (state.includeFile) "Não incluir ficheiro atual" else "Incluir ficheiro atual") },
                                 enabled = fileName != null || documentAttachment != null,
-                                onClick = { plusMenu = false; viewModel.setIncludeFile(!state.includeFile) },
+                                onClick = { dismiss(); viewModel.setIncludeFile(!state.includeFile) },
                             )
                             DropdownMenuItem(
                                 text = { Text(if (orchestratorEnabled) "Desativar modo Auto" else "Ativar modo Auto") },
                                 enabled = LocalAgentOrchestrator.isApiAvailable(state.providers),
-                                onClick = { plusMenu = false; orchestratorEnabled = !orchestratorEnabled },
+                                onClick = { dismiss(); orchestratorEnabled = !orchestratorEnabled },
                             )
-                            DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { plusMenu = false; showProviders = true })
+                            DropdownMenuItem(text = { Text("Provedores de IA") }, onClick = { dismiss(); showProviders = true })
                             DropdownMenuItem(
                                 text = { Text(if (state.webSearchConfigured) "Pesquisa Web · Brave configurado" else "Configurar pesquisa Web") },
-                                onClick = { plusMenu = false; webSearchKeyInput = ""; showWebSearchConfig = true },
+                                onClick = { dismiss(); webSearchKeyInput = ""; showWebSearchConfig = true },
                             )
-                            DropdownMenuItem(text = { Text("Agentes do terminal") }, onClick = { plusMenu = false; showTerminalAgents = true })
-                            DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { plusMenu = false; showSkills = true })
-                        }
-                    }
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp).onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyUp && event.key == Key.Enter && !event.isShiftPressed) {
-                                submitInput()
-                                true
-                            } else false
-                        },
-                        textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitInput() }),
-                        maxLines = 5,
-                        decorationBox = { inner ->
-                            Box {
-                                if (input.isEmpty()) {
-                                    Text(
-                                        if (liveSpeech != null) "A ouvir…" else "Mensagem",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 15.sp,
-                                    )
-                                }
-                                inner()
-                            }
-                        },
-                    )
-                    IconButton(
-                        onClick = {
-                            when {
-                                state.sending -> viewModel.stop()
-                                input.isNotBlank() && liveSpeech != null -> {
-                                    sendAfterVoice = true
-                                    liveSpeech?.stop()
-                                }
-                                input.isNotBlank() -> submitInput()
-                                liveSpeech != null -> liveSpeech?.stop()
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoiceInput()
-                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = state.sending || (state.pendingWrite == null && state.pendingTerminalCommand == null &&
-                            (input.isNotBlank() || state.providers.isNotEmpty())),
-                        modifier = Modifier.size(IdeUiMetrics.Chat.sendButton),
-                    ) {
-                        Icon(
-                            modifier = Modifier.size(20.dp),
-                            imageVector = when {
-                                state.sending -> IdeIcons.close
-                                input.isNotBlank() -> IdeIcons.arrowUp
-                                else -> IdeIcons.mic
-                            },
-                            contentDescription = when {
-                                state.sending -> "Parar geração"
-                                input.isNotBlank() -> "Enviar mensagem"
-                                liveSpeech != null -> "Ditado ativo"
-                                else -> "Ditado por voz"
-                            },
-                            tint = when {
-                                state.sending -> MaterialTheme.colorScheme.error
-                                input.isNotBlank() -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
+                            DropdownMenuItem(text = { Text("Agentes do terminal") }, onClick = { dismiss(); showTerminalAgents = true })
+                            DropdownMenuItem(text = { Text("Skills do agente") }, onClick = { dismiss(); showSkills = true })
+                },
+                modifier = Modifier.padding(12.dp),
+            )
         }
         if (showHistory) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable { showHistory = false })
@@ -679,117 +540,6 @@ fun AiChatScreen(
             },
         )
     }
-
-    state.pendingWrite?.let { pending ->
-        IdeAlertDialog(
-            onDismissRequest = viewModel::rejectWorkspaceWrite,
-            title = {
-                Text(
-                    when (pending.kind) {
-                        "directory" -> "Criar pasta"
-                        "rename" -> "Renomear item"
-                        "move" -> "Mover item"
-                        "copy" -> "Copiar item"
-                        "delete" -> "Remover item"
-                        "pdf" -> if (pending.replacing) "Substituir PDF" else "Criar PDF"
-                        else -> if (pending.replacing) "Confirmar substituição" else "Criar ficheiro"
-                    },
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(pending.path, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    if (pending.destinationPath.isNotBlank()) {
-                        Text("Destino: ${pending.destinationPath}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                    }
-                    Text(
-                        when (pending.kind) {
-                            "directory" -> "O agente propôs criar esta pasta dentro do projeto. A árvore será atualizada após aprovação."
-                            "rename" -> "O agente vai renomear o item. Confirma que o destino está correto."
-                            "move" -> "O agente vai mover o item e todo o seu conteúdo para o destino indicado."
-                            "copy" -> "O agente vai copiar o item e todo o seu conteúdo. A origem será mantida."
-                            "delete" -> "O item será retirado da árvore e movido para a área privada de recuperação; não será eliminado permanentemente."
-                            "pdf" -> if (pending.replacing) "O agente propôs substituir este PDF. Revê o conteúdo antes de aprovar." else "O agente propôs criar este PDF. Revê o conteúdo antes de aprovar."
-                            else -> if (pending.replacing) "O agente propôs substituir este ficheiro. Revê o conteúdo antes de aprovar." else "O agente propôs criar este ficheiro. Revê o conteúdo antes de aprovar."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (pending.content.isNotBlank()) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
-                            Text(
-                                pending.content.take(1800),
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                maxLines = 14,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                DialogConfirmButton(onClick = { viewModel.approveWorkspaceWrite(onWorkspaceChanged) }) {
-                    Text(
-                        when (pending.kind) {
-                            "pdf" -> if (pending.replacing) "Aprovar substituição" else "Aprovar e criar PDF"
-                            "directory" -> "Aprovar e criar pasta"
-                            "rename" -> "Aprovar renomeação"
-                            "move" -> "Aprovar movimentação"
-                            "copy" -> "Aprovar cópia"
-                            "delete" -> "Aprovar remoção recuperável"
-                            else -> if (pending.replacing) "Aprovar substituição" else "Aprovar e gravar"
-                        },
-                    )
-                }
-            },
-            dismissButton = {
-                DialogDismissButton(onClick = viewModel::rejectWorkspaceWrite) { Text("Cancelar") }
-            },
-        )
-    }
-
-    state.pendingTerminalCommand?.let { pending ->
-        IdeAlertDialog(
-            onDismissRequest = viewModel::rejectTerminalCommand,
-            title = { Text("Aprovar comando do terminal") },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Pasta de trabalho", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        pending.workingDirectory,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        "O comando corre como a aplicação, sem acesso root, e herda as permissões Android da app. Revê o comando completo antes de permitir a execução.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.control)) {
-                        SelectionContainer {
-                            Text(
-                                pending.command,
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                DialogConfirmButton(onClick = { viewModel.approveTerminalCommand(onWorkspaceChanged) }) {
-                    Text("Aprovar e executar")
-                }
-            },
-            dismissButton = {
-                DialogDismissButton(onClick = viewModel::rejectTerminalCommand) { Text("Cancelar") }
-            },
-        )
-    }
 }
 
 @Composable
@@ -799,18 +549,16 @@ private fun MessageBubble(
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     hasFile: Boolean,
-    onSpeak: (String) -> Unit,
-    speechReady: Boolean,
-    speaking: Boolean,
+    working: Boolean,
+    onQdlFile: (String) -> Unit,
+    onQdlState: (Int, Map<String, Any?>) -> Unit,
     onQdlTurn: (String) -> Unit,
     onQdlCopy: (String) -> Unit,
     onQdlInsert: (String) -> Unit,
 ) {
     val mine = message.role == ChatMessage.USER
     val context = LocalContext.current
-    val parsed = remember(message.id, message.text, mine) {
-        if (mine) ParsedAssistantMessage(message.text, emptyList()) else AiUiPayloadParser.parse(message.text)
-    }
+    val segments = remember(message.id, message.text, mine) { if (mine) emptyList() else AiUiPayloadParser.segments(message.text) }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -831,37 +579,39 @@ private fun MessageBubble(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    SelectionContainer { Text(parsed.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
+                    SelectionContainer { androidx.compose.material3.Text(message.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
                 } else {
-                    val blocks = MarkdownBlocks.split(parsed.text)
-                    if (blocks.isEmpty()) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    blocks.forEach { block ->
-                        when (block) {
-                            is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
-                            is MessageBlock.Code -> CodeBlock(block, hasFile, streaming, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
+                    // Texto e interfaces aparecem pela ordem em que o modelo os escreveu.
+                    var uiIndex = 0
+                    segments.forEach { segment ->
+                        MarkdownBlocks.split(segment.text).forEach { block ->
+                            when (block) {
+                                is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
+                                is MessageBlock.Code -> CodeBlock(block, hasFile, streaming, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
+                            }
+                        }
+                        if (segment.components.isNotEmpty()) AiStructuredContent(segment.components, onInsert, onCopy = { value -> copyToClipboard(context, "conteúdo", value) })
+                        segment.qdlContent.forEach { block ->
+                            val index = uiIndex++
+                            AiQdlContent(
+                                sessionKey = message.id * 100L + index,
+                                source = block.source,
+                                complete = block.complete || !streaming,
+                                saved = remember(message.id, index) { AiUiPayloadParser.savedState(message.uiState, index) },
+                                onState = { values -> onQdlState(index, values) },
+                                onIssueNewTurn = onQdlTurn,
+                                onCopy = onQdlCopy,
+                                onInsert = onQdlInsert,
+                                onOpenFile = onQdlFile,
+                            )
                         }
                     }
-                    if (parsed.components.isNotEmpty()) {
-                        AiStructuredContent(
-                            components = parsed.components,
-                            onInsert = onInsert,
-                            onCopy = { value -> copyToClipboard(context, "conteúdo", value) },
-                        )
-                    }
-                    parsed.qdlContent.forEachIndexed { index, block ->
-                        AiQdlContent(
-                            sessionKey = message.id * 10L + index,
-                            source = block.source,
-                            complete = block.complete,
-                            onIssueNewTurn = onQdlTurn,
-                            onCopy = onQdlCopy,
-                            onInsert = onQdlInsert,
-                        )
-                    }
+                    if (message.steps.isNotEmpty()) AgentStepList(message.steps)
                 }
             }
         }
-        if (!mine && message.text.isNotBlank()) {
+        // Os botões ficam só no fim da resposta, não entre cada passo do trabalho.
+        if (!mine && message.text.isNotBlank() && message.steps.isEmpty() && !streaming) {
             var feedback by remember(message.id) { mutableIntStateOf(0) }
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(32.dp)) {
@@ -1150,13 +900,26 @@ private fun MarkdownText(markdown: String) {
 }
 
 @Composable
-private fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedString {
+internal fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedString {
     val builder = androidx.compose.ui.text.AnnotatedString.Builder()
-    val token = Regex("(\\*\\*.+?\\*\\*|__.+?__|~~.+?~~|\\*[^*\\n]+\\*|_[^_\\n]+_)")
+    val token = Regex("(`[^`\\n]+`|\\[[^\\]\\n]+\\]\\(https?://[^)\\s]+\\)|\\*\\*.+?\\*\\*|__.+?__|~~.+?~~|\\*[^*\\n]+\\*|(?<![\\w])_[^_\\n]+_(?![\\w]))")
+    val colors = MaterialTheme.colorScheme
     var cursor = 0
     token.findAll(source).forEach { match ->
         builder.append(source.substring(cursor, match.range.first))
         val raw = match.value
+        cursor = match.range.last + 1
+        if (raw.startsWith("`")) {
+            builder.pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.9.em, background = colors.surfaceContainerHighest))
+            builder.append(raw.trim('`')); builder.pop()
+            return@forEach
+        }
+        if (raw.startsWith("[")) {
+            val style = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = colors.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+            builder.pushLink(androidx.compose.ui.text.LinkAnnotation.Url(raw.substringAfter("](").dropLast(1), style))
+            builder.append(raw.drop(1).substringBefore("](")); builder.pop()
+            return@forEach
+        }
         val delimiter = if (raw.startsWith("**") || raw.startsWith("__") || raw.startsWith("~~")) 2 else 1
         val style = when {
             raw.startsWith("~~") -> androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
@@ -1164,7 +927,6 @@ private fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedSt
             else -> androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
         }
         builder.pushStyle(style); builder.append(raw.substring(delimiter, raw.length - delimiter)); builder.pop()
-        cursor = match.range.last + 1
     }
     builder.append(source.substring(cursor))
     return builder.toAnnotatedString()

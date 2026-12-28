@@ -11,11 +11,21 @@
 | Ícone de lançador do Android Studio (AOSP) | ícone inicial dos projetos criados | Apache License 2.0 |
 | AndroidX, Jetpack Compose, Material 3 | interface e bibliotecas dos projetos | Apache License 2.0 |
 | kotlinx.coroutines, Kotlin | código e compilador | Apache License 2.0 |
+| sherpa-onnx 2.0.4 | motor da transcrição de voz | Apache License 2.0 |
+| ONNX Runtime | incluído no sherpa-onnx | MIT |
 | Apache Commons Compress | leitura de arquivos | Apache License 2.0 |
 | PdfBox-Android | leitura de PDF no chat | Apache License 2.0 |
 | Google ML Kit Translate | tradução da interface no aparelho | Termos do ML Kit (developers.google.com/ml-kit/terms), não é código aberto |
 
 Os símbolos das linguagens (Kotlin, C++, Java…) são desenhos próprios. As marcas pertencem aos seus donos.
+
+## Descarregado a pedido, na primeira vez que se dita
+
+| Componente | Uso | Licença |
+| --- | --- | --- |
+| Parakeet TDT 0.6B v3, NVIDIA (exportação ONNX do sherpa-onnx) | transcrição de voz em línguas europeias | CC BY 4.0 (creativecommons.org/licenses/by/4.0). Modelo convertido e quantizado; a NVIDIA não patrocina esta aplicação |
+| Nemotron 3.5 ASR Streaming 0.6B, NVIDIA (exportação ONNX do sherpa-onnx) | transcrição nas outras línguas | a indicada pela NVIDIA em huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b |
+| Silero VAD | deteção de voz | MIT |
 
 ## Instalado a pedido, a partir dos repositórios do Termux e do Ubuntu
 

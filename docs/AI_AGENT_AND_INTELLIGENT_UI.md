@@ -4,31 +4,28 @@
 
 ### Ciclo do agente
 
-O agente usa o modelo configurado pelo utilizador e executa um ciclo de respostas/ferramentas com limite de seis rondas de ferramentas por pedido. Para tarefas com várias etapas, pode devolver um plano estruturado através de `<qt_agent_plan>`; o aplicativo apresenta esse plano no ecrã e continua a execução quando o modelo devolve apenas o plano.
+O agente usa a chamada de ferramentas nativa do fornecedor. Se um modelo a recusar, a mesma conversa continua com um protocolo por texto. Cada pedido pode ir até 60 rondas; as ferramentas que só leem correm em paralelo (no máximo seis) e as que alteram correm uma de cada vez.
 
-Ferramentas ligadas à aplicação:
+Modos, escolhidos na caixa de mensagem:
 
-| Ferramenta | Ação real | Proteções |
-|---|---|---|
-| `list_files` | Lista ficheiros do projeto | Exclui pastas de build, VCS, cache e ficheiros sensíveis |
-| `read_file` | Lê um ficheiro de texto | Caminho relativo, dentro do projeto; bloqueia credenciais e binários |
-| `open_file` | Abre um ficheiro de texto no editor da IDE | Só dentro do projeto; bloqueia credenciais, binários e ficheiros grandes |
-| `search_files` | Procura texto no workspace | Limites de ficheiros e resultados; mascara possíveis segredos |
-| `write_file` | Propõe criar/substituir um ficheiro | Exige aprovação humana; rejeita caminhos fora do projeto |
-| `create_directory` | Cria pastas, incluindo caminhos aninhados | Exige aprovação humana; atualiza a árvore após sucesso |
-| `rename_path`, `move_path`, `copy_path` | Renomeia, move ou copia ficheiros e pastas | Exige aprovação; valida toda a árvore, rejeita links simbólicos e destinos existentes |
-| `delete_path` | Remove um item da árvore | Exige aprovação; move para recuperação privada em vez de apagar definitivamente |
-| `create_pdf` | Gera PDF A4 local | Exige aprovação humana; destino dentro do projeto |
-| `build_project` | Chama o motor QBuild/ProjectBuilder Debug ou Release | Não instala automaticamente; Release exige keystore configurada |
-| `run_terminal_command` | Executa um comando no diretório do projeto | Mostra comando e pasta; exige aprovação explícita; timeout de 30 s e saída limitada; sem root |
-| `create_project` | Cria projeto na biblioteca global com um dos modelos incluídos | Só na raiz global Projects; não cria um projeto dentro de outro |
-| `verify_file`, `git_status` | Confirma existência/hash e estado Git | Somente leitura; não afirma que hash prova correção |
-| `delegate_analysis`, `delegate_analyses` | Envia análise independente a outros modelos configurados | Somente leitura; Auto ativo; no máximo duas chamadas em simultâneo |
-| `web_search` | Pesquisa nativa OpenAI Responses, Anthropic Messages, xAI Responses ou Brave Search como adaptador independente | As chaves OpenAI, Anthropic e xAI são enviadas apenas aos endpoints oficiais; os outros modelos compatíveis podem usar Brave quando uma chave própria está configurada. As fontes devolvidas são preservadas como citações |
+- **Perguntar**: cada alteração espera pela aprovação.
+- **Aceitar edições**: cria e edita ficheiros sozinho; comandos, mudanças de lugar e remoções continuam a perguntar.
+- **Só planear**: as ferramentas que alteram não são oferecidas ao modelo.
 
-O agente recebe o resultado de cada ferramenta antes de continuar. Por padrão, o contexto do projeto contém um mapa limitado de caminhos, não o conteúdo integral dos ficheiros; o agente usa `list_files`, `search_files` e `read_file` conforme a tarefa. O utilizador pode anexar documentos ou ativar explicitamente o contexto do ficheiro atual. Escritas, criação de pastas, renomeação, movimentação, cópia e remoção exigem aprovação. Remoções vão para uma área privada de recuperação, não são destruição imediata. O build devolve resumo e log limitado para análise. Um comando de terminal só é executado depois da pessoa rever e aprovar o comando e a pasta de trabalho. O processo corre com permissões normais da app, sem root; não há execução remota nem instalação silenciosa de APKs.
+| Ferramenta | O que faz |
+|---|---|
+| `update_tasks` | Lista de tarefas ao vivo. Só o modelo marca uma tarefa como feita |
+| `ask_user` | Pergunta com opções; a pessoa pode responder outra coisa por escrito |
+| `list_files`, `find_files`, `search_files`, `read_file` | Leitura do projeto. Credenciais, binários e pastas de build ficam de fora |
+| `web_search`, `web_fetch` | Pesquisa e leitura de páginas https |
+| `git_status`, `git_diff` | Estado e alterações do Git, só leitura |
+| `edit_file`, `write_file`, `create_directory`, `move_path`, `copy_path`, `delete_path`, `create_pdf` | Alterações, com o diff à vista. Um ficheiro existente tem de ser lido antes de ser substituído; o que é removido fica recuperável |
+| `run_terminal_command` | Corre no Ubuntu se estiver instalado, senão no Android. Mostra a saída ao vivo; limite de 10 minutos; pede sempre aprovação, salvo se a pessoa permitir aquele comando nesta conversa |
+| `build_project`, `open_file`, `create_project` | Compilar, abrir no editor, criar projeto |
+| `github_api` | API do GitHub com a conta ligada; escrever pede aprovação |
+| `run_subagent` | Ajudante só de leitura, até três ao mesmo tempo |
 
-As verificações de compatibilidade (`--version`) e autenticação drenam a saída, aplicam timeout e encerram o subprocesso em caso de falha. Uma interrupção é propagada com a flag da thread restaurada. Foram adicionados testes unitários de limpeza do processo, mas ainda não há resultado de CI/dispositivo desta revisão.
+Mensagens enviadas enquanto o agente trabalha ficam em fila e são lidas a seguir à ação em curso. Se ele parar antes, o texto volta à caixa de mensagem.
 
 ### Skills
 
@@ -49,14 +46,9 @@ O chat ocupa o ecrã completo dentro do workspace, adapta-se ao tema selecionado
 
 O modelo pode devolver QDL nativo dentro de `<qtui>...</qtui>`; o formato JSON anterior `<qt_ui>{...}</qt_ui>` continua compatível. Os protocolos internos de plano e ferramenta são removidos do texto visível, inclusive quando chegam em fragmentos durante o streaming.
 
-O renderer nativo suporta:
+O renderer nativo suporta cartões, grelhas, separadores, secções recolhíveis, avisos, tabelas, código, métricas, progresso, passos, gráficos de barras, linhas e circulares, e controlos (botão, campo, slider, caixa, interruptor, lista e escolha única ou múltipla). As ações possíveis são mudar o estado local, copiar, inserir no editor, abrir um ficheiro do projeto, abrir um endereço http(s) e enviar uma mensagem no chat.
 
-- conteúdo e headings, cartões, callouts, tabelas e blocos de código;
-- checklist, métricas, progresso, timeline e passos;
-- gráficos horizontais e controlos de formulário como botão, campo, slider, checkbox, switch e select;
-- ações de copiar, inserir no editor mediante confirmação e iniciar um novo turno do chat.
-
-O texto Markdown e os blocos de código continuam a ser apresentados. O renderer valida e limita tamanhos/quantidades antes de criar elementos e adapta cores ao tema atual da IDE. É uma implementação local baseada no catálogo QDL do projeto; não usa nem reproduz um protocolo privado do ChatGPT. Mapas, gráficos complexos, formulários arbitrários e o estado de cada controlo não são persistidos em todas as conversas.
+Cada bloco aparece no sítio do texto onde o modelo o escreveu. O que a pessoa muda nos controlos é guardado com a mensagem e volta quando a conversa é reaberta. O guia dado ao modelo está em `AgentUiGuide.kt`, e os seus exemplos são compilados nos testes.
 
 ### Protocolos e arquitetura da Intelligent UI
 
@@ -78,24 +70,27 @@ A execução é deliberadamente limitada: não avalia JavaScript, não monta HTM
 - [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) é um protocolo de eventos para ligar agentes a aplicações, cobrindo ciclo de execução, texto, chamadas de ferramentas, estado, atividade, subagentes e aprovações.
 - [MCP](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) normaliza ferramentas e contexto disponíveis para modelos; não define por si só a aparência do renderer.
 
-A2UI descreve a interface que o agente quer apresentar; AG-UI transporta eventos da execução do agente; MCP fornece ferramentas e contexto. São conceitos complementares, não três nomes para o mesmo protocolo. O AMATCH usa atualmente QDL e eventos internos. Ainda não anuncia compatibilidade A2UI/AG-UI nem persistência de todos os estados interativos depois de fechar/reabrir uma conversa. Um adaptador futuro deve converter apenas componentes suportados pelo catálogo nativo e manter a mesma política de permissões.
+A2UI descreve a interface que o agente quer apresentar; AG-UI transporta eventos da execução do agente; MCP fornece ferramentas e contexto. São conceitos complementares, não três nomes para o mesmo protocolo. O AMATCH usa atualmente QDL e eventos internos. Ainda não anuncia compatibilidade A2UI/AG-UI. Um adaptador futuro deve converter apenas componentes suportados pelo catálogo nativo e manter a mesma política de permissões.
 
 ### Voz
 
-A entrada usa o `SpeechRecognizer` do Android e não uma API de transcrição exclusiva do fornecedor do chat. Quando o serviço de voz disponibiliza resultados parciais, o texto aparece e pode ser editado no próprio campo; o controlo à direita passa de microfone para enviar assim que existe texto. O botão `+` concentra anexos e ações/contexto do chat. O utilizador pode parar o ditado e rever o texto antes de enviar.
+O ditado corre no aparelho, sem o serviço de voz do Google e sem enviar som para fora. O motor é o sherpa-onnx. Para as 25 línguas europeias usa o Parakeet TDT v3, que já põe a pontuação; para as outras, o Nemotron 3.5 Streaming.
 
-Não há modo Live, leitura automática da resposta ou resposta falada. O reconhecimento pode depender do serviço de voz configurado no Android e da rede; `EXTRA_PREFER_OFFLINE` é apenas uma preferência, não uma garantia de funcionamento offline. A qualidade e os idiomas dependem do serviço do dispositivo. Não há um backend Realtime/WebRTC com credenciais efémeras.
+- O modelo (cerca de 490 MB) é descarregado uma vez, quando se dita pela primeira vez, e a transferência continua de onde parou. O Nemotron é verificado por SHA-256. O arquivo do Parakeet é republicado pelo projeto com o mesmo nome, por isso não tem hash fixo: conta o CRC do bzip2 e a lista de ficheiros.
+- Um detetor de voz separa as frases. A frase que está a ser dita aparece a cinzento e pode mudar; numa pausa fica confirmada na cor normal.
+- X cancela, o quadrado para e deixa o texto na caixa, a seta para e envia.
+- O modelo ocupa perto de 1 GB de memória enquanto se dita e é libertado 90 segundos depois.
+
+A qualidade foi medida com vozes sintéticas em português num computador. Falta medir com vozes reais e a velocidade em telemóveis ARM.
 
 ## Requisitos e limitações externas
 
 - A pesquisa nativa OpenAI usa `https://api.openai.com/v1/responses`; Anthropic usa a ferramenta server-side `web_search` da Messages API; xAI usa `https://api.x.ai/v1/responses` com o tool `web_search`.
 - Para provedores OpenAI-compatible que não tenham pesquisa nativa integrada, o Brave Search é opcional e exige uma chave separada. A chave é cifrada no Android Keystore e não é enviada ao fornecedor do modelo. A ativação do plano Brave exige método de pagamento; os créditos incluídos e preços podem mudar. Consulta as condições atuais antes de ativar.
-- O reconhecimento de voz é delegado ao serviço de voz Android e não depende do fornecedor do modelo de chat. A disponibilidade de resultados parciais e offline varia por dispositivo.
 - Não existe ainda adaptador nativo Gemini/Google Search Grounding. Outros gateways OpenAI-compatible podem usar o adaptador Brave se o utilizador o configurar.
 - As outras operações de chat continuam a funcionar com provedores compatíveis já suportados pelo cliente atual.
 - PDF com texto embutido e os formatos listados acima são extraídos localmente; OCR para páginas digitalizadas e imagens ainda não está integrado.
 - A geração de PDF é uma saída A4 simples a partir do texto estruturado; não é ainda um motor de publicação com paginação tipográfica avançada, tabelas complexas, imagens ou cabeçalhos/rodapés personalizados.
-- O ditado da caixa de mensagem usa o serviço SpeechRecognizer do Android e não precisa da chave do fornecedor de chat. Não há garantia de reconhecimento offline: isso depende do serviço e do aparelho.
 
 ## Princípios de segurança
 
@@ -109,11 +104,7 @@ Não há modo Live, leitura automática da resposta ou resposta falada. O reconh
 
 ## Próximos passos para paridade maior
 
-- Backend de sessão efémera + WebRTC para voz contínua bidirecional.
 - Referências mais precisas a páginas/linhas na análise de documentos Office e trechos; o PDF com texto embutido já é extraído por página e recebe marcadores `[PDF page N]`, sem OCR.
 - Importar/exportar skills, validação de metadados mais completa e seleção manual de skills.
-- Aprovação por categoria, histórico de ações, undo/checkpoints e recuperação depois de falhas.
 - Mais ferramentas do projeto (testes disponíveis, inspeção de build, procura de símbolos) e integração com diagnósticos.
-- Renderers adicionais e melhores ações para Intelligent UI, com persistência da interação.
-- Aprovação agrupada, histórico navegável das ações e retomada automática do ciclo do modelo depois de cada aprovação.
 - Terminar comparação visual com CodeAssist em ecrãs reais, densidades e escalas de fonte diferentes.

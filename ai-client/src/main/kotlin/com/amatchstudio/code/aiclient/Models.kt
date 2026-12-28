@@ -9,11 +9,28 @@ enum class ApiFormat(val label: String) {
     ANTHROPIC("Anthropic (messages)"),
 }
 
-data class ChatMessage(val role: String, val content: String) {
+/** Uma ferramenta que o modelo pode pedir. [parameters] é um JSON Schema. */
+data class ToolSpec(val name: String, val description: String, val parameters: String)
+
+/** Um pedido do modelo para usar uma ferramenta. [arguments] é o JSON que ele escreveu. */
+data class ToolCall(val id: String, val name: String, val arguments: String)
+
+/** O que o modelo respondeu: texto, ferramentas pedidas, e se a resposta foi cortada pelo limite. */
+data class AgentReply(val text: String, val calls: List<ToolCall> = emptyList(), val truncated: Boolean = false)
+
+data class ChatMessage(
+    val role: String,
+    val content: String,
+    /** Ferramentas pedidas nesta mensagem do assistente. */
+    val toolCalls: List<ToolCall> = emptyList(),
+    /** Numa mensagem [TOOL], o pedido a que este resultado responde. */
+    val toolCallId: String? = null,
+) {
     companion object {
         const val SYSTEM = "system"
         const val USER = "user"
         const val ASSISTANT = "assistant"
+        const val TOOL = "tool"
     }
 }
 

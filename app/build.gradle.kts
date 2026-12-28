@@ -146,6 +146,8 @@ android {
     // As bibliotecas nativas vão comprimidas: o tradutor traz cerca de 45 MB nas três arquiteturas e só uma é usada em cada aparelho.
     packaging {
         jniLibs.useLegacyPackaging = true
+        // Interfaces do motor de voz para C e C++, que a app não usa.
+        jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     }
 
     externalNativeBuild {
@@ -216,6 +218,8 @@ dependencies {
     // Tradução da interface no aparelho, para os idiomas que não vêm na app.
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.apache.commons:commons-compress:1.26.2")
+    // Transcrição de voz no aparelho.
+    implementation("com.k2fsa.sherpa:sherpa-onnx:2.0.4@aar")
     // PDF text extraction for local document analysis (no upload to third-party parser).
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test")

@@ -32,6 +32,7 @@ data class AiConversationRecord(
     val updatedAt: Long,
     val messages: List<UiMessage>,
     val sessionStatus: String = "saved",
+    val tasks: List<AgentTask> = emptyList(),
 ) {
     fun summary() = AiConversationSummary(id, title, createdAt, updatedAt, messages.size)
 }
@@ -104,12 +105,15 @@ class AiConversationStore(private val directory: File) {
         put("createdAt", record.createdAt)
         put("updatedAt", record.updatedAt)
         put("sessionStatus", record.sessionStatus)
+        if (record.tasks.isNotEmpty()) put("tasks", AgentTasks.encodeTasks(record.tasks))
         put("messages", JSONArray().apply {
             record.messages.forEach { message ->
                 put(JSONObject().apply {
                     put("id", message.id)
                     put("role", message.role)
                     put("text", message.text)
+                    if (message.steps.isNotEmpty()) put("steps", AgentTasks.encodeSteps(message.steps))
+                    if (message.uiState.isNotBlank()) put("uiState", message.uiState)
                     put("attachments", JSONArray().apply {
                         message.attachments.forEach { attachment ->
                             put(JSONObject().apply {
@@ -135,6 +139,8 @@ class AiConversationStore(private val directory: File) {
                 id = item.optLong("id"),
                 role = item.optString("role"),
                 text = item.optString("text"),
+                uiState = item.optString("uiState"),
+                steps = AgentTasks.decodeSteps(item.optJSONArray("steps")),
                 attachments = (0 until attachments.length()).mapNotNull { attachmentIndex ->
                     val attachment = attachments.optJSONObject(attachmentIndex) ?: return@mapNotNull null
                     AiAttachmentMetadata(
@@ -153,6 +159,7 @@ class AiConversationStore(private val directory: File) {
             updatedAt = json.optLong("updatedAt"),
             messages = messages,
             sessionStatus = json.optString("sessionStatus", "saved"),
+            tasks = AgentTasks.decodeTasks(json.optJSONArray("tasks")),
         )
     }
 

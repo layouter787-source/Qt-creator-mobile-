@@ -12,6 +12,9 @@ interface QdlHost {
 
     /** Apenas http/https chegam aqui. */
     fun openUrl(url: String)
+
+    /** Abre no editor um ficheiro do projeto; o app valida o caminho. */
+    fun openFile(path: String) = Unit
 }
 
 /** Handler de evento ja ligado ao escopo onde foi declarado (variaveis de {#each}, {@let}). */
@@ -42,7 +45,7 @@ class QdlSession(private val host: QdlHost) {
         const val MAX_EACH_ITEMS = 200
         const val MAX_TURN_TEXT = 4_000
         const val MAX_LIST_ITEMS = 200
-        private val ACTION_NAMES = setOf("issueNewTurn", "copy", "insert", "openUrl", "toggle", "set", "push", "removeAt")
+        private val ACTION_NAMES = setOf("issueNewTurn", "copy", "insert", "openUrl", "openFile", "toggle", "set", "push", "removeAt")
     }
 
     private val state = LinkedHashMap<String, Any?>()
@@ -59,6 +62,12 @@ class QdlSession(private val host: QdlHost) {
     }
 
     fun stateSnapshot(): Map<String, Any?> = LinkedHashMap(state)
+
+    /** Repõe o que a pessoa já tinha mudado, quando a conversa é reaberta. */
+    fun restore(values: Map<String, Any?>) {
+        state.putAll(values)
+        revision++
+    }
 
     fun resolve(): ResolvedDocument = Resolver().run()
 
@@ -261,6 +270,7 @@ class QdlSession(private val host: QdlHost) {
                 "issueNewTurn" -> host.issueNewTurn(text(args))
                 "copy" -> host.copy(text(args))
                 "insert" -> host.insert(text(args))
+                "openFile" -> host.openFile(text(args).trim())
                 "openUrl" -> {
                     val url = text(args).trim()
                     if (!(url.startsWith("https://") || url.startsWith("http://"))) {
