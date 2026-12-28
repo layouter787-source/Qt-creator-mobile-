@@ -30,7 +30,7 @@ private class AlwaysSucceedsTaskExecutor : TaskExecutor {
 private class FailingTaskExecutor(private val failingSourcePath: String) : TaskExecutor {
     override fun execute(task: CompileTask): TaskResult {
         if (task.sourcePath == failingSourcePath) {
-            return TaskResult(task.id, false, "erro de compilacao simulado no teste")
+            return TaskResult(task.id, false, "erro de compilação simulado no teste")
         }
         if (task.language.name == "JAVA" || task.language.name == "KOTLIN") {
             File(task.outputPath).apply {

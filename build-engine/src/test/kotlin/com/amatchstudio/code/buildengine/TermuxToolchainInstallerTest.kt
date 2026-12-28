@@ -219,17 +219,17 @@ class TermuxToolchainInstallerTest {
     @Test
     fun `the alias linker creates a symlink to the real usr and replaces an older one`() {
         val realUsr = File(tempDir, "real/usr").apply { mkdirs() }
-        File(realUsr, "marker.txt").writeText("conteudo real")
+        File(realUsr, "marker.txt").writeText("conteúdo real")
         val aliasLink = File(tempDir, "short/usr")
 
         PrefixAliasLinker.link(aliasLink, realUsr)
         assertTrue(Files.isSymbolicLink(aliasLink.toPath()))
-        assertEquals("conteudo real", File(aliasLink, "marker.txt").readText())
+        assertEquals("conteúdo real", File(aliasLink, "marker.txt").readText())
 
         // Reinstalar nao pode falhar nem apagar o conteudo real.
         PrefixAliasLinker.link(aliasLink, realUsr)
         assertTrue(Files.isSymbolicLink(aliasLink.toPath()))
-        assertEquals("conteudo real", File(realUsr, "marker.txt").readText())
+        assertEquals("conteúdo real", File(realUsr, "marker.txt").readText())
     }
     @Test
     fun `does not download when any required dependency is unresolved`() {

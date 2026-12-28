@@ -18,7 +18,7 @@ enum class BuildModuleType(val yamlValue: String) {
     companion object {
         fun fromYaml(value: String): BuildModuleType =
             entries.firstOrNull { it.yamlValue == value.trim().lowercase() }
-                ?: throw ProjectModelException("Tipo de modulo desconhecido: '$value'.")
+                ?: throw ProjectModelException("Tipo de módulo desconhecido: '$value'.")
     }
 }
 
@@ -33,7 +33,7 @@ enum class BuildDependencyScope(val yamlValue: String) {
     companion object {
         fun fromYaml(value: String): BuildDependencyScope =
             entries.firstOrNull { it.yamlValue.equals(value.trim(), ignoreCase = true) }
-                ?: throw ProjectModelException("Scope de dependencia desconhecido: '$value'.")
+                ?: throw ProjectModelException("Scope de dependência desconhecido: '$value'.")
     }
 }
 
@@ -61,42 +61,42 @@ data class BuildWorkspace(
     fun validate() {
         if (schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw ProjectModelException(
-                "Versao de amatch.build.yaml nao suportada: $schemaVersion. " +
-                    "Versao suportada: $CURRENT_SCHEMA_VERSION."
+                "Versão de amatch.build.yaml não suportada: $schemaVersion. " +
+                    "Versão suportada: $CURRENT_SCHEMA_VERSION."
             )
         }
         if (name.isBlank()) throw ProjectModelException("O workspace precisa de um nome.")
-        if (modules.isEmpty()) throw ProjectModelException("O workspace nao declara modulos.")
+        if (modules.isEmpty()) throw ProjectModelException("O workspace não declara módulos.")
 
         val duplicateIds = modules.groupBy { it.id }.filterValues { it.size > 1 }.keys
         if (duplicateIds.isNotEmpty()) {
-            throw ProjectModelException("IDs de modulo duplicados: ${duplicateIds.sorted().joinToString()}.")
+            throw ProjectModelException("IDs de módulo duplicados: ${duplicateIds.sorted().joinToString()}.")
         }
         val duplicatePaths = modules.groupBy { it.path }.filterValues { it.size > 1 }.keys
         if (duplicatePaths.isNotEmpty()) {
-            throw ProjectModelException("Pastas de modulo repetidas: ${duplicatePaths.sorted().joinToString()}.")
+            throw ProjectModelException("Pastas de módulo repetidas: ${duplicatePaths.sorted().joinToString()}.")
         }
 
         val ids = modules.map { it.id }.toSet()
         modules.forEach { module ->
             if (!MODULE_ID.matches(module.id)) {
-                throw ProjectModelException("ID de modulo invalido: '${module.id}'.")
+                throw ProjectModelException("ID de módulo inválido: '${module.id}'.")
             }
             if (!isSafeRelativePath(module.path, allowWorkspaceRoot = true)) {
-                throw ProjectModelException("Caminho de modulo invalido ou fora do workspace: '${module.path}'.")
+                throw ProjectModelException("Caminho de módulo inválido ou fora do workspace: '${module.path}'.")
             }
             if (module.namespace != null && !JAVA_PACKAGE.matches(module.namespace)) {
-                throw ProjectModelException("Namespace invalido no modulo '${module.id}': '${module.namespace}'.")
+                throw ProjectModelException("Namespace inválido no módulo '${module.id}': '${module.namespace}'.")
             }
             if (module.type.isAndroid) {
                 if (module.namespace.isNullOrBlank()) {
-                    throw ProjectModelException("Modulo Android '${module.id}' precisa declarar namespace.")
+                    throw ProjectModelException("Módulo Android '${module.id}' precisa declarar namespace.")
                 }
                 if (module.minSdk != null && module.minSdk !in 1..100) {
-                    throw ProjectModelException("minSdk invalido no modulo '${module.id}': ${module.minSdk}.")
+                    throw ProjectModelException("minSdk inválido no módulo '${module.id}': ${module.minSdk}.")
                 }
             } else if (module.minSdk != null) {
-                throw ProjectModelException("minSdk so pode ser declarado em modulos Android ('${module.id}').")
+                throw ProjectModelException("minSdk só pode ser declarado em módulos Android ('${module.id}').")
             }
 
             module.dependencies.forEach { dependency ->
@@ -104,17 +104,17 @@ data class BuildWorkspace(
                     BuildDependencyKind.PROJECT -> {
                         if (!MODULE_ID.matches(dependency.notation) || dependency.notation !in ids) {
                             throw ProjectModelException(
-                                "O modulo '${module.id}' depende de um modulo inexistente: '${dependency.notation}'."
+                                "O módulo '${module.id}' depende de um módulo inexistente: '${dependency.notation}'."
                             )
                         }
                         if (dependency.notation == module.id) {
-                            throw ProjectModelException("O modulo '${module.id}' nao pode depender de si proprio.")
+                            throw ProjectModelException("O módulo '${module.id}' não pode depender de si próprio.")
                         }
                     }
                     BuildDependencyKind.MAVEN -> validateMavenNotation(module.id, dependency.notation)
                     BuildDependencyKind.FILE -> if (!isSafeRelativePath(dependency.notation)) {
                         throw ProjectModelException(
-                            "Dependencia local invalida no modulo '${module.id}': '${dependency.notation}'."
+                            "Dependência local inválida no módulo '${module.id}': '${dependency.notation}'."
                         )
                     }
                 }
@@ -122,7 +122,7 @@ data class BuildWorkspace(
         }
 
         if (modules.none { it.type == BuildModuleType.ANDROID_APP }) {
-            throw ProjectModelException("O workspace precisa de pelo menos um modulo android-app.")
+            throw ProjectModelException("O workspace precisa de pelo menos um módulo android-app.")
         }
     }
 
@@ -149,8 +149,8 @@ data class BuildWorkspace(
                 !MAVEN_ARTIFACT.matches(parts[1]) || !MAVEN_VERSION.matches(parts[2])
             ) {
                 throw ProjectModelException(
-                    "Dependencia Maven invalida no modulo '$moduleId': '$notation'. " +
-                        "Use group:artifact:version com versao fixa."
+                    "Dependência Maven inválida no módulo '$moduleId': '$notation'. " +
+                        "Use group:artifact:version com versão fixa."
                 )
             }
         }

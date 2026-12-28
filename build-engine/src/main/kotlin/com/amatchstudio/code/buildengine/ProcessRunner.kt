@@ -70,7 +70,7 @@ class RealProcessRunner(
         val process = try {
             builder.start()
         } catch (error: IOException) {
-            val message = "Nao foi possivel executar '${command.firstOrNull()}': ${error.message}"
+            val message = "Não foi possível executar '${command.firstOrNull()}': ${error.message}"
             emit("STDERR", message)
             emit("EXIT", "exitCode=$EXIT_CODE_COMMAND_NOT_RUNNABLE")
             return ProcessResult(EXIT_CODE_COMMAND_NOT_RUNNABLE, "", message)

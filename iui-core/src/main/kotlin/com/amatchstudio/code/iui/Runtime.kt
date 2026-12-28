@@ -123,7 +123,7 @@ class QdlSession(private val host: QdlHost) {
         private fun eachItems(node: EachNode, env: Env, key: String, body: (Env, String) -> Unit) {
             val items = evaluate(node.list, env, "each") as? List<*>
             if (items == null) {
-                report("expression_error", "each: a expressao nao e uma lista")
+                report("expression_error", "each: a expressão não é uma lista")
                 return
             }
             if (items.size > MAX_EACH_ITEMS) report("each_truncated", "lista cortada em $MAX_EACH_ITEMS itens")
@@ -218,14 +218,14 @@ class QdlSession(private val host: QdlHost) {
                 when (statement) {
                     is Stmt.Assign -> {
                         if (!state.containsKey(statement.name)) {
-                            throw ExprException("'${statement.name}' nao e um estado declarado com {@state}")
+                            throw ExprException("'${statement.name}' não é um estado declarado com {@state}")
                         }
                         val right = evaluator.eval(statement.value, env)
                         state[statement.name] = when (statement.op) {
                             "=" -> right
                             "+=" -> evaluator.binary("+", state[statement.name], right)
                             "-=" -> evaluator.binary("-", state[statement.name], right)
-                            else -> throw ExprException("operador ${statement.op} invalido")
+                            else -> throw ExprException("operador ${statement.op} inválido")
                         }
                         changed = true
                     }
@@ -252,7 +252,7 @@ class QdlSession(private val host: QdlHost) {
 
         private fun stateName(args: List<Any?>): String {
             val name = Evaluator.display(args.getOrNull(0))
-            if (!state.containsKey(name)) throw ExprException("'$name' nao e um estado declarado")
+            if (!state.containsKey(name)) throw ExprException("'$name' não é um estado declarado")
             return name
         }
 
@@ -264,7 +264,7 @@ class QdlSession(private val host: QdlHost) {
                 "openUrl" -> {
                     val url = text(args).trim()
                     if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-                        throw ExprException("openUrl so aceita http/https")
+                        throw ExprException("openUrl só aceita http/https")
                     }
                     host.openUrl(url)
                 }
@@ -286,8 +286,8 @@ class QdlSession(private val host: QdlHost) {
                 }
                 "removeAt" -> {
                     val key = stateName(args)
-                    val current = state[key] as? List<*> ?: throw ExprException("'$key' nao e uma lista")
-                    val index = (args.getOrNull(1) as? Double)?.toInt() ?: throw ExprException("indice invalido")
+                    val current = state[key] as? List<*> ?: throw ExprException("'$key' não é uma lista")
+                    val index = (args.getOrNull(1) as? Double)?.toInt() ?: throw ExprException("índice inválido")
                     if (index in current.indices) state[key] = current.filterIndexed { i, _ -> i != index }
                     changed = true
                 }

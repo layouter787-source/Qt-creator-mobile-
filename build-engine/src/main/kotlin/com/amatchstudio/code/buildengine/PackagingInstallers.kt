@@ -67,7 +67,7 @@ class Aapt2TermuxInstaller(
         termuxInstaller.install(termuxRoot)
         val real = File(termuxRoot, "usr/bin/aapt2")
         if (!real.isFile) {
-            throw BuildEngineException("O pacote aapt2 do Termux foi instalado, mas ${real.path} nao existe.")
+            throw BuildEngineException("O pacote aapt2 do Termux foi instalado, mas ${real.path} não existe.")
         }
         real.setExecutable(true)
         val link = File(installRootDir, PackagingLayout.AAPT2_BINARY)

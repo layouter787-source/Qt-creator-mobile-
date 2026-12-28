@@ -28,7 +28,7 @@ object ElfPrefixPatcher {
     fun padToLength(oldPrefix: String, newPrefix: String): String {
         require(newPrefix.startsWith("/")) { "O novo prefixo precisa ser um caminho absoluto: '$newPrefix'" }
         require(newPrefix.length <= oldPrefix.length) {
-            "O novo prefixo ('$newPrefix', ${newPrefix.length} caracteres) precisa caber no espaco do antigo " +
+            "O novo prefixo ('$newPrefix', ${newPrefix.length} caracteres) precisa caber no espaço do antigo " +
                 "('$oldPrefix', ${oldPrefix.length} caracteres) - senao os offsets internos do binario quebram."
         }
         val missing = oldPrefix.length - newPrefix.length

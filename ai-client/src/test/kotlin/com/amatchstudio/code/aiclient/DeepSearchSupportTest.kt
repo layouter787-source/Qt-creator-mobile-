@@ -22,7 +22,7 @@ class DeepSearchSupportTest {
             "Paragrafo sem relacao nenhuma com o assunto da pergunta feita pelo usuario aqui.",
             "O compilador kotlin embutido no aplicativo evita downloads no aparelho do usuario.",
             "Outro paragrafo irrelevante sobre culinaria e receitas de bolo de cenoura caseiro.",
-            "Embutir o kotlin e o compilador reduz falhas de rede durante a instalacao inicial.",
+            "Embutir o kotlin e o compilador reduz falhas de rede durante a instalação inicial.",
         ).joinToString("\n")
         val excerpt = DeepSearchText.selectExcerpt(text, DeepSearchText.terms("compilador kotlin embutido"), 200)
         assertTrue(excerpt.contains("compilador kotlin embutido"), excerpt)
@@ -85,7 +85,7 @@ class DeepSearchSupportTest {
         assertNull(UrlSafety.check("ftp://example.com/", publicResolver))
         assertNull(UrlSafety.check("file:///etc/passwd", publicResolver))
         assertNull(UrlSafety.check("http://169.254.169.254/latest/meta-data")) // metadados de nuvem, IP literal
-        assertNull(UrlSafety.check("nao e url", publicResolver))
+        assertNull(UrlSafety.check("não é url", publicResolver))
     }
 
     private class FakeConnection(
@@ -125,12 +125,12 @@ class DeepSearchSupportTest {
 
     @Test
     fun `pagina html publica e lida e convertida em texto`() {
-        val html = "<html><body><p>Conteudo da pagina de teste</p><script>x()</script></body></html>"
+        val html = "<html><body><p>Conteúdo da página de teste</p><script>x()</script></body></html>"
         val fetcher = SafePageFetcher(
             resolver = resolver,
             connect = { uri -> FakeConnection(uri.toURL(), 200, body = html.toByteArray(), type = "text/html; charset=utf-8") },
         )
-        assertEquals("Conteudo da pagina de teste", fetcher.fetch("https://ok.test/p"))
+        assertEquals("Conteúdo da página de teste", fetcher.fetch("https://ok.test/p"))
     }
 
     @Test

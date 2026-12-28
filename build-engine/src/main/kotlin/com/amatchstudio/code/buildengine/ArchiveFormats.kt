@@ -13,7 +13,7 @@ class TarGzExtractor : ArchiveExtractor {
         val magic = archive.inputStream().use { input -> ByteArray(2).also { input.read(it) } }
         if (magic[0] != 0x1f.toByte() || magic[1] != 0x8b.toByte()) {
             throw BuildEngineException(
-                "O arquivo baixado (${archive.name}, ${archive.length()} bytes) nao e um .tar.gz valido - " +
+                "O arquivo baixado (${archive.name}, ${archive.length()} bytes) não é um .tar.gz válido - " +
                     "provavelmente corrompido. Toque em Tentar novamente para baixar de novo."
             )
         }
@@ -42,7 +42,7 @@ object ArchiveExtractors {
             clean.endsWith(".zip") -> ZipArchiveExtractor()
             clean.endsWith(".tar.xz") || clean.endsWith(".txz") -> TarXzExtractor()
             clean.endsWith(".tar.gz") || clean.endsWith(".tgz") -> TarGzExtractor()
-            else -> throw BuildEngineException("Formato de arquivo nao suportado para extracao: $url")
+            else -> throw BuildEngineException("Formato de arquivo não suportado para extração: $url")
         }
     }
 }

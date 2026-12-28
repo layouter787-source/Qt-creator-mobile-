@@ -24,7 +24,7 @@ class CppLinkExecutor(
 
         if (objectFiles.isEmpty()) {
             throw BuildEngineException(
-                "LinkTask '${linkTask.id}' nao encontrou nenhum CompileTask correspondente no TaskGraph."
+                "LinkTask '${linkTask.id}' não encontrou nenhum CompileTask correspondente no TaskGraph."
             )
         }
 

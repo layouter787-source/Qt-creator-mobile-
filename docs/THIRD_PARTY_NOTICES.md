@@ -7,6 +7,7 @@
 | Red Hat Display e Red Hat Text | letra da interface | SIL Open Font License 1.1 |
 | JetBrains Mono | letra do código e do terminal | SIL Open Font License 1.1 |
 | Lucide | ícones de linha da interface | ISC |
+| Logótipos dos agentes de IA | identificar cada agente na lista | [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT) e repositórios oficiais de cada projeto; as marcas pertencem aos respetivos donos |
 | Ícone de lançador do Android Studio (AOSP) | ícone inicial dos projetos criados | Apache License 2.0 |
 | AndroidX, Jetpack Compose, Material 3 | interface e bibliotecas dos projetos | Apache License 2.0 |
 | kotlinx.coroutines, Kotlin | código e compilador | Apache License 2.0 |

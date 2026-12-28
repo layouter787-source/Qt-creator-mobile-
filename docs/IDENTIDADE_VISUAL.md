@@ -25,4 +25,4 @@ A barra do "A" no logótipo é um cursor. O que está selecionado é marcado por
 de destaque, em cima nas abas do editor e na navegação, em baixo nos separadores (`Modifier.selectionCursor`).
 
 ## Ícones
-Lucide (licença ISC). Os símbolos das linguagens são desenhos próprios, em `LanguageIcons.kt`: não são logótipos oficiais nem letras.
+Lucide (licença ISC). Os símbolos das linguagens são desenhos próprios, em `LanguageIcons.kt`: não são logótipos oficiais nem letras. Na lista de agentes de IA aparece o logótipo oficial de cada um (`AgentLogos.kt`), só para o identificar.

@@ -176,10 +176,10 @@ class ApkSignerExecutor(
 ) : ApkSigner {
     override fun sign(apkPath: String): PackagingStepResult {
         val input = File(apkPath)
-        if (!input.isFile) return PackagingStepResult(false, "APK para assinatura nao encontrado: ${input.path}")
+        if (!input.isFile) return PackagingStepResult(false, "APK para assinatura não encontrado: ${input.path}")
         val keyStoreFile = File(config.keystorePath)
-        if (!keyStoreFile.isFile) return PackagingStepResult(false, "Keystore nao encontrado: ${keyStoreFile.path}")
-        if (config.minSdkVersion < 1) return PackagingStepResult(false, "minSdk invalido: ${config.minSdkVersion}")
+        if (!keyStoreFile.isFile) return PackagingStepResult(false, "Keystore não encontrado: ${keyStoreFile.path}")
+        if (config.minSdkVersion < 1) return PackagingStepResult(false, "minSdk inválido: ${config.minSdkVersion}")
 
         val temporary = File(input.absoluteFile.parentFile ?: workingDir, input.nameWithoutExtension + ".signed.tmp.apk")
         temporary.delete()

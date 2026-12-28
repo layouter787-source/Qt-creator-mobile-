@@ -92,7 +92,7 @@ class BundledKotlinInstaller(
         }
 
         val parent = installRootDir.absoluteFile.parentFile
-            ?: throw BuildEngineException("Pasta de instalacao invalida: $installRootDir")
+            ?: throw BuildEngineException("Pasta de instalação inválida: $installRootDir")
         parent.mkdirs()
         val archive = File(parent, "kotlin-bundled-compiler.zip.tmp")
         val staging = File(parent, "kotlin-bundled-staging")
@@ -111,7 +111,7 @@ class BundledKotlinInstaller(
             val absent = required.filterNot { File(staging, it).isFile }
             if (absent.isNotEmpty()) {
                 throw BuildEngineException(
-                    "A distribuicao Kotlin embutida nao traz os ficheiros do compilador: ${absent.joinToString()}."
+                    "A distribuição Kotlin embutida não traz os ficheiros do compilador: ${absent.joinToString()}."
                 )
             }
 

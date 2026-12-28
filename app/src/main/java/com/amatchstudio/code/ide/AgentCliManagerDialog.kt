@@ -51,6 +51,7 @@ private data class AgentRow(
     val note: String = "",
     val url: String? = null,
     val custom: CustomAgent? = null,
+    val id: String? = null,
 )
 
 /**
@@ -78,7 +79,7 @@ internal fun AgentCliManagerDialog(
         val all = custom.map {
             AgentRow(it.name, it.command, "Acrescentado por ti · ${it.source} ${it.packageName}", it.installLine, custom = it)
         } + AgentCliCatalog.agents.map {
-            AgentRow(it.name, it.commandName, it.description, "agent-setup install ${it.id}", it.architectureNote, it.documentationUrl)
+            AgentRow(it.name, it.commandName, it.description, "agent-setup install ${it.id}", it.architectureNote, it.documentationUrl, id = it.id)
         }
         val text = query.trim()
         all.filter { text.isEmpty() || it.name.contains(text, true) || it.command.contains(text, true) || it.description.contains(text, true) }
@@ -161,10 +162,7 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val tint = agentColor(row.command)
-            Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.18f), RoundedCornerShape(IdeUiMetrics.Radius.control)), contentAlignment = Alignment.Center) {
-                Text(row.name.take(1).uppercase(), color = tint, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
+            AgentBadge(row.id, row.name, row.command)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(row.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -191,10 +189,6 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
         }
     }
 }
-
-/** Cor estável por agente, tirada do nome do comando. */
-private fun agentColor(command: String): Color =
-    Color.hsv(Math.floorMod(command.hashCode(), 360).toFloat(), 0.45f, 0.95f)
 
 @Composable
 private fun AddAgentDialog(existing: List<CustomAgent>, onDismiss: () -> Unit, onAdd: (CustomAgent) -> Unit) {

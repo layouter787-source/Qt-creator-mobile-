@@ -75,10 +75,10 @@ object ProjectTemplates {
         compileSdk: Int = AndroidSdkLevels.COMPILE_SDK,
     ): File {
         require(ProjectNames.isValidProjectName(name)) {
-            "Nome de projeto invalido. Use letras, numeros, '-' ou '_' e comece com uma letra."
+            "Nome de projeto inválido. Use letras, números, '-' ou '_' e comece com uma letra."
         }
         require(ProjectNames.isValidPackage(packageName)) {
-            "Pacote invalido. Exemplo: com.exemplo.meuapp (minusculas, sem palavras reservadas do Java)."
+            "Pacote inválido. Exemplo: com.exemplo.meuapp (minúsculas, sem palavras reservadas do Java)."
         }
         require(all.any { it.id == templateId }) { "Modelo desconhecido: $templateId" }
         require(minSdk in supportedMinSdkLevels) {
@@ -91,7 +91,7 @@ object ProjectTemplates {
             "targetSdk deve estar entre minSdk e compileSdk (API ${minSdk} a ${compileSdk})."
         }
         val dir = File(projectsRoot, name)
-        require(!dir.exists()) { "Ja existe um projeto chamado $name." }
+        require(!dir.exists()) { "Já existe um projeto chamado $name." }
         try {
             dir.mkdirs()
             when (templateId) {
@@ -256,13 +256,13 @@ object ProjectTemplates {
         // Chamada por MainActivity.nativeGreeting() (Java/Kotlin -> C++ via JNI).
         extern "C" JNIEXPORT jstring JNICALL
         Java_${jniMangle(packageName)}_MainActivity_nativeGreeting(JNIEnv* env, jobject /* this */) {
-            std::string text = "Ola do C++ compilado no proprio aparelho!";
+            std::string text = "Olá do C++ compilado no próprio aparelho!";
             return env->NewStringUTF(text.c_str());
         }
     """.trimIndent() + "\n"
 
     private fun javaActivity(packageName: String, native: Boolean): String = buildString {
-        val text = if (native) "nativeGreeting()" else "\"Ola do Java!\""
+        val text = if (native) "nativeGreeting()" else "\"Olá do Java!\""
         appendLine("package $packageName;")
         appendLine()
         appendLine("import android.app.Activity;")
@@ -292,7 +292,7 @@ object ProjectTemplates {
     }
 
     private fun kotlinActivity(packageName: String, native: Boolean, useJavaHelper: Boolean): String = buildString {
-        val base = if (native) "nativeGreeting()" else "\"Ola do Kotlin!\""
+        val base = if (native) "nativeGreeting()" else "\"Olá do Kotlin!\""
         val text = if (useJavaHelper) "Greeter.decorate($base)" else base
         appendLine("package $packageName")
         appendLine()
@@ -414,7 +414,7 @@ object ProjectTemplates {
         // Ponto de entrada que o Android procura em toda NativeActivity.
         extern "C" void ANativeActivity_onCreate(ANativeActivity* activity, void*, size_t) {
             activity->callbacks->onNativeWindowCreated = onNativeWindowCreated;
-            __android_log_print(ANDROID_LOG_INFO, "amatch", "Ola de um app C++ compilado no proprio aparelho!");
+            __android_log_print(ANDROID_LOG_INFO, "amatch", "Olá de um app C++ compilado no próprio aparelho!");
         }
     """.trimIndent() + "\n"
 }

@@ -107,7 +107,7 @@ object CrashLog {
     private fun reasonName(reason: Int): String = when (reason) {
         1 -> "saiu sozinho (EXIT_SELF)"
         2 -> "morto por sinal (SIGNALED)"
-        3 -> "falta de memoria (LOW_MEMORY)"
+        3 -> "falta de memória (LOW_MEMORY)"
         4 -> "falha Java (CRASH)"
         5 -> "falha nativa (CRASH_NATIVE)"
         6 -> "app travado (ANR)"
@@ -116,7 +116,7 @@ object CrashLog {
         9 -> "uso excessivo de recursos"
         10 -> "fechado pelo usuario"
         11 -> "parado pelo usuario"
-        12 -> "dependencia encerrada"
+        12 -> "dependência encerrada"
         14 -> "congelado pelo sistema"
         else -> "outro motivo ($reason)"
     }
@@ -128,7 +128,7 @@ object CrashLog {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val list = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
             if (list.isEmpty()) {
-                "Nenhuma saida registrada."
+                "Nenhuma saída registrada."
             } else {
                 list.joinToString("\n\n") {
                     val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it.timestamp))
@@ -136,7 +136,7 @@ object CrashLog {
                 }
             }
         } catch (e: Throwable) {
-            "Nao foi possivel ler: ${e.message}"
+            "Não foi possível ler: ${e.message}"
         }
     }
 }

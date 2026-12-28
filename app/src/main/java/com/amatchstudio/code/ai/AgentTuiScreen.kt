@@ -303,21 +303,24 @@ fun AgentTuiScreen(
                     selected = !state.autoMode && state.selectedAgentId == provider.agent.id,
                     onClick = { viewModel.selectAgent(provider.agent.id) },
                     label = {
-                        Column {
-                            Text(provider.agent.label, fontSize = 11.sp)
-                            val status = when {
-                                !provider.available -> "Não instalado"
-                                provider.compatible == false -> "Incompatível"
-                                provider.compatible == null -> "A verificar"
-                                provider.authenticated == true -> "Autenticado"
-                                provider.authenticated == false -> "Sem login"
-                                else -> "Login não verificado"
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.amatchstudio.code.ide.AgentBadge(provider.agent.id, provider.agent.label, provider.agent.executable, 24.dp)
+                            Column {
+                                Text(provider.agent.label, fontSize = 11.sp)
+                                val status = when {
+                                    !provider.available -> "Não instalado"
+                                    provider.compatible == false -> "Incompatível"
+                                    provider.compatible == null -> "A verificar"
+                                    provider.authenticated == true -> "Autenticado"
+                                    provider.authenticated == false -> "Sem login"
+                                    else -> "Login não verificado"
+                                }
+                                Text(
+                                    status,
+                                    fontSize = 8.sp,
+                                    color = if (provider.readyToRun && provider.authenticated == true) IdeColors.Success else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            Text(
-                                status,
-                                fontSize = 8.sp,
-                                color = if (provider.readyToRun && provider.authenticated == true) IdeColors.Success else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     },
                 )

@@ -11,7 +11,7 @@ object CppCompileCommandBuilder {
 
     fun build(task: CompileTask, config: NdkConfig, dependencyFile: String? = null): List<String> {
         require(task.language == Language.CPP || task.language == Language.C) {
-            "CppCompileCommandBuilder so aceita tarefas C ou CPP, recebeu: ${task.language}"
+            "CppCompileCommandBuilder só aceita tarefas C ou CPP, recebeu: ${task.language}"
         }
 
         return buildList {

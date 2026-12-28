@@ -27,7 +27,7 @@ class HttpTextFetcher(
                 if (attempt < attempts - 1) Thread.sleep(retryDelayMs * (attempt + 1))
             }
         }
-        throw IOException("Nao foi possivel obter $url apos $attempts tentativas: ${lastError?.message}", lastError)
+        throw IOException("Não foi possível obter $url após $attempts tentativas: ${lastError?.message}", lastError)
     }
 
     private fun fetchOnce(url: String): String {

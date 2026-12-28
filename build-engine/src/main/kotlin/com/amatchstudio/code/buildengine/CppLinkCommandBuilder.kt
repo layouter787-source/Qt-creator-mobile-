@@ -15,7 +15,7 @@ object CppLinkCommandBuilder {
         sharedLibraryPaths: List<String> = emptyList(),
     ): List<String> {
         require(objectFilePaths.isNotEmpty()) {
-            "LinkTask '${linkTask.id}' nao tem nenhum arquivo objeto para linkar."
+            "LinkTask '${linkTask.id}' não tem nenhum arquivo objeto para linkar."
         }
 
         return buildList {

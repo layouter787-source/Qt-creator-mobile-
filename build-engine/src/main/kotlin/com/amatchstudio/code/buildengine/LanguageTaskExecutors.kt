@@ -18,7 +18,7 @@ class JavaTaskExecutor(
     override fun execute(task: CompileTask): TaskResult {
         if (task.language != Language.JAVA) {
             throw BuildEngineException(
-                "JavaTaskExecutor nao sabe compilar '${task.language}' (tarefa '${task.id}')."
+                "JavaTaskExecutor não sabe compilar '${task.language}' (tarefa '${task.id}')."
             )
         }
 
@@ -87,7 +87,7 @@ class KotlinTaskExecutor(
     override fun execute(task: CompileTask): TaskResult {
         if (task.language != Language.KOTLIN) {
             throw BuildEngineException(
-                "KotlinTaskExecutor nao sabe compilar '${task.language}' (tarefa '${task.id}')."
+                "KotlinTaskExecutor não sabe compilar '${task.language}' (tarefa '${task.id}')."
             )
         }
 

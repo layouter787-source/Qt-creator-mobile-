@@ -23,7 +23,7 @@ object ProjectModelLoader {
             fileFor(file.parentFile!!)
         } else file
         if (!source.isFile) {
-            throw ProjectModelException("Arquivo de projeto nao encontrado: ${source.path}")
+            throw ProjectModelException("Arquivo de projeto não encontrado: ${source.path}")
         }
         return source.inputStream().use { loadFromStream(it) }
     }
@@ -66,7 +66,7 @@ object ProjectModelLoader {
         val id = raw.requireString("id")
         val type = raw.requireString("type")
         val minSdk = (raw["minSdk"] as? Number)?.toInt()
-            ?: throw ProjectModelException("Target '$id': campo 'minSdk' ausente ou invalido.")
+            ?: throw ProjectModelException("Target '$id': campo 'minSdk' ausente ou inválido.")
         // Existing project files without these optional fields remain readable and retain their old
         // target behavior (targetSdk=minSdk); new templates always persist both values explicitly.
         val targetSdk = (raw["targetSdk"] as? Number)?.toInt() ?: minSdk

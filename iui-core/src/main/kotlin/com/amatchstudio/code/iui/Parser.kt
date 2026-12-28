@@ -161,7 +161,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             inner.startsWith("#each") -> {
                 val header = EACH_HEADER.matchEntire(inner.removePrefix("#each").trim())
                 if (header == null) {
-                    diag("invalid_each", "cabecalho de #each invalido: $inner")
+                    diag("invalid_each", "cabeçalho de #each inválido: $inner")
                     skipBlock(Stop.EachEnd)
                 } else {
                     val list = parseExprOrNull(header.groupValues[1], "each")
@@ -185,7 +185,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
     private fun declaration(text: String, buffer: Buffer, out: MutableList<Node>, isState: Boolean) {
         val match = NAME_ASSIGN.matchEntire(text.trim())
         if (match == null) {
-            diag("invalid_declaration", "declaracao invalida: ${text.trim()}")
+            diag("invalid_declaration", "declaração inválida: ${text.trim()}")
             return
         }
         val expr = parseExprOrNull(match.groupValues[2], "declaracao") ?: return
@@ -302,7 +302,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             val e = src.indexOf('\n', closeIndex)
             if (e < 0) src.length else e + 1
         } else {
-            if (complete) diag("unclosed_code", "bloco de codigo sem fechar")
+            if (complete) diag("unclosed_code", "bloco de código sem fechar")
             src.length
         }
         if (!count()) return
@@ -513,7 +513,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             }
             if (propSpec.kind == Catalog.Kind.HANDLER) {
                 if (raw.kind != RawKind.BRACED) {
-                    diag("invalid_literal", "${spec.name}.${raw.name} precisa de {instrucoes}")
+                    diag("invalid_literal", "${spec.name}.${raw.name} precisa de {instruções}")
                     continue
                 }
                 try {

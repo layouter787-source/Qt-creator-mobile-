@@ -108,7 +108,7 @@ class NdkImportViewModel(application: Application) : AndroidViewModel(applicatio
                 ?: resolver.openInputStream(uri)?.use { input ->
                     importer.importFromStream(input, size, paths.sysroot, stop, progress)
                 }
-                ?: throw IOException("Nao foi possivel abrir o arquivo escolhido.")
+                ?: throw IOException("Não foi possível abrir o arquivo escolhido.")
         }
     }
 
@@ -133,7 +133,7 @@ class NdkImportViewModel(application: Application) : AndroidViewModel(applicatio
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val result = work({ !isActive }) { fraction -> _state.update { it.copy(fraction = fraction) } }
-                val version = result.ndkRevision?.let { " (versao $it)" }.orEmpty()
+                val version = result.ndkRevision?.let { " (versão $it)" }.orEmpty()
                 _state.update {
                     it.copy(
                         importing = false,
@@ -141,16 +141,16 @@ class NdkImportViewModel(application: Application) : AndroidViewModel(applicatio
                         fraction = 1f,
                         error = null,
                         successMessage = "NDK importado$version: ${result.filesExtracted} arquivos. " +
-                            "Agora voce ja pode apagar o arquivo do NDK da pasta Downloads para liberar cerca de 700 MB.",
+                            "Agora você já pode apagar o arquivo do NDK da pasta Downloads para liberar cerca de 700 MB.",
                     )
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(importing = false, error = null) }
                 throw e
             } catch (e: BuildEngineException) {
-                fail(e.message ?: "Arquivo invalido.")
+                fail(e.message ?: "Arquivo inválido.")
             } catch (e: IOException) {
-                fail("Nao foi possivel ler ou gravar o arquivo (${e.message ?: e.javaClass.simpleName}). Verifique o espaco livre e tente novamente.")
+                fail("Não foi possível ler ou gravar o arquivo (${e.message ?: e.javaClass.simpleName}). Verifique o espaço livre e tente novamente.")
             } catch (e: Exception) {
                 fail("Falha ao importar o NDK: ${e.message ?: e.javaClass.simpleName}")
             }

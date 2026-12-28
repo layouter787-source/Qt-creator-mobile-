@@ -342,13 +342,13 @@ class ProjectBuilder(private val app: Application) {
         if (target.sources.java.isNotEmpty()) {
             val probe = process.run(JavaCompileCommandBuilder.versionCommand(java.absolutePath), projectDir)
             check(probe.succeeded) {
-                "O compilador Java do JDK nao iniciou (modulo jdk.compiler). ${probe.stderr.ifBlank { probe.stdout }}"
+                "O compilador Java do JDK não iniciou (módulo jdk.compiler). ${probe.stderr.ifBlank { probe.stdout }}"
             }
         }
         if (target.sources.kotlin.isNotEmpty()) {
             val probe = process.run(KotlinCompileCommandBuilder.versionCommand(kotlinConfig), projectDir)
             check(probe.succeeded) {
-                "O compilador Kotlin nao iniciou pelo runtime Java. Verifique os ficheiros lib/kotlin-*.jar. ${probe.stderr.ifBlank { probe.stdout }}"
+                "O compilador Kotlin não iniciou pelo runtime Java. Verifique os ficheiros lib/kotlin-*.jar. ${probe.stderr.ifBlank { probe.stdout }}"
             }
         }
 

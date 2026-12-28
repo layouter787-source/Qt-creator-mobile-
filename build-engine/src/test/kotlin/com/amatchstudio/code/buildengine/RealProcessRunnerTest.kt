@@ -58,7 +58,7 @@ class RealProcessRunnerTest {
         val result = RealProcessRunner().run(listOf("/nonexistent/bin/xyz"), File("."))
 
         assertEquals(EXIT_CODE_COMMAND_NOT_RUNNABLE, result.exitCode)
-        assertTrue(result.stderr.contains("Nao foi possivel executar"))
+        assertTrue(result.stderr.contains("Não foi possível executar"))
         assertFalse(result.succeeded)
     }
 

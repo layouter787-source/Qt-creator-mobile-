@@ -13,7 +13,7 @@ object JavaCompileCommandBuilder {
 
     fun build(task: CompileTask, config: JavaToolchainConfig, sourcePaths: List<String> = listOf(task.sourcePath)): List<String> {
         require(task.language == Language.JAVA) {
-            "JavaCompileCommandBuilder so aceita tarefas de linguagem JAVA, recebeu: ${task.language}"
+            "JavaCompileCommandBuilder só aceita tarefas de linguagem JAVA, recebeu: ${task.language}"
         }
         val outputDir = config.classOutputDir?.takeIf { it.isNotBlank() } ?: File(task.outputPath).parentFile?.path ?: "."
         val classpath = listOfNotNull(config.androidJarPath, config.classOutputDir) + config.classpathJars
@@ -59,7 +59,7 @@ object KotlinCompileCommandBuilder {
 
     fun build(task: CompileTask, config: KotlinToolchainConfig, sourcePaths: List<String> = listOf(task.sourcePath)): List<String> {
         require(task.language == Language.KOTLIN) {
-            "KotlinCompileCommandBuilder so aceita tarefas de linguagem KOTLIN, recebeu: ${task.language}"
+            "KotlinCompileCommandBuilder só aceita tarefas de linguagem KOTLIN, recebeu: ${task.language}"
         }
         val outputDir = config.classOutputDir?.takeIf { it.isNotBlank() } ?: File(task.outputPath).parentFile?.path ?: "."
 

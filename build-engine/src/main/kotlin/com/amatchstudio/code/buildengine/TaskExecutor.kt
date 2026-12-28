@@ -30,7 +30,7 @@ class CppTaskExecutor(
     override fun execute(task: CompileTask): TaskResult {
         if (task.language != Language.CPP && task.language != Language.C) {
             throw BuildEngineException(
-                "CppTaskExecutor nao sabe compilar '${task.language}' (tarefa '${task.id}'). " +
+                "CppTaskExecutor não sabe compilar '${task.language}' (tarefa '${task.id}'). " +
                     "Use JavaTaskExecutor ou KotlinTaskExecutor para essa linguagem."
             )
         }

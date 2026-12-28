@@ -36,7 +36,7 @@ class AndroidRepositoryResolver(
         return loadPackages()
             .mapNotNull { pkg -> stable.matchEntire(pkg.path)?.let { (it.groupValues[1].toIntOrNull() ?: 0) to pkg } }
             .maxByOrNull { it.first }?.second?.archiveUrlFor(null)
-            ?: throw BuildEngineException("Plataforma Android $apiLevel nao encontrada no manifesto do Google.")
+            ?: throw BuildEngineException("Plataforma Android $apiLevel não encontrada no manifesto do Google.")
     }
 
     private fun resolveLatest(pathPrefix: String, hostOs: String?): String {

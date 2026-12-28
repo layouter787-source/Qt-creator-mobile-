@@ -45,7 +45,7 @@ private val TWO_CHAR_OPS = setOf("==", "!=", "<=", ">=", "&&", "||", "??", "+=",
 private const val SINGLE_CHAR_OPS = "+-*/%<>!?:()[]{},.=;"
 
 private fun tokenize(source: String): List<Token> {
-    if (source.length > MAX_EXPR_LENGTH) throw ExprException("expressao longa demais")
+    if (source.length > MAX_EXPR_LENGTH) throw ExprException("expressão longa demais")
     val tokens = ArrayList<Token>()
     var i = 0
     while (i < source.length) {
@@ -66,7 +66,7 @@ private fun tokenize(source: String): List<Token> {
                     }
                 }
                 val text = source.substring(start, i)
-                val number = text.toDoubleOrNull() ?: throw ExprException("numero invalido: $text")
+                val number = text.toDoubleOrNull() ?: throw ExprException("número inválido: $text")
                 tokens += Token(TokenType.NUMBER, text, number)
             }
             c == '"' || c == '\'' -> {
@@ -134,7 +134,7 @@ class ExprParser private constructor(private val tokens: List<Token>) {
             while (!parser.atEnd()) {
                 if (parser.matchOp(";")) continue
                 statements += parser.parseStatement()
-                if (!parser.atEnd() && !parser.matchOp(";")) throw ExprException("esperava ';' entre instrucoes")
+                if (!parser.atEnd() && !parser.matchOp(";")) throw ExprException("esperava ';' entre instruções")
             }
             return statements
         }
@@ -155,7 +155,7 @@ class ExprParser private constructor(private val tokens: List<Token>) {
     }
 
     private fun expectEnd() {
-        if (!atEnd()) throw ExprException("sobrou texto apos a expressao: '${peek().text}'")
+        if (!atEnd()) throw ExprException("sobrou texto após a expressão: '${peek().text}'")
     }
 
     private fun parseStatement(): Stmt {
@@ -169,7 +169,7 @@ class ExprParser private constructor(private val tokens: List<Token>) {
     }
 
     private inline fun <T> nested(block: () -> T): T {
-        if (++depth > MAX_PARSE_DEPTH) throw ExprException("expressao aninhada demais")
+        if (++depth > MAX_PARSE_DEPTH) throw ExprException("expressão aninhada demais")
         try {
             return block()
         } finally {
@@ -338,7 +338,7 @@ class ExprParser private constructor(private val tokens: List<Token>) {
                     }
                 }
             }
-            TokenType.EOF -> throw ExprException("expressao incompleta")
+            TokenType.EOF -> throw ExprException("expressão incompleta")
         }
         throw ExprException("token inesperado '${token.text}'")
     }
@@ -492,8 +492,8 @@ class Evaluator(private val actions: ActionHandler? = null, private var budget: 
         is Double -> value
         null -> 0.0
         is Boolean -> if (value) 1.0 else 0.0
-        is String -> value.trim().toDoubleOrNull() ?: throw ExprException("'$value' nao e um numero")
-        else -> throw ExprException("valor nao numerico")
+        is String -> value.trim().toDoubleOrNull() ?: throw ExprException("'$value' não é um número")
+        else -> throw ExprException("valor não numérico")
     }
 
     private fun member(target: Any?, name: String): Any? = when {
@@ -513,7 +513,7 @@ class Evaluator(private val actions: ActionHandler? = null, private var budget: 
             if (i in target.indices) target[i].toString() else null
         }
         is Map<*, *> -> target[display(index)]
-        else -> throw ExprException("valor nao indexavel")
+        else -> throw ExprException("valor não indexável")
     }
 
     private fun call(expr: Expr.Call, env: Env): Any? {
@@ -577,7 +577,7 @@ class Evaluator(private val actions: ActionHandler? = null, private var budget: 
                 items.subList(from, to)
             }
             "pluck" -> list(0).map { (it as? Map<*, *>)?.get(display(arg(1))) }
-            else -> throw ExprException("funcao desconhecida: $name")
+            else -> throw ExprException("função desconhecida: $name")
         }
     }
 }

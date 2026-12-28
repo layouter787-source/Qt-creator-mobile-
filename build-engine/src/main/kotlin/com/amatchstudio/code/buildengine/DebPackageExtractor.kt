@@ -45,7 +45,7 @@ object DebPackageExtractor {
             }
         }
 
-        throw BuildEngineException("Pacote .deb '${debFile.path}' nao contem nenhuma entrada data.tar.*.")
+        throw BuildEngineException("Pacote .deb '${debFile.path}' não contém nenhuma entrada data.tar.*.")
     }
 
     /** Remove `./` inicial e o prefixo de pasta do Termux, se houver. Retorna "" para a raiz. */
@@ -122,7 +122,7 @@ object DebPackageExtractor {
         val parentCanonical = (file.parentFile ?: file).also { it.mkdirs() }.canonicalPath
         val inside = parentCanonical == rootCanonical || parentCanonical.startsWith(rootCanonical + File.separator)
         if (!inside) {
-            throw BuildEngineException("Entrada '$originalName' tenta escrever fora do diretorio de destino.")
+            throw BuildEngineException("Entrada '$originalName' tenta escrever fora do diretório de destino.")
         }
     }
 }

@@ -21,9 +21,9 @@ object ModuleBuildPlanner {
         workspace.validate()
         val modulesById = workspace.modules.associateBy { it.id }
         val application = modulesById[applicationModuleId]
-            ?: throw BuildEngineException("Modulo selecionado nao existe: '$applicationModuleId'.")
+            ?: throw BuildEngineException("Módulo selecionado não existe: '$applicationModuleId'.")
         if (application.type != BuildModuleType.ANDROID_APP) {
-            throw BuildEngineException("O modulo '$applicationModuleId' nao e um android-app.")
+            throw BuildEngineException("O módulo '$applicationModuleId' não é um android-app.")
         }
 
         val ordered = mutableListOf<BuildModule>()
@@ -34,7 +34,7 @@ object ModuleBuildPlanner {
             if (module.id in completed) return
             if (module.id in visiting) {
                 val cycle = (visiting.toList() + module.id).joinToString(" -> ")
-                throw BuildEngineException("Ciclo entre modulos detectado: $cycle.")
+                throw BuildEngineException("Ciclo entre módulos detectado: $cycle.")
             }
             visiting += module.id
             module.dependencies

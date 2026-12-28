@@ -20,16 +20,16 @@ object BuildWorkspaceLoader {
         val source = if (file.isFile) file else if (file.name == FILE_NAME && file.parentFile != null) {
             fileFor(file.parentFile!!)
         } else file
-        if (!source.isFile) throw ProjectModelException("Manifesto QBuild nao encontrado: ${source.path}")
+        if (!source.isFile) throw ProjectModelException("Manifesto QBuild não encontrado: ${source.path}")
         val root = source.canonicalFile.parentFile
-            ?: throw ProjectModelException("Nao foi possivel determinar a raiz do workspace.")
+            ?: throw ProjectModelException("Não foi possível determinar a raiz do workspace.")
         val workspace = source.inputStream().use(::loadFromStream)
         workspace.validate()
 
         workspace.modules.forEach { module ->
-            ensureInside(root, File(root, module.path), "modulo '${module.id}'")
+            ensureInside(root, File(root, module.path), "módulo '${module.id}'")
             module.dependencies.filter { it.kind == BuildDependencyKind.FILE }.forEach { dependency ->
-                ensureInside(root, File(root, dependency.notation), "dependencia local '${dependency.notation}'")
+                ensureInside(root, File(root, dependency.notation), "dependência local '${dependency.notation}'")
             }
         }
         return workspace
@@ -43,12 +43,12 @@ object BuildWorkspaceLoader {
         val yaml = Yaml(SafeConstructor(options))
         val root = asMap(yaml.load<Any?>(input), "raiz")
         val schemaVersion = (root["schemaVersion"] as? Number)?.toInt()
-            ?: throw ProjectModelException("Campo 'schemaVersion' ausente ou invalido.")
+            ?: throw ProjectModelException("Campo 'schemaVersion' ausente ou inválido.")
         val name = root["name"]?.toString()?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: throw ProjectModelException("Campo 'name' ausente ou vazio.")
         val moduleValues = root["modules"] as? List<*>
-            ?: throw ProjectModelException("Campo 'modules' ausente ou invalido.")
+            ?: throw ProjectModelException("Campo 'modules' ausente ou inválido.")
         val modules = moduleValues.mapIndexed { index, raw ->
             parseModule(asMap(raw, "modules[$index]"))
         }
@@ -62,17 +62,17 @@ object BuildWorkspaceLoader {
         val namespace = raw["namespace"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         val minSdk = (raw["minSdk"] as? Number)?.toInt()
         val dependencies = (raw["dependencies"] as? List<*>).orEmpty().mapIndexed { index, item ->
-            val dependency = asMap(item, "dependencies[$index] do modulo '$id'")
+            val dependency = asMap(item, "dependencies[$index] do módulo '$id'")
             val declarations = listOf("project", "maven", "file").filter { dependency.containsKey(it) }
             if (declarations.size != 1) {
                 throw ProjectModelException(
-                    "Dependencia $index do modulo '$id' deve declarar exatamente um de: project, maven ou file."
+                    "Dependência $index do módulo '$id' deve declarar exatamente um de: project, maven ou file."
                 )
             }
             val key = declarations.single()
             val notation = dependency[key]?.toString()?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: throw ProjectModelException("Dependencia '$key' vazia no modulo '$id'.")
+                ?: throw ProjectModelException("Dependência '$key' vazia no módulo '$id'.")
             val scope = BuildDependencyScope.fromYaml(
                 dependency["scope"]?.toString() ?: BuildDependencyScope.IMPLEMENTATION.yamlValue
             )
@@ -88,9 +88,9 @@ object BuildWorkspaceLoader {
 
     private fun asMap(value: Any?, label: String): Map<String, Any?> {
         val map = value as? Map<*, *>
-            ?: throw ProjectModelException("Estrutura invalida em '$label': esperado um mapa YAML.")
+            ?: throw ProjectModelException("Estrutura inválida em '$label': esperado um mapa YAML.")
         return map.entries.associate { (key, item) ->
-            (key as? String ?: throw ProjectModelException("Chave YAML invalida em '$label'.")).toString() to item
+            (key as? String ?: throw ProjectModelException("Chave YAML inválida em '$label'.")).toString() to item
         }
     }
 

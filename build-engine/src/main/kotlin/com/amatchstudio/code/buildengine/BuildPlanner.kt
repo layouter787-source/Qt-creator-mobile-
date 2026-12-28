@@ -43,7 +43,7 @@ data class TaskGraph(
         fun visit(taskId: String) {
             if (taskId in visited) return
             if (taskId in visiting) {
-                throw BuildEngineException("Dependencia ciclica detectada envolvendo a tarefa '$taskId'.")
+                throw BuildEngineException("Dependência cíclica detectada envolvendo a tarefa '$taskId'.")
             }
             visiting += taskId
             allTasks[taskId]?.forEach { dep -> visit(dep) }

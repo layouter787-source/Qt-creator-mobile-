@@ -199,9 +199,9 @@ class TermuxToolchainInstaller(
     private fun requirePrefixFits(patchPrefix: String) {
         if (patchPrefix.length > TermuxConstants.PREFIX.length) {
             throw BuildEngineException(
-                "O caminho de instalacao ('$patchPrefix', ${patchPrefix.length} caracteres) nao cabe no espaco do " +
-                    "prefixo do Termux (${TermuxConstants.PREFIX.length} caracteres) - o patch de binario so e seguro " +
-                    "se o caminho novo couber. Use um nome de pacote (applicationId) curto, de ate 10 caracteres, " +
+                "O caminho de instalação ('$patchPrefix', ${patchPrefix.length} caracteres) não cabe no espaço do " +
+                    "prefixo do Termux (${TermuxConstants.PREFIX.length} caracteres) - o patch de binário só é seguro " +
+                    "se o caminho novo couber. Use um nome de pacote (applicationId) curto, de até 10 caracteres, " +
                     "e instale em /data/data/<pacote>/files/usr."
             )
         }

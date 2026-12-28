@@ -44,8 +44,8 @@ class NdkSysrootImporterTest {
 
     private fun fakeNdk(name: String = "ndk.zip", withTarget: Boolean = true): File = zipOf(name) { add ->
         add("android-ndk-r30/source.properties", "Pkg.Desc = Android NDK\nPkg.Revision = 30.0.14904198\n")
-        add("android-ndk-r30/CHANGELOG.md", "nao faz parte do sysroot")
-        add("android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/bin/clang", "compilador do host, nao usado")
+        add("android-ndk-r30/CHANGELOG.md", "não faz parte do sysroot")
+        add("android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/bin/clang", "compilador do host, não usado")
         if (withTarget) {
             add("$prefix/usr/include/stdio.h", "stdio")
             add("$prefix/usr/include/android/native_activity.h", "native activity")
@@ -86,7 +86,7 @@ class NdkSysrootImporterTest {
         assertEquals(6, result.filesExtracted)
         assertEquals(1f, progress.last())
         assertTrue(progress.zipWithNext().all { (a, b) -> b >= a }, "o progresso nunca deve recuar: $progress")
-        assertFalse(File(sysroot.parentFile, "sysroot.importing").exists(), "pasta temporaria deve sumir")
+        assertFalse(File(sysroot.parentFile, "sysroot.importing").exists(), "pasta temporária deve sumir")
     }
 
     @Test
@@ -127,7 +127,7 @@ class NdkSysrootImporterTest {
     @Test
     fun `replaces an existing sysroot instead of merging into it`() {
         val sysroot = File(tempDir, "cpp/sysroot")
-        File(sysroot, "usr/include/velho.h").apply { parentFile.mkdirs() }.writeText("de uma versao anterior")
+        File(sysroot, "usr/include/velho.h").apply { parentFile.mkdirs() }.writeText("de uma versão anterior")
 
         NdkSysrootImporter().importFromFile(fakeNdk(), sysroot)
 
@@ -138,20 +138,20 @@ class NdkSysrootImporterTest {
     @Test
     fun `rejects a zip that is not an ndk and leaves the current sysroot untouched`() {
         val sysroot = File(tempDir, "cpp/sysroot")
-        File(sysroot, "usr/include/stdio.h").apply { parentFile.mkdirs() }.writeText("sysroot bom que ja existia")
-        val notNdk = zipOf("outro.zip") { add -> add("alguma-coisa/readme.txt", "isto nao e o NDK") }
+        File(sysroot, "usr/include/stdio.h").apply { parentFile.mkdirs() }.writeText("sysroot bom que já existia")
+        val notNdk = zipOf("outro.zip") { add -> add("alguma-coisa/readme.txt", "isto não é o NDK") }
 
         val error = assertFailsWith<BuildEngineException> { NdkSysrootImporter().importFromFile(notNdk, sysroot) }
 
-        assertTrue(error.message!!.contains("nao parece ser o NDK"), error.message)
-        assertEquals("sysroot bom que ja existia", File(sysroot, "usr/include/stdio.h").readText())
+        assertTrue(error.message!!.contains("não parece ser o NDK"), error.message)
+        assertEquals("sysroot bom que já existia", File(sysroot, "usr/include/stdio.h").readText())
         assertFalse(File(sysroot.parentFile, "sysroot.importing").exists())
     }
 
     @Test
     fun `rejects an incomplete sysroot instead of installing it`() {
         val sysroot = File(tempDir, "cpp/sysroot")
-        val incomplete = zipOf("incompleto.zip") { add -> add("$prefix/usr/include/stdio.h", "so tem um cabecalho") }
+        val incomplete = zipOf("incompleto.zip") { add -> add("$prefix/usr/include/stdio.h", "só tem um cabeçalho") }
 
         val error = assertFailsWith<BuildEngineException> { NdkSysrootImporter().importFromFile(incomplete, sysroot) }
 

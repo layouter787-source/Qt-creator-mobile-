@@ -73,7 +73,7 @@ class DuckDuckGoHtmlSearch(private val transport: HttpTransport = JavaHttpTransp
         }
         if (result.status !in 200..299) throw AiException("DuckDuckGo falhou: HTTP ${result.status}", result.status)
         val hits = DuckDuckGoHtml.parse(result.body).take(8)
-        if (hits.isEmpty()) throw AiException("DuckDuckGo nao devolveu resultados para esta pesquisa.")
+        if (hits.isEmpty()) throw AiException("DuckDuckGo não devolveu resultados para esta pesquisa.")
         return hits
     }
 }
@@ -99,7 +99,7 @@ class BraveSearchBackend(
         val root = try {
             JSONObject(result.body)
         } catch (_: Exception) {
-            throw AiException("O Brave Search devolveu JSON invalido.")
+            throw AiException("O Brave Search devolveu JSON inválido.")
         }
         val items = root.optJSONObject("web")?.optJSONArray("results") ?: return emptyList()
         return (0 until minOf(items.length(), 8)).mapNotNull { index ->

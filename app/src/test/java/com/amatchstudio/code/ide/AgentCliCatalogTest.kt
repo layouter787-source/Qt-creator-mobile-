@@ -56,4 +56,12 @@ class AgentCliCatalogTest {
             assertFalse(agent.architectureNote.contains("root real", ignoreCase = true))
         }
     }
+
+    @Test
+    fun onlyAgentsWithoutAPublishedLogoFallBackToTheInitial() {
+        val without = AgentCliCatalog.agents.map { it.id }.filter { AgentLogos.of(it) == null }
+        assertEquals(listOf("auggie", "forge", "freebuff"), without)
+        val images = AgentCliCatalog.agents.mapNotNull { AgentLogos.of(it.id)?.image }
+        assertEquals(images.size, images.toSet().size)
+    }
 }

@@ -53,7 +53,7 @@ class AiClientDeepSearchTest {
             config,
             transport,
             searchBackend = { listOf(SearchHit("Titulo", "https://exemplo.com/a", "resumo")) },
-            pageFetcher = { "Conteudo longo da pagina sobre o assunto pesquisado pelo utilizador agora." },
+            pageFetcher = { "Conteúdo longo da página sobre o assunto pesquisado pelo utilizador agora." },
         )
         val streamed = StringBuilder()
 

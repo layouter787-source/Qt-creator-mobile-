@@ -146,14 +146,14 @@ class NdkSysrootImporter(
         File(sysrootDir.absoluteFile.parentFile, sysrootDir.name + ".old")
 
     private fun prepareStaging(sysrootDir: File): File {
-        val parent = sysrootDir.absoluteFile.parentFile ?: throw IOException("Pasta de destino invalida: $sysrootDir")
+        val parent = sysrootDir.absoluteFile.parentFile ?: throw IOException("Pasta de destino inválida: $sysrootDir")
         parent.mkdirs()
         // Recuperacao: o app pode ter sido encerrado no meio de uma troca anterior, deixando so o backup.
         val backup = backupDirFor(sysrootDir)
         if (!sysrootDir.exists() && backup.isDirectory) backup.renameTo(sysrootDir)
         val staging = File(parent, sysrootDir.name + ".importing")
         staging.deleteRecursively()
-        if (!staging.mkdirs()) throw IOException("Nao foi possivel criar a pasta temporaria ${staging.path}")
+        if (!staging.mkdirs()) throw IOException("Não foi possível criar a pasta temporária ${staging.path}")
         return staging
     }
 
@@ -161,7 +161,7 @@ class NdkSysrootImporter(
     private fun finish(staging: File, sysrootDir: File, result: NdkImportResult): NdkImportResult {
         if (result.filesExtracted == 0) {
             throw BuildEngineException(
-                "Este arquivo nao parece ser o NDK do Android: nao ha toolchains/llvm/prebuilt/*/sysroot dentro dele. " +
+                "Este arquivo não parece ser o NDK do Android: não há toolchains/llvm/prebuilt/*/sysroot dentro dele. " +
                     "Baixe o \"NDK para Linux\" (.zip) em developer.android.com/ndk/downloads."
             )
         }
@@ -189,7 +189,7 @@ class NdkSysrootImporter(
         backup.deleteRecursively()
         val hadOld = sysrootDir.exists()
         if (hadOld && !sysrootDir.renameTo(backup)) {
-            throw IOException("Nao foi possivel preservar o sysroot atual antes de substituir; ele foi mantido.")
+            throw IOException("Não foi possível preservar o sysroot atual antes de substituir; ele foi mantido.")
         }
         try {
             if (!staging.renameTo(sysrootDir)) {

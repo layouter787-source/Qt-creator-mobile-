@@ -19,7 +19,7 @@ object NdkTarget {
             "armeabi-v7a" -> "armv7a-linux-androideabi"
             "x86_64" -> "x86_64-linux-android"
             "x86" -> "i686-linux-android"
-            else -> throw BuildEngineException("ABI nao suportada: ${config.abi}")
+            else -> throw BuildEngineException("ABI não suportada: ${config.abi}")
         }
         return "$archTriple${config.apiLevel}"
     }

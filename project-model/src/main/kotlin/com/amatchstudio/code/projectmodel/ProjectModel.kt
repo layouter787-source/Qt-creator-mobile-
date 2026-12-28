@@ -100,7 +100,7 @@ data class ProjectModel(
                 }
             }
             if (target.sources.c.isEmpty() && target.sources.cpp.isEmpty() && target.sources.kotlin.isEmpty() && target.sources.java.isEmpty()) {
-                throw ProjectModelException("Target '${target.id}' nao declara nenhum arquivo fonte.")
+                throw ProjectModelException("Target '${target.id}' não declara nenhum arquivo fonte.")
             }
         }
     }

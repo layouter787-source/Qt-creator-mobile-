@@ -91,13 +91,13 @@ fun NdkImportScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "1. Abra a pagina oficial do NDK.\n" +
+                    "1. Abra a página oficial do NDK.\n" +
                         "2. Baixe o \"NDK for Linux\" (arquivo android-ndk-rXX-linux.zip).\n" +
                         "3. Volte para o app: o arquivo baixado aparece aqui para importar.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 IdeButton(onClick = { uriHandler.openUri(NDK_DOWNLOADS_URL) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Abrir a pagina de download do NDK")
+                    Text("Abrir a página de download do NDK")
                 }
 
                 if (state.error != null) {

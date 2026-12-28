@@ -95,7 +95,7 @@ class QdlTest {
         val second = session.resolve().nodes.single()
         assertEquals(20.0, second.children.first { it.type == "slider" }.props["value"])
         assertEquals("\$580/mes", second.children.first { it.type == "title" }.text)
-        assertTrue(host.turns.isEmpty(), "mexer no controle nao pode chamar o modelo")
+        assertTrue(host.turns.isEmpty(), "mexer no controle não pode chamar o modelo")
     }
 
     @Test

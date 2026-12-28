@@ -52,13 +52,13 @@ class CachingToolchainProvisioner(
 
         if (!binaryFile.isFile) {
             throw BuildEngineException(
-                "Instalacao do toolchain terminou mas o ficheiro principal nao foi encontrado em: $expectedBinaryPath"
+                "Instalação do toolchain terminou mas o ficheiro principal não foi encontrado em: $expectedBinaryPath"
             )
         }
         val stillMissing = manifest?.requiredFiles.orEmpty().filterNot { File(installRootDir, it).isFile }
         if (stillMissing.isNotEmpty()) {
             throw BuildEngineException(
-                "Instalacao do toolchain ficou incompleta. Ficheiros obrigatorios ausentes: ${stillMissing.joinToString()}."
+                "Instalação do toolchain ficou incompleta. Ficheiros obrigatórios ausentes: ${stillMissing.joinToString()}."
             )
         }
 

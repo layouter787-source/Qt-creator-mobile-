@@ -89,7 +89,7 @@ class InProcessSigningTest {
     private fun unsignedApk(): File {
         val encoded = requireNotNull(
             javaClass.getResourceAsStream("/fixtures/AndroidManifest.xml.zlib.b64")
-        ) { "Fixture AndroidManifest.xml binario nao encontrada." }
+        ) { "Fixture AndroidManifest.xml binario não encontrada." }
             .bufferedReader(Charsets.US_ASCII).use { it.readText() }
         val compressed = Base64.getMimeDecoder().decode(encoded)
         val manifest = InflaterInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
@@ -140,12 +140,12 @@ class InProcessSigningTest {
         val keystore = File(tempDir, "debug.keystore")
         DebugKeystoreProvisioner(keystore.absolutePath).ensureAvailable()
         val apk = unsignedApk()
-        val runner = FakeProcessRunner(ProcessResult(1, "", "nao deve ser chamado"))
+        val runner = FakeProcessRunner(ProcessResult(1, "", "não deve ser chamado"))
 
         val result = ApkSignerExecutor(config(keystore), runner, tempDir).sign(apk.absolutePath)
 
         assertTrue(result.succeeded, result.log)
-        assertEquals(null, runner.lastCommand, "a assinatura nao pode iniciar processo externo")
+        assertEquals(null, runner.lastCommand, "a assinatura não pode iniciar processo externo")
         val verification = ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(26).build().verify()
         assertTrue(verification.isVerified, verification.errors.joinToString())
         assertFalse(File(tempDir, "app.signed.tmp.apk").exists())
@@ -176,7 +176,7 @@ class InProcessSigningTest {
         )
         val result = ApkSignerExecutor(
             releaseConfig,
-            FakeProcessRunner(ProcessResult(1, "", "nao deve iniciar subprocesso")),
+            FakeProcessRunner(ProcessResult(1, "", "não deve iniciar subprocesso")),
             tempDir,
         ).sign(apk.absolutePath)
 
