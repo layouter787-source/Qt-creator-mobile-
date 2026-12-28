@@ -106,6 +106,29 @@ class AiClientTest {
     }
 
     @Test
+    fun `reasoning is announced once and null content is not text`() {
+        val transport = FakeTransport(
+            lines = listOf(
+                "data: {\"choices\":[{\"delta\":{\"content\":null,\"reasoning_content\":\"hum\"}}]}",
+                "data: {\"choices\":[{\"delta\":{\"content\":null,\"reasoning_content\":\"...\"}}]}",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Oi\"}}]}",
+                "data: [DONE]",
+            ),
+        )
+        var announced = 0
+        val result = AiClient(openai(), transport).chat(listOf(ChatMessage("user", "x")), onThinking = { announced++ }) { }
+        assertEquals("Oi", result)
+        assertEquals(1, announced)
+    }
+
+    @Test
+    fun `problem details errors keep the explanation`() {
+        val transport = FakeTransport(status = 410, body = "{\"type\":\"about:blank\",\"title\":\"Gone\",\"status\":410,\"detail\":\"The model has reached its end of life\"}")
+        val error = assertFailsWith<AiException> { AiClient(openai(), transport).chat(listOf(ChatMessage("user", "x"))) { } }
+        assertTrue(error.message!!.contains("end of life"), error.message)
+    }
+
+    @Test
     fun `java transport disconnects a blocked stream when cancelled`() {
         val server = ServerSocket(0)
         val responseStarted = CountDownLatch(1)

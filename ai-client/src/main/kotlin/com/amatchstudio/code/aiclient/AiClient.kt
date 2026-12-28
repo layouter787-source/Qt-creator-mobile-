@@ -25,6 +25,10 @@ internal class DeltaParser(private val format: ApiFormat) {
         private set
     private val raw = StringBuilder()
 
+    /** O modelo já mandou raciocínio: está a trabalhar, mesmo sem texto da resposta. */
+    var thinking = false
+        private set
+
     fun accept(line: String): String? {
         val t = line.trim()
         if (t.isEmpty() || t.startsWith(":") || t.startsWith("event:")) return null
@@ -52,14 +56,17 @@ internal class DeltaParser(private val format: ApiFormat) {
             error = "Erro do provedor"
             return null
         }
-        val text = when (format) {
-            ApiFormat.OPENAI_COMPATIBLE ->
-                json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content", "")
-            ApiFormat.ANTHROPIC ->
-                if (json.optString("type") == "content_block_delta") json.optJSONObject("delta")?.optString("text", "") else null
-        }
+        val delta = when (format) {
+            ApiFormat.OPENAI_COMPATIBLE -> json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
+            ApiFormat.ANTHROPIC -> if (json.optString("type") == "content_block_delta") json.optJSONObject("delta") else null
+        } ?: return null
+        if (listOf("reasoning_content", "reasoning", "thinking").any { delta.text(it) != null }) thinking = true
+        val text = delta.text(if (format == ApiFormat.ANTHROPIC) "text" else "content")
         return text?.takeIf { it.isNotEmpty() }
     }
+
+    // optString devolveria a palavra "null" quando o servidor manda `"content": null`.
+    private fun JSONObject.text(name: String): String? = (opt(name) as? String)?.takeIf { it.isNotEmpty() }
 
     /** Para gateways que ignoram `stream` e devolvem um JSON comum. */
     fun fallback(): String? {
@@ -153,6 +160,7 @@ class AiClient(
         messages: List<ChatMessage>,
         maxTokens: Int = 4096,
         shouldStop: () -> Boolean = { false },
+        onThinking: () -> Unit = {},
         onDelta: (String) -> Unit,
     ): String {
         if (config.model.isBlank()) throw AiException("Escolha um modelo nas configura\u00e7\u00f5es do provedor.")
@@ -160,7 +168,7 @@ class AiClient(
         return if (query != null) {
             deepSearch(query, maxTokens, shouldStop, onDelta)
         } else {
-            completion(messages, maxTokens, shouldStop, onDelta)
+            completion(messages, maxTokens, shouldStop, onThinking, onDelta)
         }
     }
 
@@ -176,7 +184,7 @@ class AiClient(
             onDelta(text)
         }
         val engine = DeepSearchEngine(
-            model = { messages -> completion(messages, maxTokens, shouldStop) {} },
+            model = { messages -> completion(messages, maxTokens, shouldStop, {}) {} },
             search = searchBackend,
             fetcher = pageFetcher,
         )
@@ -204,13 +212,18 @@ class AiClient(
         messages: List<ChatMessage>,
         maxTokens: Int,
         shouldStop: () -> Boolean,
+        onThinking: () -> Unit,
         onDelta: (String) -> Unit,
     ): String {
         val parser = DeltaParser(config.format)
         val full = StringBuilder()
         val result = transport.send(
             "POST", chatUrl(), headers(), chatBody(messages, maxTokens),
-            onLine = { line -> parser.accept(line)?.let { full.append(it); onDelta(it) } },
+            onLine = { line ->
+                val before = parser.thinking
+                parser.accept(line)?.let { full.append(it); onDelta(it) }
+                if (parser.thinking && !before) onThinking()
+            },
             shouldStop = shouldStop,
         )
         if (result.status == 499) return full.toString()
@@ -219,6 +232,7 @@ class AiClient(
         if (full.isEmpty()) {
             parser.fallback()?.let { full.append(it); onDelta(it) }
         }
+        if (full.isEmpty() && parser.thinking) throw AiException("O modelo pensou mas terminou sem escrever a resposta. Tenta outra vez ou escolhe outro modelo.")
         return full.toString()
     }
 
@@ -240,14 +254,15 @@ class AiClient(
             when (val err = json.opt("error")) {
                 is JSONObject -> err.optString("message")
                 is String -> err
-                else -> json.optString("message")
+                // NVIDIA e outros usam o formato "problem details": title + detail.
+                else -> listOf("message", "detail", "title").firstNotNullOfOrNull { (json.opt(it) as? String)?.takeIf(String::isNotBlank) }.orEmpty()
             }
         } catch (_: Exception) {
             result.body.trim().take(300)
         }
         val hint = when (result.status) {
             401, 403 -> " (confira a chave de API)"
-            404 -> " (confira a URL base e o nome do modelo)"
+            404, 410 -> " (confira a URL base e o nome do modelo)"
             429 -> " (limite de uso ou saldo)"
             else -> ""
         }

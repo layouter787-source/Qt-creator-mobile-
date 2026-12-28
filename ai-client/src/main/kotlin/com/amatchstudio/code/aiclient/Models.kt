@@ -41,7 +41,7 @@ object ProviderPresets {
     val OPENAI = ProviderPreset("openai", "OpenAI", "https://api.openai.com/v1", ApiFormat.OPENAI_COMPATIBLE, "gpt-4o-mini", "sk-...")
     val ANTHROPIC = ProviderPreset("anthropic", "Anthropic", "https://api.anthropic.com/v1", ApiFormat.ANTHROPIC, "claude-sonnet-5-6", "sk-ant-...")
     val OPENROUTER = ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", ApiFormat.OPENAI_COMPATIBLE, "openai/gpt-4o-mini", "sk-or-...")
-    val NVIDIA = ProviderPreset("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", ApiFormat.OPENAI_COMPATIBLE, "meta/llama-3.1-70b-instruct", "nvapi-...")
+    val NVIDIA = ProviderPreset("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1", ApiFormat.OPENAI_COMPATIBLE, "nvidia/nemotron-3.5-super-vl-120b-a12b", "nvapi-...")
     val XAI = ProviderPreset("xai", "xAI", "https://api.x.ai/v1", ApiFormat.OPENAI_COMPATIBLE, "grok-4.7", "xai-...")
     val DEEPSEEK = ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com", ApiFormat.OPENAI_COMPATIBLE, "deepseek-flash", "sk-...")
     /** Modelo a correr neste aparelho (por exemplo com o Ollama instalado no terminal) ou, trocando o endereço, num computador da rede. */

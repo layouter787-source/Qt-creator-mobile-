@@ -1278,3 +1278,6 @@ Sem permissão. Podes dá-la nas definições do Android.	Permission denied. You
 Para um servidor na internet usa https://. Com http:// a chave iria sem proteção; só é aceite neste aparelho ou na rede local.	For a server on the internet use https://. With http:// the key would travel unprotected; it is only accepted on this device or the local network.
 Modelo local (Ollama)	Local model (Ollama)
 não precisa de chave	no key needed
+O modelo está a pensar…	The model is thinking…
+A responder…	Answering…
+O modelo pensou mas terminou sem escrever a resposta. Tenta outra vez ou escolhe outro modelo.	The model thought but finished without writing an answer. Try again or choose another model.

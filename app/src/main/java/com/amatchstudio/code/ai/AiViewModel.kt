@@ -131,6 +131,7 @@ private const val SYSTEM_PROMPT =
         "open_file seleciona no editor um ficheiro de texto do projeto sem o alterar. Nunca uses caminhos absolutos nem saias da pasta do projeto. Aguarda o resultado de cada ferramenta antes de continuar."
 
 /** Ferramentas que só correm depois de a pessoa aprovar. */
+private const val THINKING = "O modelo está a pensar…"
 private val APPROVED_COMMANDS = setOf("run_terminal_command", "github_api")
 
 class AiViewModel(application: Application) : AndroidViewModel(application) {
@@ -604,7 +605,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             response = AiClient(candidate).chat(
                                 messages = conversation,
                                 shouldStop = { stopRequested || !isCurrentConversation(generation) },
+                                onThinking = { updateChat(generation) { it.copy(agentStatus = THINKING) } },
                             ) { delta ->
+                                if (!receivedOutput) updateChat(generation) { if (it.agentStatus == THINKING) it.copy(agentStatus = "A responder…") else it }
                                 receivedOutput = true
                                 streamedReply.append(delta)
                                 publishStreamedReply()
