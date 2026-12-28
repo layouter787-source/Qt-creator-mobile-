@@ -226,7 +226,7 @@ internal fun DebuggerPanel(project: File?, modifier: Modifier = Modifier) {
                     val candidate = File(root, target.trim()).canonicalFile
                     require(candidate.path.startsWith(root.canonicalPath + File.separator)) { "O programa tem de estar dentro do projeto." }
                     require(candidate.isFile) { "Esse ficheiro não existe no projeto." }
-                    val (code, text) = probe(context, lldb, listOf("--version"), 15)
+                    val (code, text) = probe(context, lldb, listOf("--version"), 60)
                     check(code == 0) { "O LLDB não arrancou: $text" }
                     candidate
                 }
