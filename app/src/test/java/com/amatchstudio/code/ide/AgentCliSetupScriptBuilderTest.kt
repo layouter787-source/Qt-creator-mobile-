@@ -13,7 +13,7 @@ class AgentCliSetupScriptBuilderTest {
         AgentCliCatalog.agents.forEach { agent ->
             assertContains(script, "${agent.id})")
             assertContains(script, agent.installCommand)
-            assertContains(script, agent.verifyCommand)
+            assertContains(script, "check_version '${agent.name}' '${agent.commandName}'")
         }
     }
 

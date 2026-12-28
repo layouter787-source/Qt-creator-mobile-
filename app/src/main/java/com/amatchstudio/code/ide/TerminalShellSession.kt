@@ -4,11 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Process
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -18,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,9 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.connectbot.terminal.TerminalEmulator
-import org.connectbot.terminal.TerminalEmulatorFactory
-import org.connectbot.terminal.ModifierManager
+import kotlinx.coroutines.yield
 
 data class TerminalSessionStatus(
     val running: Boolean = true,
@@ -44,20 +39,11 @@ data class TerminalSessionStatus(
 )
 
 /**
- * Sessao de shell sobre um PTY nativo (C++: app/src/main/cpp/pty_core.cpp).
+ * Processo num PTY nativo (pty_core.cpp) ligado a um [TerminalEngine].
  *
- * Por que o terminal anterior travava e fechava o app (ANR):
- *  1. um `synchronized(ioLock)` era segurado DURANTE leitura e escrita nativas. Se o filho parava de
- *     ler a entrada (ex.: colar texto grande), a escrita bloqueava com o lock; o filho, por sua vez,
- *     bloqueava escrevendo a saida porque ninguem lia (o leitor esperava o mesmo lock): deadlock;
- *  2. o `resize` — chamado pela thread principal durante o layout — pedia esse mesmo lock, entao a
- *     UI congelava e o Android matava o app;
- *  3. cada bloco de saida era entregue ao emulador na thread principal sem pausa, o que sufocava a
- *     UI com saida volumosa.
- *
- * Agora: nenhuma chamada nativa bloqueia alem de um limite curto, nao ha lock durante E/S, o
- * `resize` e instantaneo e a saida chega ao emulador em lotes, com pausa entre eles e contrapressao
- * (se o emulador estiver lento, o PTY enche e o proprio filho espera).
+ * A leitura, a interpretação e as respostas correm numa coroutine de fundo; a interface só pede o
+ * ecrã quando vai desenhar. Se o programa produzir mais do que se consegue processar, o PTY enche e
+ * é o próprio programa que espera.
  */
 class TerminalShellSession private constructor(
     val id: String,
@@ -72,7 +58,6 @@ class TerminalShellSession private constructor(
     private val handle = AtomicLong(initialHandle)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inputQueue = TerminalInputQueue(INPUT_QUEUE_CAPACITY, MAX_PENDING_INPUT_BYTES)
-    private val outputQueue = Channel<ByteArray>(OUTPUT_QUEUE_CAPACITY)
     private val _status = MutableStateFlow(TerminalSessionStatus())
     val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
     private val shellIntegrationCwdSeen = AtomicBoolean(false)
@@ -103,29 +88,30 @@ class TerminalShellSession private constructor(
     @Volatile private var lastRows = 0
     @Volatile private var lastColumns = 0
 
-    lateinit var emulator: TerminalEmulator
-        private set
+    val engine = TerminalEngine(INITIAL_ROWS, INITIAL_COLUMNS)
 
-    @Volatile
-    var lastCopiedSelection: String = ""
-        private set
+    /** Título pedido pelo programa (OSC 0/2), por exemplo a tarefa atual do Claude Code. */
+    private val _programTitle = MutableStateFlow("")
+    val programTitle: StateFlow<String> = _programTitle.asStateFlow()
 
-    private fun installEmulator() {
-        emulator = TerminalEmulatorFactory.create(
-            initialRows = 30,
-            initialCols = 96,
-            defaultForeground = Color(0xFFD7DCE5),
-            defaultBackground = Color(0xFF111318),
-            onKeyboardInput = { bytes -> enqueueInput(bytes) },
-            onResize = { dimensions ->
-                resize(dimensions.rows, dimensions.columns)
-            },
-            onClipboardCopy = { copiedText ->
-                lastCopiedSelection = copiedText
+    /** Ligações que um programa pediu para abrir; a interface confirma com o utilizador. */
+    private val _urlRequest = MutableStateFlow<String?>(null)
+    val urlRequest: StateFlow<String?> = _urlRequest.asStateFlow()
+    fun requestUrl(url: String) {
+        if (url.startsWith("https://") || url.startsWith("http://")) _urlRequest.value = url
+    }
+    fun clearUrlRequest() { _urlRequest.value = null }
+
+    private fun handleEvent(event: TerminalEvent) {
+        when (event) {
+            is TerminalEvent.Title -> _programTitle.value = event.text.trim()
+            is TerminalEvent.OpenUrl -> requestUrl(event.url)
+            is TerminalEvent.Clipboard -> scope.launch(Dispatchers.Main) {
                 val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Terminal", copiedText))
-            },
-        )
+                runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Terminal", event.text)) }
+            }
+            TerminalEvent.Bell -> Unit
+        }
     }
 
     private fun enqueueInput(bytes: ByteArray) {
@@ -164,6 +150,7 @@ class TerminalShellSession private constructor(
         if (current != 0L && !closed.get()) {
             lastRows = safeRows
             lastColumns = safeColumns
+            engine.resize(safeRows, safeColumns)
             runCatching { TerminalPtyBridge.resize(current, safeRows, safeColumns) }
         }
     }
@@ -217,8 +204,7 @@ class TerminalShellSession private constructor(
             }
         }
 
-        // Saida (1/2): le do PTY e entrega a uma fila limitada. Se a fila encher, esta coroutine
-        // suspende, o PTY enche e o proprio programa filho espera: contrapressao natural.
+        // Saída: lê do PTY, atualiza o ecrã e devolve ao programa o que ele perguntou ao terminal.
         scope.launch {
             val buffer = ByteArray(READ_BUFFER_BYTES)
             try {
@@ -226,16 +212,15 @@ class TerminalShellSession private constructor(
                     val current = handle.get()
                     if (current == 0L) break
                     val count = TerminalPtyBridge.read(current, buffer, READ_POLL_MILLIS)
-                    when {
-                        count > 0 -> {
-                            shellIntegration.accept(buffer, count)
-                            outputQueue.send(buffer.copyOf(count))
-                        }
-                        count == 0 -> Unit
-                        else -> {
-                            if (!closed.get()) reportExit(current)
-                            break
-                        }
+                    if (count > 0) {
+                        shellIntegration.accept(buffer, count)
+                        engine.feed(buffer, count)?.let { inputQueue.offer(it) }
+                        engine.takeEvents().forEach(::handleEvent)
+                    } else if (count < 0) {
+                        if (!closed.get()) reportExit(current)
+                        break
+                    } else {
+                        yield()
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -244,27 +229,6 @@ class TerminalShellSession private constructor(
                 _status.update {
                     it.copy(running = false, error = error.message ?: error.javaClass.simpleName)
                 }
-            } finally {
-                outputQueue.close()
-            }
-        }
-
-        // Saida (2/2): junta blocos e entrega ao emulador na thread principal, com uma pausa curta
-        // entre lotes para a UI desenhar quadros mesmo com saida continua.
-        scope.launch {
-            val batch = ByteArrayOutputStream(MAX_BATCH_BYTES)
-            for (first in outputQueue) {
-                batch.reset()
-                batch.write(first)
-                while (batch.size() < MAX_BATCH_BYTES) {
-                    val next = outputQueue.tryReceive().getOrNull() ?: break
-                    batch.write(next)
-                }
-                val bytes = batch.toByteArray()
-                withContext(Dispatchers.Main.immediate) {
-                    if (!closed.get()) emulator.writeInput(bytes, 0, bytes.size)
-                }
-                delay(BATCH_PAUSE_MILLIS)
             }
         }
     }
@@ -292,24 +256,23 @@ class TerminalShellSession private constructor(
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         inputQueue.cancel()
-        outputQueue.close()
         val current = handle.getAndSet(0L)
         if (current != 0L) {
             runCatching { TerminalPtyBridge.close(current) }
         }
         _status.update { it.copy(running = false) }
         scope.cancel()
+        engine.destroy()
     }
 
     companion object {
         private const val READ_BUFFER_BYTES = 32 * 1024
         private const val READ_POLL_MILLIS = 100
         private const val WORKING_DIRECTORY_POLL_MILLIS = 750L
-        private const val INPUT_QUEUE_CAPACITY = 32
+        private const val INPUT_QUEUE_CAPACITY = 256
         private const val MAX_PENDING_INPUT_BYTES = 1024 * 1024
-        private const val OUTPUT_QUEUE_CAPACITY = 32
-        private const val MAX_BATCH_BYTES = 64 * 1024
-        private const val BATCH_PAUSE_MILLIS = 2L
+        private const val INITIAL_ROWS = 30
+        private const val INITIAL_COLUMNS = 80
         private const val INPUT_QUEUE_FULL_ERROR =
             "A fila de entrada do terminal está cheia. Aguarde e tente enviar novamente."
         private const val INPUT_WRITE_ERROR = "Não foi possível enviar a entrada ao processo do terminal."
@@ -333,14 +296,20 @@ class TerminalShellSession private constructor(
                 }
             }
 
-            val environment = buildEnvironment(appContext, root, extraEnvironment)
+            // O launcher do Ubuntu é a própria shell da sessão, por isso nada aparece escrito no ecrã.
+            val shell = if (profile == TerminalProfileKind.UBUNTU_USERLAND) {
+                mapOf("SHELL" to ubuntuLauncher.absolutePath)
+            } else {
+                emptyMap()
+            }
+            val environment = buildEnvironment(appContext, root, extraEnvironment + shell)
             val (spawned, failure) = withContext(Dispatchers.IO) {
                 synchronized(spawnGate) {
                     val value = TerminalPtyBridge.spawn(
                         root.absolutePath,
                         environment,
-                        30,
-                        96,
+                        INITIAL_ROWS,
+                        INITIAL_COLUMNS,
                     )
                     value to (if (value == 0L) TerminalPtyBridge.lastSpawnError() else "")
                 }
@@ -360,20 +329,8 @@ class TerminalShellSession private constructor(
                 initialTitle = title,
                 initialHandle = spawned,
             )
-            try {
-                withContext(Dispatchers.Main.immediate) {
-                    session.installEmulator()
-                    session.startWorkers()
-                }
-                if (profile == TerminalProfileKind.UBUNTU_USERLAND) {
-                    val quotedLauncher = "'" + ubuntuLauncher.absolutePath.replace("'", "'\\''") + "'"
-                    session.sendControlBytes(("exec " + quotedLauncher + "\n").toByteArray(Charsets.UTF_8))
-                }
-                return session
-            } catch (error: Exception) {
-                session.close()
-                throw error
-            }
+            session.startWorkers()
+            return session
         }
 
         private fun buildEnvironment(
@@ -509,7 +466,7 @@ object TerminalSessionRegistry {
 
 
 /** Persistent modifier buttons for touch keyboards. */
-class TerminalModifierState : ModifierManager {
+class TerminalModifierState {
     var ctrlActive by mutableStateOf(false)
         private set
     var altActive by mutableStateOf(false)
@@ -527,10 +484,8 @@ class TerminalModifierState : ModifierManager {
         shiftActive = false
     }
 
-    override fun isCtrlActive(): Boolean = ctrlActive
-    override fun isAltActive(): Boolean = altActive
-    override fun isShiftActive(): Boolean = shiftActive
-
-    // These are locked modifiers, intentionally kept until the user toggles them off.
-    override fun clearTransients() = Unit
+    val mask: Int
+        get() = (if (shiftActive) TerminalModifiers.SHIFT else 0) or
+            (if (altActive) TerminalModifiers.ALT else 0) or
+            (if (ctrlActive) TerminalModifiers.CTRL else 0)
 }

@@ -1,0 +1,101 @@
+package com.amatchstudio.code.ide
+
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Executa os scripts gerados numa shell real, com um proot falso que mostra os argumentos recebidos. */
+class UbuntuRuntimeScriptsTest {
+    private val root = Files.createTempDirectory("ubuntu scripts' test").toFile()
+
+    @AfterTest
+    fun cleanUp() { root.deleteRecursively() }
+
+    private fun dir(name: String) = File(root, name).apply { mkdirs() }
+
+    private fun run(workspace: File, vararg arguments: String): List<String> {
+        val proot = File(root, "proot").apply {
+            writeText("#!/bin/sh\nprintf 'arg=%s\\n' \"\$@\"\n")
+            setExecutable(true)
+        }
+        val launcher = File(root, "ubuntu").apply {
+            writeText(
+                UbuntuRuntimeScripts.launcher(
+                    UbuntuRuntimeScripts.Paths(
+                        rootfs = dir("rootfs").path, prefix = dir("usr").path, proot = proot.path,
+                        projects = dir("projects").path, temporary = File(root, "tmp").path, shell = "/bin/sh",
+                    ),
+                ),
+            )
+            setExecutable(true)
+        }
+        val process = ProcessBuilder(listOf(launcher.path) + arguments).directory(workspace)
+            .redirectErrorStream(true).also { it.environment()["PWD"] = workspace.path }.start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(0, process.waitFor(), output)
+        return output.lines().filter { it.startsWith("arg=") }.map { it.removePrefix("arg=") }
+    }
+
+    @Test
+    fun interactiveLauncherReachesBash() {
+        val arguments = run(dir("projects"))
+        assertEquals(listOf("/bin/bash", "--login"), arguments.takeLast(2))
+        assertContains(arguments, "TERM_PROGRAM=AMATCH STUDIO CODE")
+        assertEquals("/projects", arguments[arguments.indexOf("-w") + 1])
+        assertFalse(arguments.any { '$' in it }, arguments.joinToString("\n"))
+    }
+
+    @Test
+    fun commandsKeepTheirArgumentsAndTheProjectPath() {
+        val project = dir("projects/My App")
+        val arguments = run(project, "claude", "-p", "it's \"ok\" \$HOME")
+        assertEquals(listOf("claude", "-p", "it's \"ok\" \$HOME"), arguments.takeLast(3))
+        assertEquals("/projects/My App", arguments[arguments.indexOf("-w") + 1])
+    }
+
+    @Test
+    fun foldersOutsideProjectsUseWorkspace() {
+        val arguments = run(dir("elsewhere"), "pwd")
+        assertEquals("/workspace", arguments[arguments.indexOf("-w") + 1])
+    }
+
+    @Test
+    fun bashrcBlockIsReplacedAndUserLinesSurvive() {
+        val old = "alias mine='ls'\n# >>> AMATCH STUDIO CODE SHELL INTEGRATION >>>\nold\n" +
+            "# <<< AMATCH STUDIO CODE SHELL INTEGRATION <<<\nexport KEEP=1\n"
+        val once = UbuntuRuntimeScripts.mergeBashrc(old)
+        assertContains(once, "alias mine='ls'")
+        assertContains(once, "export KEEP=1")
+        assertFalse(once.contains("\nold\n"))
+        assertEquals(once, UbuntuRuntimeScripts.mergeBashrc(once))
+    }
+
+    @Test
+    fun interactiveBashEmitsShellIntegration() {
+        val home = dir("home")
+        File(home, ".bashrc").writeText(UbuntuRuntimeScripts.mergeBashrc(""))
+        val process = ProcessBuilder("bash", "--rcfile", File(home, ".bashrc").path, "-i").redirectErrorStream(true)
+            .also { it.environment()["TERM_PROGRAM"] = "AMATCH STUDIO CODE"; it.environment()["HOME"] = home.path }
+            .start()
+        process.outputStream.use { it.write("false\nexit\n".toByteArray()) }
+        val output = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+        assertContains(output, "\u001b]633;C\u0007")
+        assertContains(output, "\u001b]633;D;1\u0007")
+        assertContains(output, "]633;P;Cwd=")
+    }
+
+    @Test
+    fun everyShellFileParses() {
+        UbuntuRuntimeScripts.systemFiles().filterValues { it.second }.forEach { (name, file) ->
+            val script = File(root, "check.sh").apply { writeText(file.first) }
+            assertEquals(0, ProcessBuilder("sh", "-n", script.path).start().waitFor(), name)
+        }
+        assertTrue(UbuntuRuntimeScripts.fakeProcFiles(8).getValue("stat").contains("cpu7 "))
+    }
+}

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,12 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,32 +61,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.connectbot.terminal.Terminal
-
-private data class TerminalQuickKey(
-    val id: String,
-    val label: String,
-    val bytes: ByteArray,
-)
-
-private val terminalQuickKeys = listOf(
-    TerminalQuickKey("esc", "ESC", byteArrayOf(27)),
-    TerminalQuickKey("tab", "TAB", byteArrayOf(9)),
-    TerminalQuickKey("ctrl_c", "CTRL+C", byteArrayOf(3)),
-    TerminalQuickKey("ctrl_d", "CTRL+D", byteArrayOf(4)),
-    TerminalQuickKey("ctrl_z", "CTRL+Z", byteArrayOf(26)),
-    TerminalQuickKey("ctrl_l", "CTRL+L", byteArrayOf(12)),
-    TerminalQuickKey("ctrl_r", "CTRL+R", byteArrayOf(18)),
-    TerminalQuickKey("up", "↑", "\u001B[A".toByteArray()),
-    TerminalQuickKey("down", "↓", "\u001B[B".toByteArray()),
-    TerminalQuickKey("left", "←", "\u001B[D".toByteArray()),
-    TerminalQuickKey("right", "→", "\u001B[C".toByteArray()),
-    TerminalQuickKey("home", "HOME", "\u001B[H".toByteArray()),
-    TerminalQuickKey("end", "END", "\u001B[F".toByteArray()),
-    TerminalQuickKey("pgup", "PGUP", "\u001B[5~".toByteArray()),
-    TerminalQuickKey("pgdn", "PGDN", "\u001B[6~".toByteArray()),
-    TerminalQuickKey("delete", "DEL", "\u001B[3~".toByteArray()),
-)
 
 @Composable
 internal fun TerminalPanel(
@@ -97,7 +71,6 @@ internal fun TerminalPanel(
 ) {
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val keyboardController = LocalSoftwareKeyboardController.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val workspaceKey = remember(projectRoot.absolutePath) {
         runCatching { projectRoot.canonicalPath }.getOrDefault(projectRoot.absolutePath)
@@ -126,11 +99,16 @@ internal fun TerminalPanel(
     var agentManagerOpen by remember { mutableStateOf(false) }
     var pendingAgentInstall by remember { mutableStateOf<AgentCliDefinition?>(null) }
     var pendingRuntimeAction by remember { mutableStateOf<TerminalRuntimeAction?>(null) }
-    var terminalImeVisible by remember { mutableStateOf(false) }
+    val terminalImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     LaunchedEffect(workspaceKey) {
         startupError = null
-        ubuntuInstalled = withContext(Dispatchers.IO) { installer.isInstalled() }
+        ubuntuInstalled = withContext(Dispatchers.IO) {
+            installer.isInstalled().also { installed ->
+                if (installed) runCatching { installer.prepareForLaunch() }
+                    .onFailure { startupError = it.message ?: it.javaClass.simpleName }
+            }
+        }
         if (ubuntuInstalled) {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -170,8 +148,8 @@ internal fun TerminalPanel(
     val activeStatus by statusFlow.collectAsStateWithLifecycle()
     val activeModifiers = remember(activeSession?.id) { TerminalModifierState() }
     val splitModifiers = remember(splitSession?.id) { TerminalModifierState() }
-    val activeFocusRequester = remember(activeSession?.id) { FocusRequester() }
-    val splitFocusRequester = remember(splitSession?.id) { FocusRequester() }
+    val activeController = remember(activeSession?.id) { TerminalController() }
+    val splitController = remember(splitSession?.id) { TerminalController() }
     val projectManifestExists = remember(workspaceKey) {
         com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(File(workspaceKey)).isFile
     }
@@ -183,8 +161,7 @@ internal fun TerminalPanel(
     LaunchedEffect(activeSession?.id) {
         if (activeSession != null) {
             delay(250)
-            runCatching { activeFocusRequester.requestFocus() }
-            keyboardController?.show()
+            activeController.showKeyboard()
         }
     }
 
@@ -255,7 +232,6 @@ internal fun TerminalPanel(
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    installer.refreshNetworkConfiguration()
                     installer.install { progress ->
                         mainHandler.post { ubuntuProgress = progress }
                     }
@@ -308,12 +284,7 @@ internal fun TerminalPanel(
                 description = if (terminalImeVisible) "Teclado" else "Mostrar teclado",
                 enabled = activeSession != null,
                 onClick = {
-                    if (terminalImeVisible) {
-                        keyboardController?.hide()
-                    } else {
-                        runCatching { activeFocusRequester.requestFocus() }
-                        keyboardController?.show()
-                    }
+                    if (terminalImeVisible) activeController.hideKeyboard() else activeController.showKeyboard()
                 },
             )
             TerminalToolbarButton(
@@ -326,7 +297,7 @@ internal fun TerminalPanel(
                 icon = IdeIcons.delete,
                 description = "Limpar ecrã",
                 enabled = activeSession != null,
-                onClick = { activeSession?.emulator?.clearScreen() },
+                onClick = { activeSession?.engine?.clearHistory() },
             )
             Box {
                 TerminalToolbarButton(
@@ -572,7 +543,7 @@ internal fun TerminalPanel(
                 TerminalViewport(
                     session = splitSession,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    focusRequester = splitFocusRequester,
+                    controller = splitController,
                     modifierManager = splitModifiers,
                     onFocused = { activeSessionId = splitSession.id },
                 )
@@ -583,20 +554,18 @@ internal fun TerminalPanel(
                 TerminalViewport(
                     session = activeSession,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    focusRequester = activeFocusRequester,
+                    controller = activeController,
                     modifierManager = activeModifiers,
                     onFocused = { activeSessionId = activeSession.id },
-                    onImeVisibilityChanged = { terminalImeVisible = it },
                 )
             }
         } else if (activeSession != null) {
             TerminalViewport(
                 session = activeSession,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                focusRequester = activeFocusRequester,
+                controller = activeController,
                 modifierManager = activeModifiers,
                 onFocused = { activeSessionId = activeSession.id },
-                onImeVisibilityChanged = { terminalImeVisible = it },
             )
         } else {
             Box(
@@ -665,7 +634,7 @@ internal fun TerminalPanel(
                     TerminalCompactChip(
                         label = key.label,
                         selected = false,
-                        onClick = { activeSession.sendControlBytes(key.bytes) },
+                        onClick = { key.send(activeController) },
                         enabled = activeStatus.running,
                         monospace = true,
                     )
@@ -768,7 +737,7 @@ internal fun TerminalPanel(
                 activeSession?.takeIf {
                     it.profile == TerminalProfileKind.UBUNTU_USERLAND && it.status.value.running
                 }?.let { session ->
-                    session.sendControlBytes("agent-setup verify\n".toByteArray(Charsets.UTF_8))
+                    session.sendControlBytes("agent-setup verify\r".toByteArray(Charsets.UTF_8))
                     agentManagerOpen = false
                 }
             },
@@ -787,11 +756,11 @@ internal fun TerminalPanel(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        agent.installCommand,
+                        "agent-setup install ${agent.id}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     )
                     Text(
-                        "No fim será executado: ${agent.verifyCommand}",
+                        agent.runtimeRequirement,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -802,7 +771,7 @@ internal fun TerminalPanel(
                     onClick = {
                         val session = activeSession
                         if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
-                            val command = "set -o pipefail; ${agent.installCommand} && { hash -r; ${agent.verifyCommand}; }\n"
+                            val command = "agent-setup install ${agent.id}\r"
                             session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
                             pendingAgentInstall = null
                             agentManagerOpen = false
@@ -831,11 +800,6 @@ internal fun TerminalPanel(
                         action.command,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     )
-                    Text(
-                        "Verificação posterior: ${action.verifyCommand}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             },
             confirmButton = {
@@ -843,7 +807,7 @@ internal fun TerminalPanel(
                     onClick = {
                         val session = activeSession
                         if (session?.profile == TerminalProfileKind.UBUNTU_USERLAND && session.status.value.running) {
-                            val command = "set -o pipefail; ${action.command} && { hash -r; ${action.verifyCommand}; }\n"
+                            val command = "${action.command}\r"
                             session.sendControlBytes(command.toByteArray(Charsets.UTF_8))
                             pendingRuntimeAction = null
                             agentManagerOpen = false
@@ -901,33 +865,17 @@ internal fun TerminalPanel(
 private fun TerminalViewport(
     session: TerminalShellSession,
     modifier: Modifier,
-    focusRequester: FocusRequester,
+    controller: TerminalController,
     modifierManager: TerminalModifierState,
     onFocused: () -> Unit,
-    onImeVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
-        color = Color(0xFF0B0D10),
+        color = Color(TerminalEngine.DEFAULT_PALETTE[1]),
         shape = RoundedCornerShape(9.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF282E38)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Terminal(
-            terminalEmulator = session.emulator,
-            modifier = Modifier.fillMaxSize().onFocusChanged {
-                if (it.hasFocus) onFocused()
-            },
-            initialFontSize = 12.sp,
-            minFontSize = 7.sp,
-            maxFontSize = 22.sp,
-            backgroundColor = Color(0xFF0B0D10),
-            foregroundColor = Color(0xFFE1E7EF),
-            keyboardEnabled = true,
-            showSoftKeyboard = true,
-            focusRequester = focusRequester,
-            onImeVisibilityChanged = onImeVisibilityChanged,
-            modifierManager = modifierManager,
-        )
+        TerminalSurface(session, controller, modifierManager, Modifier.fillMaxSize(), onFocused)
     }
 }
 

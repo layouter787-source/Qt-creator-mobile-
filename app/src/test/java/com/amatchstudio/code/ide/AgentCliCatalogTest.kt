@@ -44,9 +44,9 @@ class AgentCliCatalogTest {
 
     @Test
     fun runtimeActionsHaveVerificationCommands() {
-        assertNotNull(AgentCliCatalog.baseTools.verifyCommand)
-        assertNotNull(AgentCliCatalog.node22.verifyCommand)
-        assertTrue(AgentCliCatalog.node22.command.contains("setup_22.x"))
+        assertTrue(AgentCliCatalog.baseTools.command == "agent-setup base")
+        assertTrue(AgentCliCatalog.agents.first { it.id == "claude-code" }.needsNode)
+        assertTrue(AgentCliCatalog.node22.command == "agent-setup node")
     }
 
     @Test

@@ -16,64 +16,75 @@ internal data class AgentCliDefinition(
     val runtimeRequirement: String,
     val architectureNote: String,
     val documentationUrl: String,
-)
+) {
+    /** Pacote npm: o `agent-setup` instala o Node.js antes. */
+    val needsNode: Boolean get() = installCommand.startsWith("npm_global ")
+}
 
 internal data class TerminalRuntimeAction(
     val id: String,
     val title: String,
     val description: String,
     val command: String,
-    val verifyCommand: String,
 )
 
 internal object AgentCliCatalog {
+    const val BASE_PACKAGES =
+        "ca-certificates curl wget git ripgrep less nano unzip zip xz-utils file procps openssh-client python3"
+    const val BUILD_PACKAGES = "python3-venv python3-pip pipx build-essential pkg-config libssl-dev"
+
     val baseTools = TerminalRuntimeAction(
         id = "base-tools",
         title = "Preparar ferramentas base",
-        description = "Atualiza APT e instala certificados, Git, curl, Python, pipx, compiladores e utilitários Linux.",
-        command = "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl wget git unzip zip xz-utils tar gzip file procps python3 python3-venv python3-pip pipx build-essential pkg-config libssl-dev",
-        verifyCommand = "git --version && python3 --version && pipx --version && gcc --version",
+        description = "Certificados, Git, curl, ripgrep, Python e utilitários Linux.",
+        command = "agent-setup base",
+    )
+
+    val buildTools = TerminalRuntimeAction(
+        id = "build-tools",
+        title = "Instalar compiladores Linux",
+        description = "GCC, make, pip, pipx e cabeçalhos para compilar extensões nativas.",
+        command = "agent-setup build",
     )
 
     val node22 = TerminalRuntimeAction(
         id = "node22",
         title = "Instalar Node.js 22 LTS",
-        description = "Runtime recomendado para Qwen Code e Gemini CLI, e também útil para CLIs publicados no npm.",
-        command = "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs",
-        verifyCommand = "node --version && npm --version",
+        description = "Pacote oficial do nodejs.org. Os agentes publicados no npm instalam-no sozinhos.",
+        command = "agent-setup node",
     )
 
     val agents: List<AgentCliDefinition> = listOf(
-        AgentCliDefinition(
-            id = "codex",
-            name = "OpenAI Codex CLI",
-            commandName = "codex",
-            description = "Agente de programação OpenAI com TUI, edição de repositórios e execução de tarefas.",
-            installCommand = "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-            verifyCommand = "codex --version",
-            runtimeRequirement = "Instalador nativo Linux; não precisa de Node.js.",
-            architectureNote = "O projeto publica binário Linux ARM64. A execução no PRoot Android ainda deve ser validada no aparelho.",
-            documentationUrl = "https://github.com/openai/codex",
-        ),
         AgentCliDefinition(
             id = "claude-code",
             name = "Claude Code",
             commandName = "claude",
             description = "Agente de programação Anthropic para trabalhar em projetos diretamente no terminal.",
-            installCommand = "curl -fsSL https://claude.ai/install.sh | bash",
+            installCommand = "npm_global @anthropic-ai/claude-code@latest",
             verifyCommand = "claude --version",
-            runtimeRequirement = "Linux ARM64; documentação indica 4 GB de RAM ou mais e ligação à Internet.",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
             architectureNote = "ARM64 Linux é suportado pelo fornecedor; autenticação e disponibilidade dependem da região/conta.",
             documentationUrl = "https://code.claude.com/docs/en/setup",
+        ),
+        AgentCliDefinition(
+            id = "codex",
+            name = "OpenAI Codex CLI",
+            commandName = "codex",
+            description = "Agente de programação OpenAI com TUI, edição de repositórios e execução de tarefas.",
+            installCommand = "npm_global @openai/codex@latest",
+            verifyCommand = "codex --version",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
+            architectureNote = "O projeto publica binário Linux ARM64. A execução no PRoot Android ainda deve ser validada no aparelho.",
+            documentationUrl = "https://github.com/openai/codex",
         ),
         AgentCliDefinition(
             id = "opencode",
             name = "OpenCode",
             commandName = "opencode",
             description = "Agente open source com TUI e suporte a vários fornecedores e modelos.",
-            installCommand = "curl -fsSL https://opencode.ai/v2/install | bash",
+            installCommand = "npm_global opencode-ai@latest",
             verifyCommand = "opencode --version",
-            runtimeRequirement = "Instalador Linux próprio; Node.js não é necessário para o método recomendado.",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
             architectureNote = "O fornecedor publica também pacotes Linux ARM64. A compatibilidade de cada integração/provedor é independente.",
             documentationUrl = "https://opencode.ai/",
         ),
@@ -82,9 +93,9 @@ internal object AgentCliCatalog {
             name = "Qwen Code",
             commandName = "qwen",
             description = "Agente de código Qwen com modo interativo e autenticação por conta ou token/API.",
-            installCommand = "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
+            installCommand = "npm_global @qwen-code/qwen-code@latest",
             verifyCommand = "qwen --version",
-            runtimeRequirement = "Instalador autónomo recomendado; fallback npm requer Node.js 22 ou superior.",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
             architectureNote = "O instalador escolhe o pacote disponível e pode recorrer ao npm. Validar o resultado com qwen --version.",
             documentationUrl = "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
         ),
@@ -115,9 +126,9 @@ internal object AgentCliCatalog {
             name = "Gemini CLI (legacy transition)",
             commandName = "gemini",
             description = "Agente de programação e assistência Gemini executado no terminal.",
-            installCommand = "npm install -g @google/gemini-cli",
+            installCommand = "npm_global @google/gemini-cli@latest",
             verifyCommand = "gemini --version",
-            runtimeRequirement = "Instalação npm requer Node.js 20+; Node.js 22 LTS é recomendado.",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
             architectureNote = "A documentação atual indica migração do Gemini CLI para Antigravity. Mantido apenas para contas/instalações de transição; preferir agy em novas configurações.",
             documentationUrl = "https://geminicli.com/docs/get-started/installation/",
         ),
@@ -159,9 +170,9 @@ internal object AgentCliCatalog {
             name = "GitHub Copilot CLI",
             commandName = "copilot",
             description = "Agente de programação terminal-native com integração GitHub e fluxos de trabalho de repositório.",
-            installCommand = "curl -fsSL https://gh.io/copilot-install | bash",
+            installCommand = "npm_global @github/copilot@latest",
             verifyCommand = "copilot --version",
-            runtimeRequirement = "Instalador Linux próprio; requer bibliotecas OpenSSL libssl e libcrypto. Método npm requer Node.js 22+.",
+            runtimeRequirement = "Pacote npm oficial; o Node.js 22 é instalado automaticamente.",
             architectureNote = "Documenta Linux, mas a página de instalação não garante explicitamente todas as variantes ARM64/PRoot. A conta necessita de acesso GitHub Copilot ou provider compatível.",
             documentationUrl = "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
         ),

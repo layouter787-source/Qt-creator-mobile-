@@ -15,8 +15,8 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.URL
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -34,9 +34,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
         private const val MAX_ROOTFS_ARCHIVE_BYTES = 64L * 1024 * 1024
         private const val MAX_UNPACKED_ROOTFS_BYTES = 900L * 1024 * 1024
         private const val MAX_TAR_ENTRIES = 120_000
-        private const val INSTALL_MARKER = "AMATCH_UBUNTU_ROOTFS_24_04_AGENT_SETUP_1"
-        private const val UBUNTU_LAUNCHER_MARKER = "# AMATCH_UBUNTU_ROOTFS_24_04"
-        private const val AGENT_SETUP_MARKER = "# AMATCH_UBUNTU_AGENT_SETUP"
+        private const val MIN_FREE_BYTES = 700L * 1024 * 1024
     }
 
     private val app = context.applicationContext
@@ -46,16 +44,26 @@ class UbuntuAndroidInstaller(private val context: Context) {
     private val agentBin = File(app.filesDir, "agents/bin")
     private val ubuntuLauncher = File(agentBin, "ubuntu")
     private val agentSetupLauncher = File(agentBin, "agent-setup")
-    private val rootfsVersionFile = File(root, "rootfs.version")
 
-    fun isInstalled(): Boolean =
-        rootfsVersionFile.isFile &&
-            runCatching { rootfsVersionFile.readText().trim() == INSTALL_MARKER }.getOrDefault(false) &&
-            File(rootfs, "bin/bash").exists() &&
-            File(rootfs, "usr/local/bin/agent-setup").canExecute() &&
-            ubuntuLauncher.isFile && ubuntuLauncher.canExecute() &&
-            agentSetupLauncher.isFile && agentSetupLauncher.canExecute() &&
-            File(termuxRoot, "usr/bin/proot").let { it.isFile && it.canExecute() }
+    /** O rootfs e o proot estão utilizáveis. Os scripts são regenerados por [prepareForLaunch]. */
+    fun isInstalled(): Boolean = isRootfsUsable(rootfs) && prootBinary.canExecute()
+
+    private val prootBinary get() = File(termuxRoot, "usr/bin/proot")
+
+    // bin é um link para usr/bin dentro do rootfs, por isso usa-se o caminho real.
+    private fun isRootfsUsable(candidate: File): Boolean =
+        File(candidate, "usr/bin/bash").isFile && File(candidate, "usr/bin/apt-get").isFile
+
+    /**
+     * Atualiza scripts, DNS e atalhos de um Ubuntu já instalado. Corre antes de cada sessão, para que
+     * uma atualização da app corrija também as instalações antigas. Nunca mexe nos ficheiros do utilizador.
+     */
+    fun prepareForLaunch() {
+        if (!isInstalled()) return
+        ensureProotAlias()
+        writeSystemFiles(rootfs)
+        writeLaunchers()
+    }
 
     suspend fun install(onProgress: (String) -> Unit = {}): UbuntuInstallResult =
         withContext(Dispatchers.IO) {
@@ -63,41 +71,37 @@ class UbuntuAndroidInstaller(private val context: Context) {
                 "O Ubuntu deste ambiente requer Android ARM64 (arm64-v8a)."
             }
             agentBin.mkdirs()
-            checkLauncherCollision(ubuntuLauncher, UBUNTU_LAUNCHER_MARKER)
-            checkLauncherCollision(agentSetupLauncher, "# AMATCH_UBUNTU_COMMAND:agent-setup")
+            checkLauncherCollision(ubuntuLauncher, UbuntuRuntimeScripts.LAUNCHER_MARKER)
+            checkLauncherCollision(agentSetupLauncher, "# AMATCH_UBUNTU_COMMAND:")
+            if (!isRootfsUsable(rootfs) && app.filesDir.usableSpace < MIN_FREE_BYTES) {
+                throw IOException("Liberta espaço: o Ubuntu precisa de pelo menos 700 MB livres.")
+            }
 
             onProgress("A preparar o proot ARM64 no armazenamento privado…")
             val proot = ensureProot(onProgress)
-            if (!isRootfsPresent()) {
+            if (!isRootfsUsable(rootfs)) {
                 val stage = File(root, ".install-${UUID.randomUUID()}").apply { mkdirs() }
                 val stagedRootfs = File(stage, "rootfs").apply { mkdirs() }
                 val archive = File(stage, ROOTFS_ARCHIVE)
                 try {
-                    onProgress("A descarregar Ubuntu Base 24.04.5 ARM64 (29 MB)…")
-                    download(ROOTFS_URL, archive, MAX_ROOTFS_ARCHIVE_BYTES)
+                    onProgress("A descarregar Ubuntu $UBUNTU_VERSION…")
+                    download(ROOTFS_URL, archive, MAX_ROOTFS_ARCHIVE_BYTES) { percent ->
+                        onProgress("A descarregar Ubuntu $UBUNTU_VERSION… $percent%")
+                    }
                     verifySha256(archive, ROOTFS_SHA256)
-                    onProgress("A extrair a raiz Ubuntu privada…")
+                    onProgress("A extrair o sistema Ubuntu…")
                     extractRootfs(archive, stagedRootfs, onProgress)
-                    prepareRootfs(stagedRootfs)
-                    onProgress("A validar a shell Ubuntu dentro do proot…")
+                    writeSystemFiles(stagedRootfs)
+                    onProgress("A verificar o Ubuntu…")
                     runProcess(proot, stagedRootfs, listOf("/bin/bash", "--version"), 60)
                     activateRootfs(stagedRootfs)
-                    rootfsVersionFile.writeText(INSTALL_MARKER)
                 } finally {
                     stage.deleteRecursively()
                 }
             }
-            ensureBashShellIntegration(rootfs)
-            writeAgentSetupScript(rootfs)
-            writeLaunchers()
+            prepareForLaunch()
             UbuntuInstallResult(UBUNTU_VERSION)
         }
-
-    private fun isRootfsPresent(): Boolean =
-        rootfsVersionFile.isFile &&
-            runCatching { rootfsVersionFile.readText().trim() == INSTALL_MARKER }.getOrDefault(false) &&
-            File(rootfs, "bin/bash").exists() && File(rootfs, "usr/bin/apt-get").exists() &&
-            File(rootfs, "usr/local/bin/agent-setup").canExecute()
 
     private fun checkLauncherCollision(file: File, marker: String) {
         if (file.exists() && !runCatching { file.readText().startsWith("#!/system/bin/sh\n$marker") }.getOrDefault(false)) {
@@ -109,19 +113,26 @@ class UbuntuAndroidInstaller(private val context: Context) {
         val alias = "/data/data/${app.packageName}/files/ub"
         require(alias.length <= 31) { "O caminho privado desta app excede o limite do proot Android." }
         val proot = File(termuxRoot, "usr/bin/proot")
-        val prefix = File(termuxRoot, "usr")
         if (!proot.isFile || !proot.canExecute()) {
             onProgress("A instalar proot e dependências Android…")
             TermuxToolchainInstaller(
                 rootPackage = "proot",
                 prefixAlias = alias,
             ).install(termuxRoot)
-        } else if (!runCatching { File(alias).canonicalFile == prefix.canonicalFile }.getOrDefault(false)) {
-            PrefixAliasLinker.link(File(alias), prefix)
+        } else {
+            ensureProotAlias()
         }
         require(proot.isFile && proot.canExecute()) { "O pacote ARM64 não disponibilizou o executável proot." }
         ensureProotTempDirectory()
         return proot
+    }
+
+    private fun ensureProotAlias() {
+        val alias = File("/data/data/${app.packageName}/files/ub")
+        val prefix = File(termuxRoot, "usr")
+        if (!runCatching { alias.canonicalFile == prefix.canonicalFile }.getOrDefault(false)) {
+            PrefixAliasLinker.link(alias, prefix)
+        }
     }
 
     private fun ensureProotTempDirectory() {
@@ -131,13 +142,15 @@ class UbuntuAndroidInstaller(private val context: Context) {
         }
     }
 
-    private fun download(url: String, destination: File, maxBytes: Long) {
+    private fun download(url: String, destination: File, maxBytes: Long, onPercent: (Int) -> Unit) {
         destination.parentFile?.mkdirs()
         val connection = openConnection(url)
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IOException("Download falhou (HTTP $code).")
             if (connection.contentLengthLong > maxBytes) throw IOException("O pacote excede o tamanho máximo permitido.")
+            val expected = connection.contentLengthLong
+            var lastPercent = -1
             connection.inputStream.use { input ->
                 destination.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -148,6 +161,11 @@ class UbuntuAndroidInstaller(private val context: Context) {
                         total += count
                         if (total > maxBytes) throw IOException("O download excedeu o tamanho máximo permitido.")
                         output.write(buffer, 0, count)
+                        val percent = if (expected > 0) (total * 100 / expected).toInt() else -1
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            onPercent(percent)
+                        }
                     }
                 }
             }
@@ -209,14 +227,14 @@ class UbuntuAndroidInstaller(private val context: Context) {
                             entry.isDirectory -> output.mkdirs()
                             entry.isSymbolicLink -> {
                                 output.parentFile?.mkdirs()
-                                if (Files.exists(output.toPath())) Files.delete(output.toPath())
+                                Files.deleteIfExists(output.toPath())
                                 Files.createSymbolicLink(output.toPath(), Paths.get(entry.linkName))
                             }
                             entry.isLink -> {
                                 val linkMember = safeTarMember(entry.linkName)
                                 if (linkMember.isNotEmpty()) {
                                     output.parentFile?.mkdirs()
-                                    if (Files.exists(output.toPath())) Files.delete(output.toPath())
+                                    Files.deleteIfExists(output.toPath())
                                     val source = File(destination, linkMember)
                                     val relative = output.parentFile!!.toPath().relativize(source.toPath())
                                     if (source.isFile) runCatching { Files.createLink(output.toPath(), source.toPath()) }
@@ -262,122 +280,23 @@ class UbuntuAndroidInstaller(private val context: Context) {
         return parts.joinToString(File.separator)
     }
 
-
-    /**
-     * Adds VS Code-style OSC 633 shell markers without replacing the user's existing .bashrc.
-     * The terminal treats these markers as metadata only; arbitrary OSC output never runs actions.
-     */
-    /**
-     * Adds VS Code-style OSC 633 shell markers without replacing the user's existing .bashrc.
-     * The terminal treats these markers as metadata only; arbitrary OSC output never runs actions.
-     */
-    private fun ensureBashShellIntegration(targetRootfs: File) {
-        val bashrc = File(targetRootfs, "root/.bashrc")
-        bashrc.parentFile?.mkdirs()
+    /** Ficheiros de sistema geridos pela app. O `.bashrc` só tem o seu bloco substituído. */
+    private fun writeSystemFiles(target: File) {
+        listOf("dev", "proc", "sys", "sdcard", "projects", "workspace", "tmp", "root").forEach { File(target, it).mkdirs() }
+        File(target, "tmp").apply {
+            setReadable(true, false); setWritable(true, false); setExecutable(true, false)
+        }
+        UbuntuRuntimeScripts.systemFiles().forEach { (path, file) -> writeIfChanged(File(target, path), file.first, file.second) }
+        UbuntuRuntimeScripts.fakeProcFiles(Runtime.getRuntime().availableProcessors()).forEach { (name, text) ->
+            writeIfChanged(File(target, "var/lib/amatch/proc/$name"), text, executable = false)
+        }
+        writeIfChanged(File(target, "usr/local/bin/agent-setup"), AgentCliSetupScriptBuilder.build(), executable = true)
+        val bashrc = File(target, "root/.bashrc")
         val existing = if (bashrc.isFile) bashrc.readText() else ""
-        val marker = "# >>> AMATCH STUDIO CODE SHELL INTEGRATION >>>"
-        if (existing.contains(marker)) return
-
-        val integration = """
-            $marker
-            if [[ @DOLLAR@- == *i* && @DOLLAR@{TERM_PROGRAM:-} == "AMATCH STUDIO CODE" && @DOLLAR@{AMATCH_SHELL_INTEGRATION_ACTIVE:-0} != 1 ]]; then
-              AMATCH_SHELL_INTEGRATION_ACTIVE=1
-              __amatch_original_prompt_command=@DOLLAR@{PROMPT_COMMAND:-}
-              __amatch_prompt_command() {
-                local __amatch_status=@DOLLAR@? __amatch_in_prompt=1
-                if [[ -n "@DOLLAR@__amatch_original_prompt_command" ]]; then
-                  builtin eval "@DOLLAR@__amatch_original_prompt_command"
-                fi
-                printf '\033]633;D;%s\a' "@DOLLAR@__amatch_status"
-                printf '\033]633;A\a'
-                case "@DOLLAR@PWD" in
-                  *@DOLLAR@'\a'*|*@DOLLAR@'\e'*) ;;
-                  *) printf '\033]633;P;Cwd=%s\a' "@DOLLAR@PWD" ;;
-                esac
-                printf '\033]633;B\a'
-                __amatch_in_prompt=0
-              }
-              __amatch_preexec() {
-                if [[ "@DOLLAR@{__amatch_in_prompt:-0}" == 1 ]]; then return; fi
-                case "@DOLLAR@{BASH_COMMAND-}" in
-                  __amatch_preexec*|__amatch_prompt_command*|local\ __amatch_status=*) return ;;
-                esac
-                printf '\033]633;C\a'
-              }
-              trap '__amatch_preexec' DEBUG
-              PROMPT_COMMAND=__amatch_prompt_command
-            fi
-            # <<< AMATCH STUDIO CODE SHELL INTEGRATION <<<
-        """.trimIndent().replace("@DOLLAR@", '$'.toString())
-
-        val temporary = File(bashrc.parentFile, ".bashrc.amatch.tmp")
-        temporary.writeText(existing.trimEnd() + "\n\n" + integration + "\n")
-        try {
-            Files.move(
-                temporary.toPath(),
-                bashrc.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-            Files.move(temporary.toPath(), bashrc.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
-
-
-    private fun writeAgentSetupScript(targetRootfs: File) {
-        val setup = File(targetRootfs, "usr/local/bin/agent-setup")
-        setup.parentFile?.mkdirs()
-        val temporary = File(setup.parentFile, "agent-setup.new")
-        temporary.writeText(AgentCliSetupScriptBuilder.build())
-        temporary.setExecutable(true, false)
-        try {
-            try {
-                Files.move(
-                    temporary.toPath(), setup.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                Files.move(temporary.toPath(), setup.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw IOException("Não foi possível atualizar o gestor de agentes do Ubuntu.", failure)
-        }
-    }
-
-    private fun prepareRootfs(destination: File) {
-        listOf("dev", "proc", "sys", "workspace", "root", "usr/local/bin", "usr/sbin", "etc").forEach {
-            File(destination, it).mkdirs()
-        }
-        // PRoot has no systemd/service manager. Prevent package post-install scripts from
-        // trying to start daemons that cannot be supervised inside this Android userland.
-        val servicePolicy = File(destination, "usr/sbin/policy-rc.d")
-        servicePolicy.writeText(
-            "#!/bin/sh\n# AMATCH Android userland: services are started manually.\nexit 101\n",
-        )
-        servicePolicy.setExecutable(true, false)
-        File(destination, "etc/hostname").writeText("amatch-ubuntu\n")
-        File(destination, "etc/hosts").writeText("127.0.0.1 localhost amatch-ubuntu\n::1 localhost ip6-localhost ip6-loopback\n")
-        updateRootfsDns(destination)
-        File(destination, "root/.bashrc").writeText(
-            "export PS1='\\[\\033[1;32m\\]ubuntu@amatch\\[\\033[0m\\]:\\[\\033[1;34m\\]\\w\\[\\033[0m\\]# '\n" +
-                "export TERM=\"\${TERM:-xterm-256color}\"\n" +
-                "export COLORTERM=\"\${COLORTERM:-truecolor}\"\n" +
-                "export PATH=\"\$HOME/.local/bin:\$HOME/.opencode/bin:\$HOME/.npm-global/bin:\$PATH\"\n" +
-                "alias ll='ls -alF'\n",
-        )
-        File(destination, "root/.profile").writeText(
-            "export PATH=\"\$HOME/.local/bin:\$HOME/.opencode/bin:\$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n" +
-                "[ -f \"\$HOME/.bashrc\" ] && . \"\$HOME/.bashrc\"\n",
-        )
-        File(destination, "usr/local/bin").mkdirs()    }
-
-    fun refreshNetworkConfiguration() {
-        if (isRootfsPresent()) {
-            ensureProotTempDirectory()
-            updateRootfsDns(rootfs)
-        }
+        writeIfChanged(bashrc, UbuntuRuntimeScripts.mergeBashrc(existing), executable = false)
+        val profile = File(target, "root/.profile")
+        if (!profile.exists()) writeIfChanged(profile, "[ -f ~/.bashrc ] && . ~/.bashrc\n", executable = false)
+        updateRootfsDns(target)
     }
 
     private fun updateRootfsDns(targetRootfs: File) {
@@ -397,68 +316,67 @@ class UbuntuAndroidInstaller(private val context: Context) {
         resolv.writeText(nameservers + "\noptions timeout:2 attempts:2\n")
     }
 
+    /** Troca o rootfs e conserva a pasta pessoal (logins, histórico e configuração dos agentes). */
     private fun activateRootfs(stagedRootfs: File) {
         val backup = File(root, "rootfs.previous")
+        // Uma ativação interrompida deixa aqui o sistema anterior: recupera-o antes de continuar.
+        if (backup.exists() && !rootfs.exists()) backup.renameTo(rootfs)
         if (backup.exists()) backup.deleteRecursively()
-        if (rootfs.exists() && !rootfs.renameTo(backup)) throw IOException("Não foi possível preservar a raiz Ubuntu anterior.")
+        val oldHome = File(rootfs, "root")
+        val newHome = File(stagedRootfs, "root")
+        if (oldHome.isDirectory) {
+            val pristine = File(stagedRootfs, "root.new")
+            if (!newHome.renameTo(pristine) || !oldHome.renameTo(newHome)) {
+                pristine.renameTo(newHome)
+                throw IOException("Não foi possível conservar a pasta pessoal do Ubuntu anterior.")
+            }
+            pristine.deleteRecursively()
+        }
+        if (rootfs.exists() && !rootfs.renameTo(backup)) {
+            newHome.renameTo(oldHome)
+            throw IOException("Não foi possível substituir o Ubuntu anterior.")
+        }
         if (!stagedRootfs.renameTo(rootfs)) {
-            if (backup.exists()) backup.renameTo(rootfs)
-            throw IOException("Não foi possível ativar a nova raiz Ubuntu.")
+            backup.renameTo(rootfs)
+            newHome.renameTo(File(rootfs, "root"))
+            throw IOException("Não foi possível ativar o novo Ubuntu.")
         }
         backup.deleteRecursively()
     }
 
     private fun writeLaunchers() {
-        val quote = ::shellQuote
-        val proot = File(termuxRoot, "usr/bin/proot").absolutePath
-        val runtimePrefix = File(termuxRoot, "usr").absolutePath
-        val ubuntuScript = buildString {
-            appendLine("#!/system/bin/sh")
-            appendLine(UBUNTU_LAUNCHER_MARKER)
-            appendLine("ROOT=${quote(rootfs.absolutePath)}")
-            appendLine("PREFIX=${quote(runtimePrefix)}")
-            appendLine("PROOT=${quote(proot)}")
-            appendLine("WORKSPACE=\${PWD:-\$HOME}")
-            appendLine("[ -d \"\$WORKSPACE\" ] || WORKSPACE=\$HOME")
-            appendLine("export TMPDIR=\${TMPDIR:-${shellQuote(File(app.cacheDir, "ubuntu-tmp").absolutePath)}}")
-            appendLine("mkdir -p \"\$TMPDIR\"")
-            appendLine("export PATH=\"\$PREFIX/bin:/system/bin:/system/xbin\"")
-            appendLine("export LD_LIBRARY_PATH=\"\$PREFIX/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}\"")
-            appendLine("if [ \"\$#\" -gt 0 ]; then")
-            appendLine("  exec \"\$PROOT\" --link2symlink -0 -r \"\$ROOT\" -b /dev -b /proc -b /sys -b \"\$WORKSPACE:/workspace\" -w /workspace /usr/bin/env HOME=/root USER=root LOGNAME=root TERM=\"\${TERM:-xterm-256color}\" COLORTERM=\"\${COLORTERM:-truecolor}\" PATH=/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash \"\$@\"")
-            appendLine("fi")
-            appendLine("exec \"\$PROOT\" --link2symlink -0 -r \"\$ROOT\" -b /dev -b /proc -b /sys -b \"\$WORKSPACE:/workspace\" -w /workspace /usr/bin/env HOME=/root USER=root LOGNAME=root TERM=\"\${TERM:-xterm-256color}\" COLORTERM=\"\${COLORTERM:-truecolor}\" PATH=/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash \${quote("TERM_PROGRAM=AMATCH STUDIO CODE")} TMPDIR=/tmp PAGER=cat HISTFILE=/root/.bash_history HISTSIZE=10000 HISTFILESIZE=20000 LANG=C.UTF-8 /bin/bash --login")
-        }
-        writeOwnedLauncher(ubuntuLauncher, ubuntuScript)
-        writeForwarder(agentSetupLauncher, "agent-setup", "/usr/local/bin/agent-setup")
-        AgentCliCatalog.agents.forEach { agent ->
-            writeForwarder(File(agentBin, agent.commandName), agent.commandName, "/usr/bin/env")
-        }
+        val script = UbuntuRuntimeScripts.launcher(
+            UbuntuRuntimeScripts.Paths(
+                rootfs = rootfs.absolutePath,
+                prefix = File(termuxRoot, "usr").absolutePath,
+                proot = prootBinary.absolutePath,
+                projects = File(app.filesDir, "projects").apply { mkdirs() }.canonicalPath,
+                temporary = File(app.cacheDir, "ubuntu-tmp").absolutePath,
+            ),
+        )
+        writeIfChanged(ubuntuLauncher, script, executable = true)
+        writeForwarder("agent-setup")
+        AgentCliCatalog.agents.forEach { writeForwarder(it.commandName) }
     }
 
-    private fun writeForwarder(destination: File, command: String, target: String) {
-        val marker = "# AMATCH_UBUNTU_COMMAND:$command"
-        if (destination.exists() && !runCatching { destination.readText().startsWith("#!/system/bin/sh\n$marker") }.getOrDefault(false)) {
-            return
-        }
-        val script = buildString {
-            appendLine("#!/system/bin/sh")
-            appendLine(marker)
-            if (target == "/usr/bin/env") {
-                appendLine("exec ${shellQuote(ubuntuLauncher.absolutePath)} /usr/bin/env ${shellQuote(command)} \"\$@\"")
-            } else {
-                appendLine("exec ${shellQuote(ubuntuLauncher.absolutePath)} ${shellQuote(target)} \"\$@\"")
-            }
-        }
-        writeOwnedLauncher(destination, script)
+    private fun writeForwarder(command: String) {
+        val destination = File(agentBin, command)
+        val marker = "#!/system/bin/sh\n# AMATCH_UBUNTU_COMMAND:"
+        // Um comando com o mesmo nome criado pelo utilizador é respeitado.
+        if (destination.exists() && !runCatching { destination.readText().startsWith(marker) }.getOrDefault(false)) return
+        writeIfChanged(destination, UbuntuRuntimeScripts.forwarder(command, ubuntuLauncher.absolutePath), executable = true)
     }
 
-    private fun writeOwnedLauncher(destination: File, text: String) {
+    private fun writeIfChanged(destination: File, text: String, executable: Boolean) {
+        if (destination.isFile && destination.length() < 1_000_000 && destination.readText() == text &&
+            (!executable || destination.canExecute())
+        ) return
         destination.parentFile?.mkdirs()
-        val temporary = File(destination.parentFile, destination.name + ".new")
-        temporary.writeText(text)
-        temporary.setExecutable(true, false)
+        val temporary = File(destination.parentFile, destination.name + ".amatch-new")
         try {
+            temporary.writeText(text)
+            temporary.setReadable(true, false)
+            if (executable) temporary.setExecutable(true, false)
             try {
                 Files.move(
                     temporary.toPath(), destination.toPath(),
@@ -469,7 +387,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
             }
         } catch (failure: Exception) {
             temporary.delete()
-            throw IOException("Não foi possível ativar o comando ${destination.name}.", failure)
+            throw IOException("Não foi possível escrever ${destination.name}.", failure)
         }
     }
 
@@ -478,15 +396,15 @@ class UbuntuAndroidInstaller(private val context: Context) {
         val process = ProcessBuilder(
             listOf(
                 proot.absolutePath,
-                "--link2symlink", "-0", "-r", selectedRootfs.absolutePath,
+                "--link2symlink", "--kill-on-exit", "-0", "-r", selectedRootfs.absolutePath,
                 "-b", "/dev", "-b", "/proc", "-w", "/root",
-                "/usr/bin/env",
+                "/usr/bin/env", "-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD",
                 "HOME=/root", "USER=root", "LOGNAME=root", "TERM=xterm-256color",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "SHELL=/bin/bash", "TMPDIR=/tmp",
             ) + command,
         ).directory(app.filesDir).redirectErrorStream(true).apply {
-            environment()["TMPDIR"] = temporary.absolutePath
+            environment()["PROOT_TMP_DIR"] = temporary.absolutePath
             environment()["PATH"] = "${termuxRoot.absolutePath}/usr/bin:/system/bin:/system/xbin"
             environment()["LD_LIBRARY_PATH"] = "${termuxRoot.absolutePath}/usr/lib:/system/lib64:/system/lib"
         }.start()
@@ -516,6 +434,4 @@ class UbuntuAndroidInstaller(private val context: Context) {
         }
         return result
     }
-
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }

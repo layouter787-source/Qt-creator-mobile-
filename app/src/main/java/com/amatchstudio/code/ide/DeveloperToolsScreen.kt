@@ -41,7 +41,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.amatchstudio.code.buildengine.ToolchainPaths
-import org.connectbot.terminal.Terminal
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers.IO
@@ -118,6 +117,7 @@ fun DeveloperToolsScreen(
     var debugTarget by remember { mutableStateOf("") }
     var debuggerTerminal by remember { mutableStateOf<TerminalShellSession?>(null) }
     val debuggerModifiers = remember(debuggerTerminal?.id) { TerminalModifierState() }
+    val terminalController = remember(debuggerTerminal?.id) { TerminalController() }
     val debuggerStatusFlow = remember(debuggerTerminal?.id) {
         debuggerTerminal?.status ?: kotlinx.coroutines.flow.MutableStateFlow(TerminalSessionStatus(running = false))
     }
@@ -534,18 +534,7 @@ fun DeveloperToolsScreen(
                             color = androidx.compose.ui.graphics.Color(0xFF111318),
                             shape = MaterialTheme.shapes.medium,
                         ) {
-                            Terminal(
-                                terminalEmulator = session.emulator,
-                                modifier = Modifier.fillMaxSize(),
-                                initialFontSize = 10.sp,
-                                minFontSize = 6.sp,
-                                maxFontSize = 20.sp,
-                                backgroundColor = androidx.compose.ui.graphics.Color(0xFF111318),
-                                foregroundColor = androidx.compose.ui.graphics.Color(0xFFD7DCE5),
-                                keyboardEnabled = true,
-                                showSoftKeyboard = true,
-                                modifierManager = debuggerModifiers,
-                            )
+                            TerminalSurface(session, terminalController, debuggerModifiers, Modifier.fillMaxSize())
                         }
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("CTRL+C" to byteArrayOf(3), "ESC" to byteArrayOf(27), "↑" to "\u001B[A".toByteArray(), "↓" to "\u001B[B".toByteArray()).forEach { (label, bytes) ->

@@ -1,10 +1,10 @@
 package com.amatchstudio.code.ide
 
 /**
- * Renders the in-Ubuntu helper command used to install and verify the individual CLIs.
+ * Gera o comando `agent-setup` do Ubuntu, que instala e verifica os agentes CLI.
  *
- * The catalogue is trusted application data. Arguments supplied by the user are never
- * interpolated into shell commands; the only user input is matched against fixed IDs.
+ * Cada instalação prepara sozinha o que lhe falta (certificados, curl, Git, Node.js): o Ubuntu Base
+ * vem sem nada disso. O argumento do utilizador só é comparado com ids fixos, nunca interpolado.
  */
 internal object AgentCliSetupScriptBuilder {
     fun build(agents: List<AgentCliDefinition> = AgentCliCatalog.agents): String {
@@ -14,101 +14,146 @@ internal object AgentCliSetupScriptBuilder {
         require(agents.all { it.id.matches(Regex("[a-z0-9][a-z0-9-]*")) }) {
             "Agent CLI identifiers must be safe shell case labels."
         }
-
-        val listArguments = agents.joinToString(" ") { agent ->
-            shellQuote("${agent.id}: ${agent.name} (${agent.commandName})")
-        }
-        val installCases = agents.joinToString("\n") { agent ->
+        val quote = UbuntuRuntimeScripts::shellQuote
+        val rows = agents.joinToString("\n") { "    ${quote("${it.id}|${it.name}|${it.commandName}")}" }
+        val cases = agents.joinToString("\n") { agent ->
+            val runtime = if (agent.needsNode) "ensure_node" else "ensure_base"
             """
-                ${agent.id})
-                  printf '[INSTALL] %s\n' ${shellQuote(agent.name)}
-                  eval ${shellQuote(agent.installCommand)} &&
-                    hash -r &&
-                    eval ${shellQuote(agent.verifyCommand)}
-                  ;;
-            """.trimIndent()
+            |    ${agent.id})
+            |      title ${quote(agent.name)}
+            |      $runtime
+            |      ${agent.installCommand}
+            |      check_version ${quote(agent.name)} ${quote(agent.commandName)}
+            |      ;;
+            """.trimMargin()
         }
-        val verifyRows = agents.joinToString("\n") { agent ->
-            """
-                if command -v ${shellQuote(agent.commandName)} >/dev/null 2>&1; then
-                  if _amatch_version=$( ${shellQuote(agent.commandName)} --version 2>&1 ); then
-                    printf '[OK] %s: %s\n' ${shellQuote(agent.name)} "${'$'}_amatch_version"
-                  else
-                    printf '[ERRO] %s: --version falhou: %s\n' ${shellQuote(agent.name)} "${'$'}_amatch_version"
-                    failed=1
-                  fi
-                else
-                  printf '[AUSENTE] %s (%s)\n' ${shellQuote(agent.name)} ${shellQuote(agent.commandName)}
-                  failed=1
-                fi
-            """.trimIndent()
-        }
-
-        return """
-            #!/bin/bash
-            # AMATCH Studio Code — gestor de agentes CLI no Ubuntu
-            set -o pipefail
-
-            usage() {
-              cat <<'AMATCH_HELP'
-            Uso:
-              agent-setup list
-              agent-setup base
-              agent-setup node
-              agent-setup install <id>
-              agent-setup update <id>
-              agent-setup verify
-
-            Instala um agente por vez e confirma a versão depois da instalação.
-            AMATCH_HELP
-            }
-
-            verify_all() {
-              local failed=0 _amatch_version
-            ${verifyRows}
-              return "${'$'}failed"
-            }
-
-            case "${'$'}{1:-help}" in
-              list)
-                printf '%s\n' ${listArguments}
-                ;;
-              base)
-                eval ${shellQuote(AgentCliCatalog.baseTools.command)} &&
-                  eval ${shellQuote(AgentCliCatalog.baseTools.verifyCommand)}
-                ;;
-              node)
-                eval ${shellQuote(AgentCliCatalog.node22.command)} &&
-                  hash -r &&
-                  eval ${shellQuote(AgentCliCatalog.node22.verifyCommand)}
-                ;;
-              install|update)
-                if [[ "${'$'}#" -ne 2 ]]; then
-                  usage >&2
-                  exit 64
-                fi
-                case "${'$'}2" in
-            ${installCases}
-                  *)
-                    echo "Agente desconhecido. Usa: agent-setup list" >&2
-                    exit 64
-                    ;;
-                esac
-                ;;
-              verify)
-                verify_all
-                ;;
-              help|-h|--help)
-                usage
-                ;;
-              *)
-                usage >&2
-                exit 64
-                ;;
-            esac
-        """.trimIndent() + "\n"
+        return TEMPLATE
+            .replace("@ROWS@", rows)
+            .replace("@CASES@", cases)
+            .replace("@BASE_PACKAGES@", AgentCliCatalog.BASE_PACKAGES)
+            .replace("@BUILD_PACKAGES@", AgentCliCatalog.BUILD_PACKAGES)
+            .replace("@D@", "$")
     }
 
-    private fun shellQuote(value: String): String =
-        "'" + value.replace("'", "'\\''") + "'"
+    private val TEMPLATE = """
+        |#!/bin/bash
+        |# AMATCH Studio Code — gestor de agentes CLI no Ubuntu
+        |set -eo pipefail
+        |export DEBIAN_FRONTEND=noninteractive
+        |NODE_MAJOR=22
+        |
+        |AGENTS=(
+        |@ROWS@
+        |)
+        |
+        |title() { printf '\n\033[1;38;5;79m▸ %s\033[0m\n' "@D@1"; }
+        |fail() { printf '\033[1;31m[ERRO]\033[0m %s\n' "@D@1" >&2; exit 1; }
+        |
+        |usage() {
+        |  cat <<'AMATCH_HELP'
+        |Uso:
+        |  agent-setup list              agentes disponíveis
+        |  agent-setup install <id>      instala (com tudo o que for preciso)
+        |  agent-setup update <id>       atualiza
+        |  agent-setup verify            mostra as versões instaladas
+        |  agent-setup base | build | node
+        |AMATCH_HELP
+        |}
+        |
+        |apt_install() {
+        |  dpkg --configure -a >/dev/null 2>&1 || true
+        |  apt-get update -q || fail "Sem acesso aos repositórios Ubuntu. Verifica a ligação à Internet."
+        |  apt-get install -y -q "@D@@" || fail "O apt não conseguiu instalar: @D@*"
+        |}
+        |
+        |ensure_base() {
+        |  if command -v curl >/dev/null && command -v git >/dev/null && command -v rg >/dev/null &&
+        |     [ -s /etc/ssl/certs/ca-certificates.crt ]; then return 0; fi
+        |  title "Ferramentas base"
+        |  apt_install @BASE_PACKAGES@
+        |}
+        |
+        |node_ready() {
+        |  command -v npm >/dev/null 2>&1 &&
+        |    node -e "process.exit(parseInt(process.versions.node) >= @D@NODE_MAJOR ? 0 : 1)" 2>/dev/null
+        |}
+        |
+        |# Pacote oficial do nodejs.org, verificado por SHA-256.
+        |ensure_node() {
+        |  ensure_base
+        |  if node_ready; then return 0; fi
+        |  local arch base sums file expected work
+        |  case "@D@(uname -m)" in
+        |    aarch64|arm64) arch=arm64 ;;
+        |    x86_64|amd64) arch=x64 ;;
+        |    *) fail "Arquitetura não suportada pelo Node.js: @D@(uname -m)" ;;
+        |  esac
+        |  title "Node.js @D@NODE_MAJOR"
+        |  base="https://nodejs.org/dist/latest-v@D@{NODE_MAJOR}.x"
+        |  work=@D@(mktemp -d)
+        |  curl -fsSL --retry 3 "@D@base/SHASUMS256.txt" -o "@D@work/sums" || fail "Não foi possível contactar nodejs.org."
+        |  file=@D@(grep -oE "node-v[0-9.]+-linux-@D@{arch}\.tar\.xz" "@D@work/sums" | head -n 1)
+        |  expected=@D@(grep " @D@file@D@" "@D@work/sums" | cut -d' ' -f1)
+        |  [ -n "@D@file" ] && [ -n "@D@expected" ] || fail "Versão do Node.js não encontrada."
+        |  curl -fL --retry 3 --progress-bar "@D@base/@D@file" -o "@D@work/@D@file" || fail "Download do Node.js falhou."
+        |  echo "@D@expected  @D@work/@D@file" | sha256sum -c --quiet || fail "O Node.js descarregado está corrompido."
+        |  tar -xJf "@D@work/@D@file" -C /usr/local --strip-components=1 --no-same-owner \
+        |    --exclude='*/CHANGELOG.md' --exclude='*/LICENSE' --exclude='*/README.md' || fail "Extração do Node.js falhou."
+        |  rm -rf "@D@work"
+        |  hash -r
+        |  node_ready || fail "O Node.js foi instalado mas não executa neste aparelho."
+        |  printf 'node %s · npm %s\n' "@D@(node --version)" "@D@(npm --version)"
+        |}
+        |
+        |npm_global() { npm install -g --no-fund --no-audit --loglevel=error "@D@@"; }
+        |
+        |check_version() {
+        |  local version
+        |  hash -r
+        |  command -v "@D@2" >/dev/null 2>&1 || fail "@D@1: o instalador terminou mas '@D@2' não existe."
+        |  version=@D@("@D@2" --version 2>&1 | head -n 1) || fail "@D@1 não executa neste aparelho: @D@version"
+        |  printf '\033[1;32m[OK]\033[0m %s — %s\nEscreve \033[1m%s\033[0m para começar.\n' "@D@1" "@D@version" "@D@2"
+        |}
+        |
+        |install_agent() {
+        |  case "@D@1" in
+        |@CASES@
+        |    *) echo "Agente desconhecido. Usa: agent-setup list" >&2; exit 64 ;;
+        |  esac
+        |}
+        |
+        |verify_all() {
+        |  local row id name command version failed=0
+        |  for row in "@D@{AGENTS[@]}"; do
+        |    IFS='|' read -r id name command <<<"@D@row"
+        |    if ! command -v "@D@command" >/dev/null 2>&1; then
+        |      printf '[AUSENTE] %s (%s)\n' "@D@name" "@D@id"
+        |    elif version=@D@("@D@command" --version 2>&1 | head -n 1); then
+        |      printf '[OK] %s: %s\n' "@D@name" "@D@version"
+        |    else
+        |      printf '[ERRO] %s: %s\n' "@D@name" "@D@version"
+        |      failed=1
+        |    fi
+        |  done
+        |  return "@D@failed"
+        |}
+        |
+        |case "@D@{1:-help}" in
+        |  list)
+        |    for row in "@D@{AGENTS[@]}"; do
+        |      IFS='|' read -r id name command <<<"@D@row"
+        |      printf '%-16s %s (%s)\n' "@D@id" "@D@name" "@D@command"
+        |    done ;;
+        |  base) ensure_base ;;
+        |  build) ensure_base; apt_install @BUILD_PACKAGES@ ;;
+        |  node) ensure_node ;;
+        |  install|update)
+        |    if [ "@D@#" -ne 2 ]; then usage >&2; exit 64; fi
+        |    install_agent "@D@2" ;;
+        |  verify) verify_all ;;
+        |  help|-h|--help) usage ;;
+        |  *) usage >&2; exit 64 ;;
+        |esac
+        |
+    """.trimMargin()
 }

@@ -55,7 +55,9 @@ import com.amatchstudio.code.ide.TerminalModifierState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.connectbot.terminal.Terminal
+import com.amatchstudio.code.ide.TerminalController
+import com.amatchstudio.code.ide.TerminalSurface
+import com.amatchstudio.code.ide.terminalQuickKeys
 import java.io.File
 
 @Composable
@@ -78,6 +80,7 @@ fun AgentTuiScreen(
     val latestNativeFinished by rememberUpdatedState(nativeFinished)
     val latestNativeLaunch by rememberUpdatedState(nativeLaunch)
     val nativeModifiers = remember(nativeSession?.id) { TerminalModifierState() }
+    val terminalController = remember(nativeSession?.id) { TerminalController() }
     val nativeStatusFlow = remember(nativeSession?.id) {
         nativeSession?.status ?: kotlinx.coroutines.flow.MutableStateFlow(
             com.amatchstudio.code.ide.TerminalSessionStatus(running = false),
@@ -158,18 +161,7 @@ fun AgentTuiScreen(
                 color = Color(0xFF111318),
                 shape = MaterialTheme.shapes.medium,
             ) {
-                Terminal(
-                    terminalEmulator = session.emulator,
-                    modifier = Modifier.fillMaxSize(),
-                    initialFontSize = 10.sp,
-                    minFontSize = 6.sp,
-                    maxFontSize = 20.sp,
-                    backgroundColor = Color(0xFF111318),
-                    foregroundColor = Color(0xFFD7DCE5),
-                    keyboardEnabled = true,
-                    showSoftKeyboard = true,
-                    modifierManager = nativeModifiers,
-                )
+                TerminalSurface(session, terminalController, nativeModifiers, Modifier.fillMaxSize())
             }
 
             Row(
@@ -177,26 +169,13 @@ fun AgentTuiScreen(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val quickKeys = listOf(
-                    "ESC" to byteArrayOf(27),
-                    "TAB" to byteArrayOf(9),
-                    "CTRL+C" to byteArrayOf(3),
-                    "CTRL+D" to byteArrayOf(4),
-                    "CTRL+L" to byteArrayOf(12),
-                    "↑" to "\u001B[A".toByteArray(),
-                    "↓" to "\u001B[B".toByteArray(),
-                    "←" to "\u001B[D".toByteArray(),
-                    "→" to "\u001B[C".toByteArray(),
-                    "PGUP" to "\u001B[5~".toByteArray(),
-                    "PGDN" to "\u001B[6~".toByteArray(),
-                )
-                quickKeys.forEach { (label, bytes) ->
+                terminalQuickKeys.forEach { key ->
                     OutlinedButton(
-                        onClick = { session.sendControlBytes(bytes) },
+                        onClick = { key.send(terminalController) },
                         enabled = nativeStatus.running,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 3.dp),
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        Text(key.label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
