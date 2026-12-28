@@ -30,10 +30,11 @@ data class NdkImportResult(
  * `<sysroot>.old` e o restaura se a troca falhar (ou se o app for encerrado no meio dela).
  *
  * @param keptTriples arquiteturas de destino mantidas (as demais sao descartadas para poupar espaco
- *   e tempo). Por padrao arm64 e arm 32-bits, que cobrem os aparelhos Android reais.
+ *   e tempo). Por padrao so a arquitetura para a qual este aparelho compila.
  */
 class NdkSysrootImporter(
-    private val keptTriples: Set<String> = DEFAULT_TRIPLES,
+    private val requiredTriple: String = DeviceAbi.current.triple,
+    private val keptTriples: Set<String> = defaultTriples(requiredTriple),
 ) {
 
     /**
@@ -165,10 +166,10 @@ class NdkSysrootImporter(
             )
         }
         val missing = REQUIRED_FILES.filterNot { File(staging, it).isFile }
-        val hasArm64Libc = File(staging, "usr/lib/aarch64-linux-android").listFiles()
+        val hasLibc = File(staging, "usr/lib/$requiredTriple").listFiles()
             ?.any { api -> api.isDirectory && File(api, "libc.so").isFile } == true
-        if (missing.isNotEmpty() || !hasArm64Libc) {
-            val what = missing + if (hasArm64Libc) emptyList() else listOf("usr/lib/aarch64-linux-android/<api>/libc.so")
+        if (missing.isNotEmpty() || !hasLibc) {
+            val what = missing + if (hasLibc) emptyList() else listOf("usr/lib/$requiredTriple/<api>/libc.so")
             throw BuildEngineException(
                 "O sysroot do arquivo esta incompleto (faltam: ${what.joinToString()}). " +
                     "O download do NDK pode ter ficado corrompido; baixe-o novamente."
@@ -247,8 +248,10 @@ class NdkSysrootImporter(
     }
 
     companion object {
-        /** arm64 e arm 32-bits: os aparelhos Android reais. x86/x86_64/riscv64 sao descartados. */
-        val DEFAULT_TRIPLES = setOf("aarch64-linux-android", "arm-linux-androideabi")
+        /** Num aparelho arm64 guarda-se tambem o arm de 32 bits, que ele ainda pode executar. */
+        private fun defaultTriples(required: String): Set<String> =
+            if (required == DeviceAbi.ARM64.triple) setOf(required, "arm-linux-androideabi") else setOf(required)
+
         private val ALL_TRIPLES = setOf(
             "aarch64-linux-android",
             "arm-linux-androideabi",

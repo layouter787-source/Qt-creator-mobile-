@@ -3,6 +3,9 @@ package com.amatchstudio.code.buildengine
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Constantes reais do layout de instalacao do Termux, usadas para o patch de prefixo. */
 object TermuxConstants {
@@ -53,6 +56,9 @@ class TermuxToolchainInstaller(
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
 ) : ToolchainInstaller {
+    private companion object {
+        const val PARALLEL_DOWNLOADS = 3
+    }
 
     override fun install(installRootDir: File) {
         val usrDir = File(installRootDir, "usr")
@@ -80,59 +86,48 @@ class TermuxToolchainInstaller(
         // Alvos absolutos de links simbolicos apontam para o diretorio REAL (qualquer tamanho serve).
         val symlinkRewrite = TermuxConstants.PREFIX to usrDir.absolutePath
 
-        val packageWeights = packageWeights(closure.packages)
-        val totalWeight = packageWeights.sum()
-        var completedWeight = 0L
         val completedPackages = File(installRootDir, ".completed-packages").apply { mkdirs() }
-        closure.packages.forEachIndexed { index, pkg ->
-            val packageWeight = packageWeights[index]
-            if (currentStage != ToolchainStage.DOWNLOADING) {
-                currentStage = ToolchainStage.DOWNLOADING
-                stageListener.onStageChanged(currentStage)
-            }
-            val markerIdentity = listOf(
-                pkg.name,
-                pkg.version.orEmpty(),
-                pkg.architecture.orEmpty(),
-                pkg.sha256.orEmpty(),
-                pkg.size?.toString().orEmpty(),
-                pkg.downloadUrl,
-            ).joinToString("\n")
-            val markerHash = MessageDigest.getInstance("SHA-256")
-                .digest(markerIdentity.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            val marker = File(completedPackages, "${pkg.name}-${markerHash.take(20)}.complete")
-            if (marker.isFile && runCatching { marker.readText() == markerIdentity }.getOrDefault(false)) {
-                completedWeight += packageWeight
-                progressListener.onProgress(DownloadProgress(completedWeight, totalWeight))
-                return@forEachIndexed
-            }
-            val debFile = File(installRootDir, "download-${pkg.name}.deb")
-            var extracted = false
+        // Existe entre a primeira extração e o fim da correção do prefixo: se a app for encerrada a
+        // meio, a execução seguinte sabe que ainda tem de corrigir os binários.
+        val patchPending = File(installRootDir, ".patch-pending")
+        val pending = closure.packages.filterNot { isCompleted(completedPackages, it) }
+        if (pending.isNotEmpty()) {
+            val progress = AggregateProgress(closure.packages, pending, progressListener)
+            val downloads = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS)
             try {
-                downloader.download(pkg.downloadUrl, debFile) { progress ->
-                    // Pondera pelo tamanho real dos .deb, para que um clang grande nao pareca
-                    // estar quase concluido enquanto ainda falta baixar a maior parte dos bytes.
-                    val currentWeight = if (pkg.size != null && pkg.size > 0) {
-                        progress.bytesDownloaded.coerceIn(0L, packageWeight)
-                    } else {
-                        (packageWeight * progress.fraction.coerceIn(0f, 1f)).toLong()
+                val files = pending.map { pkg ->
+                    val file = File(installRootDir, "download-${pkg.name}.deb")
+                    downloads.submit<File> {
+                        downloader.download(pkg.downloadUrl, file) { progress.update(pkg, it) }
+                        file
                     }
-                    progressListener.onProgress(DownloadProgress(completedWeight + currentWeight, totalWeight))
                 }
-                currentStage = ToolchainStage.EXTRACTING
-                stageListener.onStageChanged(currentStage)
-                verifyPackage(debFile, pkg.size, pkg.sha256)
-                DebPackageExtractor.extract(debFile, installRootDir, symlinkPrefixRewrite = symlinkRewrite)
-                marker.writeText(markerIdentity)
-                extracted = true
-                completedWeight += packageWeight
-                progressListener.onProgress(DownloadProgress(completedWeight, totalWeight))
-            } finally {
-                if (extracted) {
+                pending.zip(files).forEach { (pkg, future) ->
+                    if (!future.isDone && currentStage != ToolchainStage.DOWNLOADING) {
+                        currentStage = ToolchainStage.DOWNLOADING
+                        stageListener.onStageChanged(currentStage)
+                    }
+                    val debFile = try {
+                        future.get()
+                    } catch (failure: ExecutionException) {
+                        throw failure.cause ?: failure
+                    }
+                    if (currentStage != ToolchainStage.EXTRACTING) {
+                        currentStage = ToolchainStage.EXTRACTING
+                        stageListener.onStageChanged(currentStage)
+                    }
+                    verifyPackage(debFile, pkg.size, pkg.sha256)
+                    patchPending.writeText("")
+                    DebPackageExtractor.extract(debFile, installRootDir, symlinkPrefixRewrite = symlinkRewrite)
+                    marker(completedPackages, pkg).writeText(identity(pkg))
                     debFile.delete()
                     File(debFile.parentFile, debFile.name + ".source").delete()
+                    progress.complete(pkg)
                 }
+            } finally {
+                downloads.shutdownNow()
+                // Nenhuma transferência pode continuar a escrever nesta pasta depois de sairmos.
+                downloads.awaitTermination(90, TimeUnit.SECONDS)
             }
         }
 
@@ -140,11 +135,55 @@ class TermuxToolchainInstaller(
             PrefixAliasLinker.link(File(prefixAlias), usrDir)
         }
 
-        if (currentStage != ToolchainStage.EXTRACTING) {
-            currentStage = ToolchainStage.EXTRACTING
-            stageListener.onStageChanged(currentStage)
-        }
+        if (pending.isEmpty() && !patchPending.exists()) return
+        if (currentStage != ToolchainStage.EXTRACTING) stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         patchAllBinaries(installRootDir, patchPrefix)
+        patchPending.delete()
+    }
+
+    private fun identity(pkg: ResolvedPackage): String = listOf(
+        pkg.name,
+        pkg.version.orEmpty(),
+        pkg.architecture.orEmpty(),
+        pkg.sha256.orEmpty(),
+        pkg.size?.toString().orEmpty(),
+        pkg.downloadUrl,
+    ).joinToString("\n")
+
+    private fun marker(folder: File, pkg: ResolvedPackage): File {
+        val hash = MessageDigest.getInstance("SHA-256").digest(identity(pkg).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(folder, "${pkg.name}-${hash.take(20)}.complete")
+    }
+
+    private fun isCompleted(folder: File, pkg: ResolvedPackage): Boolean {
+        val marker = marker(folder, pkg)
+        return marker.isFile && runCatching { marker.readText() == identity(pkg) }.getOrDefault(false)
+    }
+
+    /** Soma as transferências paralelas, cada pacote com o peso do seu tamanho real. */
+    private inner class AggregateProgress(
+        packages: List<ResolvedPackage>,
+        pending: List<ResolvedPackage>,
+        private val listener: DownloadProgressListener,
+    ) {
+        private val weights = packages.zip(packageWeights(packages)).toMap()
+        private val total = weights.values.sum()
+        private val done = HashMap(weights.mapValues { (pkg, weight) -> if (pkg in pending) 0L else weight })
+
+        fun update(pkg: ResolvedPackage, progress: DownloadProgress) {
+            val weight = weights.getValue(pkg)
+            report(pkg, if (pkg.size != null && pkg.size > 0) progress.bytesDownloaded.coerceIn(0L, weight)
+                else (weight * progress.fraction.coerceIn(0f, 1f)).toLong())
+        }
+
+        fun complete(pkg: ResolvedPackage) = report(pkg, weights.getValue(pkg))
+
+        @Synchronized
+        private fun report(pkg: ResolvedPackage, value: Long) {
+            done[pkg] = maxOf(value, done.getValue(pkg))
+            listener.onProgress(DownloadProgress(done.values.sum(), total))
+        }
     }
 
     private fun packageWeights(packages: List<ResolvedPackage>): List<Long> {

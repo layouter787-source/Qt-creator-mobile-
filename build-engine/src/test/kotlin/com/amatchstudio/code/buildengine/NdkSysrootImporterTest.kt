@@ -102,6 +102,14 @@ class NdkSysrootImporterTest {
     }
 
     @Test
+    fun `an x86_64 device keeps its own libraries`() {
+        val sysroot = File(tempDir, "cpp/sysroot")
+        NdkSysrootImporter(requiredTriple = DeviceAbi.X86_64.triple).importFromFile(fakeNdk(), sysroot)
+        assertTrue(File(sysroot, "usr/lib/x86_64-linux-android/26/libc.so").isFile)
+        assertFalse(File(sysroot, "usr/lib/aarch64-linux-android").exists())
+    }
+
+    @Test
     fun `accepts the windows host layout too`() {
         val zip = zipOf("win.zip") { add ->
             val win = "android-ndk-r30/toolchains/llvm/prebuilt/windows-x86_64/sysroot"

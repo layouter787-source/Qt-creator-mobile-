@@ -9,7 +9,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /** Baixa um arquivo de uma URL para um destino no disco, reportando progresso. */
 interface Downloader {
@@ -21,24 +20,25 @@ class DownloadPausedException : IOException("Download pausado; será retomado qu
 /** Controle compartilhado entre a UI e o downloader ativo. */
 class DownloadControl {
     private val paused = AtomicBoolean(false)
-    private val active = AtomicReference<HttpURLConnection?>(null)
+    /** Pode haver várias transferências ao mesmo tempo; a pausa tem de as cortar a todas. */
+    private val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
 
     fun isPaused(): Boolean = paused.get()
 
     fun pause() {
         paused.set(true)
-        active.getAndSet(null)?.disconnect()
+        active.forEach { active.remove(it); it.disconnect() }
     }
 
     fun resume() { paused.set(false) }
 
     internal fun bind(connection: HttpURLConnection) {
-        active.set(connection)
+        active.add(connection)
         if (paused.get()) connection.disconnect()
     }
 
     internal fun unbind(connection: HttpURLConnection) {
-        active.compareAndSet(connection, null)
+        active.remove(connection)
     }
 }
 

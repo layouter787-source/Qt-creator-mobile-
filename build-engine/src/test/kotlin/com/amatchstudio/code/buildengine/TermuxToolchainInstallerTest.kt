@@ -130,7 +130,7 @@ class TermuxToolchainInstallerTest {
     }
 
     @Test
-    fun `reports extraction between each package download`() {
+    fun `reports downloading first and never repeats a stage`() {
         val debs = bothDebs()
         val stages = mutableListOf<ToolchainStage>()
         val installer = TermuxToolchainInstaller(
@@ -143,15 +143,10 @@ class TermuxToolchainInstallerTest {
 
         installer.install(File(tempDir, "cpp"))
 
-        assertEquals(
-            listOf(
-                ToolchainStage.DOWNLOADING,
-                ToolchainStage.EXTRACTING,
-                ToolchainStage.DOWNLOADING,
-                ToolchainStage.EXTRACTING,
-            ),
-            stages,
-        )
+        // Os pacotes descarregam-se em paralelo com a extração: o número de alternâncias depende da rede.
+        assertEquals(ToolchainStage.DOWNLOADING, stages.first())
+        assertEquals(ToolchainStage.EXTRACTING, stages.last())
+        assertTrue(stages.zipWithNext().all { (a, b) -> a != b }, "$stages")
     }
 
     @Test
