@@ -75,7 +75,7 @@ internal object UbuntuRuntimeScripts {
           HOME=/root USER=root LOGNAME=root SHELL=/bin/bash TMPDIR=/tmp LANG=C.UTF-8 \
           TERM="@D@{TERM:-xterm-256color}" COLORTERM="@D@{COLORTERM:-truecolor}" \
           "TERM_PROGRAM=AMATCH STUDIO CODE" BROWSER=/usr/local/bin/xdg-open \
-          HISTFILE=/root/.bash_history HISTSIZE=10000 HISTFILESIZE=20000 \
+          HISTFILE=/root/.bash_history HISTSIZE=10000 HISTFILESIZE=20000 PIP_BREAK_SYSTEM_PACKAGES=1 \
           PATH=$GUEST_PATH "@D@@"
 
         # O Android esconde alguns ficheiros de /proc de que Node, Python e top precisam.
@@ -115,10 +115,14 @@ internal object UbuntuRuntimeScripts {
         """
         #!/bin/sh
         for argument in "@D@@"; do
-          if [ "@D@argument" = install ]; then
-            ls /var/lib/apt/lists/*_Packages* >/dev/null 2>&1 || /usr/bin/apt-get update || exit
-            break
-          fi
+          case "@D@argument" in
+            -*) continue ;;
+            install)
+              ls /var/lib/apt/lists/*_Packages* >/dev/null 2>&1 || /usr/bin/apt-get update || exit
+              # Sem certificados, git, curl e pip recusariam qualquer ligação https.
+              [ -e /etc/ssl/certs/ca-certificates.crt ] || set -- "@D@@" ca-certificates ;;
+          esac
+          break
         done
         exec /usr/bin/$name "@D@@"
         """,
