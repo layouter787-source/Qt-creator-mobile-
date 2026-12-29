@@ -119,6 +119,7 @@ private const val REJECTED = "Erro: o utilizador recusou esta ação e nada foi 
 
 /** O que "permitir edições" cobre: escrever e criar. Apagar, mover e executar perguntam sempre. */
 private val SAFE_EDITS = setOf("text", "edit", "directory")
+private const val ALLOW = "Permitir"
 private val FAILED_RESULT = Regex("""^(Erro|Falha|Não foi possível|Git não está instalado)""")
 private const val THINKING = "O modelo está a pensar…"
 
@@ -725,6 +726,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                             else -> null
                         }
                         if (reason == null || nudges >= 2) {
+                            repairInterface(provider, conversation, response, said, generation)?.let { fixed -> updateReply { it.copy(text = fixed) } }
                             conversation += ChatMessage(ChatMessage.ASSISTANT, response.ifBlank { "(sem texto)" })
                             if (readQueue()) { nudges = 0; continue }
                             break
@@ -783,6 +785,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                 else -> updateStep { it.copy(state = AgentStepState.WAITING_APPROVAL, output = waiting.pendingWrite?.preview.orEmpty()) }
                             }
                             result = outcome.await()
+                            if (name == "browser") {
+                                result = if (result.endsWith(": $ALLOW")) AgentBrowser.run(getApplication(), request.text("action"), request.text("target"), request.text("text"), request.flag("enter"), approved = true, folder = workspaceRoot?.let { File(it, "downloads") }).text
+                                else "$result\nNão o faças sem o utilizador o pedir."
+                            }
                         }
                         if (!AgentTools.isParallel(name)) approvalOutcome = null
                         val failed = FAILED_RESULT.containsMatchIn(result) || (name == "build_project" && "BUILD FALHOU" in result)
@@ -885,6 +891,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             "create_project" -> text("project_name")
             "find_files" -> text("pattern")
             "web_fetch" -> text("url")
+            "browser" -> (text("action") + " " + text("target").ifBlank { "" } + " " + text("text")).trim().take(160)
+            "load_skill" -> text("name")
             "run_subagent" -> text("description")
             "ask_user" -> text("question")
             "read_file" -> path + if (json.has("start_line")) ":" + number("start_line", 1) else ""
@@ -919,6 +927,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val messages = AgentTools.flatten(conversation).toMutableList()
         messages[0] = ChatMessage(messages[0].role, messages[0].content + "\n\n# Ferramentas\n" + AgentTools.textProtocol(tools))
         return AiClient(candidate).agentTurn(messages, emptyList(), shouldStop = shouldStop, onThinking = onThinking, onDelta = onDelta)
+    }
+
+    /** Um bloco com erros é corrigido pelo próprio modelo, uma vez, sem a pessoa ter de o pedir. */
+    private fun repairInterface(provider: ProviderConfig, conversation: List<ChatMessage>, response: String, said: String, generation: Long): String? {
+        val problems = AiUiPayloadParser.problems(said).ifEmpty { return null }
+        updateChat(generation) { it.copy(agentStatus = "A corrigir a apresentação…") }
+        val request = "[Aplicação] Os blocos <qtui> da tua última resposta têm erros:\n" + problems.joinToString("\n") { "- $it" } +
+            "\nDevolve só todos os blocos <qtui>…</qtui> dessa resposta, corrigidos, pela mesma ordem e sem mais texto nenhum."
+        val messages = AgentTools.flatten(conversation) + ChatMessage(ChatMessage.ASSISTANT, response) + ChatMessage(ChatMessage.USER, request)
+        val correction = runCatching { AiClient(provider).agentTurn(messages, emptyList(), shouldStop = { stopRequested || !isCurrentConversation(generation) }) {} }.getOrNull() ?: return null
+        return AiUiPayloadParser.repaired(said, correction.text)
     }
 
     /** Os pedidos da resposta, nativos ou escritos no texto, com identificadores únicos e argumentos que o fornecedor aceita de volta. */
@@ -997,6 +1016,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 if (!url.startsWith("https://") && !url.startsWith("http://")) return "Erro: indica um endereço https completo."
                 val page = SafePageFetcher().fetch(url) ?: return "Erro: não foi possível abrir $url. Pode exigir sessão, não ser texto ou estar bloqueada."
                 return "Página $url\n\n" + page.take(40_000) + if (page.length > 40_000) "\n[página cortada]" else ""
+            }
+            "load_skill" -> return skillStore.open(call.text("name"), call.text("file"), com.amatchstudio.code.ide.UbuntuAndroidInstaller(getApplication()).isInstalled())
+            "browser" -> {
+                val action = call.text("action").trim().lowercase()
+                if (_state.value.mode == AgentMode.PLAN && action in setOf("click", "type", "download")) return "Erro: no modo só planear podes pesquisar e ler páginas, mas não carregar, escrever nem transferir."
+                val reply = AgentBrowser.run(getApplication(), action, call.text("target").ifBlank { call.text("url") }, call.text("text"), call.flag("enter"), approved = action == "download" && _state.value.mode == AgentMode.EDITS, folder = root?.let { File(it, "downloads") })
+                val question = reply.approval ?: return reply.text
+                updateChat(generation) { it.copy(pendingQuestion = AgentQuestion(question, listOf(ALLOW, "Não"), false)) }
+                return reply.text
             }
             "run_subagent" -> return runSubagent(root, provider, call.text("prompt").ifBlank { call.query }, generation, onProgress)
             "ask_user" -> {

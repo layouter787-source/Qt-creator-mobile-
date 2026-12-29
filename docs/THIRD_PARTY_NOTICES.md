@@ -14,6 +14,9 @@
 | sherpa-onnx 2.0.4 | motor do ditado sem internet: descarregado à parte; classes Kotlin copiadas para `com.k2fsa.sherpa.onnx` | Apache License 2.0 |
 | ONNX Runtime | incluído no sherpa-onnx | MIT |
 | Apache Commons Compress | leitura de arquivos | Apache License 2.0 |
+| Skills de agente: docx, pdf, pptx, xlsx, frontend-design, mcp-builder, skill-creator, theme-factory | instruções e scripts em `assets/skills` | [anthropics/skills](https://github.com/anthropics/skills) (719bc4d), Apache License 2.0 |
+| Skills de agente: Compose, edge-to-edge, Navigation 3, CameraX, segurança, ANR, faturação | instruções em `assets/skills` | [android/skills](https://github.com/android/skills) (c3391a1), Apache License 2.0 |
+| Skills de agente: systematic-debugging, test-driven-development, verification-before-completion, writing-plans, executing-plans, requesting/receiving-code-review | instruções em `assets/skills` | [obra/superpowers](https://github.com/obra/superpowers) (522986d), MIT |
 | PdfBox-Android | leitura de PDF no chat | Apache License 2.0 |
 | Google ML Kit Translate | tradução da interface no aparelho | Termos do ML Kit (developers.google.com/ml-kit/terms), não é código aberto |
 

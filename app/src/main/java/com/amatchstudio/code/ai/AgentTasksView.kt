@@ -215,6 +215,8 @@ private val stepNames by lazy {
         "create_directory" to StepName(IdeIcons.folderPlus, "A criar a pasta", "Criou a pasta"),
         "find_files" to StepName(IdeIcons.search, "A procurar ficheiros", "Procurou ficheiros"),
         "web_fetch" to StepName(IdeIcons.fileText, "A ler a página", "Leu a página"),
+        "browser" to StepName(IdeIcons.globe, "No navegador", "Usou o navegador"),
+        "load_skill" to StepName(IdeIcons.sparkle, "A abrir a skill", "Abriu a skill"),
         "git_diff" to StepName(IdeIcons.gitBranch, "A ver as alterações", "Viu as alterações"),
         "run_subagent" to StepName(IdeIcons.aiAssistant, "Ajudante a investigar", "Ajudante terminou"),
         "ask_user" to StepName(IdeIcons.info, "A perguntar", "Perguntou"),

@@ -1477,3 +1477,16 @@ Tema escuro	Dark theme
 Outros	Others
 Instala primeiro as ferramentas de compilação.	Install the build tools first.
 O serviço de voz do telemóvel está sempre a desligar-se. Atualiza a aplicação Google ou escolhe outra voz nas definições.	The phone's voice service keeps disconnecting. Update the Google app or pick another voice in the settings.
+As skills são instruções reutilizáveis em SKILL.md. O agente abre a que servir para a tarefa; para escolheres tu, escreve /nome no chat. Também ficam instaladas nos agentes do terminal.	Skills are reusable instructions in SKILL.md. The agent opens the one that fits the task; to pick one yourself, type /name in the chat. They are also installed for the terminal agents.
+No navegador	In the browser
+Usou o navegador	Used the browser
+A abrir a skill	Opening the skill
+Abriu a skill	Opened the skill
+Navegador do agente	Agent's browser
+Escolher	Choose
+A corrigir a apresentação…	Fixing the layout…
+Terminal	Terminal
+O Android não consegue ler este APK.	Android can't read this APK.
+Já tens esta app instalada com outra assinatura. Desinstala essa primeiro; os dados dela perdem-se.	You already have this app installed with another signature. Uninstall that one first; its data will be lost.
+Já tens instalada uma versão mais recente ({}). Sobe a versão do projeto ou desinstala-a.	A newer version ({}) is already installed. Raise the project's version or uninstall it.
+Não foi possível abrir o instalador do Android.	Couldn't open the Android installer.

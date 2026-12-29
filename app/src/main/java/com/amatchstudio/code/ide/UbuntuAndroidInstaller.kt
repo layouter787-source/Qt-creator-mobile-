@@ -76,6 +76,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
     private val rootfs = File(root, "rootfs")
     private val termuxRoot = File(root, "termux")
     private val agentBin = File(app.filesDir, "agents/bin")
+    private val bridge = File(app.filesDir, "agents/bridge")
     private val ubuntuLauncher = File(agentBin, "ubuntu")
     private val agentSetupLauncher = File(agentBin, "agent-setup")
 
@@ -101,7 +102,14 @@ class UbuntuAndroidInstaller(private val context: Context) {
      * uma atualização da app corrija também as instalações antigas. Nunca mexe nos ficheiros do utilizador.
      */
     fun prepareForLaunch() {
+        val github = runCatching { GitHubAccount(app).user?.login }.getOrNull()
+        writeIfChanged(File(agentBin, "amatch"), AgentBridge.script(bridge.absolutePath, "/system/bin/sh"), executable = true)
+        val skills = com.amatchstudio.code.ai.AgentSkillStore(app)
+        writeBriefing(File(app.filesDir, "home"), AgentBriefing.text(inUbuntu = false, github))
+        skills.installFor(File(app.filesDir, "home"))
         if (!isInstalled()) return
+        writeBriefing(File(rootfs, "root"), AgentBriefing.text(inUbuntu = true, github))
+        skills.installFor(File(rootfs, "root"))
         ensureProotAlias()
         writeSystemFiles(rootfs)
         writeLaunchers()
@@ -341,6 +349,16 @@ class UbuntuAndroidInstaller(private val context: Context) {
         updateRootfsDns(target)
     }
 
+    /** Cada agente lê o seu ficheiro ao arrancar; falhar um não pode impedir o terminal de abrir. */
+    private fun writeBriefing(home: File, block: String) {
+        AgentBriefing.FILES.forEach { path ->
+            runCatching {
+                val file = File(home, path)
+                writeIfChanged(file, AgentBriefing.merge(if (file.isFile) file.readText() else "", block), executable = false)
+            }
+        }
+    }
+
     private fun updateRootfsDns(targetRootfs: File) {
         val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val servers = runCatching {
@@ -386,6 +404,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
                 proot = prootBinary.absolutePath,
                 projects = File(app.filesDir, "projects").apply { mkdirs() }.canonicalPath,
                 temporary = File(app.cacheDir, "ubuntu-tmp").absolutePath,
+                bridge = bridge.absolutePath,
             ),
         )
         writeIfChanged(ubuntuLauncher, script, executable = true)

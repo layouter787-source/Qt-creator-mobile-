@@ -24,6 +24,8 @@ class AmatchStudioCodeApplication : Application() {
         super.onCreate()
         // No processo da prévia corre a app do utilizador: as falhas dela não são da IDE.
         if (!isPreviewProcess()) CrashLog.install(this)
+        // Dois processos não podem partilhar os dados de um WebView: a app da prévia pode ter o seu.
+        else if (android.os.Build.VERSION.SDK_INT >= 28) android.webkit.WebView.setDataDirectorySuffix("previa")
         com.amatchstudio.code.i18n.AppLanguage.start(this)
     }
 }

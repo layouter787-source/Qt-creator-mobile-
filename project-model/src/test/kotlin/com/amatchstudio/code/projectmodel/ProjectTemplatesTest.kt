@@ -30,6 +30,7 @@ class ProjectTemplatesTest {
             val dir = ProjectTemplates.create(template.id, "Proj-${template.id}", "com.exemplo.app", root)
             val model = ProjectModelLoader.loadFromFile(File(dir, "amatch.project.yaml"))
             assertEquals("Proj-${template.id}", model.name, template.id)
+            assertTrue("amatch build" in File(dir, "AGENTS.md").readText(), template.id)
             assertEquals(AndroidSdkLevels.DEFAULT_TARGET_SDK, model.targets.single().targetSdk, template.id)
             assertEquals(AndroidSdkLevels.COMPILE_SDK, model.targets.single().compileSdk, template.id)
             val appGradle = if (template.id == ProjectTemplates.CPP_NATIVE) "" else {

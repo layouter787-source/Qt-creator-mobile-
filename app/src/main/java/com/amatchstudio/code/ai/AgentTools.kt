@@ -66,6 +66,21 @@ object AgentTools {
     )
     private val webSearch = tool("web_search", "Pesquisa na Web e devolve resultados com os endereços. Usa-a para informação recente ou documentação que não conheces.", Arg("query", "string", "O que pesquisar."))
     private val webFetch = tool("web_fetch", "Abre uma página pública da Web e devolve o texto.", Arg("url", "string", "Endereço https completo."))
+    private val browser = tool(
+        "browser",
+        "Um navegador verdadeiro, com JavaScript, para sites que o web_fetch não consegue ler e para usar páginas: pesquisar na Internet, seguir ligações, preencher campos, transferir ficheiros para downloads/ no projeto, testar um servidor local. " +
+            "Devolve o texto da página com cada elemento numerado, como [3] botão \"Pesquisar\"; usa esse número em click e type. Os números mudam a cada leitura. " +
+            "O utilizador preenche ele próprio palavras-passe e pagamentos: usa show e pede-lhe. Os envios que mudam algo num site esperam a autorização dele.",
+        Arg("action", "string", "O que fazer.", values = listOf("search", "open", "read", "click", "type", "scroll", "back", "download", "show", "close")),
+        Arg("target", "string", "As palavras para search, o endereço para open, o número do elemento para click e type, o endereço ou o número da ligação para download, up ou down para scroll.", required = false),
+        Arg("text", "string", "O que escrever no campo, ou a opção a escolher numa lista.", required = false),
+        Arg("enter", "boolean", "Carregar em Enter depois de escrever.", required = false),
+    )
+    private val loadSkill = tool(
+        "load_skill", "Abre uma skill: instruções testadas para um tipo de trabalho. Quando o pedido corresponder a uma da lista em Skills, abre-a antes de começares e segue-a.",
+        Arg("name", "string", "O nome da skill, tal como está na lista."),
+        Arg("file", "string", "Um ficheiro referido pela skill, por exemplo references/layouts.md.", required = false),
+    )
     private val gitStatus = tool("git_status", "Mostra o branch, os ficheiros alterados e a distância ao remoto.")
     private val gitDiff = tool("git_diff", "Mostra as linhas alteradas desde o último commit.", Arg("staged", "boolean", "Só o que está preparado para commit.", required = false))
 
@@ -123,6 +138,8 @@ object AgentTools {
         add(updateTasks)
         add(askUser)
         if (hasProject) addAll(reading) else { add(webSearch); add(webFetch) }
+        add(browser)
+        add(loadSkill)
         if (hasProject) { add(openFile); add(subagent) }
         if (github) add(this@AgentTools.github)
         if (hasProject && mode != AgentMode.PLAN) {
@@ -135,7 +152,7 @@ object AgentTools {
     private val aliases = mapOf(
         "todo_write" to "update_tasks", "read" to "read_file", "write" to "write_file", "edit" to "edit_file", "glob" to "find_files", "grep" to "search_files",
         "ls" to "list_files", "bash" to "run_terminal_command", "run_command" to "run_terminal_command", "rename_path" to "move_path",
-        "delegate_analysis" to "run_subagent", "task" to "run_subagent", "verify_file" to "read_file",
+        "delegate_analysis" to "run_subagent", "task" to "run_subagent", "verify_file" to "read_file", "skill" to "load_skill", "navigate" to "browser", "web_browser" to "browser",
     )
 
     /** O nome que a aplicação usa, mesmo que o modelo tenha escrito um parecido. */
@@ -265,6 +282,9 @@ object AgentTools {
         val base = root.canonicalFile
         File(base, path.substringBefore(':')).canonicalFile.takeIf { it.isFile && it.path.startsWith(base.path + File.separator) && !isSensitive(it.name) }
     }.getOrNull()
+
+    /** A linha de "caminho:12", "caminho:12-20" ou "caminho:12:5". */
+    fun lineIn(path: String): Int? = path.substringAfter(':', "").takeWhile(Char::isDigit).toIntOrNull()?.takeIf { it > 0 }
 
     // ------------------------------------------------------------------ edição
 

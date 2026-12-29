@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
                         restoreLast = crashAtLaunch == null,
                     )
 
+                    com.amatchstudio.code.ai.BrowserPanel()
+
                     crash?.let { report ->
                         IdeAlertDialog(
                             onDismissRequest = {},

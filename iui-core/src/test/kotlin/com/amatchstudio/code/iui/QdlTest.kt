@@ -282,4 +282,76 @@ class QdlTest {
         assertTrue(markdown.contains("| 1 | 2 |"), markdown)
         assertTrue(markdown.contains("**Total:** 5"), markdown)
     }
+
+    // ----------------------------------------------------------------- composicao
+
+    @Test
+    fun `codigo com chavetas e etiquetas fica tal e qual`() {
+        val code = "fun <T> a(x: List<T>) {\n    println(\"\${x.size} <box>\")\n}"
+        val doc = resolve("<codeblock language=\"kotlin\">\n$code\n</codeblock>\n<text>depois</text>")
+        assertEquals(listOf("codeblock", "text"), doc.nodes.map { it.type })
+        assertEquals(code, doc.nodes[0].text)
+        val follows = resolve("{@state nome = 'App'}\n<codeblock>val n = {nome} {outro}</codeblock>")
+        assertEquals("val n = App {outro}", follows.nodes.single().text)
+    }
+
+    @Test
+    fun `tabela lista aninhada tarefa e citacao em markdown dentro de um bloco`() {
+        val doc = resolve("{@state n = 2}\n| a | b |\n|---|---|\n| x | {n} |\n\n- um\n  - dentro\n- [x] feito\n> nota")
+        assertEquals(listOf("table", "bullet", "bullet", "bullet", "quote"), doc.nodes.map { it.type })
+        assertEquals(listOf(listOf<Any?>("x", 2.0)), doc.nodes[0].props["rows"])
+        assertEquals(listOf(0.0, 1.0, 0.0), doc.nodes.subList(1, 4).map { it.props["level"] })
+        assertEquals("feito" to true, doc.nodes[3].let { it.text to it.props["checked"] })
+    }
+
+    @Test
+    fun `nomes de outras bibliotecas sao aceites`() {
+        val doc = resolve("<row><badge>a</badge></row>\n<textarea label=\"Notas\"/>\n<segmented options={['a']}/>\n<blockquote>x</blockquote>")
+        assertEquals(listOf("box", "input", "tabs", "quote"), doc.nodes.map { it.type })
+        assertEquals("row", doc.nodes[0].props["direction"])
+        assertEquals(true, doc.nodes[1].props["multiline"])
+    }
+
+    @Test
+    fun `um formulario segue com os valores escolhidos`() {
+        val (session, host) = open("{@state nome = 'App'}\n{@state min = 26}\n<button onClick={submit('Configuração')}>a</button>\n<button onClick={submit('Só isto', {Nome: nome, Extra: ''})}>b</button>")
+        val buttons = session.resolve().nodes
+        session.setLocal("n.1.aberto", true)
+        buttons.forEach { session.dispatch(it.handlers.getValue("onClick"), null) }
+        assertEquals(listOf("Configuração\n- nome: App\n- min: 26", "Só isto\n- Nome: App\n- Extra: —"), host.turns)
+    }
+
+    @Test
+    fun `o estado proprio de um componente volta com a conversa`() {
+        val (first, _) = open("<question text='Qual?' options={['a']}/>")
+        val key = first.resolve().nodes.single().key
+        first.setLocal("$key.sent", true)
+        val (second, _) = open("<question text='Qual?' options={['a']}/>")
+        second.restore(first.stateSnapshot())
+        assertEquals(true, second.local("$key.sent"))
+    }
+
+    @Test
+    fun `diagrama e formula so aparecem inteiros`() {
+        assertTrue(resolve("<diagram>graph TD\nA[x]-->B", complete = false).nodes.isEmpty())
+        val doc = resolve("<diagram title='Fluxo'>\ngraph TD\nA{x}-->B\n</diagram>\n<diagram nodes={['a']} edges={[['a','b']]}/>\n<math>\\frac{a}{b}</math>")
+        assertEquals(listOf("diagram", "diagram", "math"), doc.nodes.map { it.type })
+        assertEquals("graph TD\nA{x}-->B", doc.nodes[0].text)
+        assertEquals("\\frac{a}{b}", doc.nodes[2].text)
+        val plain = FallbackMarkdown.render(doc)
+        assertTrue("- x → B" in plain && "- a → b" in plain, plain)
+    }
+
+    @Test
+    fun `os componentes novos aguentam qualquer corte`() {
+        val source = "{@state d = '2026-01-01'}\n<row><file path=\"a/b.kt\" line=3/></row>\n| a | b |\n|---|---|\n| 1 | {d} |\n<diff path='x'>\n- a {\n+ b\n</diff>\n<diagram>\ngraph TD\nA-->B\n</diagram>\n<date value={d} onChange={d = \$value}/>\n<math>x^2</math>\n> fim"
+        for (end in 0..source.length) resolve(source.substring(0, end), complete = false)
+        assertEquals(listOf("box", "table", "diff", "diagram", "date", "math", "quote"), resolve(source).nodes.map { it.type })
+    }
+
+    @Test
+    fun `braces that are code stay as they were written`() {
+        val nodes = resolve("{@state n = 3}<text>O bloco `{}` e `{nome}` com {n} e `{n}`.</text>")
+        assertEquals("O bloco `{}` e `{nome}` com 3 e `3`.", nodes.nodes.single().text)
+    }
 }

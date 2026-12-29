@@ -41,8 +41,12 @@ private data class TagInfo(val name: String, val props: List<RawProp>, val selfC
 
 private val HEADING = Regex("^(#{1,6})\\s+")
 private val BULLET = Regex("^[-*]\\s+")
+private val TASK = Regex("^\\[([ xX])]\\s+")
 private val ORDERED = Regex("^(\\d{1,3})[.)]\\s+")
 private val EACH_HEADER = Regex("^(.*?)\\s+as\\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\\s*,\\s*([A-Za-z_$][A-Za-z0-9_$]*))?$", RegexOption.DOT_MATCHES_ALL)
+private val NAME = Regex("[A-Za-z_]\\w*")
+private val VALUE = Regex("\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
+private val TABLE_LINE = Regex("^\\|?[\\s:|-]*-[\\s:|-]*$")
 private val NAME_ASSIGN = Regex("^([A-Za-z_$][A-Za-z0-9_$]*)\\s*=\\s*(.+)$", RegexOption.DOT_MATCHES_ALL)
 
 internal class QdlParser(private val src: String, private val complete: Boolean) {
@@ -50,6 +54,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
     private var nodeCount = 0
     private var depth = 0
     private val diagnostics = ArrayList<Diagnostic>()
+    private val declared = HashSet<String>()
 
     fun parse(): ParseResult {
         val nodes = parseNodes(inline = false, stop = Stop.None)
@@ -148,8 +153,12 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             return
         }
         val inner = src.substring(pos + 1, end).trim()
+        val start = pos
         pos = end + 1
         when {
+            // Entre crases, {x} é código a não ser que x exista; e {} nunca é uma expressão.
+            inner.isEmpty() || (NAME.matches(inner) && inner !in declared && src.substring(src.lastIndexOf('\n', start) + 1, start).count { it == '`' } % 2 == 1) ->
+                buffer.addLiteral(src.substring(start, end + 1))
             inner.startsWith("@state") -> declaration(inner.removePrefix("@state"), buffer, out, isState = true)
             inner.startsWith("@let") -> declaration(inner.removePrefix("@let"), buffer, out, isState = false)
             inner.startsWith("#if") -> {
@@ -168,6 +177,8 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
                     val item = header.groupValues[2]
                     val index = header.groupValues[3].ifEmpty { null }
                     buffer.flushAll()
+                    declared += item
+                    index?.let { declared += it }
                     val body = parseNodes(inline, Stop.EachEnd)
                     consumeEachEnd()
                     if (list != null && count()) out += EachNode(list, item, index, body)
@@ -192,6 +203,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         buffer.flushAll()
         if (!count()) return
         val name = match.groupValues[1]
+        declared += name
         out += if (isState) StateDecl(name, expr) else LetDecl(name, expr)
     }
 
@@ -348,7 +360,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         }
         if (nameEnd >= src.length) {
             // `<sli` no fim do stream: se pode virar um componente, espera.
-            if (!complete && Catalog.components.keys.any { it.startsWith(name) }) pos = src.length else {
+            if (!complete && Catalog.names.any { it.startsWith(name) }) pos = src.length else {
                 buffer.addLiteral("<")
                 pos++
             }
@@ -373,21 +385,27 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             return
         }
         pos = tag.end
-        val spec = Catalog.components.getValue(name)
+        val spec = Catalog.components.getValue(Catalog.canonical(name))
 
         if (name in Catalog.inlineFormatting) {
             flattenInline(name, tag, buffer)
             return
         }
 
-        val props = buildProps(spec, tag.props)
+        val implied = Catalog.implied(name).filterKeys { key -> tag.props.none { it.name == key } }.map { (key, value) -> RawProp(key, RawKind.QUOTED, value) }
+        val props = buildProps(spec, tag.props + implied)
         if (spec.void || tag.selfClosing) {
             if (spec.void && !tag.selfClosing) {
                 val closeEnd = closeTagEnd(pos, name)
                 if (closeEnd >= 0) pos = closeEnd
             }
             buffer.flushAll()
-            if (count()) out += Element(name, props, emptyList())
+            if (count()) out += Element(spec.name, props, emptyList())
+            return
+        }
+        if (spec.raw) {
+            buffer.flushAll()
+            rawElement(name, spec, props, out)
             return
         }
 
@@ -403,8 +421,36 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
                 return // aberto e ainda vazio: espera chegar conteudo
             }
         }
-        if (count()) out += Element(name, props, children)
+        if (count()) out += Element(spec.name, props, children)
     }
+
+    /**
+     * Codigo tem chavetas e sinais de menor que nao sao nossos: fica tal e qual. So `{nome}` de um valor
+     * declarado neste bloco e trocado, para um exemplo poder acompanhar os controlos.
+     */
+    private fun rawElement(name: String, spec: Catalog.ComponentSpec, props: List<Prop>, out: MutableList<Node>) {
+        var close = src.indexOf("</$name", pos)
+        while (close >= 0 && closeTagEnd(close, name) < 0) close = src.indexOf("</$name", close + 1)
+        val body = if (close >= 0) src.substring(pos, close) else src.substring(pos)
+        if (close < 0 && complete) diag("unclosed_tag", "<$name> sem </$name>")
+        pos = if (close >= 0) closeTagEnd(close, name) else src.length
+        // Uma formula ou um diagrama a meio nao se le; codigo le-se.
+        if (close < 0 && !complete && spec.name in setOf("math", "diagram")) return
+        val text = fenced(body.trimIndent().trim('\n', '\r'))
+        if (close < 0 && !complete && text.isBlank()) return
+        val parts = ArrayList<TextPart>()
+        var from = 0
+        VALUE.findAll(text).filter { it.groupValues[1] in declared }.forEach { match ->
+            parts += TextPart.Lit(text.substring(from, match.range.first))
+            parts += TextPart.Interp(Expr.Ident(match.groupValues[1]))
+            from = match.range.last + 1
+        }
+        parts += TextPart.Lit(text.substring(from))
+        if (count()) out += Element(spec.name, props, listOf(TextNode(parts)))
+    }
+
+    private fun fenced(body: String): String =
+        if (body.startsWith("```") && body.endsWith("```") && '\n' in body) body.substringAfter('\n').removeSuffix("```").trimEnd() else body
 
     /** `<bold>x</bold>` etc. viram marcadores Markdown no texto que os contem. */
     private fun flattenInline(name: String, tag: TagInfo, buffer: Buffer) {
@@ -568,6 +614,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         private val inlineParts = ArrayList<TextPart>()
         private val line = ArrayList<TextPart>()
         private val paragraph = ArrayList<TextPart>()
+        private val table = ArrayList<List<TextPart>>()
 
         fun addLiteral(text: String) {
             if (text.isEmpty()) return
@@ -602,6 +649,42 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             }
             if (line.isNotEmpty()) endLine()
             flushParagraph()
+            flushTable()
+        }
+
+        /** Uma tabela em Markdown vira o componente de tabela; as celulas podem ter `{valores}`. */
+        private fun flushTable() {
+            if (table.isEmpty()) return
+            val lines = ArrayList(table)
+            table.clear()
+            fun plain(parts: List<TextPart>) = parts.joinToString("") { (it as? TextPart.Lit)?.text ?: "x" }.trim()
+            val divider = lines.indexOfFirst { TABLE_LINE.matches(plain(it)) && '|' in plain(it) }
+            if (divider != 1) {
+                if (complete || lines.size > 2) lines.forEach { emit(Element("text", emptyList(), listOf(TextNode(it)))) }
+                return
+            }
+            fun row(parts: List<TextPart>): List<Expr> {
+                val cells = arrayListOf(ArrayList<Expr>())
+                parts.forEach { part ->
+                    when (part) {
+                        is TextPart.Interp -> cells.last() += part.expr
+                        is TextPart.Lit -> part.text.split('|').forEachIndexed { i, piece -> if (i > 0) cells += ArrayList<Expr>(); if (piece.isNotBlank()) cells.last() += Expr.Str(piece.trim()) }
+                    }
+                }
+                if (cells.first().isEmpty()) cells.removeAt(0)
+                if (cells.isNotEmpty() && cells.last().isEmpty()) cells.removeAt(cells.lastIndex)
+                return cells.map { cell -> cell.singleOrNull() ?: Expr.Call("join", listOf(Expr.ArrayLit(cell), Expr.Str(" "))) }
+            }
+            emit(
+                Element(
+                    "table",
+                    listOf(
+                        Prop("columns", PropValue.Expression(Expr.ArrayLit(row(lines[0])))),
+                        Prop("rows", PropValue.Expression(Expr.ArrayLit(lines.drop(2).map { Expr.ArrayLit(row(it)) }))),
+                    ),
+                    emptyList(),
+                ),
+            )
         }
 
         private fun emit(element: Element) {
@@ -620,10 +703,23 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             line.clear()
             if (parts.all { it is TextPart.Lit && it.text.isBlank() }) {
                 flushParagraph()
+                flushTable()
                 return
             }
             val first = parts.first() as? TextPart.Lit
             val lead = first?.text?.trimStart() ?: ""
+            if (lead.startsWith("|")) {
+                flushParagraph()
+                table += parts
+                return
+            }
+            flushTable()
+            if (lead.startsWith("> ")) {
+                flushParagraph()
+                emit(Element("quote", emptyList(), listOf(TextNode(withoutPrefix(parts, 2)))))
+                return
+            }
+            val level = Prop("level", PropValue.Literal(((first?.text?.let { it.length - it.trimStart().length } ?: 0) / 2).coerceAtMost(4).toDouble()))
 
             val heading = HEADING.find(lead)
             if (heading != null) {
@@ -645,7 +741,9 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             val bullet = BULLET.find(lead)
             if (bullet != null) {
                 flushParagraph()
-                emit(Element("bullet", emptyList(), listOf(TextNode(withoutPrefix(parts, bullet.value.length)))))
+                val done = TASK.find(lead.substring(bullet.value.length))
+                val props = listOfNotNull(level, done?.let { Prop("checked", PropValue.Literal(it.groupValues[1] != " ")) })
+                emit(Element("bullet", props, listOf(TextNode(withoutPrefix(parts, bullet.value.length + (done?.value?.length ?: 0))))))
                 return
             }
             val ordered = ORDERED.find(lead)
@@ -654,6 +752,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
                 val props = listOf(
                     Prop("ordered", PropValue.Literal(true)),
                     Prop("index", PropValue.Literal(ordered.groupValues[1].toDouble())),
+                    level,
                 )
                 emit(Element("bullet", props, listOf(TextNode(withoutPrefix(parts, ordered.value.length)))))
                 return

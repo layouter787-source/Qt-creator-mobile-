@@ -608,6 +608,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         onWorkspaceChanged = viewModel::filesChanged,
                         onBuildProject = { variant -> viewModel.buildForAgent(variant) },
                         onOpenFile = { file -> viewModel.openFile(file) },
+                        onShowFile = { file, line -> viewModel.openFile(file, line); aiOpen = false },
                         onInsert = { handle.insert(it) },
                         onReplaceFile = { code -> handle.editor?.setText(code) },
                         onClose = { aiOpen = false },

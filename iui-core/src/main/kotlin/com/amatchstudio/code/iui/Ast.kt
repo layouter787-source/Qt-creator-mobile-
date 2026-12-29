@@ -52,6 +52,8 @@ object Catalog {
         val void: Boolean = false,
         /** Filhos sao texto em linha (titulo, botao...), nao blocos Markdown. */
         val textual: Boolean = false,
+        /** O conteudo e texto tal e qual: codigo, saida de um comando, formula ou diagrama. */
+        val raw: Boolean = false,
     )
 
     private val tones = setOf("info", "success", "warning", "error", "neutral")
@@ -72,7 +74,8 @@ object Catalog {
         vararg props: Pair<String, PropSpec>,
         void: Boolean = false,
         textual: Boolean = false,
-    ) = ComponentSpec(name, props.toMap(), void, textual)
+        raw: Boolean = false,
+    ) = ComponentSpec(name, props.toMap(), void, textual || raw, raw)
 
     /** Elementos de formatacao em linha: viram marcadores Markdown no texto que os contem. */
     val inlineFormatting: Set<String> = setOf("bold", "italic", "code", "link")
@@ -98,8 +101,14 @@ object Catalog {
         spec("text", color(), textual = true),
         spec("caption", textual = true),
         spec("badge", color(), "tone" to oneOf(*tones.toTypedArray()), textual = true),
-        spec("bullet", color(), "ordered" to bool(), "index" to num(), textual = true),
-        spec("codeblock", "language" to str(), textual = true),
+        spec("bullet", color(), "ordered" to bool(), "index" to num(), "level" to num(), "checked" to bool(), textual = true),
+        spec("quote", textual = true),
+        spec("codeblock", "language" to str(), "title" to str(), raw = true),
+        spec("terminal", "title" to str(), raw = true),
+        spec("diff", "path" to str(), raw = true),
+        spec("math", raw = true),
+        spec("diagram", color(), "title" to str(), "direction" to oneOf("down", "right"), "nodes" to any(), "edges" to any(), raw = true),
+        spec("file", "path" to str(), "line" to num(), "label" to str(), void = true),
         spec("bold", textual = true),
         spec("italic", textual = true),
         spec("code", textual = true),
@@ -114,9 +123,10 @@ object Catalog {
         spec(
             "input",
             "value" to str(), "placeholder" to str(), "label" to str(),
-            "multiline" to bool(), "onChange" to handler(),
+            "multiline" to bool(), "type" to oneOf("text", "number"), "error" to str(), "onChange" to handler(),
             void = true,
         ),
+        spec("date", "label" to str(), "value" to str(), "onChange" to handler(), void = true),
         spec("checkbox", "checked" to bool(), "label" to str(), "onChange" to handler(), void = true),
         spec("switch", "checked" to bool(), "label" to str(), "onChange" to handler(), void = true),
         spec("select", "options" to any(), "value" to any(), "label" to str(), "onChange" to handler(), void = true),
@@ -137,8 +147,10 @@ object Catalog {
         spec("question", color(), "text" to str(), "options" to any(), "multi" to bool(), "other" to bool(), void = true),
         // dados
         spec("image", "src" to str(), "alt" to str(), "caption" to str(), void = true),
+        spec("gallery", "images" to any(), void = true),
+        spec("carousel"),
         spec("table", color(), "title" to str(), "columns" to any(), "rows" to any(), void = true),
-        spec("chart", color(), "title" to str(), "kind" to oneOf("bar", "column", "line", "pie"), "data" to any(), "unit" to str(), void = true),
+        spec("chart", color(), "title" to str(), "kind" to oneOf("bar", "column", "line", "area", "pie"), "data" to any(), "series" to any(), "stacked" to bool(), "unit" to str(), void = true),
         spec(
             "metric", color(),
             "label" to str(), "value" to any(), "detail" to str(),
@@ -150,5 +162,21 @@ object Catalog {
         spec("step", "state" to oneOf("pending", "running", "done", "error"), "title" to str(), textual = true),
     ).associateBy { it.name }
 
-    fun isComponent(name: String): Boolean = components.containsKey(name)
+    /** Nomes que os modelos trazem de outras bibliotecas: sao o mesmo componente, com um atributo ja escolhido. */
+    private val aliases: Map<String, Pair<String, Map<String, String>>> = mapOf(
+        "row" to ("box" to mapOf("direction" to "row")), "flow" to ("box" to mapOf("direction" to "row")),
+        "column" to ("box" to emptyMap()), "stack" to ("box" to emptyMap()), "list" to ("box" to emptyMap()), "form" to ("box" to emptyMap()),
+        "textarea" to ("input" to mapOf("multiline" to "true")), "datepicker" to ("date" to emptyMap()),
+        "radiogroup" to ("choice" to emptyMap()), "segmented" to ("tabs" to emptyMap()),
+        "stat" to ("metric" to emptyMap()), "accordion" to ("details" to emptyMap()), "flowchart" to ("diagram" to emptyMap()),
+        "blockquote" to ("quote" to emptyMap()), "formula" to ("math" to emptyMap()),
+    )
+
+    val names: Set<String> = components.keys + aliases.keys
+
+    fun canonical(name: String): String = aliases[name]?.first ?: name
+
+    fun implied(name: String): Map<String, String> = aliases[name]?.second.orEmpty()
+
+    fun isComponent(name: String): Boolean = name in names
 }

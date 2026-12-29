@@ -75,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,13 +91,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amatchstudio.code.aiclient.ApiFormat
 import com.amatchstudio.code.aiclient.ChatMessage
-import com.amatchstudio.code.aiclient.MarkdownBlocks
-import com.amatchstudio.code.aiclient.MessageBlock
 import com.amatchstudio.code.aiclient.ProviderConfig
 import com.amatchstudio.code.aiclient.ProviderPresets
 import com.amatchstudio.code.ide.copyToClipboard
 import com.amatchstudio.code.ide.IdeIcons
-import com.amatchstudio.code.ide.highlightedCode
+import com.amatchstudio.code.iui.MarkdownStream
 import java.util.UUID
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +112,7 @@ fun AiChatScreen(
     onWorkspaceChanged: () -> Unit = {},
     onBuildProject: suspend (String) -> String = { "Build indisponível." },
     onOpenFile: (File) -> Unit = {},
+    onShowFile: (File, Int?) -> Unit = { file, _ -> onOpenFile(file) },
     onInsert: (String) -> Unit,
     onReplaceFile: (String) -> Unit,
     onClose: () -> Unit,
@@ -259,6 +259,10 @@ fun AiChatScreen(
                         Text(it.model.ifBlank { it.name }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                val browser by AgentBrowser.state.collectAsStateWithLifecycle()
+                if (browser.open) IconButton(onClick = { AgentBrowser.show(true) }, modifier = Modifier.size(IdeUiMetrics.Layout.workspaceToolbarButton)) {
+                    Icon(IdeIcons.globe, contentDescription = "Navegador do agente", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+                }
                 IconButton(onClick = { showHistory = true }, modifier = Modifier.size(IdeUiMetrics.Layout.workspaceToolbarButton)) {
                     Icon(IdeIcons.list, contentDescription = "Conversas", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
                 }
@@ -293,6 +297,13 @@ fun AiChatScreen(
                         )
                     }
                 } else {
+                    val show by rememberUpdatedState(onShowFile)
+                    val files = remember(projectRoot) {
+                        FileLinks({ path -> projectRoot != null && AgentTools.projectFile(projectRoot, path) != null }) { path ->
+                            projectRoot?.let { AgentTools.projectFile(it, path) }?.let { show(it, AgentTools.lineIn(path)) }
+                        }
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalFileLinks provides files) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IdeUiMetrics.Chat.sidePadding), verticalArrangement = Arrangement.spacedBy(IdeUiMetrics.Chat.messageGap)) {
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, message ->
                             MessageBubble(
@@ -304,12 +315,13 @@ fun AiChatScreen(
                                 working = state.sending,
                                 onQdlTurn = sendMessage,
                                 findFile = { path -> projectRoot?.let { root -> AgentTools.projectFile(root, path) } },
-                                onQdlFile = { path -> projectRoot?.let { root -> AgentTools.projectFile(root, path)?.let(onOpenFile) } },
+                                onQdlFile = files.open,
                                 onQdlState = { block, values -> viewModel.saveUiState(message.id, block, values) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
                                 onQdlInsert = { code -> pendingEditorAction = Triple("Inserir conteúdo no editor", code) { onInsert(code) } },
                             )
                         }
+                    }
                     }
                 }
             }
@@ -597,12 +609,15 @@ private fun MessageBubble(
                 } else {
                     // Texto e interfaces aparecem pela ordem em que o modelo os escreveu.
                     var uiIndex = 0
-                    segments.forEach { segment ->
-                        MarkdownBlocks.split(segment.text).forEach { block ->
-                            when (block) {
-                                is MessageBlock.Text -> SelectionContainer { MarkdownText(block.text) }
-                                is MessageBlock.Code -> CodeBlock(block, hasFile, streaming, onCopy = { copyToClipboard(context, "código", block.code) }, onInsert = onInsert, onReplace = onReplaceFile)
-                            }
+                    val streams = remember(message.id) { HashMap<Int, MarkdownStream>() }
+                    val live = remember(message.id) { streaming }
+                    val insert by rememberUpdatedState(onInsert)
+                    val replace by rememberUpdatedState(onReplaceFile)
+                    val actions = remember(hasFile) { CodeActions({ copyToClipboard(context, "código", it) }, if (hasFile) ({ insert(it) }) else null, if (hasFile) ({ replace(it) }) else null) }
+                    segments.forEachIndexed { position, segment ->
+                        if (segment.text.isNotBlank()) {
+                            val blocks = remember(message.id, position, segment.text, streaming) { streams.getOrPut(position) { MarkdownStream() }.update(segment.text, !streaming || position < segments.lastIndex) }
+                            MarkdownView(blocks, live, actions)
                         }
                         if (segment.components.isNotEmpty()) AiStructuredContent(segment.components, onInsert, onCopy = { value -> copyToClipboard(context, "conteúdo", value) })
                         segment.qdlContent.forEach { block ->
@@ -629,7 +644,7 @@ private fun MessageBubble(
         if (!mine && message.text.isNotBlank() && message.steps.isEmpty() && !streaming) {
             var feedback by remember(message.id) { mutableIntStateOf(0) }
             Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { copyToClipboard(context, "resposta", message.text) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { copyToClipboard(context, "resposta", AiUiPayloadParser.plain(message.text, message.uiState)) }, modifier = Modifier.size(32.dp)) {
                     Icon(IdeIcons.copy, contentDescription = "Copiar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = { feedback = if (feedback == 1) 0 else 1 }, modifier = Modifier.size(34.dp)) {
@@ -639,50 +654,11 @@ private fun MessageBubble(
                     Icon(IdeIcons.thumbDown, contentDescription = "Marcar como não útil", tint = if (feedback == -1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message.text) }
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, AiUiPayloadParser.plain(message.text, message.uiState)) }
                     context.startActivity(Intent.createChooser(send, tr("Partilhar resposta")))
                 }, modifier = Modifier.size(34.dp)) {
                     Icon(IdeIcons.share, contentDescription = "Partilhar resposta", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeBlock(block: MessageBlock.Code, hasFile: Boolean, streaming: Boolean, onCopy: () -> Unit, onInsert: (String) -> Unit, onReplace: (String) -> Unit) {
-    var expanded by remember(block.code) { mutableStateOf(false) }
-    val lines = remember(block.code) { block.code.split("\n") }
-    val numbered = remember(block.code) {
-        lines.mapIndexed { index, line -> "${(index + 1).toString().padStart(lines.size.toString().length, ' ')}  $line" }.joinToString("\n")
-    }
-    val context = LocalContext.current
-    val highlighted = remember(context, block.language, numbered, streaming) {
-        if (streaming) androidx.compose.ui.text.AnnotatedString(numbered)
-        else highlightedCode(block.language, numbered)
-    }
-    Surface(shape = RoundedCornerShape(IdeUiMetrics.Radius.medium), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
-                Text(block.language.ifBlank { "código" } + " · ${lines.size} linhas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                if (lines.size > 14) IdeTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Recolher" else "Expandir") }
-                IdeTextButton(onClick = onCopy) { Text("Copiar") }
-                if (hasFile) {
-                    IdeTextButton(onClick = { onInsert(block.code) }) { Text("Inserir") }
-                    IdeTextButton(onClick = { onReplace(block.code) }) { Text("Substituir") }
-                }
-            }
-            SelectionContainer {
-                Text(
-                    highlighted,
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false,
-                    maxLines = if (expanded) Int.MAX_VALUE else 14,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -836,114 +812,3 @@ private fun ProviderEditorDialog(
     )
 }
 
-
-@Composable
-private fun MarkdownText(markdown: String) {
-    val lines = markdown.replace("\r\n", "\n").split("\n")
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-        var index = 0
-        while (index < lines.size) {
-            val value = lines[index].trim()
-            when {
-                value.isBlank() -> { Spacer(Modifier.height(3.dp)); index++ }
-                value.matches(Regex("^#{1,6}\\s+.*")) -> {
-                    val level = value.takeWhile { it == '#' }.length
-                    Text(inlineMarkdown(value.drop(level).trim()), color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = when (level) { 1 -> 23.sp; 2 -> 20.sp; 3 -> 18.sp; else -> 16.sp },
-                        lineHeight = 27.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        modifier = Modifier.padding(top = 6.dp))
-                    index++
-                }
-                value in listOf("---", "***", "___") -> {
-                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); index++
-                }
-                value.startsWith(">") -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.width(3.dp).height(28.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)))
-                        Text(inlineMarkdown(value.removePrefix(">").trim()), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 22.sp)
-                    }; index++
-                }
-                value.startsWith("- ") || value.startsWith("* ") || value.startsWith("+ ") -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
-                        Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp)
-                        Text(inlineMarkdown(value.drop(2)), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
-                    }; index++
-                }
-                Regex("^\\d+[.)]\\s+.*").matches(value) -> {
-                    val match = Regex("^(\\d+[.)])\\s+(.*)$").find(value)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                        Text(match?.groupValues?.get(1).orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-                        Text(inlineMarkdown(match?.groupValues?.get(2).orEmpty()), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
-                    }; index++
-                }
-                value.startsWith("|") -> {
-                    val table = mutableListOf<String>()
-                    while (index < lines.size && lines[index].trim().startsWith("|")) { table += lines[index].trim(); index++ }
-                    val rows = table.map { it.trim('|').split('|').map(String::trim) }
-                        .filterNot { row -> row.all { it.matches(Regex("^:?-{3,}:?$")) } }
-                    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        rows.forEachIndexed { rowIndex, cells ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                                cells.forEach { cell ->
-                                    Surface(color = if (rowIndex == 0) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                                        shape = RoundedCornerShape(3.dp), modifier = Modifier.width(128.dp)) {
-                                        Text(inlineMarkdown(cell), Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 12.sp, lineHeight = 17.sp,
-                                            fontWeight = if (rowIndex == 0) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    val paragraph = buildString {
-                        append(value); index++
-                        while (index < lines.size) {
-                            val next = lines[index].trim()
-                            if (next.isBlank() || next.startsWith("#") || next.startsWith(">") ||
-                                next.startsWith("- ") || next.startsWith("* ") || next.startsWith("+ ") ||
-                                next.startsWith("|") || Regex("^\\d+[.)]\\s+.*").matches(next) || next in listOf("---", "***", "___")) break
-                            append("\n").append(next); index++
-                        }
-                    }
-                    Text(inlineMarkdown(paragraph), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 24.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedString {
-    val builder = androidx.compose.ui.text.AnnotatedString.Builder()
-    val token = Regex("(`[^`\\n]+`|\\[[^\\]\\n]+\\]\\(https?://[^)\\s]+\\)|\\*\\*.+?\\*\\*|__.+?__|~~.+?~~|\\*[^*\\n]+\\*|(?<![\\w])_[^_\\n]+_(?![\\w]))")
-    val colors = MaterialTheme.colorScheme
-    var cursor = 0
-    for (match in token.findAll(source)) {
-        builder.append(source.substring(cursor, match.range.first))
-        val raw = match.value
-        cursor = match.range.last + 1
-        if (raw.startsWith("`")) {
-            builder.pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.9.em, background = colors.surfaceContainerHighest))
-            builder.append(raw.trim('`')); builder.pop()
-            continue
-        }
-        if (raw.startsWith("[")) {
-            val style = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = colors.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
-            builder.pushLink(androidx.compose.ui.text.LinkAnnotation.Url(raw.substringAfter("](").dropLast(1), style))
-            builder.append(raw.drop(1).substringBefore("](")); builder.pop()
-            continue
-        }
-        val delimiter = if (raw.startsWith("**") || raw.startsWith("__") || raw.startsWith("~~")) 2 else 1
-        val style = when {
-            raw.startsWith("~~") -> androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
-            raw.startsWith("**") || raw.startsWith("__") -> androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            else -> androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-        }
-        // O interior volta a ser lido: **`ficheiro.kt`** é negrito e código ao mesmo tempo.
-        builder.pushStyle(style); builder.append(inlineMarkdown(raw.substring(delimiter, raw.length - delimiter))); builder.pop()
-    }
-    builder.append(source.substring(cursor))
-    return builder.toAnnotatedString()
-}

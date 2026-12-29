@@ -11,6 +11,8 @@ internal object UbuntuRuntimeScripts {
     const val BASHRC_BEGIN = "# >>> AMATCH STUDIO CODE >>>"
     const val BASHRC_END = "# <<< AMATCH STUDIO CODE <<<"
 
+    const val GUEST_BRIDGE = "/var/lib/amatch/bridge"
+
     const val GUEST_PATH =
         "/root/.local/bin:/root/.opencode/bin:/root/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -23,6 +25,8 @@ internal object UbuntuRuntimeScripts {
         val proot: String,
         val projects: String,
         val temporary: String,
+        /** Pasta por onde o comando `amatch` fala com a app. */
+        val bridge: String,
         val shell: String = "/system/bin/sh",
     )
 
@@ -40,6 +44,7 @@ internal object UbuntuRuntimeScripts {
         PROOT=${shellQuote(paths.proot)}
         PROJECTS=${shellQuote(paths.projects)}
         PROOT_TMP_DIR=${shellQuote(paths.temporary)}
+        BRIDGE=${shellQuote(paths.bridge)}
         FAKE="@D@ROOT/var/lib/amatch/proc"
 
         WORKSPACE="@D@{PWD:-/}"
@@ -51,7 +56,7 @@ internal object UbuntuRuntimeScripts {
           *) GUEST_DIR=/workspace ;;
         esac
 
-        mkdir -p "@D@PROOT_TMP_DIR" "@D@PROJECTS" "@D@FAKE"
+        mkdir -p "@D@PROOT_TMP_DIR" "@D@PROJECTS" "@D@FAKE" "@D@BRIDGE"
         export PROOT_TMP_DIR
         unset LD_PRELOAD
         if [ -x "@D@PREFIX/libexec/proot/loader" ]; then
@@ -74,7 +79,7 @@ internal object UbuntuRuntimeScripts {
           -u JAVA_HOME -u ANDROID_ROOT -u ANDROID_DATA -u BOOTCLASSPATH -u PREFIX -u ENV \
           HOME=/root USER=root LOGNAME=root SHELL=/bin/bash TMPDIR=/tmp LANG=C.UTF-8 \
           TERM="@D@{TERM:-xterm-256color}" COLORTERM="@D@{COLORTERM:-truecolor}" \
-          "TERM_PROGRAM=AMATCH STUDIO CODE" BROWSER=/usr/local/bin/xdg-open \
+          "TERM_PROGRAM=AMATCH STUDIO CODE" "AMATCH_WORKSPACE=@D@WORKSPACE" BROWSER=/usr/local/bin/xdg-open \
           HISTFILE=/root/.bash_history HISTSIZE=10000 HISTFILESIZE=20000 PIP_BREAK_SYSTEM_PACKAGES=1 \
           PATH=$GUEST_PATH "@D@@"
 
@@ -89,7 +94,7 @@ internal object UbuntuRuntimeScripts {
 
         exec "@D@PROOT" ${prootFlags.joinToString(" ") { shellQuote(it) }} -0 -r "@D@ROOT" \
           -b /dev -b /proc -b /proc/self/fd:/dev/fd -b "@D@ROOT/tmp:/dev/shm" \
-          -b "@D@PROJECTS:/projects" -b "@D@WORKSPACE:/workspace" "@D@@"
+          -b "@D@BRIDGE:$GUEST_BRIDGE" -b "@D@PROJECTS:/projects" -b "@D@WORKSPACE:/workspace" "@D@@"
         """,
     )
 
@@ -156,6 +161,7 @@ internal object UbuntuRuntimeScripts {
             esac
             """,
         ) to true),
+        "usr/local/bin/amatch" to (AgentBridge.script(GUEST_BRIDGE, "/bin/sh") to true),
         // No PRoot já se é root: o sudo dos tutoriais só precisa de correr o comando.
         "usr/local/bin/sudo" to (sh(
             """

@@ -146,7 +146,8 @@ fun RawText(
     softWrap: Boolean = true,
     maxLines: Int = Int.MAX_VALUE,
     style: TextStyle = LocalTextStyle.current,
+    inlineContent: Map<String, androidx.compose.foundation.text.InlineTextContent> = emptyMap(),
 ) = MaterialText(
     text = text, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily, textAlign = textAlign,
-    overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style.readingDirection(text.text, fontFamily),
+    overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style.readingDirection(text.text, fontFamily), inlineContent = inlineContent,
 )

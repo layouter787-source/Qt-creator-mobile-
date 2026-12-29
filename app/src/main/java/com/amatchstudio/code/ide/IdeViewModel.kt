@@ -128,6 +128,9 @@ data class IdeUiState(
     val buildLogEntries: List<BuildLogEntry> = emptyList(),
     val buildLogPath: String? = null,
     val buildSteps: List<BuildStepEntry> = emptyList(),
+    /** Pedidos dos agentes do terminal que só o ecrã pode cumprir. */
+    val installRequest: File? = null,
+    val launchRequest: String? = null,
     val logcatEntries: List<LogcatEntry> = emptyList(),
     val logcatStatus: String = "Stopped",
     val logcatRunning: Boolean = false,
@@ -1210,8 +1213,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Fecha a porta a uma segunda compilação antes de a primeira começar. */
-    private fun startBuild(variant: BuildVariant, bundle: Boolean, origin: String): File? {
-        val project = _state.value.project ?: return null
+    private fun startBuild(variant: BuildVariant, bundle: Boolean, origin: String, target: File? = null): File? {
+        val project = target ?: _state.value.project ?: return null
         if (_state.value.build is BuildPanelState.Running) return null
         saveAll()
         // Erros de uma compilação antiga, ou de outro projeto, não se misturam com os desta.
@@ -1250,7 +1253,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 build = BuildPanelState.Done(outcome, variant, installAfter && outcome.succeeded, bundle),
-                lastApk = outcome.apk ?: it.lastApk,
+                lastApk = outcome.apk?.takeIf { _ -> it.project == null || it.project == project } ?: it.lastApk,
             )
         }
         outcome
@@ -1260,15 +1263,15 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
      * Build chamado pelo agente sem instalação automática. Devolve o resultado real e o log
      * limitado para que o modelo possa diagnosticar falhas e continuar a tarefa.
      */
-    suspend fun buildForAgent(variantName: String): String {
+    suspend fun buildForAgent(variantName: String, target: File? = null): String {
         val name = variantName.trim().lowercase()
         val variant = when (name) {
             "release", "bundle" -> BuildVariant.RELEASE
             "debug", "" -> BuildVariant.DEBUG
             else -> return "Erro: variante inválida. Usa debug, release ou bundle."
         }
-        if (_state.value.project == null) return "Erro: nenhum projeto está aberto."
-        val project = startBuild(variant, name == "bundle", " iniciado pelo agente") ?: return "Erro: já existe uma compilação em execução."
+        if (target == null && _state.value.project == null) return "Erro: nenhum projeto está aberto."
+        val project = startBuild(variant, name == "bundle", " iniciado pelo agente", target) ?: return "Erro: já existe uma compilação em execução."
         val outcome = runBuild(project, variant, name == "bundle", installAfter = false)
         return buildString {
             append(if (outcome.succeeded) "BUILD CONCLUÍDO: " else "BUILD FALHOU: ")
@@ -1308,6 +1311,127 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             val project = startBuild(BuildVariant.DEBUG, false, "") ?: return@launch
             val outcome = runBuild(project, BuildVariant.DEBUG, bundle = false, installAfter = false)
             if (outcome.succeeded && outcome.apk != null) _state.update { it.copy(previewApk = outcome.apk) }
+        }
+    }
+
+    fun consumeInstallRequest() = _state.update { it.copy(installRequest = null) }
+
+    fun consumeLaunchRequest() = _state.update { it.copy(launchRequest = null) }
+
+    init {
+        AgentBridge(File(application.filesDir, "agents/bridge"), projectsRoot).start(viewModelScope, ::answerTerminal)
+    }
+
+    /** O que o comando `amatch` do terminal faz. Vale para qualquer agente, porque todos sabem correr comandos. */
+    private suspend fun answerTerminal(call: BridgeCall): BridgeReply {
+        val context = getApplication<Application>()
+        val command = call.arguments.firstOrNull().orEmpty()
+        val rest = call.arguments.drop(1)
+        val project = AgentBridge.projectOf(call.directory, projectsRoot) ?: _state.value.project
+        val missing = BridgeReply("Erro: não estás na pasta de um projeto. Entra numa: cd /projects/<Nome>. Vê a lista com `amatch projects`.", 2)
+        fun model(root: File) = runCatching { ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(root)) }.getOrNull()
+        fun newestApk(root: File) = root.resolve("build").listFiles { file -> file.extension == "apk" }?.maxByOrNull { it.lastModified() }
+        return when (command) {
+            "help", "-h", "--help" -> BridgeReply("Uso (fala com a app AMATCH Studio Code):\n" + AgentBriefing.COMMANDS)
+            "info" -> BridgeReply(buildString {
+                appendLine("AMATCH Studio Code ${ApkInstaller.installed(context, context.packageName)?.versionName}")
+                appendLine("Aparelho: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.SUPPORTED_ABIS.first()}")
+                appendLine("Espaço livre: ${context.filesDir.usableSpace / 1_048_576} MB")
+                val tools = com.amatchstudio.code.buildengine.ToolchainPaths(File(context.filesDir, "toolchain"))
+                appendLine("Compiladores da app: " + listOf("C/C++" to tools.clang, "Java" to tools.javac, "Kotlin" to tools.kotlinCompilerJar, "APK" to tools.aapt2).joinToString { (name, file) -> name + if (file.isFile) " pronto" else " por instalar" })
+                val open = _state.value.project
+                appendLine("Aberto no editor: " + (open?.name ?: "nenhum projeto") + (_state.value.activeFile?.let { file -> ", " + (open?.let { file.relativeToOrNull(it)?.path } ?: file.name) } ?: ""))
+                if (project == null) appendLine("Pasta atual: fora de um projeto") else {
+                    appendLine("Projeto da pasta atual: ${project.name}")
+                    val loaded = model(project)
+                    if (loaded == null) appendLine("  Sem amatch.project.yaml: `amatch build` não o compila.") else {
+                        appendLine("  Pacote ${loaded.packageName}, versão ${loaded.version}, linguagens ${loaded.languages.joinToString { languageLabel(it) }}")
+                        appendLine("  APK: " + (newestApk(project)?.let { "build/${it.name} (${it.length() / 1024} KB, ${java.text.DateFormat.getDateTimeInstance().format(it.lastModified())})" } ?: "ainda não compilado"))
+                        appendLine("  Instalado neste aparelho: " + (ApkInstaller.installed(context, loaded.packageName)?.versionName ?: "não"))
+                    }
+                }
+                append("Compilação: " + when (val build = _state.value.build) {
+                    is BuildPanelState.Running -> "a decorrer (${build.stage})"
+                    is BuildPanelState.Done -> (if (build.outcome.succeeded) "a última acabou bem: " else "a última falhou: ") + build.outcome.summary
+                    else -> "nenhuma desde que a app abriu"
+                })
+            })
+            "projects" -> BridgeReply(scanProjects().joinToString("\n") { "/projects/${it.name}  ${it.languages}" }.ifBlank { "Ainda não há projetos. Cria um com `amatch new`." })
+            "new" -> {
+                val name = rest.getOrNull(1) ?: return BridgeReply("Uso: amatch new <modelo> <Nome> [pacote]\nModelos:\n" + ProjectTemplates.all.joinToString("\n") { "  ${it.id}  ${it.title}" }, 2)
+                val created = ProjectTemplates.create(rest[0], name, rest.getOrNull(2) ?: ProjectNames.suggestPackage(name), projectsRoot)
+                refreshProjects()
+                BridgeReply("Projeto criado em /projects/${created.name}")
+            }
+            "build" -> {
+                if (project == null) return missing
+                if (!ProjectModelLoader.fileFor(project).isFile) return BridgeReply("Erro: ${project.name} não tem amatch.project.yaml, por isso a app não o sabe compilar.", 1)
+                val result = buildForAgent(rest.firstOrNull() ?: "debug", project).replace(projectsRoot.canonicalPath, "/projects").replace(projectsRoot.absolutePath, "/projects")
+                BridgeReply(result, if (result.startsWith("BUILD CONCLUÍDO")) 0 else 1)
+            }
+            "log" -> BridgeReply(fullBuildLog().ifBlank { "Ainda não houve nenhuma compilação." }.takeLast(60_000))
+            "install" -> {
+                val apk = rest.firstOrNull()?.let { File(it).takeIf { file -> file.isAbsolute }?.let { file -> AgentBridge(projectsRoot, projectsRoot).hostPath(file.path, "") } ?: File(call.directory, it) } ?: project?.let(::newestApk)
+                if (apk == null || !apk.isFile) return BridgeReply("Erro: não há APK. Corre `amatch build` primeiro.", 1)
+                // O instalador do Android só consegue ler o que está na pasta dos projetos.
+                val root = projectsRoot.canonicalFile
+                if (!apk.canonicalFile.startsWith(root)) return BridgeReply("Erro: o APK tem de estar dentro de /projects.", 1)
+                ApkInstaller.problem(context, apk)?.let { return BridgeReply("Erro: ${it.message}", 1) }
+                _state.update { it.copy(installRequest = apk) }
+                BridgeReply("O ecrã de instalação do Android vai abrir com ${apk.name}. Ainda NÃO está instalada: o utilizador tem de confirmar. Se a app AMATCH não estiver à frente, o ecrã abre quando ele voltar a ela. Confirma depois com `amatch installed`.")
+            }
+            "installed", "run" -> {
+                val name = rest.firstOrNull() ?: project?.let(::model)?.packageName ?: return missing
+                val found = ApkInstaller.installed(context, name) ?: return BridgeReply("$name não está instalada.", 1)
+                val about = "$name está instalada: versão ${found.versionName} (${ApkInstaller.code(found)}), de ${java.text.DateFormat.getDateTimeInstance().format(found.lastUpdateTime)}."
+                if (command == "installed") return BridgeReply(about)
+                if (context.packageManager.getLaunchIntentForPackage(name) == null) return BridgeReply("$name não tem um ecrã que se possa abrir.", 1)
+                _state.update { it.copy(launchRequest = name) }
+                BridgeReply("$about\nA abrir a app.")
+            }
+            "preview" -> {
+                if (project == null) return missing
+                if (_state.value.project?.canonicalFile != project.canonicalFile) return BridgeReply("Erro: a prévia corre o projeto aberto no editor. Abre este com `amatch open`.", 1)
+                preview()
+                BridgeReply("A compilar, se for preciso, e a abrir a prévia no ecrã do utilizador. Um erro da app aparece em `amatch logcat`.")
+            }
+            "logcat" -> {
+                val lines = rest.firstOrNull()?.toIntOrNull()?.coerceIn(1, 5_000) ?: 300
+                val process = ProcessBuilder("/system/bin/logcat", "-d", "-v", "time", "-t", "$lines").redirectErrorStream(true).start()
+                val text = process.inputStream.bufferedReader().use { it.readText() }
+                BridgeReply("O Android só deixa ver as mensagens do AMATCH e da prévia, não as de outras apps instaladas.\n" + text.takeLast(100_000))
+            }
+            "open" -> {
+                if (project == null) return missing
+                val target = rest.firstOrNull()
+                if (_state.value.project?.canonicalFile != project.canonicalFile) withContext(Dispatchers.Main) { saveAll(); openProject(project) }
+                if (target == null) return BridgeReply("${project.name} está aberto no editor.")
+                val path = target.substringBefore(':')
+                val file = File(call.directory, path).takeIf { it.isFile } ?: File(project, path).takeIf { it.isFile } ?: return BridgeReply("Erro: $path não existe.", 1)
+                if (!file.canonicalFile.startsWith(project.canonicalFile)) return BridgeReply("Erro: $path está fora do projeto.", 1)
+                withContext(Dispatchers.Main) { openFile(file, com.amatchstudio.code.ai.AgentTools.lineIn(target)) }
+                BridgeReply("$target está aberto no editor.")
+            }
+            "browser" -> {
+                val action = rest.firstOrNull() ?: return BridgeReply("Uso: amatch browser " + com.amatchstudio.code.ai.AgentBrowser.USAGE, 2)
+                if (action == "screenshot") {
+                    val file = File(call.directory, rest.getOrNull(1) ?: "navegador.png")
+                    if (!file.canonicalFile.startsWith(call.directory.canonicalFile)) return BridgeReply("Erro: guarda a imagem na pasta atual.", 1)
+                    return com.amatchstudio.code.ai.AgentBrowser.screenshot(context, file).let { BridgeReply(it.text, if (it.failed) 1 else 0) }
+                }
+                val enter = "--enter" in rest
+                val words = rest.drop(1).filter { it != "--enter" }
+                val reply = com.amatchstudio.code.ai.AgentBrowser.run(context, action, words.firstOrNull().orEmpty(), words.drop(1).joinToString(" "), enter, approved = action == "download", folder = File(call.directory, "downloads"))
+                if (reply.approval != null) {
+                    // No terminal não há como perguntar: a pessoa carrega ela própria, com a página à frente.
+                    withContext(Dispatchers.Main) { com.amatchstudio.code.ai.AgentBrowser.show(true) }
+                    BridgeReply("Este botão envia dados: só o utilizador o pode carregar. A página foi-lhe mostrada; pede-lhe que o faça e usa `amatch browser read` a seguir.", 1)
+                } else BridgeReply(reply.text, if (reply.failed) 1 else 0)
+            }
+            "notify" -> if (rest.isEmpty()) BridgeReply("Uso: amatch notify <texto>", 2) else {
+                notify(rest.joinToString(" ").take(300)); BridgeReply("Aviso mostrado.")
+            }
+            else -> BridgeReply("Comando desconhecido: $command\n" + AgentBriefing.COMMANDS, 2)
         }
     }
 

@@ -95,17 +95,58 @@ object AiUiPayloadParser {
 
     /** A mensagem em pedaços, cada um com um texto e a interface que vem logo a seguir. */
     fun segments(message: String): List<ParsedAssistantMessage> {
+        if ('<' !in message) return listOf(ParsedAssistantMessage(message.trim(), emptyList())).filter { it.text.isNotBlank() }
         val out = mutableListOf<ParsedAssistantMessage>()
         var cursor = 0
         uiBlock.findAll(message).forEach { match ->
-            val text = parse(message.substring(cursor, match.range.first)).text
+            // Há modelos que embrulham o bloco numa cerca de código.
+            val text = parse(message.substring(cursor, match.range.first).replace(OPEN_FENCE, "")).text
             val ui = parse(match.value)
             out += ParsedAssistantMessage(text, ui.components, ui.qdlContent)
             cursor = match.range.last + 1
+            if (OPEN_FENCE.containsMatchIn(message.substring(0, match.range.first))) CLOSE_FENCE.matchAt(message, cursor)?.let { cursor = it.range.last + 1 }
         }
         if (cursor < message.length) out += parse(message.substring(cursor))
         return out.filter { it.text.isNotBlank() || it.components.isNotEmpty() || it.qdlContent.isNotEmpty() }
     }
+
+    private val OPEN_FENCE = Regex("(?:^|\\n)[ \\t]*```[\\w-]*[ \\t]*\\n\\s*\\z")
+    private val CLOSE_FENCE = Regex("\\s*\\n?[ \\t]*```[ \\t]*(?=\\n|\\z)")
+
+    /** A resposta como texto para copiar ou partilhar: cada interface passa ao que mostrava. */
+    fun plain(message: String, uiState: String): String {
+        var block = 0
+        return segments(message).joinToString("\n\n") { segment ->
+            (listOf(segment.text) + segment.qdlContent.map { ui ->
+                com.amatchstudio.code.iui.FallbackMarkdown.render(silentSession().also { it.restore(savedState(uiState, block++)); it.update(ui.source, true) }.resolve())
+            }).filter { it.isNotBlank() }.joinToString("\n\n")
+        }.trim()
+    }
+
+    /** O que está mal nos blocos de uma resposta, quando impede a pessoa de os ver ou usar. */
+    fun problems(message: String): List<String> = segments(message).flatMap { it.qdlContent }.flatMap { ui ->
+        val document = silentSession().also { it.update(ui.source, true) }.resolve()
+        val broken = document.diagnostics.filter { it.code in BREAKING }.map { it.message }
+        if (document.nodes.isEmpty() && broken.isEmpty()) listOf("o bloco não tem nenhum elemento conhecido") else broken
+    }.distinct().take(8)
+
+    /** Põe os blocos corrigidos no lugar dos que estavam mal, sem mexer no texto. */
+    fun repaired(message: String, correction: String): String? {
+        val blocks = uiBlock.findAll(correction).map { it.value }.toList()
+        val old = uiBlock.findAll(message).toList()
+        if (blocks.isEmpty() || blocks.size != old.size) return null
+        var index = 0
+        return uiBlock.replace(message) { blocks[index++] }.takeIf { problems(it).size < problems(message).size }
+    }
+
+    private val BREAKING = setOf("invalid_expression", "expression_error", "unclosed_tag", "invalid_each", "invalid_declaration", "unclosed_block", "too_many_nodes")
+
+    private fun silentSession() = com.amatchstudio.code.iui.QdlSession(object : com.amatchstudio.code.iui.QdlHost {
+        override fun issueNewTurn(text: String) = Unit
+        override fun copy(text: String) = Unit
+        override fun insert(text: String) = Unit
+        override fun openUrl(url: String) = Unit
+    })
 
     /** O estado guardado de um bloco, nos tipos que a interface usa. */
     fun savedState(json: String, block: Int): Map<String, Any?> {
@@ -135,7 +176,7 @@ object AiUiPayloadParser {
         var index = 0
         while (index < message.length) {
             if (message[index] == '<') {
-                val match = protocolTag.find(message, index)?.takeIf { it.range.first == index }
+                val match = protocolTag.matchAt(message, index)
                 if (match != null) {
                     val closing = match.groupValues[1].isNotEmpty()
                     val name = match.groupValues[2].lowercase().replace("_", "")
@@ -152,7 +193,7 @@ object AiUiPayloadParser {
                     index = match.range.last + 1
                     continue
                 }
-                val tail = message.substring(index)
+                val tail = message.substring(index, minOf(message.length, index + 40))
                 if (isProtocolPrefix(tail)) {
                     if (activeName != null) payload.append(tail)
                     break

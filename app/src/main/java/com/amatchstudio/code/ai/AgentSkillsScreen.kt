@@ -77,7 +77,7 @@ fun AgentSkillsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "As skills são instruções reutilizáveis em SKILL.md. O agente carrega até três skills relevantes quando a tarefa começa.",
+                "As skills são instruções reutilizáveis em SKILL.md. O agente abre a que servir para a tarefa; para escolheres tu, escreve /nome no chat. Também ficam instaladas nos agentes do terminal.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

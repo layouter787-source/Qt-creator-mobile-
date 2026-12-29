@@ -23,6 +23,18 @@ object FallbackMarkdown {
                 val prefix = if (ordered) "${Evaluator.formatNumber((node.props["index"] as? Double) ?: 1.0)}. " else "- "
                 out.append(prefix).append(node.text).append('\n')
             }
+            "quote" -> out.append("> ").append(node.text).append("\n\n")
+            "terminal" -> out.append("```console\n").append(node.text).append("\n```\n\n")
+            "diff" -> out.append("```diff\n").append(node.text).append("\n```\n\n")
+            "math" -> out.append("$$\n").append(node.text).append("\n$$\n\n")
+            "file" -> out.append("`").append(node.props["path"] ?: "").append((node.props["line"] as? Double)?.let { ":" + it.toInt() } ?: "").append("`\n\n")
+            "diagram" -> {
+                val title = node.props["title"] as? String
+                if (!title.isNullOrBlank()) out.append("**").append(title).append("**\n\n")
+                val diagram = Diagram.mermaid(node.text) ?: Diagram.of(node.props["nodes"] as? List<*> ?: emptyList<Any?>(), node.props["edges"] as? List<*> ?: emptyList<Any?>(), false)
+                diagram?.let { out.append(describe(it)).append("\n\n") }
+            }
+            "gallery" -> (node.props["images"] as? List<*>)?.forEach { out.append("- ").append(Evaluator.display((it as? Map<*, *>)?.get("src") ?: it)).append('\n') }
             "divider" -> out.append("\n---\n\n")
             "codeblock" -> out.append("```").append(node.props["language"] ?: "").append('\n').append(node.text).append("\n```\n\n")
             "callout" -> {
@@ -51,12 +63,12 @@ object FallbackMarkdown {
                     val map = item as? Map<*, *>
                     if (map != null) {
                         out.append("- ").append(Evaluator.display(map["label"])).append(": ")
-                            .append(Evaluator.display(map["value"])).append('\n')
+                            .append(Evaluator.display(map["value"] ?: map["values"])).append('\n')
                     }
                 }
                 out.append('\n')
             }
-            "slider", "input", "checkbox", "switch", "select", "choice", "tabs" -> {
+            "slider", "input", "date", "checkbox", "switch", "select", "choice", "tabs" -> {
                 val label = node.props["label"] as? String
                 val value = node.props["value"] ?: node.props["checked"]
                 if (!label.isNullOrBlank()) out.append("- ").append(label).append(": ").append(Evaluator.display(value)).append('\n')
@@ -70,6 +82,13 @@ object FallbackMarkdown {
             }
             else -> node.children.forEach { render(it, out) }
         }
+    }
+
+    /** Um diagrama por palavras: tambem e o que ouve quem usa um leitor de ecra. */
+    fun describe(diagram: Diagram): String {
+        val names = diagram.nodes.associate { it.id to it.label.replace('\n', ' ').ifBlank { "•" } }
+        return if (diagram.edges.isEmpty()) names.values.joinToString("\n") { "- $it" }
+        else diagram.edges.joinToString("\n") { edge -> "- ${names[edge.from]} → ${names[edge.to]}" + if (edge.label.isBlank()) "" else ": ${edge.label}" }
     }
 
     private fun table(node: UiNode, out: StringBuilder) {

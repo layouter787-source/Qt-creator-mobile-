@@ -39,9 +39,6 @@
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
-        <receiver
-            android:name=".ide.ApkInstallStatusReceiver"
-            android:exported="false" />
         <service
             android:name=".ide.TerminalKeepAliveService"
             android:exported="false"

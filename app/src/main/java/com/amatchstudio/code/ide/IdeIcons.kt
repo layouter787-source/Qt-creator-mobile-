@@ -312,6 +312,12 @@ object IdeIcons {
         "M18 4v4",
         "M2 8h20",
     )
+    val globe: ImageVector by icon(
+        "globe", false,
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z",
+        "M12 2a14.5 14.5 0 0 0 0 20a14.5 14.5 0 0 0 0-20",
+        "M2 12h20",
+    )
     val languages: ImageVector by icon(
         "languages", false,
         "m5 8 6 6",

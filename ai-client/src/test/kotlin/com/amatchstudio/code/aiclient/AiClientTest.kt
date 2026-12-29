@@ -214,25 +214,3 @@ class AiClientTest {
         assertTrue(ProviderPresets.DEEPSEEK.baseUrl.startsWith("https://api.deepseek.com"))
     }
 }
-
-class MarkdownBlocksTest {
-    @Test
-    fun `splits text and code blocks`() {
-        val blocks = MarkdownBlocks.split("Veja:\n```kotlin\nval a = 1\n```\nPronto.")
-        assertEquals(3, blocks.size)
-        assertEquals(MessageBlock.Text("Veja:"), blocks[0])
-        assertEquals(MessageBlock.Code("kotlin", "val a = 1"), blocks[1])
-        assertEquals(MessageBlock.Text("Pronto."), blocks[2])
-    }
-
-    @Test
-    fun `an unclosed block while streaming becomes code`() {
-        val blocks = MarkdownBlocks.split("```cpp\nint main() {")
-        assertEquals(listOf<MessageBlock>(MessageBlock.Code("cpp", "int main() {")), blocks)
-    }
-
-    @Test
-    fun `plain text stays a single block`() {
-        assertEquals(listOf<MessageBlock>(MessageBlock.Text("só texto")), MarkdownBlocks.split("só texto"))
-    }
-}

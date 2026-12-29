@@ -64,6 +64,18 @@ object ProjectTemplates {
         ProjectTemplate(KOTLIN, "Kotlin", "App simples em Kotlin.", listOf("Kotlin")),
     )
 
+    /** Lido por qualquer agente que abra o projeto, também pelos que não têm um ficheiro global de instruções. */
+    private fun agentGuide(name: String, packageName: String) = """
+        # $name
+
+        App Android `$packageName`, criada no AMATCH Studio Code: uma IDE que corre no próprio telemóvel Android.
+
+        - O manifesto do projeto é `amatch.project.yaml`. Os ficheiros Gradle servem só para abrir o projeto num PC; não corras Gradle aqui.
+        - Compilar: `amatch build`. Ver a correr: `amatch preview`. Instalar: `amatch install` abre o instalador do Android e o utilizador confirma.
+        - Erros da app: `amatch logcat`. Navegador: `amatch browser`. Tudo o resto: `amatch help`; onde estás: `amatch info`.
+        - Código em `src/`, recursos em `res/`.
+    """.trimIndent() + "\n"
+
     /** Cria a pasta do projeto dentro de [projectsRoot] e devolve a pasta criada. */
     fun create(
         templateId: String,
@@ -94,6 +106,7 @@ object ProjectTemplates {
         require(!dir.exists()) { "Já existe um projeto chamado $name." }
         try {
             dir.mkdirs()
+            dir.put("AGENTS.md", agentGuide(name, packageName))
             when (templateId) {
                 CPP_NATIVE -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))

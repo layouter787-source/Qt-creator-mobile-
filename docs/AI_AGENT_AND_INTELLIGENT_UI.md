@@ -18,6 +18,8 @@ Modos, escolhidos na caixa de mensagem:
 | `ask_user` | Pergunta com opções; a pessoa pode responder outra coisa por escrito |
 | `list_files`, `find_files`, `search_files`, `read_file` | Leitura do projeto. Credenciais, binários e pastas de build ficam de fora |
 | `web_search`, `web_fetch` | Pesquisa e leitura de páginas https |
+| `browser` | Navegador verdadeiro: pesquisar, abrir, ler, tocar, escrever, transferir. A pessoa vê a página no ícone do globo. Palavras-passe e pagamentos são só dela; envios e transferências pedem autorização |
+| `load_skill` | Abre uma skill ou um dos seus ficheiros |
 | `git_status`, `git_diff` | Estado e alterações do Git, só leitura |
 | `edit_file`, `write_file`, `create_directory`, `move_path`, `copy_path`, `delete_path`, `create_pdf` | Alterações, com o diff à vista. Um ficheiro existente tem de ser lido antes de ser substituído; o que é removido fica recuperável |
 | `run_terminal_command` | Corre no Ubuntu se estiver instalado, senão no Android. Mostra a saída ao vivo; limite de 10 minutos; pede sempre aprovação, salvo se a pessoa permitir aquele comando nesta conversa |
@@ -29,18 +31,15 @@ Mensagens enviadas enquanto o agente trabalha ficam em fila e são lidas a segui
 
 ### Skills
 
-As skills ficam em `files/agent-skills/<nome>/SKILL.md`, com front matter YAML simples (`name` e `description`) e instruções Markdown. As seis skills integradas são:
+As skills que vêm com a app estão em `app/src/main/assets/skills/<nome>/SKILL.md`; as da pessoa em `files/agent-skills/<nome>/SKILL.md`. O formato é o mesmo dos agentes CLI: front matter com `name` e `description`, instruções em Markdown e, se fizer falta, scripts e referências ao lado.
 
-- `web-research`
-- `android-development`
-- `code-review`
-- `document-analysis`
-- `pdf-creator`
-- `skill-creator`
+O modelo recebe sempre a lista de nomes e descrições e abre a que precisa com `load_skill`. Escrever `/nome` no chat abre-a logo. Ao abrir o terminal, todas são copiadas para `~/.agents/skills`, com ligações nas pastas próprias do Claude Code, Codex, OpenCode, Gemini, Qwen, Copilot, Factory e Cursor. Uma skill com o mesmo nome posta lá pela pessoa não é tocada.
 
-O agente carrega até três skills cujo nome/descrição correspondam ao texto da tarefa. O Skill Creator guarda skills locais novas. O formato é inspirado no padrão de skills em Markdown, mas o carregamento atual é local e por correspondência de palavras; ainda não implementa descoberta por rede, dependências, scripts executáveis, subagentes ou permissões específicas por skill.
+Umas são próprias (`amatch-android`, `code-review`, `simplify`, `security-review`, `deep-research`, `web-browser`, `data-visualization`, `github-workflow`, `project-guide`, `document-analysis`); as outras vêm de coleções abertas, com a licença ao lado, e estão listadas em `THIRD_PARTY_NOTICES.md`. Os scripts correm no Ubuntu do terminal; bibliotecas em falta instalam-se lá.
 
 ### Conversa e Intelligent UI
+
+Relatório completo em [INTELLIGENT_UI.md](INTELLIGENT_UI.md).
 
 O chat ocupa o ecrã completo dentro do workspace, adapta-se ao tema selecionado na IDE e preserva a navegação de retorno. O campo aceita Enter para enviar e Shift+Enter para uma nova linha. Os blocos de código mantêm linguagem, numeração, realce, cópia, seleção, expansão, scroll horizontal e inserção/substituição no editor mediante confirmação.
 

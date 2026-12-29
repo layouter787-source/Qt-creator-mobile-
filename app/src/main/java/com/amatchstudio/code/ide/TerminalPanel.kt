@@ -113,7 +113,7 @@ internal fun TerminalPanel(
         startupError = null
         ubuntuInstalled = withContext(Dispatchers.IO) {
             installer.isInstalled().also { installed ->
-                if (installed) runCatching { installer.prepareForLaunch() }
+                runCatching { installer.prepareForLaunch() }
                     .onFailure { startupError = it.message ?: it.javaClass.simpleName }
             }
         }

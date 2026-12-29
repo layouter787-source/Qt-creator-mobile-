@@ -28,7 +28,7 @@ class UbuntuRuntimeScriptsTest {
                 UbuntuRuntimeScripts.launcher(
                     UbuntuRuntimeScripts.Paths(
                         rootfs = dir("rootfs").path, prefix = dir("usr").path, proot = proot.path,
-                        projects = dir("projects").path, temporary = File(root, "tmp").path, shell = "/bin/sh",
+                        projects = dir("projects").path, temporary = File(root, "tmp").path, bridge = dir("bridge").path, shell = "/bin/sh",
                     ),
                 ),
             )

@@ -45,7 +45,7 @@ class QdlSession(private val host: QdlHost) {
         const val MAX_EACH_ITEMS = 200
         const val MAX_TURN_TEXT = 4_000
         const val MAX_LIST_ITEMS = 200
-        private val ACTION_NAMES = setOf("issueNewTurn", "copy", "insert", "openUrl", "openFile", "toggle", "set", "push", "removeAt")
+        private val ACTION_NAMES = setOf("issueNewTurn", "copy", "insert", "openUrl", "openFile", "submit", "toggle", "set", "push", "removeAt")
     }
 
     private val state = LinkedHashMap<String, Any?>()
@@ -66,6 +66,17 @@ class QdlSession(private val host: QdlHost) {
     /** Repõe o que a pessoa já tinha mudado, quando a conversa é reaberta. */
     fun restore(values: Map<String, Any?>) {
         state.putAll(values)
+        revision++
+    }
+
+    /**
+     * O que pertence a um componente e nao foi declarado pelo modelo: uma pergunta ja respondida, uma seccao
+     * aberta. Vive com o resto do estado, por isso volta quando a conversa e reaberta.
+     */
+    fun local(key: String): Any? = state["#$key"]
+
+    fun setLocal(key: String, value: Any?) {
+        state["#$key"] = value
         revision++
     }
 
@@ -169,7 +180,7 @@ class QdlSession(private val host: QdlHost) {
                 val children = ArrayList<UiNode>()
                 collectText(element.children, childEnv, key, text, children)
                 val raw = text.toString()
-                val finalText = if (element.name == "codeblock") raw.trimEnd('\n') else raw.replace(Regex("\\s*\\n\\s*"), " ").trim()
+                val finalText = if (spec.raw) raw.trimEnd('\n') else raw.replace(Regex("\\s*\\n\\s*"), " ").trim()
                 UiNode(key, element.name, props, finalText, children, handlers)
             } else {
                 UiNode(key, element.name, props, "", resolveNodes(element.children, childEnv, key), handlers)
@@ -259,6 +270,12 @@ class QdlSession(private val host: QdlHost) {
             return value.take(MAX_TURN_TEXT)
         }
 
+        /** Um formulario segue como texto legivel: a pessoa ve o que enviou e qualquer modelo o entende. */
+        private fun form(title: String, values: Any?): String {
+            val fields = values as? Map<*, *> ?: state.filterKeys { !it.startsWith("#") }
+            return (title + fields.entries.joinToString("") { (name, value) -> "\n- $name: " + Evaluator.display(value).ifBlank { "—" } }).take(MAX_TURN_TEXT)
+        }
+
         private fun stateName(args: List<Any?>): String {
             val name = Evaluator.display(args.getOrNull(0))
             if (!state.containsKey(name)) throw ExprException("'$name' não é um estado declarado")
@@ -268,6 +285,7 @@ class QdlSession(private val host: QdlHost) {
         override fun call(name: String, args: List<Any?>): Any? {
             when (name) {
                 "issueNewTurn" -> host.issueNewTurn(text(args))
+                "submit" -> host.issueNewTurn(form(text(args), args.getOrNull(1)))
                 "copy" -> host.copy(text(args))
                 "insert" -> host.insert(text(args))
                 "openFile" -> host.openFile(text(args).trim())
