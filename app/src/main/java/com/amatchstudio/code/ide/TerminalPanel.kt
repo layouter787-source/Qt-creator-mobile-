@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +72,7 @@ internal fun TerminalPanel(
     projectRoot: File,
     onClose: () -> Unit,
     onOpenProject: ((File) -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     onCommandFinished: () -> Unit = {},
 ) {
     val appContext = LocalContext.current.applicationContext
@@ -274,6 +276,11 @@ internal fun TerminalPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            onBack?.let { back ->
+                IconButton(onClick = back, modifier = Modifier.size(38.dp)) {
+                    Icon(IdeIcons.arrowBack, contentDescription = "Voltar", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(IdeUiMetrics.Icon.standard))
+                }
+            }
             Row(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),

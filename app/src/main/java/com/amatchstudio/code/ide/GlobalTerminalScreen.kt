@@ -1,5 +1,6 @@
 package com.amatchstudio.code.ide
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +23,10 @@ import java.io.File
 internal fun GlobalTerminalScreen(
     projectsRoot: File,
     onProjects: () -> Unit,
-    onSettings: () -> Unit,
     onWorkspaceChanged: () -> Unit,
     onOpenProject: (File) -> Unit,
 ) {
+    BackHandler(onBack = onProjects)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -40,17 +41,11 @@ internal fun GlobalTerminalScreen(
                 TerminalPanel(
                     projectRoot = projectsRoot,
                     onClose = onProjects,
+                    onBack = onProjects,
                     onOpenProject = onOpenProject,
                     onCommandFinished = onWorkspaceChanged,
                 )
             }
-
-            HomePrimaryNavigation(
-                selected = "terminal",
-                onProjects = onProjects,
-                onTerminal = onWorkspaceChanged,
-                onSettings = onSettings,
-            )
         }
     }
 }

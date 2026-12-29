@@ -205,7 +205,6 @@ fun IdeApp(
                 homeTab = "projects"
                 viewModel.refreshProjects()
             },
-            onSettings = { route = "hub" },
             onWorkspaceChanged = viewModel::refreshProjects,
             onOpenProject = { directory ->
                 val manifest = com.amatchstudio.code.projectmodel.ProjectModelLoader.fileFor(directory)
