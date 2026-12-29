@@ -31,6 +31,32 @@ object IdeIcons {
         }.build()
     }
 
+    val eye: ImageVector by icon(
+        "eye", false,
+        "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+        "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+    )
+    val phone: ImageVector by icon(
+        "smartphone", false,
+        "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
+        "M12 18h.01",
+    )
+    val rotate: ImageVector by icon(
+        "rotate-ccw-square", false,
+        "M20 9V7a2 2 0 0 0-2-2h-6",
+        "m15 2-3 3 3 3",
+        "M20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2",
+    )
+    val moon: ImageVector by icon(
+        "moon", false,
+        "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
+    )
+    val sun: ImageVector by icon(
+        "sun", false,
+        "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z",
+        "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41",
+        "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41",
+    )
     val add: ImageVector by icon(
         "plus", false,
         "M5 12h14",

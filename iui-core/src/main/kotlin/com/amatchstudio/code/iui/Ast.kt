@@ -85,7 +85,7 @@ object Catalog {
         spec("grid", "columns" to num(), "gap" to num()),
         spec("divider", void = true),
         spec("spacer", "size" to num(), void = true),
-        spec("card", "title" to str(), "subtitle" to str()),
+        spec("card", "title" to str(), "subtitle" to str(), "image" to str(), "onClick" to handler()),
         spec("tabs", "options" to any(), "value" to any(), "onChange" to handler(), void = true),
         spec("details", "title" to str(), "open" to bool()),
         spec("callout", "tone" to oneOf(*tones.toTypedArray()), "title" to str()),
@@ -129,9 +129,12 @@ object Catalog {
             "block" to bool(), "disabled" to bool(), "icon" to str(),
             textual = true,
         ),
+        // uma pergunta com botao de enviar proprio; a resposta segue como mensagem
+        spec("question", "text" to str(), "options" to any(), "multi" to bool(), "other" to bool(), void = true),
         // dados
+        spec("image", "src" to str(), "alt" to str(), "caption" to str(), void = true),
         spec("table", "title" to str(), "columns" to any(), "rows" to any(), void = true),
-        spec("chart", "title" to str(), "kind" to oneOf("bar", "line", "pie"), "data" to any(), "unit" to str(), void = true),
+        spec("chart", "title" to str(), "kind" to oneOf("bar", "column", "line", "pie"), "data" to any(), "unit" to str(), void = true),
         spec(
             "metric",
             "label" to str(), "value" to any(), "detail" to str(),

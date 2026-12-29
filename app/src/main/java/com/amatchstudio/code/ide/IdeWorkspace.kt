@@ -99,6 +99,8 @@ import com.amatchstudio.code.ai.AiChatScreen
 import com.amatchstudio.code.ai.AiViewModel
 import com.amatchstudio.code.projectmodel.BuildWorkspaceLoader
 import kotlinx.coroutines.delay
+import com.amatchstudio.code.preview.colorsIn
+import com.amatchstudio.code.preview.vectorIn
 import java.io.File
 
 private enum class Panel { NONE, FILES, SEARCH, STRUCTURE, GIT, BUILD, TERMINAL }
@@ -131,6 +133,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var releaseAsBundle by remember { mutableStateOf<Boolean?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
     var aiOpen by remember { mutableStateOf(false) }
+    var resource by remember { mutableStateOf<Triple<String, androidx.compose.ui.graphics.vector.ImageVector?, List<com.amatchstudio.code.preview.FoundColor>>?>(null) }
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -171,6 +174,10 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     }
     // O agente lê do disco: o que está por guardar tem de lá estar antes de ele começar.
     LaunchedEffect(aiOpen) { if (aiOpen) viewModel.saveAll() }
+
+    resource?.let { (name, icon, colors) ->
+        com.amatchstudio.code.preview.ResourcePreviewDialog(name, icon, colors, handle::goToLine, viewModel::preview) { resource = null }
+    }
 
     // As sugestões conhecem as declarações de todo o projeto.
     LaunchedEffect(project) { ProjectSymbols.index(project) }
@@ -308,6 +315,14 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         WorkspaceToolbarButton(IdeIcons.more, "Mais ações", onClick = { menuOpen = true }, boxSize = IdeUiMetrics.Layout.workspaceToolbarButton, iconSize = IdeUiMetrics.Icon.standard)
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             // O que se faz ao projeto vem antes do que se faz à linha.
+                            DropdownMenuItem(text = { Text("Prévia da app") }, leadingIcon = { Icon(IdeIcons.eye, contentDescription = null) }, onClick = { menuOpen = false; viewModel.preview() })
+                            state.activeFile?.let { file ->
+                                DropdownMenuItem(text = { Text("Cores do ficheiro") }, leadingIcon = { Icon(IdeIcons.palette, contentDescription = null) }, onClick = {
+                                    menuOpen = false
+                                    val colors = colorsIn(viewModel.currentText(file))
+                                    if (colors.isEmpty()) viewModel.notify("Este ficheiro não tem cores escritas.") else resource = Triple(file.name, null, colors)
+                                })
+                            }
                             DropdownMenuItem(text = { Text("APK Debug") }, leadingIcon = { Icon(IdeIcons.build, contentDescription = null) }, onClick = { menuOpen = false; viewModel.build(BuildVariant.DEBUG, false) })
                             DropdownMenuItem(text = { Text("APK assinado") }, leadingIcon = { Icon(IdeIcons.key, contentDescription = null) }, onClick = { menuOpen = false; releaseAsBundle = false })
                             DropdownMenuItem(text = { Text("AAB assinado") }, leadingIcon = { Icon(IdeIcons.packageBox, contentDescription = null) }, onClick = { menuOpen = false; releaseAsBundle = true })
@@ -432,7 +447,26 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                     state.activeFile?.let { file ->
-                        Breadcrumb(NativeWorkspaceFiles.relativePath(project, file).split('/'))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Breadcrumb(NativeWorkspaceFiles.relativePath(project, file).split('/')) }
+                            Row(
+                                Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50))
+                                    .clickable(enabled = state.build !is BuildPanelState.Running) {
+                                        val text = viewModel.currentText(file)
+                                        val icon = if (file.extension == "xml") vectorIn(text, project) else null
+                                        val colors = colorsIn(text)
+                                        // Num ficheiro de recursos interessa ver o recurso; no resto, a app.
+                                        if (file.extension == "xml" && (icon != null || colors.isNotEmpty())) resource = Triple(file.name, icon, colors)
+                                        else viewModel.preview()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(IdeIcons.eye, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text("Prévia", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
 

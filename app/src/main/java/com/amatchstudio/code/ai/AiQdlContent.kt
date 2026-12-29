@@ -63,6 +63,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import com.amatchstudio.code.aiclient.SafePageFetcher
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.amatchstudio.code.i18n.Icon
 import com.amatchstudio.code.i18n.LeftToRight
 import com.amatchstudio.code.i18n.RawText as Text
@@ -96,6 +107,7 @@ fun AiQdlContent(
     onCopy: (String) -> Unit,
     onInsert: (String) -> Unit,
     onOpenFile: (String) -> Unit,
+    findFile: (String) -> File? = { null },
 ) {
     val latestIssue by rememberUpdatedState(onIssueNewTurn)
     val latestCopy by rememberUpdatedState(onCopy)
@@ -116,7 +128,7 @@ fun AiQdlContent(
     val document = remember(sessionKey, source, complete) { session.update(source, complete); session.revision }.let { program ->
         remember(sessionKey, program, changes) { session.resolve() }
     }
-    val view = remember(sessionKey) { QdlView(session, host) { changes++; onState(session.stateSnapshot()) } }
+    val view = remember(sessionKey) { QdlView(session, host, findFile) { changes++; onState(session.stateSnapshot()) } }
 
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         document.nodes.forEach { node -> key(node.key) { view.Node(node) } }
@@ -126,7 +138,7 @@ fun AiQdlContent(
     }
 }
 
-private class QdlView(private val session: QdlSession, private val host: QdlHost, private val onChanged: () -> Unit) {
+private class QdlView(private val session: QdlSession, private val host: QdlHost, private val findFile: (String) -> File?, private val onChanged: () -> Unit) {
     private fun UiNode.string(name: String, default: String = ""): String = props[name]?.let(Evaluator::display) ?: default
     private fun UiNode.number(name: String, default: Double = 0.0): Double = (props[name] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: default
     private fun UiNode.bool(name: String): Boolean = props[name] as? Boolean ?: false
@@ -182,8 +194,10 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             }
             "divider" -> HorizontalDivider(color = colors.outlineVariant)
             "spacer" -> Spacer(Modifier.height(node.number("size", 8.0).coerceIn(0.0, 48.0).dp))
-            "card" -> Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
+            "card" -> Surface(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.card)).then(if ("onClick" in node.handlers) Modifier.clickable { node.dispatch("onClick") } else Modifier), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (node.string("image").isNotBlank()) Picture(node.string("image"), node.string("title"))
                     if (node.string("title").isNotBlank() || node.string("subtitle").isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (node.string("title").isNotBlank()) Text(node.string("title"), style = type.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                         if (node.string("subtitle").isNotBlank()) Text(node.string("subtitle"), style = type.bodySmall, color = colors.onSurfaceVariant)
@@ -248,7 +262,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                 Column {
                     Row(Modifier.fillMaxWidth()) {
                         Text(node.string("label"), Modifier.weight(1f), style = type.bodyMedium, color = colors.onSurfaceVariant)
-                        Text(Evaluator.display(value) + node.string("unit"), style = type.titleSmall, color = colors.onSurface)
+                        Text(Evaluator.display(value) + unitSuffix(node.string("unit")), style = type.titleSmall, color = colors.onSurface)
                     }
                     Slider(
                         value = value.toFloat(), valueRange = min.toFloat()..max.toFloat(),
@@ -317,6 +331,11 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                         }
                     }
                 }
+            }
+            "question" -> Question(node)
+            "image" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Picture(node.string("src"), node.string("alt"))
+                if (node.string("caption").isNotBlank()) Text(inlineMarkdown(node.string("caption")), style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             "table" -> Table(node)
             "chart" -> Chart(node)
@@ -397,10 +416,15 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     private fun Table(node: UiNode) {
         val colors = MaterialTheme.colorScheme
         val columns = node.list("columns").map(Evaluator::display).take(10)
-        val rows = node.list("rows").take(60).map { row -> (row as? List<*>)?.map(Evaluator::display).orEmpty() }
+        val given = node.list("rows").take(200).map { row -> (row as? List<*>)?.map(Evaluator::display).orEmpty() }
         if (columns.isEmpty()) return
+        // Tocar num título ordena por essa coluna; o terceiro toque volta à ordem original.
+        var sort by remember(node.key) { mutableStateOf<Pair<Int, Boolean>?>(null) }
+        var all by remember(node.key) { mutableStateOf(false) }
+        val sorted = remember(given, sort) { sort?.let { (index, down) -> sortRows(given, index, down) } ?: given }
+        val rows = if (all) sorted else sorted.take(TABLE_ROWS)
         // Cada coluna tem a largura do seu conteúdo, dentro de limites, para as linhas ficarem alinhadas.
-        val widths = columns.indices.map { index -> ((listOf(columns[index]) + rows.map { it.getOrElse(index) { "" } }).maxOf { it.length } * 8 + 24).coerceIn(64, 220).dp }
+        val widths = columns.indices.map { index -> ((listOf(columns[index]) + rows.map { it.getOrElse(index) { "" } }).maxOf { it.length } * 8 + 38).coerceIn(64, 220).dp }
         val numeric = columns.indices.map { index -> rows.isNotEmpty() && rows.all { it.getOrElse(index) { "" }.trimStart('-', '+', '$', '€').firstOrNull()?.isDigit() == true } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (node.string("title").isNotBlank()) Text(node.string("title"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
@@ -409,8 +433,14 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                     if (rowIndex > 0) HorizontalDivider(Modifier.width(widths.fold(0.dp) { total, width -> total + width }), color = colors.outlineVariant)
                     Row(Modifier.background(if (rowIndex == 0) colors.surfaceContainerHigh else Color.Transparent)) {
                         columns.indices.forEach { index ->
+                            val arrow = if (rowIndex == 0 && sort?.first == index) (if (sort?.second == true) " ↓" else " ↑") else ""
                             Text(
-                                inlineMarkdown(cells.getOrElse(index) { "" }), Modifier.width(widths[index]).padding(horizontal = 12.dp, vertical = 9.dp),
+                                inlineMarkdown(cells.getOrElse(index) { "" } + arrow),
+                                Modifier.width(widths[index]).then(
+                                    if (rowIndex > 0) Modifier else Modifier.clickable {
+                                        sort = when (sort) { index to false -> index to true; index to true -> null; else -> index to false }
+                                    },
+                                ).padding(horizontal = 12.dp, vertical = 9.dp),
                                 style = if (rowIndex == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
                                 color = if (rowIndex == 0) colors.onSurfaceVariant else colors.onSurface,
                                 textAlign = if (numeric[index]) androidx.compose.ui.text.style.TextAlign.End else null,
@@ -418,6 +448,73 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                         }
                     }
                 }
+            }
+            if (given.size > TABLE_ROWS) IdeTextButton(onClick = { all = !all }) { Text(if (all) tr("Mostrar menos") else tr("Mostrar tudo") + " (${given.size})") }
+        }
+    }
+
+    /** Uma imagem do projeto aparece logo; uma da internet só quando a pessoa a pede, porque o pedido sai do telemóvel. */
+    @Composable
+    private fun Picture(source: String, description: String) {
+        val colors = MaterialTheme.colorScheme
+        val remote = source.startsWith("https://")
+        var wanted by remember(source) { mutableStateOf(!remote) }
+        var failed by remember(source) { mutableStateOf(false) }
+        var bitmap by remember(source) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        val file = remember(source) { if (remote) null else findFile(source) }
+        val icon = remember(file) { file?.takeIf { it.extension == "xml" }?.let { com.amatchstudio.code.preview.vectorIn(it.readText(), it.parentFile?.parentFile?.parentFile ?: it) } }
+        LaunchedEffect(source, wanted) {
+            if (!wanted || icon != null) return@LaunchedEffect
+            bitmap = withContext(Dispatchers.IO) {
+                runCatching { (if (remote) SafePageFetcher(maxBytes = 8_000_000).image(source) else file?.takeIf { it.length() < 20_000_000 }?.readBytes())?.let(::decodeImage) }.getOrNull()
+            }
+            failed = bitmap == null
+        }
+        val frame = Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.card)).background(colors.surfaceContainerHigh)
+        val picture = bitmap
+        when {
+            icon != null -> Box(frame.padding(20.dp), contentAlignment = Alignment.Center) { androidx.compose.foundation.Image(icon, description, Modifier.size(96.dp)) }
+            picture != null -> androidx.compose.foundation.Image(picture, description, frame.heightIn(max = 420.dp))
+            failed -> Text(tr("Não foi possível mostrar esta imagem."), frame.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            wanted -> Box(frame.padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+            else -> Column(frame.clickable { wanted = true }.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(IdeIcons.image, null, Modifier.size(22.dp), tint = colors.primary)
+                Text(tr("Mostrar imagem"), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Text(source.removePrefix("https://").substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+
+    /** A resposta segue como mensagem da pessoa, com a pergunta à frente para o modelo saber a que se refere. */
+    @Composable
+    private fun Question(node: UiNode) {
+        val colors = MaterialTheme.colorScheme
+        val many = node.bool("multi")
+        var chosen by remember(node.key) { mutableStateOf(emptySet<String>()) }
+        var own by remember(node.key) { mutableStateOf("") }
+        var sent by remember(node.key) { mutableStateOf(false) }
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, if (sent) colors.outlineVariant else colors.primary.copy(alpha = 0.6f))) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(inlineMarkdown(node.string("text")), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                node.list("options").take(12).map(Evaluator::display).forEach { option ->
+                    val on = option in chosen
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
+                            .background(if (on) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh)
+                            .border(1.dp, if (on) colors.primary else Color.Transparent, RoundedCornerShape(IdeUiMetrics.Radius.control))
+                            .clickable(enabled = !sent) { chosen = when { !many -> setOf(option); on -> chosen - option; else -> chosen + option } }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(option, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                        if (on) Icon(IdeIcons.check, null, Modifier.size(16.dp), tint = colors.primary)
+                    }
+                }
+                if (node.bool("other") && !sent) IdeTextField(value = own, onValueChange = { own = it }, placeholder = { Text(tr("Outra resposta")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (!sent) IdeButton(
+                    enabled = chosen.isNotEmpty() || own.isNotBlank(),
+                    onClick = { sent = true; host.issueNewTurn(node.string("text") + "\n" + (chosen + listOfNotNull(own.trim().takeIf { it.isNotEmpty() })).joinToString(", ")) },
+                ) { Text(tr("Responder")) }
             }
         }
     }
@@ -430,12 +527,13 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             val value = (record["value"] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return@mapNotNull null
             Evaluator.display(record["label"]) to value
         }.take(if (node.string("kind") == "line") 120 else 14)
-        val unit = node.string("unit")
+        val unit = unitSuffix(node.string("unit"))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (node.string("title").isNotBlank()) Text(node.string("title"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             if (data.isEmpty()) return@Column
             when (node.string("kind", "bar")) {
                 "line" -> LineChart(data, unit)
+                "column" -> ColumnChart(data, unit)
                 "pie" -> PieChart(data.filter { it.second > 0 }, unit)
                 else -> {
                     val max = data.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(1e-9)
@@ -463,9 +561,16 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
         val low = minOf(0.0, data.minOf { it.second })
         val high = data.maxOf { it.second }.let { if (it <= low) low + 1 else it }
         val top = data.maxBy { it.second }
+        // Tocar ou arrastar mostra o valor desse ponto.
+        var touched by remember(data) { mutableStateOf<Int?>(null) }
+        fun at(x: Float, width: Int) = Math.round(x / width.coerceAtLeast(1) * (data.size - 1)).coerceIn(0, data.lastIndex)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(tr("Máximo") + ": " + Evaluator.display(top.second) + unit + " (${top.first})", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+            ChartValue(touched?.let { data[it] } ?: top, unit, if (touched == null) tr("Máximo") + ": " else "")
+            Canvas(
+                Modifier.fillMaxWidth().height(150.dp)
+                    .pointerInput(data) { detectTapGestures { touched = at(it.x, size.width) } }
+                    .pointerInput(data) { detectHorizontalDragGestures { change, _ -> change.consume(); touched = at(change.position.x, size.width) } },
+            ) {
                 fun point(index: Int) = Offset(if (data.size == 1) size.width / 2 else size.width * index / (data.size - 1), (size.height - 8) * (1 - ((data[index].second - low) / (high - low)).toFloat()) + 4)
                 for (line in 0..3) (size.height * line / 3).let { y -> drawLine(colors.outlineVariant.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width, y), 1f) }
                 val path = Path().apply { data.indices.forEach { i -> point(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
@@ -473,9 +578,46 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                 drawPath(area, Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.28f), Color.Transparent)))
                 drawPath(path, colors.primary, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 if (data.size <= 24) data.indices.forEach { drawCircle(colors.primary, 3.dp.toPx(), point(it)) }
+                touched?.let { index ->
+                    val spot = point(index)
+                    drawLine(colors.primary, Offset(spot.x, 0f), Offset(spot.x, size.height), 1.dp.toPx())
+                    drawCircle(colors.surface, 7.dp.toPx(), spot)
+                    drawCircle(colors.primary, 5.dp.toPx(), spot)
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(0, data.size / 2, data.lastIndex).distinct().forEach { Text(data[it].first, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChartValue(item: Pair<String, Double>, unit: String, prefix: String = "") = Text(
+        prefix + Evaluator.display(item.second) + unit + " (${item.first})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    @Composable
+    private fun ColumnChart(data: List<Pair<String, Double>>, unit: String) {
+        val colors = MaterialTheme.colorScheme
+        val max = data.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(1e-9)
+        var touched by remember(data) { mutableStateOf<Int?>(null) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChartValue(data[touched ?: data.indices.maxBy { data[it].second }], unit, if (touched == null) tr("Máximo") + ": " else "")
+            Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                data.forEachIndexed { index, (_, value) ->
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable(null, null) { touched = index }, contentAlignment = Alignment.BottomCenter) {
+                        val color = if (value < 0) colors.error else colors.primary
+                        Box(
+                            Modifier.fillMaxWidth().widthIn(max = 44.dp).fillMaxHeight((kotlin.math.abs(value) / max).toFloat().coerceAtLeast(0.02f))
+                                .background(if (touched == null || touched == index) color else color.copy(alpha = 0.4f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                data.forEach { (label, _) ->
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
     }
@@ -485,20 +627,24 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
         val colors = MaterialTheme.colorScheme
         val palette = listOf(colors.primary, Color(0xFF4C9AFF), Color(0xFF3FB950), Color(0xFFE3A008), Color(0xFFB07CFF), Color(0xFFFF7AA8), Color(0xFF2EC4B6), Color(0xFF9AA5B1))
         val total = data.sumOf { it.second }.coerceAtLeast(1e-9)
+        var touched by remember(data) { mutableStateOf<Int?>(null) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Canvas(Modifier.size(116.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+              touched?.let { Text("${Math.round(data[it].second / total * 100)}%", style = MaterialTheme.typography.titleMedium, color = colors.onSurface) }
+              Canvas(Modifier.size(116.dp)) {
                 var angle = -90f
                 val stroke = size.minDimension * 0.2f
                 data.forEachIndexed { index, (_, value) ->
                     val sweep = (value / total * 360).toFloat()
                     val gap = if (data.size > 1) 2f else 0f
-                    drawArc(palette[index % palette.size], angle + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
+                    drawArc(palette[index % palette.size].copy(alpha = if (touched == null || touched == index) 1f else 0.3f), angle + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
                     angle += sweep
                 }
+              }
             }
             Column(Modifier.weight(1f).widthIn(min = 80.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 data.forEachIndexed { index, (label, value) ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.clickable { touched = if (touched == index) null else index }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(9.dp).background(palette[index % palette.size], CircleShape))
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Evaluator.display(value) + unit, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -507,4 +653,25 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             }
         }
     }
+}
+
+/** Uma palavra leva espaço depois do número; símbolos e abreviaturas curtas (%, ms, °C) ficam como vieram. */
+internal fun unitSuffix(unit: String): String = if (unit.length > 2 && unit.first().isLetter()) " $unit" else unit
+
+private const val TABLE_ROWS = 12
+
+/** Números ordenam-se pelo valor ("2,1 MB" antes de "10 MB"); o resto pelo texto. */
+internal fun sortRows(rows: List<List<String>>, column: Int, descending: Boolean): List<List<String>> {
+    fun cell(row: List<String>) = row.getOrElse(column) { "" }
+    fun number(row: List<String>) = Regex("[-+]?\\d+(?:[.,]\\d+)?").find(cell(row).replace(" ", ""))?.takeIf { it.range.first <= 1 }?.value?.replace(',', '.')?.toDoubleOrNull()
+    val order = if (rows.all { number(it) != null }) compareBy<List<String>> { number(it) } else compareBy(String.CASE_INSENSITIVE_ORDER, ::cell)
+    return rows.sortedWith(if (descending) order.reversed() else order)
+}
+
+private fun decodeImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }

@@ -62,6 +62,12 @@ object FallbackMarkdown {
                 if (!label.isNullOrBlank()) out.append("- ").append(label).append(": ").append(Evaluator.display(value)).append('\n')
             }
             "button" -> Unit
+            "image" -> out.append("- ").append(node.props["caption"] ?: node.props["alt"] ?: "Imagem").append(": ").append(node.props["src"] ?: "").append('\n')
+            "question" -> {
+                out.append("\n**").append(node.props["text"] ?: "").append("**\n")
+                (node.props["options"] as? List<*>)?.forEach { out.append("- ").append(Evaluator.display(it)).append('\n') }
+                out.append('\n')
+            }
             else -> node.children.forEach { render(it, out) }
         }
     }

@@ -1,5 +1,9 @@
 package com.amatchstudio.code.ide
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import com.amatchstudio.code.i18n.Text
 import com.amatchstudio.code.i18n.tr
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -29,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.amatchstudio.code.ai.AiProvidersScreen
 import com.amatchstudio.code.ai.AiViewModel
+import com.amatchstudio.code.preview.PreviewActivity
 import com.amatchstudio.code.ndk.NdkImportScreen
 import com.amatchstudio.code.ndk.NdkImportViewModel
 import com.amatchstudio.code.toolchain.ToolchainManagerScreen
@@ -194,6 +199,38 @@ fun IdeApp(
             installApk(context, build.outcome.apk)
         }
     }
+
+    // A prévia corre noutro processo; se a app falhar lá, o erro mostra-se aqui.
+    var previewCrash by remember { mutableStateOf<String?>(null) }
+    val openPreview = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        val file = PreviewActivity.crashFile(context)
+        previewCrash = runCatching { file.takeIf { it.isFile }?.readText() }.getOrNull()
+        file.delete()
+    }
+    LaunchedEffect(state.previewApk) {
+        state.previewApk?.let { apk ->
+            viewModel.consumePreview()
+            PreviewActivity.crashFile(context).delete()
+            openPreview.launch(PreviewActivity.intent(context, apk))
+        }
+    }
+    previewCrash?.let { report ->
+        IdeAlertDialog(
+            onDismissRequest = { previewCrash = null },
+            title = { Text("A tua app falhou na prévia") },
+            text = {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    com.amatchstudio.code.i18n.RawText(
+                        report.take(4_000), Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    )
+                }
+            },
+            dismissButton = { DialogDismissButton(onClick = { previewCrash = null }) { Text("Fechar") } },
+            confirmButton = { DialogConfirmButton(onClick = { copyToClipboard(context, "falha", report); previewCrash = null }) { Text("Copiar") } },
+        )
+    }
+    state.imagePreview?.let { com.amatchstudio.code.preview.ImagePreviewDialog(it, viewModel::closeImage) }
 
     val current = route
     when {

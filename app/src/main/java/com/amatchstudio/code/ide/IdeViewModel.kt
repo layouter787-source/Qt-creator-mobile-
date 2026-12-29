@@ -113,6 +113,9 @@ data class IdeUiState(
     val dirty: Set<String> = emptySet(),
     val build: BuildPanelState = BuildPanelState.Idle,
     val lastApk: File? = null,
+    /** A app pronta a abrir na prévia. */
+    val previewApk: File? = null,
+    val imagePreview: File? = null,
     val notice: String? = null,
     val findQuery: String = "",
     val findHits: List<NativeWorkspaceFiles.SearchHit> = emptyList(),
@@ -433,6 +436,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openFile(file: File, line: Int? = null) {
         syncActive()
+        if (file.extension.lowercase() in com.amatchstudio.code.preview.PREVIEW_IMAGES) {
+            _state.update { it.copy(imagePreview = file) }
+            return
+        }
         if (!NativeWorkspaceFiles.isEditableText(file)) {
             notify("Este arquivo não pode ser editado (binário ou maior que 2 MB).")
             return
@@ -1287,6 +1294,27 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             failure.message ?: "Não foi possível guardar a versão."
         }
     }
+
+    /** Abre a app dentro da IDE. Só compila se algo mudou desde a última vez. */
+    fun preview() {
+        val open = _state.value.project ?: return
+        if (_state.value.build is BuildPanelState.Running) return
+        saveAll()
+        viewModelScope.launch(Dispatchers.IO) {
+            val ready = open.resolve("build").listFiles { file -> file.name.endsWith("-debug.apk") }?.maxByOrNull { it.lastModified() }
+            if (ready != null && com.amatchstudio.code.preview.previewIsFresh(open, ready)) {
+                _state.update { it.copy(previewApk = ready) }
+                return@launch
+            }
+            val project = startBuild(BuildVariant.DEBUG, false, "") ?: return@launch
+            val outcome = runBuild(project, BuildVariant.DEBUG, bundle = false, installAfter = false)
+            if (outcome.succeeded && outcome.apk != null) _state.update { it.copy(previewApk = outcome.apk) }
+        }
+    }
+
+    fun consumePreview() = _state.update { it.copy(previewApk = null) }
+
+    fun closeImage() = _state.update { it.copy(imagePreview = null) }
 
     fun consumeInstall() {
         _state.update {

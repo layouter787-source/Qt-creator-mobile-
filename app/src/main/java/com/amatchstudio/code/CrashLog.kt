@@ -17,9 +17,13 @@ class AmatchStudioCodeApplication : Application() {
         com.amatchstudio.code.i18n.AppLanguage.phoneChanged()
     }
 
+    private fun isPreviewProcess(): Boolean =
+        runCatching { File("/proc/self/cmdline").readText().trim('\u0000').endsWith(":previa") }.getOrDefault(false)
+
     override fun onCreate() {
         super.onCreate()
-        CrashLog.install(this)
+        // No processo da prévia corre a app do utilizador: as falhas dela não são da IDE.
+        if (!isPreviewProcess()) CrashLog.install(this)
         com.amatchstudio.code.i18n.AppLanguage.start(this)
     }
 }

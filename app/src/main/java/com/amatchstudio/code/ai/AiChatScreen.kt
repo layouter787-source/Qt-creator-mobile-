@@ -303,6 +303,7 @@ fun AiChatScreen(
                                 hasFile = fileName != null,
                                 working = state.sending,
                                 onQdlTurn = sendMessage,
+                                findFile = { path -> projectRoot?.let { root -> AgentTools.projectFile(root, path) } },
                                 onQdlFile = { path -> projectRoot?.let { root -> AgentTools.projectFile(root, path)?.let(onOpenFile) } },
                                 onQdlState = { block, values -> viewModel.saveUiState(message.id, block, values) },
                                 onQdlCopy = { value -> copyToClipboard(context, "conteúdo", value) },
@@ -563,6 +564,7 @@ private fun MessageBubble(
     hasFile: Boolean,
     working: Boolean,
     onQdlFile: (String) -> Unit,
+    findFile: (String) -> File?,
     onQdlState: (Int, Map<String, Any?>) -> Unit,
     onQdlTurn: (String) -> Unit,
     onQdlCopy: (String) -> Unit,
@@ -615,6 +617,7 @@ private fun MessageBubble(
                                 onCopy = onQdlCopy,
                                 onInsert = onQdlInsert,
                                 onOpenFile = onQdlFile,
+                                findFile = findFile,
                             )
                         }
                     }

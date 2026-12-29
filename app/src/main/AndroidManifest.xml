@@ -64,6 +64,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- A prévia corre o código do projeto num processo à parte: se ele falhar, a IDE fica. -->
+        <activity
+            android:name=".preview.PreviewActivity"
+            android:exported="false"
+            android:process=":previa"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" />
+        <activity
+            android:name=".preview.PreviewSlot"
+            android:exported="false"
+            android:process=":previa" />
     </application>
 
 </manifest>

@@ -105,7 +105,24 @@ class SafePageFetcher(
     private val maxChars: Int = 200_000,
 ) : PageFetcher {
 
-    override fun fetch(url: String): String? {
+    override fun fetch(url: String): String? = request(url, "text/html,application/xhtml+xml,text/plain,application/json;q=0.8,*/*;q=0.1") { connection, contentType ->
+        val isHtml = "html" in contentType
+        val isText = isHtml || contentType.startsWith("text/") || "json" in contentType || "xml" in contentType
+        if (!isText) return@request null
+        val bytes = readLimited(connection) ?: return@request null
+        val charset = Regex("charset=([\\w-]+)").find(contentType)?.groupValues?.get(1)
+            ?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+        val body = String(bytes, charset)
+        val text = if (isHtml) HtmlText.toText(body) else body.trim()
+        text.take(maxChars).takeIf { it.isNotBlank() }
+    }
+
+    /** Uma imagem da internet, com as mesmas regras das páginas. null se passar do limite, porque cortada não se vê. */
+    fun image(url: String): ByteArray? = request(url, "image/webp,image/png,image/jpeg,image/*;q=0.8") { connection, contentType ->
+        if (!contentType.startsWith("image/")) null else readLimited(connection)?.takeIf { it.size < maxBytes }
+    }
+
+    private fun <T : Any> request(url: String, accept: String, read: (HttpURLConnection, String) -> T?): T? {
         var current = UrlSafety.check(url, resolver) ?: return null
         for (hop in 0..maxRedirects) {
             val connection = try {
@@ -118,7 +135,7 @@ class SafePageFetcher(
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 20_000
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AMATCH-Studio-Code-DeepSearch")
-                connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain,application/json;q=0.8,*/*;q=0.1")
+                connection.setRequestProperty("Accept", accept)
                 val code = connection.responseCode
                 if (code in 300..399) {
                     val location = connection.getHeaderField("Location") ?: return null
@@ -126,16 +143,7 @@ class SafePageFetcher(
                     continue
                 }
                 if (code !in 200..299) return null
-                val contentType = connection.contentType?.lowercase().orEmpty()
-                val isHtml = "html" in contentType
-                val isText = isHtml || contentType.startsWith("text/") || "json" in contentType || "xml" in contentType
-                if (!isText) return null
-                val bytes = readLimited(connection) ?: return null
-                val charset = Regex("charset=([\\w-]+)").find(contentType)?.groupValues?.get(1)
-                    ?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
-                val body = String(bytes, charset)
-                val text = if (isHtml) HtmlText.toText(body) else body.trim()
-                return text.take(maxChars).takeIf { it.isNotBlank() }
+                return read(connection, connection.contentType?.lowercase().orEmpty())
             } catch (_: java.io.IOException) {
                 return null
             } finally {

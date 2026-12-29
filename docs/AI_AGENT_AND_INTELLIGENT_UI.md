@@ -111,3 +111,14 @@ O Parakeet das versões anteriores já não se descarrega, mas quem o tem contin
 - Importar/exportar skills, validação de metadados mais completa e seleção manual de skills.
 - Mais ferramentas do projeto (testes disponíveis, inspeção de build, procura de símbolos) e integração com diagnósticos.
 - Terminar comparação visual com CodeAssist em ecrãs reais, densidades e escalas de fonte diferentes.
+
+## Prévia da app
+
+O botão **Prévia** corre a app do projeto dentro da IDE, sem a instalar (`app/.../preview/`). O APK Debug é carregado
+num processo à parte (`:previa`) com as suas classes, bibliotecas C++ e recursos; as janelas dele aparecem numa moldura
+com vários tamanhos de ecrã, rotação, tema escuro e letra grande. Uma falha da app fecha a prévia e o erro aparece na IDE.
+
+Limites: não é um Android completo. Serviços, `ContentProvider`, permissões que a IDE não tenha e apps só em C++
+(`NativeActivity`) precisam da app instalada. O código corre com o acesso da IDE, tal como o terminal: só abrir projetos de confiança.
+
+Num ficheiro XML com cores ou um ícone vetorial, a Prévia mostra logo o recurso, sem compilar. As imagens abrem ao tocar nelas.
