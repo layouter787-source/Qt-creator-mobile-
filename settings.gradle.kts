@@ -11,13 +11,6 @@ dependencyResolutionManagement {
         google()
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
-        // O motor de voz só é publicado como ficheiro nas releases do projeto.
-        ivy {
-            url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
-            patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
-            metadataSources { artifact() }
-            content { includeGroup("com.k2fsa.sherpa") }
-        }
     }
 }
 

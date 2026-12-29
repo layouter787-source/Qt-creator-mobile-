@@ -1422,3 +1422,21 @@ A senha do keystore está errada.	The keystore password is wrong.
 APK Debug	Debug APK
 APK assinado	Signed APK
 AAB assinado	Signed AAB
+Pela internet	Online
+O mais certeiro, sem descarregar nada. Usa a tua chave da OpenAI ou da Groq, e a voz é enviada para esse serviço.	The most accurate, with nothing to download. It uses your OpenAI or Groq key, and your voice is sent to that service.
+Voz do Android	Android voice
+Funciona logo, sem chave. A qualidade depende do teu telemóvel, e a voz pode passar pelo serviço dele.	Works right away, without a key. Quality depends on your phone, and your voice may go through its service.
+Sem internet	Offline
+A voz nunca sai do telemóvel. Descarrega um modelo só para português, que ainda falha em termos de programação.	Your voice never leaves the phone. It downloads a Portuguese-only model, which still gets programming terms wrong.
+Junta uma chave da OpenAI ou da Groq em Provedores de IA.	Add an OpenAI or Groq key in AI providers.
+Este telemóvel não tem reconhecimento de voz instalado.	This phone has no speech recognition installed.
+Ainda não existe para este idioma ou telemóvel.	Not available yet for this language or phone.
+Falta descarregar o modelo.	The model has not been downloaded.
+Microfone	Microphone
+Apagar o modelo	Delete the model
+Falta a chave do serviço de voz.	The voice service key is missing.
+O ditado parou por não ouvir voz há dois minutos.	Dictation stopped after two minutes without a voice.
+A voz do Android precisa de internet neste telemóvel.	Android voice needs the internet on this phone.
+O serviço de voz do telemóvel não tem acesso ao microfone. Dá-lho nas definições do Android.	The phone's voice service cannot use the microphone. Allow it in the Android settings.
+A voz do Android não tem este idioma instalado.	Android voice does not have this language installed.
+O motor de voz chegou danificado. Tenta outra vez.	The voice engine arrived damaged. Try again.

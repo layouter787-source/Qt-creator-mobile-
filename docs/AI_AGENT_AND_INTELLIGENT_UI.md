@@ -74,14 +74,17 @@ A2UI descreve a interface que o agente quer apresentar; AG-UI transporta eventos
 
 ### Voz
 
-O ditado corre no aparelho, sem o serviço de voz do Google e sem enviar som para fora. O motor é o sherpa-onnx. Para as 25 línguas europeias usa o Parakeet TDT v3, que já põe a pontuação; para as outras, o Nemotron 3.5 Streaming.
+O botão do microfone dita para a caixa de texto. Quem transcreve escolhe-se em + > Microfone:
 
-- O modelo (cerca de 490 MB) é descarregado uma vez, quando se dita pela primeira vez, e a transferência continua de onde parou. O Nemotron é verificado por SHA-256. O arquivo do Parakeet é republicado pelo projeto com o mesmo nome, por isso não tem hash fixo: conta o CRC do bzip2 e a lista de ficheiros.
-- Um detetor de voz separa as frases. A frase que está a ser dita aparece a cinzento e pode mudar; numa pausa fica confirmada na cor normal.
-- X cancela, o quadrado para e deixa o texto na caixa, a seta para e envia.
-- O modelo ocupa perto de 1 GB de memória enquanto se dita e é libertado 90 segundos depois.
+- **Pela internet**: frase a frase, na API `/audio/transcriptions` da OpenAI (`gpt-4o-mini-transcribe`) ou da Groq (`whisper-large-v3-turbo`), com a chave que já está em Provedores de IA. A voz não é enviada a mais nenhum serviço, e o ecrã diz para qual vai.
+- **Voz do Android**: o reconhecimento que vem com o telemóvel. Recomeça sozinho depois de cada pausa.
+- **Sem internet**: motor sherpa-onnx e modelo FastConformer português, cerca de 117 MB descarregados à parte e conferidos por SHA-256. Só existe para português.
 
-A qualidade foi medida com vozes sintéticas em português num computador. Falta medir com vozes reais e a velocidade em telemóveis ARM.
+Sem escolha, usa a primeira que estiver pronta: internet, modelo descarregado, Android. Uma escolha feita nunca é trocada por outra.
+
+Erros de palavras em 18 gravações sintéticas curtas em português, metade com ruído (196 palavras, num computador): Parakeet v3 de 488 MB, 5 %; FastConformer português, 17 % (4 % sem termos de programação); Nemotron 3 Nano Omni pelo chat da NVIDIA, cerca de 36 %, por isso não é usado. A OpenAI, a Groq e a voz do Android não foram medidas, nem vozes reais.
+
+O Parakeet das versões anteriores já não se descarrega, mas quem o tem continua a usá-lo.
 
 ## Requisitos e limitações externas
 

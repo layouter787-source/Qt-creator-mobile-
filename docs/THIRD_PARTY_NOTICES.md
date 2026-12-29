@@ -11,7 +11,7 @@
 | Ícone de lançador do Android Studio (AOSP) | ícone inicial dos projetos criados | Apache License 2.0 |
 | AndroidX, Jetpack Compose, Material 3 | interface e bibliotecas dos projetos | Apache License 2.0 |
 | kotlinx.coroutines, Kotlin | código e compilador | Apache License 2.0 |
-| sherpa-onnx 2.0.4 | motor da transcrição de voz | Apache License 2.0 |
+| sherpa-onnx 2.0.4 | motor do ditado sem internet: descarregado à parte; classes Kotlin copiadas para `com.k2fsa.sherpa.onnx` | Apache License 2.0 |
 | ONNX Runtime | incluído no sherpa-onnx | MIT |
 | Apache Commons Compress | leitura de arquivos | Apache License 2.0 |
 | PdfBox-Android | leitura de PDF no chat | Apache License 2.0 |
@@ -23,9 +23,7 @@ Os símbolos das linguagens (Kotlin, C++, Java…) são desenhos próprios. As m
 
 | Componente | Uso | Licença |
 | --- | --- | --- |
-| Parakeet TDT 0.6B v3, NVIDIA (exportação ONNX do sherpa-onnx) | transcrição de voz em línguas europeias | CC BY 4.0 (creativecommons.org/licenses/by/4.0). Modelo convertido e quantizado; a NVIDIA não patrocina esta aplicação |
-| Nemotron 3.5 ASR Streaming 0.6B, NVIDIA (exportação ONNX do sherpa-onnx) | transcrição nas outras línguas | a indicada pela NVIDIA em huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b |
-| Silero VAD | deteção de voz | MIT |
+| FastConformer Hybrid Large PC português, NVIDIA (exportação ONNX do sherpa-onnx) | ditado sem internet, descarregado à parte | CC BY 4.0, segundo a página do modelo (huggingface.co/nvidia/stt_pt_fastconformer_hybrid_large_pc) |
 
 ## Instalado a pedido, a partir dos repositórios do Termux e do Ubuntu
 

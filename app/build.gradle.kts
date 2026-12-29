@@ -124,7 +124,10 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // Retira o código e os recursos que a app não usa, e deixa a interface mais rápida.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Sem credenciais, o Gradle pode compilar localmente um release nao assinado.
             // O workflow de release valida os quatro secrets antes de iniciar a compilacao.
             if (hasReleaseSigning) {
@@ -132,6 +135,9 @@ android {
             }
         }
     }
+
+    // O mapa do Compose só serve para nomes encurtados, que não usamos, e o gerador não lê bibliotecas com classes de Java 25.
+    composeCompiler.includeComposeMappingFile.set(false)
 
     buildFeatures {
         compose = true
@@ -146,8 +152,6 @@ android {
     // As bibliotecas nativas vão comprimidas: o tradutor traz cerca de 45 MB nas três arquiteturas e só uma é usada em cada aparelho.
     packaging {
         jniLibs.useLegacyPackaging = true
-        // Interfaces do motor de voz para C e C++, que a app não usa.
-        jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     }
 
     externalNativeBuild {
@@ -192,6 +196,11 @@ kotlin {
     }
 }
 
+// O Android já traz org.json, e é essa que corre. Com a cópia dos módulos JVM no APK, o R8 misturava as duas e a app fechava ao abrir.
+configurations.matching { it.name == "debugRuntimeClasspath" || it.name == "releaseRuntimeClasspath" }.configureEach {
+    exclude(group = "org.json", module = "json")
+}
+
 dependencies {
     kotlinBundleGenerator(project(":build-engine"))
     kotlinBundleGenerator("com.android.tools:r8:9.6.3")
@@ -218,8 +227,6 @@ dependencies {
     // Tradução da interface no aparelho, para os idiomas que não vêm na app.
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.apache.commons:commons-compress:1.26.2")
-    // Transcrição de voz no aparelho.
-    implementation("com.k2fsa.sherpa:sherpa-onnx:2.0.4@aar")
     // PDF text extraction for local document analysis (no upload to third-party parser).
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test")

@@ -26,36 +26,37 @@ class VoiceModel(
     val archive: String,
     val archiveBytes: Long,
     val installedBytes: Long,
-    /** null quando o ficheiro é republicado pelo projeto: aí valem o CRC do bzip2 e a lista de ficheiros. */
-    val sha256: String?,
+    val sha256: String,
     val files: List<String>,
-    /** Escreve à medida que ouve, em vez de transcrever frase a frase. */
-    val streaming: Boolean,
 )
 
 object VoiceModels {
     private const val RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
-    private const val VAD_SHA = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+    private val PARTS = listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
 
-    /** O mais certeiro nos testes em português: transcreve cada frase inteira e põe a pontuação. */
-    val EUROPEAN = VoiceModel(
-        "parakeet-v3", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2", 488_140_948, 672_000_000, null,
-        listOf("encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"), streaming = false,
+    val PORTUGUESE = VoiceModel(
+        "fastconformer-pt", "sherpa-onnx-nemo-transducer-stt_pt_fastconformer_hybrid_large_pc-int8.tar.bz2", 106_541_116, 136_000_000,
+        "870714949ac14c5a81a14e9f87f3e5e1bc81b127e23daff40c935de690a91bd2", PARTS,
     )
-    private val europeanLanguages = setOf(
+
+    /** O modelo grande das versões anteriores já não se descarrega, mas quem o tem continua a usá-lo: acerta mais. */
+    private const val OLD_EUROPEAN = "parakeet-v3"
+    private val oldLanguages = setOf(
         "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk",
     )
-    val WORLD = VoiceModel(
-        "nemotron-3.5", "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11.tar.bz2", 475_276_334, 690_000_000,
-        "adbdd5e9fef87300c37cebfcfc4f1ebe56845c860c8a760af0a1dd65ce9beed3",
-        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"), streaming = true,
-    )
 
-    fun forLanguage(tag: String): VoiceModel = if (tag.substringBefore('-').lowercase() in europeanLanguages) EUROPEAN else WORLD
+    fun forLanguage(context: Context, tag: String): VoiceModel? {
+        val language = tag.substringBefore('-').lowercase()
+        if (language in oldLanguages && File(context.filesDir, "voice/$OLD_EUROPEAN/.complete").isFile) return VoiceModel(OLD_EUROPEAN, "", 0, 0, "", PARTS)
+        return PORTUGUESE.takeIf { language == "pt" }
+    }
+
+    /** O que falta descarregar, com o motor. */
+    fun downloadBytes(context: Context, model: VoiceModel): Long =
+        (if (File(folder(context, model), ".complete").isFile) 0 else model.archiveBytes) + if (NativeVoice.isInstalled(context)) 0 else NativeVoice.downloadBytes
 
     fun folder(context: Context, model: VoiceModel) = File(context.filesDir, "voice/${model.id}")
-    fun detector(context: Context) = File(context.filesDir, "voice/silero_vad.onnx")
-    fun isInstalled(context: Context, model: VoiceModel) = File(folder(context, model), ".complete").isFile && detector(context).isFile
+    fun isInstalled(context: Context, model: VoiceModel) = File(folder(context, model), ".complete").isFile && NativeVoice.isInstalled(context)
 
     fun remove(context: Context, model: VoiceModel) {
         cancelDownload()
@@ -67,7 +68,7 @@ object VoiceModels {
     fun hasEnoughMemory(context: Context): Boolean {
         val info = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        return info.totalMem >= 3_600_000_000
+        return info.totalMem >= 1_900_000_000
     }
 
     /** [fraction] entre 0 e 1, ou [error]. null quando nada está a ser descarregado. */
@@ -101,23 +102,20 @@ object VoiceModels {
 
     private suspend fun install(context: Context, model: VoiceModel) {
         val base = File(context.filesDir, "voice").apply { mkdirs() }
-        val detector = detector(context)
-        if (!detector.isFile) {
-            val part = File(base, "silero_vad.part")
-            fetch(RELEASE + "silero_vad.onnx", part) {}
-            if (sha256(part) != VAD_SHA) { part.delete(); throw IOException("O detetor de voz chegou danificado. Tenta outra vez.") }
-            part.renameTo(detector)
-        }
+        val total = downloadBytes(context, model).coerceAtLeast(1).toFloat()
+        val engine = if (NativeVoice.isInstalled(context)) 0 else NativeVoice.downloadBytes
+        NativeVoice.install(context) { progress.value = Progress(model, it / total) }
+        if (File(folder(context, model), ".complete").isFile) return
         val archive = File(base, model.archive)
         val missing = model.installedBytes + model.archiveBytes - archive.length()
         if (base.usableSpace < missing) throw IOException("Falta espaço no telemóvel: são precisos ${missing / 1_000_000} MB livres durante a instalação.")
-        fetch(RELEASE + model.archive, archive) { progress.value = Progress(model, it) }
-        if (model.sha256 != null && sha256(archive) != model.sha256) { archive.delete(); throw IOException("O modelo de voz chegou danificado. Tenta outra vez.") }
+        fetch(RELEASE + model.archive, archive) { progress.value = Progress(model, (engine + it * model.archiveBytes) / total) }
+        if (sha256(archive) != model.sha256) { archive.delete(); throw IOException("O modelo de voz chegou danificado. Tenta outra vez.") }
 
         progress.value = Progress(model, 0f, extracting = true)
         val staged = File(base, model.id + ".new").apply { deleteRecursively(); mkdirs() }
         try {
-            val total = archive.length().toFloat()
+            val packed = archive.length().toFloat()
             var consumed = 0L
             val counted = object : java.io.FilterInputStream(archive.inputStream().buffered(1 shl 16)) {
                 override fun read(): Int = super.read().also { if (it >= 0) consumed++ }
@@ -136,7 +134,7 @@ object VoiceModels {
                             val count = tar.read(buffer)
                             if (count < 0) break
                             out.write(buffer, 0, count)
-                            progress.value = Progress(model, consumed / total, extracting = true)
+                            progress.value = Progress(model, consumed / packed, extracting = true)
                         }
                     }
                 }
@@ -205,7 +203,7 @@ object VoiceModels {
         }
     }
 
-    private fun sha256(file: File): String {
+    internal fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)

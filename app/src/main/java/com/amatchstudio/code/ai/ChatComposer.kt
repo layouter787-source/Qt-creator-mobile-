@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -69,14 +68,12 @@ import com.amatchstudio.code.i18n.AppLanguage
 import com.amatchstudio.code.i18n.Icon
 import com.amatchstudio.code.i18n.Text
 import com.amatchstudio.code.i18n.tr
-import com.amatchstudio.code.ide.DialogConfirmButton
-import com.amatchstudio.code.ide.DialogDismissButton
-import com.amatchstudio.code.ide.IdeAlertDialog
 import com.amatchstudio.code.ide.IdeIcons
 import com.amatchstudio.code.ide.IdeUiMetrics
 import com.amatchstudio.code.voice.Dictation
 import com.amatchstudio.code.voice.Transcript
-import com.amatchstudio.code.voice.VoiceModels
+import com.amatchstudio.code.voice.VoiceSource
+import com.amatchstudio.code.voice.VoiceSourceDialog
 
 /** A caixa de mensagem: escrever, ditar, enviar, parar e escolher quanto o agente pode fazer sozinho. */
 @Composable
@@ -99,16 +96,20 @@ fun ChatComposer(
     val context = LocalContext.current
     val dictation by Dictation.state.collectAsStateWithLifecycle()
     val dictating = dictation.phase != Dictation.Phase.IDLE
-    var askDownload by remember { mutableStateOf(false) }
+    var voiceOptions by remember { mutableStateOf(false) }
     val latestInput by rememberUpdatedState(input)
     val latestOnInput by rememberUpdatedState(onInput)
 
     val startDictation = {
         val language = AppLanguage.speechTag()
-        if (VoiceModels.isInstalled(context, VoiceModels.forLanguage(language))) Dictation.start(context, language) else askDownload = true
+        val source = VoiceSource.ready(context, language)
+        if (source != null) Dictation.start(context, language, source) else voiceOptions = true
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startDictation() else Toast.makeText(context, tr("Para ditar, permite o microfone nas definições do Android."), Toast.LENGTH_LONG).show()
+    }
+    val dictate = {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startDictation() else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     LaunchedEffect(dictation.error) {
         val error = dictation.error ?: return@LaunchedEffect
@@ -156,12 +157,15 @@ fun ChatComposer(
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         RoundButton(IdeIcons.add, "Adicionar", Color.Transparent, colors.onSurfaceVariant) { menu = true }
-                        DropdownMenu(menu, { menu = false }) { plusMenu { menu = false } }
+                        DropdownMenu(menu, { menu = false }) {
+                            plusMenu { menu = false }
+                            DropdownMenuItem(text = { Text("Microfone") }, onClick = { menu = false; voiceOptions = true })
+                        }
                     }
                     ModeChip(mode, onMode)
                     Spacer(Modifier.weight(1f))
                     RoundButton(IdeIcons.mic, "Ditar", Color.Transparent, colors.onSurfaceVariant, enabled = enabled) {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startDictation() else permission.launch(Manifest.permission.RECORD_AUDIO)
+                        dictate()
                     }
                     if (working && input.isBlank()) RoundButton(IdeIcons.stop, "Parar geração", colors.surfaceContainerHighest, colors.onSurface, onClick = onStop)
                     else RoundButton(IdeIcons.arrowUp, "Enviar mensagem", colors.primary, colors.onPrimary, enabled = enabled && input.isNotBlank()) { onSend(input) }
@@ -169,7 +173,7 @@ fun ChatComposer(
             }
         }
     }
-    if (askDownload) VoiceDownloadDialog(onDismiss = { askDownload = false }, onReady = { askDownload = false; startDictation() })
+    if (voiceOptions) VoiceSourceDialog(onDismiss = { voiceOptions = false }, onDictate = { voiceOptions = false; dictate() })
 }
 
 /** O texto certo na cor normal e a frase a meio mais apagada, porque ainda pode mudar. */
@@ -186,7 +190,7 @@ private fun DictationText(before: String, state: Dictation.State) {
                 when (state.phase) {
                     Dictation.Phase.LOADING -> "Podes falar. A preparar a transcrição…"
                     Dictation.Phase.FINISHING -> "A acabar a transcrição…"
-                    else -> "A ouvir…"
+                    else -> tr("A ouvir…") + if (state.service.isEmpty()) "" else " (${state.service})"
                 }, color = colors.onSurfaceVariant, fontSize = 16.sp,
             )
         } else androidx.compose.material3.Text(
@@ -250,39 +254,4 @@ private fun ModeChip(mode: AgentMode, onMode: (AgentMode) -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun VoiceDownloadDialog(onDismiss: () -> Unit, onReady: () -> Unit) {
-    val context = LocalContext.current
-    val model = remember { VoiceModels.forLanguage(AppLanguage.speechTag()) }
-    val progress by VoiceModels.progress.collectAsStateWithLifecycle()
-    var started by remember { mutableStateOf(progress != null) }
-    LaunchedEffect(progress) {
-        if (started && progress == null) if (VoiceModels.isInstalled(context, model)) onReady() else started = false
-    }
-    val running = progress?.takeIf { it.error == null }
-    IdeAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Transcrição de voz") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("O microfone transcreve em tempo real dentro do teu telemóvel, com pontuação e sem internet. A tua voz nunca sai daqui.")
-                Text(tr("É preciso descarregar o modelo uma vez:") + " ${model.archiveBytes / 1_000_000} MB.")
-                if (!VoiceModels.hasEnoughMemory(context)) Text("Este telemóvel tem pouca memória para este modelo. Pode ficar lento ou fechar outras aplicações.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                running?.let {
-                    LinearProgressIndicator({ it.fraction }, Modifier.fillMaxWidth())
-                    Text(tr(if (it.extracting) "A instalar…" else "A descarregar…") + " ${(it.fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-                }
-                progress?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            if (running == null) DialogConfirmButton(onClick = { started = true; VoiceModels.download(context, model) }) { Text(if (progress?.error != null) "Tentar outra vez" else "Descarregar") }
-            else DialogConfirmButton(onClick = onDismiss) { Text("Continuar em segundo plano") }
-        },
-        dismissButton = {
-            DialogDismissButton(onClick = { VoiceModels.cancelDownload(); onDismiss() }) { Text("Cancelar") }
-        },
-    )
 }
