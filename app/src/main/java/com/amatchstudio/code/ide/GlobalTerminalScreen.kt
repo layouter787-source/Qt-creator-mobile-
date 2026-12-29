@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import java.io.File
 
 /**
@@ -27,6 +29,9 @@ internal fun GlobalTerminalScreen(
     onOpenProject: (File) -> Unit,
 ) {
     BackHandler(onBack = onProjects)
+    // O teclado do terminal não segue a pessoa para o ecrã principal.
+    val keyboard = LocalSoftwareKeyboardController.current
+    DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
 
     Surface(
         modifier = Modifier.fillMaxSize(),

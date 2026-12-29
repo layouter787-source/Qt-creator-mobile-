@@ -94,6 +94,7 @@ internal fun TerminalPanel(
     var newSessionMenu by remember { mutableStateOf(false) }
     var actionsMenu by remember { mutableStateOf(false) }
     var ubuntuInstalled by remember { mutableStateOf(false) }
+    var starting by remember(workspaceKey) { mutableStateOf(true) }
     var ubuntuDialog by remember { mutableStateOf(false) }
     var phoneFiles by remember { mutableStateOf(PHONE_FILES.all { ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED }) }
     val askPhoneFiles = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer ->
@@ -133,6 +134,7 @@ internal fun TerminalPanel(
                 startupError = error.message ?: error.javaClass.simpleName
             }
         }
+        starting = false
     }
 
     LaunchedEffect(activeSessionId) { activeSessionId?.let { lastActiveSession[workspaceKey] = it } }
@@ -565,6 +567,11 @@ internal fun TerminalPanel(
                 modifierManager = activeModifiers,
                 onFocused = { activeSessionId = activeSession.id },
             )
+        } else if (starting) {
+            // Só depois de ver o disco se sabe se o Ubuntu falta; até lá não se convida a instalá-lo.
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
+            }
         } else {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
