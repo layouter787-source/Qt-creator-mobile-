@@ -54,9 +54,8 @@ object MathTex {
     private val double = mapOf('R' to "ℝ", 'N' to "ℕ", 'Z' to "ℤ", 'Q' to "ℚ", 'C' to "ℂ", 'P' to "ℙ", 'H' to "ℍ", 'E' to "𝔼", 'F' to "𝔽", '1' to "𝟙")
     private val ignored = setOf("displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "nonumber", "notag", "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "middle")
 
-    private class Reader(private val src: String) {
+    private class Reader(private val src: String, private var depth: Int = 0) {
         private var at = 0
-        private var depth = 0
 
         private fun blanks() { while (at < src.length && src[at].isWhitespace()) at++ }
 
@@ -114,7 +113,11 @@ object MathTex {
         private fun argument(): MathNode {
             blanks()
             if (at >= src.length) return MathNode.Row(emptyList())
-            return if (src[at] == '{') group() else atom() ?: MathNode.Row(emptyList())
+            // `\\frac\\frac\\frac…` desce sem abrir chavetas: conta como profundidade na mesma.
+            if (++depth > MAX_DEPTH) { at = src.length; depth--; return MathNode.Row(emptyList()) }
+            val found = if (src[at] == '{') group() else atom() ?: MathNode.Row(emptyList())
+            depth--
+            return found
         }
 
         private fun raw(): String {
@@ -175,7 +178,7 @@ object MathTex {
                     MathNode.Root(argument(), index)
                 }
                 "text", "mathrm", "operatorname", "textrm", "mathsf", "mathtt", "textit" -> MathNode.Symbol(raw(), MathNode.Look.ROMAN)
-                "mathbf", "boldsymbol", "textbf", "bm" -> raw().let { text -> if ('\\' in text) parse(text) else MathNode.Symbol(text, MathNode.Look.BOLD) }
+                "mathbf", "boldsymbol", "textbf", "bm" -> raw().let { text -> if ('\\' in text && depth < MAX_DEPTH) Reader(text, depth + 1).row { false } else MathNode.Symbol(text, MathNode.Look.BOLD) }
                 "mathbb" -> MathNode.Symbol(raw().map { double[it] ?: it.toString() }.joinToString(""), MathNode.Look.ROMAN)
                 "mathcal", "mathscr", "mathfrak", "boxed", "color" -> argument()
                 "left" -> {

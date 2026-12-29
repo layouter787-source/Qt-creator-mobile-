@@ -35,6 +35,12 @@ class MathTexTest {
         val hard = "\\left[ \\frac{\\partial^2 f}{\\partial x^2} \\right]_{a}^{b} \\begin{bmatrix} 1 & \\hat{x} \\\\ \\mathbb{R} \\end{bmatrix} \\desconhecido{a} } & ^ _"
         for (end in 0..hard.length) MathTex.parse(hard.substring(0, end))
         MathTex.parse("{".repeat(5_000))
-        MathTex.parse("\\frac".repeat(1_000))
+        // Uma pilha pequena, como a de um telemóvel, e formas de descer sem fim.
+        var problem: Throwable? = null
+        val work = Runnable {
+            listOf("\\frac", "\\sqrt", "x^", "\\hat", "\\boxed{", "\\mathbf{\\alpha", "\\left(", "\\sqrt[", "\\begin{matrix}").forEach { MathTex.parse(it.repeat(5_000)) }
+        }
+        Thread(null, work, "formula", 256 * 1024L).apply { setUncaughtExceptionHandler { _, error -> problem = error }; start(); join() }
+        assertEquals(null, problem)
     }
 }
