@@ -438,7 +438,7 @@ fun AiChatScreen(
             ) {
                 Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("AMATCH STUDIO CODE", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Text(projectRoot?.name ?: "Terminal global", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(projectRoot?.let(com.amatchstudio.code.ide.ProjectTitle::of) ?: "Terminal global", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Surface(Modifier.fillMaxWidth().clickable { viewModel.clearChat(); showHistory = false }, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(IdeUiMetrics.Radius.card)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(IdeIcons.add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

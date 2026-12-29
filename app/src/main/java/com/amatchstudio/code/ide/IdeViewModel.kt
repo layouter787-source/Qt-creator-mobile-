@@ -1225,7 +1225,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 buildLogPath = buildLogFile.absolutePath,
             )
         }
-        appendBuildLog("INFO", "===== ${variant.title}${if (bundle) " AAB" else ""} build$origin: ${project.name} =====")
+        appendBuildLog("INFO", "===== ${variant.title}${if (bundle) " AAB" else ""} build$origin: ${ProjectTitle.of(project)} =====")
         return project
     }
 

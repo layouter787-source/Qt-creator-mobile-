@@ -265,7 +265,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         iconSize = IdeUiMetrics.Icon.standard,
                     )
                     RawText(
-                        state.projects.firstOrNull { it.dir.name == project.name }?.name ?: project.name,
+                        ProjectTitle.of(project),
                         modifier = Modifier.weight(1f).padding(start = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1093,7 +1093,7 @@ private fun DirectoryPickerDialog(
         }
         result.asReversed()
     }
-    val destination = NativeWorkspaceFiles.relativePath(root, safeCurrent).ifBlank { projectRoot.name }
+    val destination = NativeWorkspaceFiles.relativePath(root, safeCurrent).ifBlank { ProjectTitle.of(projectRoot) }
 
     // It cannot land where it already is, inside itself, or over something with the same name.
     val blocked = remember(safeCurrent, source) {
@@ -1106,7 +1106,7 @@ private fun DirectoryPickerDialog(
                 val selected = folder == safeCurrent
                 if (index > 0) Icon(IdeIcons.caretRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
                 Text(
-                    if (index == 0) projectRoot.name else folder.name,
+                    if (index == 0) ProjectTitle.of(projectRoot) else folder.name,
                     Modifier.clip(CircleShape)
                         .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable(enabled = !selected) { current = folder; error = null }
@@ -2142,7 +2142,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                state.project?.name.orEmpty(),
+                state.project?.let(ProjectTitle::of).orEmpty(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,

@@ -150,7 +150,7 @@ class ProjectBuilder(private val app: Application) {
         started: Long,
     ): BuildOutcome {
         onStage("Lendo o projeto")
-        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "A compilar ${projectDir.name} (${variant.title})."))
+        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("INFO", "A compilar ${ProjectTitle.of(projectDir)} (${variant.title})."))
         check(ProjectModelLoader.fileFor(projectDir).isFile) {
             "Este projeto não foi criado na AMATCH Studio Code e não tem o ficheiro ${ProjectModelLoader.fileFor(projectDir).name}, que diz ao compilador o que construir. " +
                 "Podes editá-lo, usar o Git e os agentes; para o compilar, usa o Gradle no terminal ou no GitHub Actions."

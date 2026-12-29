@@ -66,7 +66,7 @@ internal fun DeveloperToolsScreen(
                 ) { Icon(IdeIcons.arrowBack, "Voltar", Modifier.size(IdeUiMetrics.Icon.standard)) }
                 Text("Ferramentas", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (project != null) {
-                    RawText(project.name, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(ProjectTitle.of(project), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.padding(horizontal = 12.dp)) { ToolTabs(DeveloperTool.entries, tool, { tool = it }, { it.label }, { it.icon }) }
