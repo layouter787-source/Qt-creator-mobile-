@@ -371,9 +371,6 @@ class ProjectBuilder(private val app: Application) {
         val classesDir = File(buildDir, "intermediates/${target.id}/classes")
         val javaClassesDir = File(classesDir, "java")
         val kotlinClassesDir = File(classesDir, "kotlin")
-        // O Kotlin avisa de cada pasta que recebe e não existe.
-        javaClassesDir.mkdirs()
-        kotlinClassesDir.mkdirs()
         val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
         val javaConfig = JavaToolchainConfig(
             javaPath = java.absolutePath,
@@ -385,7 +382,8 @@ class ProjectBuilder(private val app: Application) {
         val kotlinConfig = KotlinToolchainConfig(
             javaPath = java.absolutePath,
             kotlinHome = kotlinRoot.absolutePath,
-            classpathJars = androidClasspath + javaClassesDir.absolutePath,
+            // Sem as classes Java: vêm depois, e o Kotlin já recebe as fontes delas.
+            classpathJars = androidClasspath,
             compilerPlugins = KotlinLibraries.compilerPlugins(kotlinRoot, kotlinSources).map { it.absolutePath },
             classOutputDir = kotlinClassesDir.absolutePath,
             projectSources = target.sources.kotlin,

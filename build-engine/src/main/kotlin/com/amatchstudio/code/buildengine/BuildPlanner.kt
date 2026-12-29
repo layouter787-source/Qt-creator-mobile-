@@ -97,12 +97,15 @@ object BuildPlanner {
                 outputPath = classFileFor(buildDir, target.id, src),
             )
         }
+        // O Kotlin lê as fontes Java diretamente; o Java só conhece as classes Kotlin já compiladas.
+        val kotlinTasks = compileTasks.filter { it.language == Language.KOTLIN }.map { it.id }.toSet()
         target.sources.java.forEach { src ->
             compileTasks += CompileTask(
                 id = "compile:${target.id}:$src",
                 language = Language.JAVA,
                 sourcePath = src,
                 outputPath = classFileFor(buildDir, target.id, src),
+                dependsOn = kotlinTasks,
             )
         }
 

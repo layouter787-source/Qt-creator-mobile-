@@ -30,6 +30,17 @@ class BuildPlannerTest {
     }
 
     @Test
+    fun `kotlin is compiled before the java that may use it`() {
+        val target = Target(
+            id = "app", type = "android-app", minSdk = 26,
+            sources = TargetSources(java = listOf("src/java/A.java"), kotlin = listOf("src/kotlin/B.kt", "src/kotlin/C.kt")),
+            entryPoint = EntryPoint.KOTLIN_WRAPPER,
+        )
+        val order = BuildPlanner.plan(target).executionOrder()
+        assertEquals(2, order.indexOf("compile:app:src/java/A.java"))
+    }
+
+    @Test
     fun `execution order runs compile tasks before the link task`() {
         val target = Target(
             id = "app",
