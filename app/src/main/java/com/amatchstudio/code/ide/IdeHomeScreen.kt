@@ -141,6 +141,7 @@ fun IdeHomeScreen(
                 } else {
                     NewProjectFlow(
                         template = selectedTemplate!!,
+                        existing = state.projects.map { it.name }.toSet(),
                         suggestPackage = suggestPackage,
                         onBack = { selectedTemplate = null },
                         onCreate = onCreate,
@@ -580,12 +581,14 @@ private fun androidReleaseLabel(api: Int): String = when (api) {
 @Composable
 private fun NewProjectFlow(
     template: ProjectTemplate,
+    existing: Set<String>,
     suggestPackage: (String) -> String,
     onBack: () -> Unit,
     onCreate: (String, String, String, Int, Int) -> String?,
 ) {
-    var name by remember(template.id) { mutableStateOf("MyApp") }
-    var packageName by remember(template.id) { mutableStateOf("com.amatch.myapp") }
+    val free = remember(template.id) { firstFreeName("MyApp", existing) }
+    var name by remember(template.id) { mutableStateOf(free) }
+    var packageName by remember(template.id) { mutableStateOf(suggestPackage(free)) }
     var packageEdited by remember(template.id) { mutableStateOf(false) }
     var minSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedMinSdkLevels.first()) }
     var targetSdk by remember(template.id) { mutableStateOf(ProjectTemplates.supportedTargetSdkLevels.last()) }
@@ -730,4 +733,10 @@ private fun NewProjectFlow(
             Text("Criar projeto", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+/** "MyApp", ou "MyApp2" e seguintes se já houver projetos com esse nome. */
+internal fun firstFreeName(base: String, taken: Set<String>): String {
+    val used = taken.mapTo(mutableSetOf()) { it.lowercase() }
+    return generateSequence(1) { it + 1 }.map { if (it == 1) base else base + it }.first { it.lowercase() !in used }
 }

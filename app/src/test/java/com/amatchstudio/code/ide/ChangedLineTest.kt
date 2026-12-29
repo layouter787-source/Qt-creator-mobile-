@@ -11,4 +11,10 @@ class ChangedLineTest {
         assertEquals(3, firstChangedLine("a\nb\n", "a\nb\nnova"))
         assertEquals(1, firstChangedLine("", "a"))
     }
+
+    @Test
+    fun theSuggestedProjectNameIsFree() {
+        assertEquals("MyApp", firstFreeName("MyApp", setOf("Outro")))
+        assertEquals("MyApp3", firstFreeName("MyApp", setOf("myapp", "MyApp2")))
+    }
 }
