@@ -43,6 +43,7 @@ class UbuntuAndroidInstaller(private val context: Context) {
         private const val MAX_TAR_ENTRIES = 120_000
         private const val MIN_FREE_BYTES = 700L * 1024 * 1024
         private val followingNetwork = AtomicBoolean(false)
+        private val installingSkills = AtomicBoolean(false)
 
         private fun dnsServersOf(link: LinkProperties): List<String> =
             link.dnsServers.mapNotNull(InetAddress::getHostAddress).filter { it.isNotBlank() }
@@ -106,10 +107,13 @@ class UbuntuAndroidInstaller(private val context: Context) {
         writeIfChanged(File(agentBin, "amatch"), AgentBridge.script(bridge.absolutePath, "/system/bin/sh"), executable = true)
         val skills = com.amatchstudio.code.ai.AgentSkillStore(app)
         writeBriefing(File(app.filesDir, "home"), AgentBriefing.text(inUbuntu = false, github))
-        skills.installFor(File(app.filesDir, "home"))
+        // Copiar as skills leva segundos na primeira vez: o terminal não espera por elas.
+        val homes = listOfNotNull(File(app.filesDir, "home"), File(rootfs, "root").takeIf { isInstalled() })
+        if (installingSkills.compareAndSet(false, true)) kotlin.concurrent.thread(name = "skills", isDaemon = true) {
+            try { homes.forEach { home -> runCatching { skills.installFor(home) } } } finally { installingSkills.set(false) }
+        }
         if (!isInstalled()) return
         writeBriefing(File(rootfs, "root"), AgentBriefing.text(inUbuntu = true, github))
-        skills.installFor(File(rootfs, "root"))
         ensureProotAlias()
         writeSystemFiles(rootfs)
         writeLaunchers()

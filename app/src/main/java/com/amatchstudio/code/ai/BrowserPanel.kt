@@ -39,7 +39,10 @@ fun BrowserPanel() {
     if (!state.shown) return
     val app = LocalContext.current.applicationContext as Application
     val colors = MaterialTheme.colorScheme
-    BackHandler { AgentBrowser.viewFor(app).let { if (it.canGoBack()) it.goBack() else AgentBrowser.show(false) } }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.clearFocus(); keyboard?.hide() }
+    BackHandler { if (!AgentBrowser.goBack(app)) AgentBrowser.show(false) }
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(IdeUiMetrics.Layout.topBar).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { AgentBrowser.show(false) }) { Icon(IdeIcons.arrowBack, "Voltar", Modifier.size(IdeUiMetrics.Icon.standard), tint = colors.onSurface) }

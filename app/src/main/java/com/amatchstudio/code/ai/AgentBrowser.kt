@@ -49,6 +49,10 @@ object AgentBrowser {
 
     fun viewFor(app: Application): WebView = view ?: create(app).also { view = it }
 
+    private fun withScheme(address: String): String = address.trim().let {
+        if ("://" in it) it else if (it.startsWith("localhost") || it.startsWith("127.")) "http://$it" else "https://$it"
+    }
+
     /** Só páginas públicas e servidores deste telemóvel: a rede de casa não é para um agente explorar. */
     internal fun allowed(address: String, resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() }): Boolean = runCatching {
         val uri = URI(address)
@@ -63,7 +67,7 @@ object AgentBrowser {
         when (action) {
             "search" -> visit(app, SEARCH + java.net.URLEncoder.encode(listOf(target, text).filter { it.isNotBlank() }.joinToString(" "), "UTF-8"))
             "open" -> {
-                val address = target.trim().let { if ("://" in it) it else if (it.startsWith("localhost") || it.startsWith("127.")) "http://$it" else "https://$it" }
+                val address = withScheme(target)
                 visit(app, address)
             }
             "download" -> download(app, target.trim(), approved, folder)
@@ -72,7 +76,7 @@ object AgentBrowser {
                 if (!state.value.open) return Reply("Erro: nenhuma página aberta. Começa por open com um endereço.", true)
                 when (action) {
                     "read" -> { settle(); read(app) }
-                    "back" -> { main { viewFor(app).goBack() }; settle(); read(app) }
+                    "back" -> if (main { goBack(app) }) { delay(400); settle(); read(app) } else Reply("Erro: não há página anterior.", true)
                     "scroll" -> { script(app, "window.scrollBy(0, innerHeight * ${if (target == "up") -0.85 else 0.85})"); delay(400); read(app) }
                     "show" -> { main { show(true) }; Reply("O navegador está à vista do utilizador.") }
                     "click", "type" -> {
@@ -88,6 +92,9 @@ object AgentBrowser {
         }
     }
 
+    /** goBack() salta as páginas em que ninguém tocou, que com um agente são quase todas; a distância exata não salta nenhuma. */
+    fun goBack(app: Application): Boolean = viewFor(app).run { canGoBackOrForward(-1).also { if (it) goBackOrForward(-1) } }
+
     private suspend fun visit(app: Application, address: String): Reply {
         if (!withContext(Dispatchers.IO) { allowed(address) }) return Reply("Erro: $address não é uma página pública nem um servidor deste telemóvel, ou não há ligação.", true)
         main { state.update { it.copy(url = address, title = "", loading = true) }; viewFor(app).loadUrl(address) }
@@ -98,14 +105,15 @@ object AgentBrowser {
     private suspend fun download(app: Application, target: String, approved: Boolean, folder: File?): Reply {
         if (folder == null) return Reply("Erro: abre um projeto para haver onde guardar o ficheiro.", true)
         val number = target.trim('[', ']').toIntOrNull()
-        var address = if (number == null) target else script(app, "(function(){var e=document.querySelector('[data-amatch=\"$number\"]');return e&&e.href||''})()") as? String ?: ""
+        var address = if (number == null) withScheme(target) else script(app, "(function(){var e=document.querySelector('[data-amatch=\"$number\"]');return e&&e.href||''})()") as? String ?: ""
         if ("://" !in address) return Reply("Erro: indica um endereço completo ou o número de uma ligação.", true)
         if (!approved) return Reply("À espera de autorização.", approval = "O agente quer transferir ${address.take(160)} para downloads/. Permites?")
         val agent = main { viewFor(app).settings.userAgentString }
         return withContext(Dispatchers.IO) {
             repeat(8) {
                 if (!allowed(address)) return@withContext Reply("Erro: $address não é um endereço público.", true)
-                val connection = java.net.URL(address).openConnection() as java.net.HttpURLConnection
+                val local = runCatching { InetAddress.getByName(URI(address).host).isLoopbackAddress }.getOrDefault(false)
+                val connection = java.net.URL(address).run { if (local) openConnection(java.net.Proxy.NO_PROXY) else openConnection() } as java.net.HttpURLConnection
                 try {
                     connection.instanceFollowRedirects = false
                     connection.connectTimeout = 20_000
@@ -297,6 +305,7 @@ object AgentBrowser {
             var heading=/^H([1-6])$/.exec(tag),block=heading||style.display.indexOf('inline')!==0||tag==='BR';
             if(block)flush();
             if(heading)line='#'.repeat(+heading[1])+' ';
+            if(tag==='PRE'){var c=node.innerText.replace(/\s+${'$'}/,'').slice(0,6000);out.push('```\n'+c+'\n```');size+=c.length;return}
             if(tag==='LI')line='- '+line;
             if(tag==='IMG'&&node.alt)line+=' (imagem: '+clean(node.alt).slice(0,100)+') ';
             if(tag==='TD'||tag==='TH')line+=' | ';
