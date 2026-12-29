@@ -87,8 +87,9 @@ object QBuildModuleSourceScanner {
         }?.canonicalFile
 
         return QBuildModuleSources(
-            java = collect(javaRoots, setOf("java")),
-            kotlin = collect(kotlinRoots, setOf("kt")),
+            // O Android Studio guarda o Kotlin em src/main/java, e há quem misture as duas ao contrário.
+            java = collect(javaRoots + kotlinRoots, setOf("java")),
+            kotlin = collect(kotlinRoots + javaRoots, setOf("kt")),
             c = collect(cRoots, setOf("c")),
             cpp = collect(cppRoots, setOf("cpp", "cc", "cxx", "c++")),
             manifest = manifest,

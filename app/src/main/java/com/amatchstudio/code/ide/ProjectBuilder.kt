@@ -196,12 +196,13 @@ class ProjectBuilder(private val app: Application) {
             }
         }.distinct().sorted()
 
+        val sources = declared.sources.withUsualFolders(declared.entryPoint)
         val target = declared.copy(
-            sources = declared.sources.copy(
-                c = expand(declared.sources.c),
-                cpp = expand(declared.sources.cpp),
-                java = expand(declared.sources.java),
-                kotlin = expand(declared.sources.kotlin),
+            sources = sources.copy(
+                c = expand(sources.c),
+                cpp = expand(sources.cpp),
+                java = expand(sources.java),
+                kotlin = expand(sources.kotlin),
             ),
         )
         val all = target.sources.c + target.sources.cpp + target.sources.java + target.sources.kotlin

@@ -40,7 +40,23 @@ data class TargetSources(
     val cpp: List<String> = emptyList(),
     val kotlin: List<String> = emptyList(),
     val java: List<String> = emptyList(),
-)
+) {
+    /**
+     * Junta as linguagens que o projeto não declara mas pode ter nas pastas do costume. Sem isto, um `.c` ou um
+     * `.java` acrescentado depois ficava de fora sem aviso. O que está declarado fica como está.
+     */
+    fun withUsualFolders(entryPoint: EntryPoint): TargetSources {
+        fun under(folder: String, vararg extensions: String) = extensions.flatMap { listOf("$folder/*.$it", "$folder/**/*.$it") }
+        // Uma app só nativa não tem Java nem Kotlin.
+        val jvm = entryPoint != EntryPoint.NATIVE_ACTIVITY
+        return TargetSources(
+            c = c.ifEmpty { under("src/native", "c") },
+            cpp = if (cpp.isEmpty() || "src/native/*.cpp" in cpp) (cpp + under("src/native", "cpp", "cc", "cxx")).distinct() else cpp,
+            kotlin = if (kotlin.isEmpty() && jvm) under("src/kotlin", "kt") + under("src/java", "kt") else kotlin,
+            java = if (java.isEmpty() && jvm) under("src/java", "java") + under("src/kotlin", "java") else java,
+        )
+    }
+}
 
 /** API levels available to the current on-device Android packaging toolchain. */
 object AndroidSdkLevels {
