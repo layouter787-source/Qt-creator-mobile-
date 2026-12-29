@@ -157,7 +157,7 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         pos = end + 1
         when {
             // Entre crases, {x} é código a não ser que x exista; e {} nunca é uma expressão.
-            inner.isEmpty() || (NAME.matches(inner) && inner !in declared && src.substring(src.lastIndexOf('\n', start) + 1, start).count { it == '`' } % 2 == 1) ->
+            inner.isEmpty() || (NAME.findAll(inner).none { it.value in declared } && !inner.startsWith("@") && !inner.startsWith("#") && src.substring(src.lastIndexOf('\n', start) + 1, start).count { it == '`' } % 2 == 1) ->
                 buffer.addLiteral(src.substring(start, end + 1))
             inner.startsWith("@state") -> declaration(inner.removePrefix("@state"), buffer, out, isState = true)
             inner.startsWith("@let") -> declaration(inner.removePrefix("@let"), buffer, out, isState = false)
@@ -367,6 +367,11 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
             return
         }
         val next = src[nameEnd]
+        if (next == '.' || !Catalog.isComponent(name)) when (looseProperty(name, nameEnd, inline)) {
+            Loose.TAKEN -> return
+            Loose.WAIT -> { pos = src.length; return }
+            Loose.NO -> Unit
+        }
         if (!Catalog.isComponent(name) || !(next.isWhitespace() || next == '>' || next == '/')) {
             buffer.addLiteral("<") // texto comum, como List<String>
             pos++
@@ -393,9 +398,12 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         }
 
         val implied = Catalog.implied(name).filterKeys { key -> tag.props.none { it.name == key } }.map { (key, value) -> RawProp(key, RawKind.QUOTED, value) }
-        val props = buildProps(spec, tag.props + implied)
+        var props = buildProps(spec, tag.props + implied)
         if (spec.void || tag.selfClosing) {
             if (spec.void && !tag.selfClosing) {
+                val given = Owner(spec)
+                if (!looseProperties(given)) { pos = src.length; return }
+                if (given.props.isNotEmpty()) props = merged(spec, props, given.props)
                 val closeEnd = closeTagEnd(pos, name)
                 if (closeEnd >= 0) pos = closeEnd
             }
@@ -410,18 +418,83 @@ internal class QdlParser(private val src: String, private val complete: Boolean)
         }
 
         buffer.flushAll()
+        val given = Owner(spec)
+        owners.addLast(given)
         val children = parseNodes(spec.textual, Stop.CloseTag(name))
+        owners.removeLast()
         val closeEnd = closeTagEnd(pos, name)
         val closed = closeEnd >= 0
         if (closed) pos = closeEnd
         if (!closed) {
             if (complete) {
                 diag("unclosed_tag", "<$name> sem </$name>")
-            } else if (children.isEmpty()) {
+            } else if (children.isEmpty() && given.props.isEmpty()) {
                 return // aberto e ainda vazio: espera chegar conteudo
             }
         }
-        if (count()) out += Element(spec.name, props, children)
+        if (count()) out += Element(spec.name, merged(spec, props, given.props), children)
+    }
+
+    private fun merged(spec: Catalog.ComponentSpec, props: List<Prop>, given: List<RawProp>): List<Prop> =
+        buildProps(spec, given).let { late -> props.filter { prop -> late.none { it.name == prop.name } } + late }
+
+    /** As propriedades escritas dentro de um elemento que nao leva conteudo, como `<table>`. Falso se uma ainda esta a chegar. */
+    private fun looseProperties(owner: Owner): Boolean {
+        owners.addLast(owner)
+        try {
+            while (true) {
+                var at = pos
+                while (at < src.length && src[at].isWhitespace()) at++
+                if (!src.startsWith("<", at) || src.startsWith("</", at)) return true
+                var end = at + 1
+                while (end < src.length && src[end].isLetterOrDigit()) end++
+                if (end >= src.length) return complete
+                val before = pos
+                pos = at
+                val name = src.substring(at + 1, end)
+                if (src[end] != '.' && name !in owner.spec.props) { pos = before; return true }
+                when (looseProperty(name, end, inline = true)) {
+                    Loose.TAKEN -> Unit
+                    Loose.WAIT -> return false
+                    Loose.NO -> { pos = before; return true }
+                }
+            }
+        } finally { owners.removeLast() }
+    }
+
+    private class Owner(val spec: Catalog.ComponentSpec, val props: MutableList<RawProp> = ArrayList())
+    private enum class Loose { TAKEN, WAIT, NO }
+    private val owners = ArrayDeque<Owner>()
+
+    /**
+     * Alguns modelos escrevem uma propriedade como se fosse um elemento, `<table.rows value={...}/>` ou `<rows>{...}</rows>`:
+     * passa para o elemento que a contem. Outro elemento que nao existe sai do ecra com um diagnostico, em vez de aparecer como texto.
+     */
+    private fun looseProperty(name: String, nameEnd: Int, inline: Boolean): Loose {
+        var end = nameEnd
+        while (end < src.length && (src[end].isLetterOrDigit() || src[end] == '.')) end++
+        val full = src.substring(pos + 1, end)
+        val property = full.substringAfterLast('.')
+        val owner = owners.lastOrNull()?.takeIf { property in it.spec.props && (full == property || Catalog.canonical(name) == it.spec.name) }
+        val tag = readTag(pos, full)
+        if (tag == null) return if (!complete && owner != null) Loose.WAIT else Loose.NO
+        if (owner == null) {
+            if (inline || tag.props.none { it.kind == RawKind.BRACED }) return Loose.NO
+            diag("unknown_element", "<$full> nao existe")
+            pos = tag.end
+            return Loose.TAKEN
+        }
+        if (tag.selfClosing) {
+            tag.props.firstOrNull { it.name == "value" || it.name == property }?.let { owner.props += RawProp(property, it.kind, it.text) }
+            pos = tag.end
+            return Loose.TAKEN
+        }
+        val close = src.indexOf("</$full>", tag.end)
+        if (close < 0) return if (complete) Loose.NO else Loose.WAIT
+        val body = src.substring(tag.end, close).trim()
+        owner.props += if (body.startsWith("{") && body.endsWith("}")) RawProp(property, RawKind.BRACED, body.substring(1, body.length - 1).trim()) else RawProp(property, RawKind.QUOTED, body)
+        pos = close + full.length + 3
+        return Loose.TAKEN
     }
 
     /**

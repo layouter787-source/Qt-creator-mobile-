@@ -54,4 +54,10 @@ class AgentSkillsAndBrowserTest {
             assertTrue("$i $t $y", y in minOf(a.y, b.y) - 0.01f..maxOf(a.y, b.y) + 0.01f)
         }
     }
+
+    @Test
+    fun `a search engine asking for proof is not taken for results`() {
+        assertTrue(AgentBrowser.refused("Unfortunately, bots use DuckDuckGo too.\nPlease complete the following challenge"))
+        assertFalse(AgentBrowser.refused("[4] ligação \"Kotlin Programming Language\"\nModern programming language"))
+    }
 }

@@ -139,7 +139,7 @@ object AiUiPayloadParser {
         return uiBlock.replace(message) { blocks[index++] }.takeIf { problems(it).size < problems(message).size }
     }
 
-    private val BREAKING = setOf("invalid_expression", "expression_error", "unclosed_tag", "invalid_each", "invalid_declaration", "unclosed_block", "too_many_nodes")
+    private val BREAKING = setOf("invalid_expression", "expression_error", "unclosed_tag", "invalid_each", "invalid_declaration", "unclosed_block", "too_many_nodes", "unknown_element")
 
     private fun silentSession() = com.amatchstudio.code.iui.QdlSession(object : com.amatchstudio.code.iui.QdlHost {
         override fun issueNewTurn(text: String) = Unit

@@ -608,32 +608,34 @@ private fun MessageBubble(
                     SelectionContainer { com.amatchstudio.code.i18n.RawText(message.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge) }
                 } else {
                     // Texto e interfaces aparecem pela ordem em que o modelo os escreveu.
-                    var uiIndex = 0
                     val streams = remember(message.id) { HashMap<Int, MarkdownStream>() }
                     val live = remember(message.id) { streaming }
                     val insert by rememberUpdatedState(onInsert)
                     val replace by rememberUpdatedState(onReplaceFile)
                     val actions = remember(hasFile) { CodeActions({ copyToClipboard(context, "código", it) }, if (hasFile) ({ insert(it) }) else null, if (hasFile) ({ replace(it) }) else null) }
-                    segments.forEachIndexed { position, segment ->
-                        if (segment.text.isNotBlank()) {
-                            val blocks = remember(message.id, position, segment.text, streaming) { streams.getOrPut(position) { MarkdownStream() }.update(segment.text, !streaming || position < segments.lastIndex) }
-                            MarkdownView(blocks, live, actions)
-                        }
-                        if (segment.components.isNotEmpty()) AiStructuredContent(segment.components, onInsert, onCopy = { value -> copyToClipboard(context, "conteúdo", value) })
-                        segment.qdlContent.forEach { block ->
-                            val index = uiIndex++
-                            AiQdlContent(
-                                sessionKey = message.id * 100L + index,
-                                source = block.source,
-                                complete = block.complete || !streaming,
-                                saved = remember(message.id, index) { AiUiPayloadParser.savedState(message.uiState, index) },
-                                onState = { values -> onQdlState(index, values) },
-                                onIssueNewTurn = onQdlTurn,
-                                onCopy = onQdlCopy,
-                                onInsert = onQdlInsert,
-                                onOpenFile = onQdlFile,
-                                findFile = findFile,
-                            )
+                    AnswerInks {
+                        var uiIndex = 0
+                        segments.forEachIndexed { position, segment ->
+                            if (segment.text.isNotBlank()) {
+                                val blocks = remember(message.id, position, segment.text, streaming) { streams.getOrPut(position) { MarkdownStream() }.update(segment.text, !streaming || position < segments.lastIndex) }
+                                MarkdownView(blocks, live, actions)
+                            }
+                            if (segment.components.isNotEmpty()) AiStructuredContent(segment.components, onInsert, onCopy = { value -> copyToClipboard(context, "conteúdo", value) })
+                            segment.qdlContent.forEach { block ->
+                                val index = uiIndex++
+                                AiQdlContent(
+                                    sessionKey = message.id * 100L + index,
+                                    source = block.source,
+                                    complete = block.complete || !streaming,
+                                    saved = remember(message.id, index) { AiUiPayloadParser.savedState(message.uiState, index) },
+                                    onState = { values -> onQdlState(index, values) },
+                                    onIssueNewTurn = onQdlTurn,
+                                    onCopy = onQdlCopy,
+                                    onInsert = onQdlInsert,
+                                    onOpenFile = onQdlFile,
+                                    findFile = findFile,
+                                )
+                            }
                         }
                     }
                     if (message.steps.isNotEmpty()) AgentStepList(message.steps)

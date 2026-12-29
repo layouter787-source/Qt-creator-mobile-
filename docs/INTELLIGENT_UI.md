@@ -49,6 +49,8 @@ Markdown mais blocos `<qtui>` com QDL: etiquetas, `{@state}`, `{@let}`, `{#if}`,
 
 O catálogo, com as propriedades de cada um, está em `I/Ast.kt`.
 
+As cores não vêm do tema da app: gráficos, ligações, botões e controlos usam as de `A/UiInk.kt`. Só o fundo e o texto acompanham o claro ou escuro.
+
 As linhas dos gráficos são onduladas, com interpolação monótona (`wave` em `A/AiQdlContent.kt`): passam por todos os valores e não criam picos que os dados não têm.
 
 ## 9. Streaming
@@ -81,3 +83,16 @@ Como a interface é texto, funciona com qualquer fornecedor que devolva texto. U
 | Exemplos dados ao modelo compilam | `AgentToolsTest` |
 | Skills legíveis, navegador fora da rede local, nomes de ficheiros transferidos | `AgentSkillsAndBrowserTest` |
 
+## 14. Resultados
+Os testes automáticos dos módulos `iui-core`, `ai-client`, `project-model` e `app` passam. Num emulador com Android 10 foram vistos: Markdown, código, diff, terminal, fórmulas, diagramas de fluxo e de sequência, métricas, todos os tipos de gráfico, formulário, carrossel e cronologia; o comando `amatch` a compilar e instalar uma app pelo instalador do Android; o navegador num site público e numa página de teste com campos, lista, palavra-passe e envio.
+
+## 15. Compilação
+`./gradlew :iui-core:test :ai-client:test :project-model:test :app:testDebugUnitTest` e, à parte, `./gradlew :app:assembleRelease`.
+
+## 16. Limitações
+- A qualidade da escolha da forma depende do modelo. A app corrige blocos com erros, não más escolhas.
+- Do Mermaid só há fluxo, estados e sequência, até 60 caixas. Do TeX, o que é comum em respostas; o resto aparece como texto.
+- Os componentes não têm edição de imagem, mapas nem vídeo.
+- O navegador é o WebView do telemóvel: alguns sites pedem captcha ou recusam-no, e esses passos ficam para a pessoa.
+- O texto dentro de molduras (iframes) de outros sites não é lido.
+- As skills foram escritas para agentes de terminal: as que têm scripts precisam do Ubuntu instalado e, às vezes, de bibliotecas que o agente tem de instalar.

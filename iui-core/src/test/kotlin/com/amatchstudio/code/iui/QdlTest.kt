@@ -354,4 +354,22 @@ class QdlTest {
         val nodes = resolve("{@state n = 3}<text>O bloco `{}` e `{nome}` com {n} e `{n}`.</text>")
         assertEquals("O bloco `{}` e `{nome}` com 3 e `3`.", nodes.nodes.single().text)
     }
+
+    @Test
+    fun `a property written as an element goes to the one that holds it`() {
+        val source = "<table title=\"T\">\n  <table.columns value={[\"A\", \"B\"]} />\n  <rows>{[[\"x\", 1], [\"y\", 2]]}</rows>\n</table>\n<text>fim</text>"
+        val written = resolve("<table title=\"T\" columns={[\"A\", \"B\"]} rows={[[\"x\", 1], [\"y\", 2]]}></table>\n<text>fim</text>")
+        assertEquals(written.nodes.map { it.props to it.text }, resolve(source).nodes.map { it.props to it.text })
+        for (cut in source.indices) {
+            val shown = open(source.take(cut), complete = false).first.resolve().all().joinToString(" ") { it.text }
+            assertTrue("columns" !in shown && "rows" !in shown, "$cut $shown")
+        }
+    }
+
+    @Test
+    fun `an element that does not exist is reported and never shown as text`() {
+        val doc = resolve("<text>a</text>\n<sparkle data={[1]}/>\n<text>Usa `<foo x={1}/>` aqui</text>")
+        assertTrue(doc.diagnostics.any { it.code == "unknown_element" })
+        assertEquals(listOf("a", "Usa `<foo x={1}/>` aqui"), doc.nodes.map { it.text })
+    }
 }
