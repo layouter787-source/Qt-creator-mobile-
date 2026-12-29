@@ -23,6 +23,8 @@ object KeyCipher {
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        // Criar outra por cima tornaria ilegível tudo o que já está guardado; uma falha destas costuma passar.
+        check(!store.containsAlias(ALIAS)) { "O cofre de chaves do Android não respondeu. Tenta outra vez." }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

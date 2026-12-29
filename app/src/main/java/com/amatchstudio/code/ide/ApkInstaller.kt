@@ -25,7 +25,12 @@ internal object ApkInstaller {
         val old = signers(installed)
         val new = signers(archive)
         if (old.isNotEmpty() && new.isNotEmpty() && old.intersect(new).isEmpty()) {
-            return Problem("Já tens esta app instalada com outra assinatura. Desinstala essa primeiro; os dados dela perdem-se.", archive.packageName)
+            val why = when (AppSigning.installed(context, archive.packageName, KeystoreStore(context).list())) {
+                AppSigning.Installed.TestBuild -> "A que está instalada é a versão de teste, do botão Executar, e usa outra chave."
+                is AppSigning.Installed.Known -> "A que está instalada foi assinada com outra das tuas chaves. Compila com essa para a atualizar sem perder dados."
+                else -> "Já tens esta app instalada com outra assinatura."
+            }
+            return Problem(tr(why) + " " + tr("Se a desinstalares, os dados dela perdem-se; depois toca outra vez em Instalar."), archive.packageName)
         }
         if (code(installed) > code(archive)) return Problem("Já tens instalada uma versão mais recente (${installed.versionName}). Sobe a versão do projeto ou desinstala-a.", archive.packageName)
         return null
@@ -57,10 +62,16 @@ internal object ApkInstaller {
 
     private fun signatures(): Int = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
 
-    private fun signers(info: PackageInfo): Set<String> {
+    private fun signers(info: PackageInfo): Set<String> = certificatesOf(info).mapTo(HashSet()) { it.toCharsString() }
+
+    private fun certificatesOf(info: PackageInfo): List<android.content.pm.Signature> {
         val found = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory } else @Suppress("DEPRECATION") info.signatures
-        return found.orEmpty().mapNotNullTo(HashSet()) { it?.toCharsString() }
+        return found.orEmpty().filterNotNull()
     }
+
+    /** As impressões SHA-256 de quem assinou a app instalada. */
+    fun certificates(context: Context, packageName: String): Set<String> =
+        installed(context, packageName, signatures())?.let(::certificatesOf).orEmpty().mapTo(HashSet()) { com.amatchstudio.code.buildengine.KeystoreCrypto.fingerprint("SHA-256", it.toByteArray()) }
 
     fun code(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
 }

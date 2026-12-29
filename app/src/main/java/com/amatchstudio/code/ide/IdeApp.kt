@@ -89,7 +89,7 @@ fun IdeApp(
 
     LaunchedEffect(Unit) {
         val store = KeystoreStore(context)
-        viewModel.signingProvider = { project -> store.specFor(project) }
+        viewModel.signingProvider = { project, variant -> if (variant == BuildVariant.RELEASE) store.specFor(project) else store.testSpecFor(project) }
     }
 
     LaunchedEffect(state.notice) {

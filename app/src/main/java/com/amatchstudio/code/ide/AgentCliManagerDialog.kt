@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -174,6 +175,7 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
             Box {
                 Icon(IdeIcons.more, "Mais opções de ${row.name}", Modifier.clickable { menu = true }.padding(8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AgentSizes(row)
                     if (installed) DropdownMenuItem(text = { Text("Atualizar") }, onClick = { menu = false; onRun(row.name, row.installLine) })
                     else DropdownMenuItem(text = { Text("Abrir mesmo assim") }, onClick = { menu = false; onRun(row.name, row.command) })
                     row.url?.let { url ->
@@ -185,6 +187,40 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
                 }
             }
         }
+    }
+}
+
+/** Quanto se gasta de dados e de espaço, para decidir antes de instalar. */
+@Composable
+private fun AgentSizes(row: AgentRow) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val agent = row.id?.let(AgentCliCatalog::find)
+    val size = row.id?.let { AgentCliCatalog.sizes[it] }
+    val free = remember { context.filesDir.usableSpace / 1_000_000_000.0 }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.widthIn(max = 280.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (size != null) {
+            SizeLine("Download", "≈ ${size.download} MB")
+            SizeLine("Espaço ocupado", "≈ ${size.disk} MB")
+        } else Text("O fornecedor não indica o tamanho deste agente.", style = MaterialTheme.typography.bodySmall, color = muted)
+        SizeLine("Livre no telemóvel", "%.1f GB".format(free))
+        val shared = when {
+            agent?.needsNode == true || row.custom?.source == "npm" || agent?.installCommand?.contains("npm_global ") == true -> "Node.js" to AgentCliCatalog.nodeSize
+            agent?.needsUv == true || row.custom?.source == "pip" -> "uv" to AgentCliCatalog.uvSize
+            else -> null
+        }
+        shared?.let { (name, extra) ->
+            Text("Só na primeira vez, junta-se o $name: ${extra.download} MB de download e ${extra.disk} MB de espaço.", style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+    }
+    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun SizeLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RawText(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
     }
 }
 

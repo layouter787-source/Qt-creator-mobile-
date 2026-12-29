@@ -64,4 +64,13 @@ class AgentCliCatalogTest {
         val images = AgentCliCatalog.agents.mapNotNull { AgentLogos.of(it.id)?.image }
         assertEquals(images.size, images.toSet().size)
     }
+
+    @Test
+    fun `sizes belong to known agents and are plausible`() {
+        val ids = AgentCliCatalog.agents.map { it.id }
+        AgentCliCatalog.sizes.forEach { (id, size) ->
+            org.junit.Assert.assertTrue(id, id in ids && size.download in 10..600 && size.disk in 10..1500)
+        }
+        org.junit.Assert.assertEquals(setOf("muse-code", "antigravity", "cursor", "kiro", "mimo-code", "freebuff"), ids.toSet() - AgentCliCatalog.sizes.keys)
+    }
 }

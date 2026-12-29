@@ -308,6 +308,6 @@ object KeystoreCrypto {
         }
     }
 
-    internal fun fingerprint(algorithm: String, bytes: ByteArray): String =
+    fun fingerprint(algorithm: String, bytes: ByteArray): String =
         MessageDigest.getInstance(algorithm).digest(bytes).joinToString(":") { "%02X".format(it) }
 }

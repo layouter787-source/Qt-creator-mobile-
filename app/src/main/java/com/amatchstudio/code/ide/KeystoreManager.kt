@@ -70,6 +70,10 @@ class KeystoreStore(private val context: Context) {
         listFiles()?.filter { it.extension != "keystore" && it.lastModified() < old }?.forEach { it.delete() }
     }
 
+    /** A impressão do certificado. Abrir a chave é lento de propósito, por isso fica guardada; é pública e nunca muda. */
+    fun certificate(entry: KeystoreEntry): String? = prefs.getString("cert:${entry.id}", null)
+        ?: KeystoreCrypto.inspect(entry.file.toPath(), entry.password, entry.alias, entry.keyPassword)?.sha256?.also { prefs.edit().putString("cert:${entry.id}", it).apply() }
+
     fun fileFor(id: String) = File(dir, "$id.keystore")
 
     /** O registo tal como está guardado. Um registo ilegível falha aqui em vez de ser tratado como vazio e reescrito. */
@@ -121,23 +125,54 @@ class KeystoreStore(private val context: Context) {
     }
 
     /** Uma app só se atualiza com a chave da primeira versão, por isso cada projeto lembra-se da sua. */
-    fun useFor(project: File, id: String) = prefs.edit().putString("project:${project.absolutePath}", id).apply()
+    fun useFor(project: File, id: String) {
+        val app = AppSigning.packageOf(project)
+        prefs.edit().putString("project:${project.absolutePath}", id).apply { if (app != null) putString("app:$app", id) }.apply()
+    }
 
-    /**
-     * A chave do projeto ou, se ele ainda não tiver uma, a escolhida em Chaves de assinatura. Se a chave do
-     * projeto foi apagada, devolve null: assinar com outra faria um APK que não atualiza a app.
-     */
+    /** O número da última versão assinada desta app, ou 0. */
+    fun releasedCode(packageName: String): Long = prefs.getLong("code:$packageName", 0)
+
+    fun released(packageName: String, code: Long) {
+        if (code > releasedCode(packageName)) prefs.edit().putLong("code:$packageName", code).apply()
+    }
+
+    /** A chave deste projeto (ver [AppSigning.choose]), ou null se a que ele usou já não está aqui. Lê chaves: fora do fio da interface. */
     fun entryFor(project: File): KeystoreEntry? {
         val items = list()
-        prefs.getString("project:${project.absolutePath}", null)?.let { own -> return items.firstOrNull { it.id == own } }
-        return items.firstOrNull { it.id == selectedId } ?: items.firstOrNull()
+        val app = AppSigning.packageOf(project)
+        val own = prefs.getString("project:${project.absolutePath}", null)
+        val used = own ?: app?.let { prefs.getString("app:$it", null) }
+        val installed = if (app == null || items.any { it.id == used }) null else (AppSigning.installed(context, app, items) as? AppSigning.Installed.Known)?.key?.id
+        val id = AppSigning.choose(own, installed, app?.let { prefs.getString("app:$it", null) }, selectedId, items.map { it.id })
+        return items.firstOrNull { it.id == id }
     }
 
     fun specFor(project: File): SigningSpec? {
-        val entry = entryFor(project) ?: return null
-        check(entry.password.isNotEmpty()) { "A senha guardada da chave '${entry.name}' já não se consegue ler neste aparelho. Importa a chave outra vez." }
+        val entry = entryFor(project) ?: run {
+            check(list().isEmpty()) { "A chave que assinou esta app já não está aqui. Importa a cópia dela em Definições > Chaves de assinatura, ou escolhe outra em APK assinado; com outra chave a app instalada não se atualiza." }
+            return null
+        }
+        check(entry.password.isNotEmpty()) { "A senha guardada da chave '${entry.name}' já não se consegue ler neste aparelho. Escreve-a outra vez em Definições > Chaves de assinatura." }
         useFor(project, entry.id)
         return SigningSpec(entry.file, entry.password, entry.alias, entry.keyPassword)
+    }
+
+    /**
+     * A chave para o botão Executar. Se a app instalada já tem a chave do projeto, a compilação de teste usa a mesma,
+     * senão o Android recusava-a. Em todos os outros casos devolve null e fica a chave de teste.
+     */
+    fun testSpecFor(project: File): SigningSpec? = runCatching {
+        val app = AppSigning.packageOf(project) ?: return null
+        val installed = AppSigning.installed(context, app, list()) as? AppSigning.Installed.Known ?: return null
+        installed.key.let { SigningSpec(it.file, it.password, it.alias, it.keyPassword) }
+    }.getOrNull()
+
+    /** Volta a guardar a senha de uma chave cujo registo o aparelho deixou de conseguir ler. */
+    fun restorePassword(id: String, password: String) {
+        val all = records()
+        for (i in 0 until all.length()) all.getJSONObject(i).let { if (it.optString("id") == id) it.put("pw", KeyCipher.encrypt(password)).put("kp", KeyCipher.encrypt(password)) }
+        write(all)
     }
 }
 
@@ -174,6 +209,20 @@ class KeystoreViewModel(application: Application) : AndroidViewModel(application
     fun delete(id: String) {
         store.remove(id)
         _state.value = snapshot()
+    }
+
+    fun restorePassword(entry: KeystoreEntry, password: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                runCatching {
+                    // As chaves guardadas aqui são sempre PKCS12 com uma só senha.
+                    val check = KeystoreCrypto.validate(entry.file.toPath(), password, password)
+                    if (check.valid) { store.restorePassword(entry.id, password); null } else "A senha não abre esta chave."
+                }.getOrElse { it.message ?: it.javaClass.simpleName }
+            }
+            _state.value = snapshot()
+            onResult(error)
+        }
     }
 
     fun dismissDetails() {

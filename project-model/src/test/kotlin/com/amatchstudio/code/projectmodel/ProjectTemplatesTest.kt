@@ -213,7 +213,7 @@ class ProjectTemplatesTest {
 
     @Test
     fun `rejects invalid names, packages and duplicates and leaves nothing behind`() {
-        assertFailsWith<IllegalArgumentException> { ProjectTemplates.create(ProjectTemplates.JAVA, "1ruim", "com.a.b", root) }
+        assertFailsWith<IllegalArgumentException> { ProjectTemplates.create(ProjectTemplates.JAVA, "../ruim", "com.a.b", root) }
         assertFailsWith<IllegalArgumentException> { ProjectTemplates.create(ProjectTemplates.JAVA, "Ok", "com.new.app", root) }
         assertFailsWith<IllegalArgumentException> { ProjectTemplates.create(ProjectTemplates.JAVA, "Ok", "semponto", root) }
         assertFailsWith<IllegalArgumentException> { ProjectTemplates.create("nao-existe", "Ok", "com.a.b", root) }
@@ -229,5 +229,24 @@ class ProjectTemplatesTest {
             assertTrue(ProjectNames.isValidPackage(ProjectNames.suggestPackage(name)), name)
         }
         assertEquals("com.amatch.meuapp", ProjectNames.suggestPackage("Meu-App"))
+    }
+
+    @Test
+    fun `a name may have spaces and accents while folder and package stay plain`() {
+        val root = java.nio.file.Files.createTempDirectory("nomes").toFile()
+        try {
+            ProjectTemplates.all.forEachIndexed { index, template ->
+                val dir = ProjectTemplates.create(template.id, " AMATCH  Ação & $index ", "com.amatch.app$index", root)
+                assertEquals("AMATCH-Acao-$index", dir.name)
+                assertEquals("AMATCH Ação & $index", ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)).name)
+            }
+            val number = ProjectTemplates.create(ProjectTemplates.KOTLIN, "2048", "com.amatch.jogo", root)
+            assertEquals("2048", ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(number)).name)
+        } finally {
+            root.deleteRecursively()
+        }
+        assertEquals("com.amatch.amatchai", ProjectNames.suggestPackage("AMATCH AI"))
+        assertTrue(ProjectNames.isValidProjectName("AMATCH AI"))
+        listOf("", " ", "a\"b", "a/b", "../x", "a\nb", "a: b", "-a", "a ").forEach { assertTrue(!ProjectNames.isValidProjectName(it), it) }
     }
 }

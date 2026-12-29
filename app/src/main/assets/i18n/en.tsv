@@ -1490,3 +1490,21 @@ O Android não consegue ler este APK.	Android can't read this APK.
 Já tens esta app instalada com outra assinatura. Desinstala essa primeiro; os dados dela perdem-se.	You already have this app installed with another signature. Uninstall that one first; its data will be lost.
 Já tens instalada uma versão mais recente ({}). Sobe a versão do projeto ou desinstala-a.	A newer version ({}) is already installed. Raise the project's version or uninstall it.
 Não foi possível abrir o instalador do Android.	Couldn't open the Android installer.
+Tens instalada a versão de teste, do botão Executar, que usa outra chave. Para instalar esta, desinstala a de teste uma vez. Daí em diante as versões assinadas atualizam-se normalmente.	You have the test version installed, from the Run button, which uses another key. To install this one, uninstall the test version once. From then on signed versions update normally.
+A app instalada foi assinada com uma chave que não está aqui. Se tens uma cópia dessa chave, importa-a para poderes atualizar a app.	The installed app was signed with a key that isn't here. If you have a copy of that key, import it so you can update the app.
+A app instalada foi assinada com a chave "{}". Só essa a consegue atualizar.	The installed app was signed with the key "{}". Only that key can update it.
+A chave que assinou esta app já não está aqui. Importa a cópia dela em Definições > Chaves de assinatura, ou escolhe outra em APK assinado; com outra chave a app instalada não se atualiza.	The key that signed this app is no longer here. Import your copy in Settings > Signing keys, or pick another one in Signed APK; with another key the installed app won't update.
+A senha guardada da chave '{}' já não se consegue ler neste aparelho. Escreve-a outra vez em Definições > Chaves de assinatura.	The saved password for the key '{}' can no longer be read on this device. Type it again in Settings > Signing keys.
+A senha não abre esta chave.	The password doesn't open this key.
+A que está instalada é a versão de teste, do botão Executar, e usa outra chave.	The installed one is the test version, from the Run button, and uses another key.
+A que está instalada foi assinada com outra das tuas chaves. Compila com essa para a atualizar sem perder dados.	The installed one was signed with another of your keys. Build with that key to update it without losing data.
+Já tens esta app instalada com outra assinatura.	You already have this app installed with another signature.
+Se a desinstalares, os dados dela perdem-se; depois toca outra vez em Instalar.	If you uninstall it, its data is lost; then tap Install again.
+O aparelho já não consegue ler a senha guardada. A chave está inteira: basta escrever a senha outra vez.	The device can no longer read the saved password. The key is intact: just type the password again.
+Escrever a senha	Type the password
+Download	Download
+Espaço ocupado	Space used
+Livre no telemóvel	Free on the phone
+O fornecedor não indica o tamanho deste agente.	The vendor doesn't state this agent's size.
+Só na primeira vez, junta-se o {}: {} MB de download e {} MB de espaço.	Only the first time, {} is added: {} MB to download and {} MB of space.
+Nome de projeto inválido. Usa letras, números, espaços ou - _ . + & !, até 50 caracteres.	Invalid project name. Use letters, numbers, spaces or - _ . + & !, up to 50 characters.

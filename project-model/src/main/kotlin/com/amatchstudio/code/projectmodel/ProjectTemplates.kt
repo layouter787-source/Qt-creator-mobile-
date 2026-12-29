@@ -12,7 +12,9 @@ data class ProjectTemplate(
 
 /** Regras de nome de projeto e de pacote Android. */
 object ProjectNames {
-    private val PROJECT_NAME = Regex("[A-Za-z][A-Za-z0-9_-]{0,39}")
+    /** O nome que se vê no telemóvel: qualquer alfabeto, com espaços. Fica de fora o que estragaria o YAML ou o CMake. */
+    private val PROJECT_NAME = Regex("[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N} _.+&!-]{0,48}[\\p{L}\\p{M}\\p{N}_.+!-])?")
+    private val PLAIN = Regex("[A-Za-z][A-Za-z0-9_-]*")
     private val PACKAGE = Regex("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+")
     private val RESERVED = setOf(
         "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
@@ -24,6 +26,16 @@ object ProjectNames {
     )
 
     fun isValidProjectName(name: String): Boolean = PROJECT_NAME.matches(name)
+
+    /** "  AMATCH   AI " -> "AMATCH AI". */
+    fun cleanProjectName(name: String): String = name.trim().replace(Regex("\\s+"), " ")
+
+    /** A pasta não leva espaços nem acentos: há ferramentas de linha de comandos que não os aguentam. "AMATCH AI" -> "AMATCH-AI". */
+    fun folderName(name: String): String =
+        java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-').ifEmpty { "app" }
+
+    internal fun yamlName(name: String): String = if (PLAIN.matches(name) && name.lowercase() !in setOf("true", "false", "null", "yes", "no", "on", "off", "y", "n")) name else "\"$name\""
 
     fun isValidPackage(packageName: String): Boolean =
         PACKAGE.matches(packageName) && packageName.split('.').none { it in RESERVED }
@@ -86,8 +98,9 @@ object ProjectTemplates {
         targetSdk: Int = AndroidSdkLevels.DEFAULT_TARGET_SDK,
         compileSdk: Int = AndroidSdkLevels.COMPILE_SDK,
     ): File {
+        @Suppress("NAME_SHADOWING") val name = ProjectNames.cleanProjectName(name)
         require(ProjectNames.isValidProjectName(name)) {
-            "Nome de projeto inválido. Use letras, números, '-' ou '_' e comece com uma letra."
+            "Nome de projeto inválido. Usa letras, números, espaços ou - _ . + & !, até 50 caracteres."
         }
         require(ProjectNames.isValidPackage(packageName)) {
             "Pacote inválido. Exemplo: com.exemplo.meuapp (minúsculas, sem palavras reservadas do Java)."
@@ -102,7 +115,7 @@ object ProjectTemplates {
         require(targetSdk in minSdk..compileSdk && targetSdk in supportedTargetSdkLevels) {
             "targetSdk deve estar entre minSdk e compileSdk (API ${minSdk} a ${compileSdk})."
         }
-        val dir = File(projectsRoot, name)
+        val dir = File(projectsRoot, ProjectNames.folderName(name))
         require(!dir.exists()) { "Já existe um projeto chamado $name." }
         try {
             dir.mkdirs()
@@ -111,27 +124,27 @@ object ProjectTemplates {
                 CPP_NATIVE -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("cpp"), cpp = true, java = false, kotlin = false, entry = "native-activity", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/main.cpp", NATIVE_ACTIVITY_CPP)
-                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/main.cpp", nativeActivity = true))
+                    dir.put("CMakeLists.txt", cmakeProject(dir.name, "src/native/main.cpp", nativeActivity = true))
                     dir.put("src/native/include/amatch_native.h", nativeHeader())
                 }
                 JAVA_CPP -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("java", "cpp"), cpp = true, java = true, kotlin = false, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
-                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("CMakeLists.txt", cmakeProject(dir.name, "src/native/native-lib.cpp", nativeActivity = false))
                     dir.put("src/native/include/amatch_native.h", nativeHeader())
                     dir.put("src/java/${packageName.replace('.', '/')}/MainActivity.java", javaActivity(packageName, native = true))
                 }
                 KOTLIN_CPP -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("kotlin", "cpp"), cpp = true, java = false, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
-                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("CMakeLists.txt", cmakeProject(dir.name, "src/native/native-lib.cpp", nativeActivity = false))
                     dir.put("src/native/include/amatch_native.h", nativeHeader())
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = false))
                 }
                 KOTLIN_JAVA_CPP -> {
                     dir.put("amatch.project.yaml", yaml(name, packageName, listOf("kotlin", "java", "cpp"), cpp = true, java = true, kotlin = true, entry = "kotlin-wrapper", minSdk = minSdk, targetSdk = targetSdk, compileSdk = compileSdk))
                     dir.put("src/native/native-lib.cpp", jniCpp(packageName))
-                    dir.put("CMakeLists.txt", cmakeProject(name, "src/native/native-lib.cpp", nativeActivity = false))
+                    dir.put("CMakeLists.txt", cmakeProject(dir.name, "src/native/native-lib.cpp", nativeActivity = false))
                     dir.put("src/native/include/amatch_native.h", nativeHeader())
                     dir.put("src/kotlin/${packageName.replace('.', '/')}/MainActivity.kt", kotlinActivity(packageName, native = true, useJavaHelper = true))
                     dir.put("src/java/${packageName.replace('.', '/')}/Greeter.java", greeterJava(packageName))
@@ -231,7 +244,7 @@ object ProjectTemplates {
         compileSdk: Int,
     ): String =
         buildString {
-            appendLine("name: $name")
+            appendLine("name: ${ProjectNames.yamlName(name)}")
             appendLine("package: $packageName")
             appendLine("version: \"1.0.0\"")
             appendLine("languages:")

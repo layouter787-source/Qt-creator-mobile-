@@ -267,8 +267,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         boxSize = IdeUiMetrics.Layout.workspaceToolbarButton,
                         iconSize = IdeUiMetrics.Icon.standard,
                     )
-                    Text(
-                        project.name,
+                    RawText(
+                        state.projects.firstOrNull { it.dir == project }?.name ?: project.name,
                         modifier = Modifier.weight(1f).padding(start = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

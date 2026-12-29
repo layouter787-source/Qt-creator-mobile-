@@ -37,6 +37,7 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
     var toDelete by remember { mutableStateOf<KeystoreEntry?>(null) }
+    var toUnlock by remember { mutableStateOf<KeystoreEntry?>(null) }
     var exporting by remember { mutableStateOf<Pair<KeystoreEntry, Boolean>?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -72,6 +73,10 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
                             Text("alias: ${entry.alias}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (entry.password.isEmpty()) {
+                        Text("O aparelho já não consegue ler a senha guardada. A chave está inteira: basta escrever a senha outra vez.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        IdeTextButton(onClick = { toUnlock = entry }) { Text("Escrever a senha") }
+                    }
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IdeTextButton(onClick = { exporting = entry to false; saver.launch(exportName(entry, "keystore")) }) { Text("Exportar") }
                         IdeTextButton(onClick = { exporting = entry to true; saver.launch(exportName(entry, "pem")) }) { Text("Certificado") }
@@ -88,6 +93,22 @@ fun KeystoreScreen(viewModel: KeystoreViewModel, onBack: () -> Unit) {
     }
     importUri?.let { uri ->
         ImportKeystoreDialog(viewModel, uri, onDismiss = { importUri = null })
+    }
+    toUnlock?.let { entry ->
+        var password by remember(entry.id) { mutableStateOf("") }
+        var error by remember(entry.id) { mutableStateOf<String?>(null) }
+        IdeAlertDialog(
+            onDismissRequest = { toUnlock = null },
+            title = { RawText(entry.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IdeTextField(password, { password = it }, label = { Text("Senha do keystore") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { DialogConfirmButton(enabled = password.isNotEmpty(), onClick = { viewModel.restorePassword(entry, password) { result -> if (result == null) toUnlock = null else error = result } }) { Text("Guardar") } },
+            dismissButton = { DialogDismissButton(onClick = { toUnlock = null }) { Text("Cancelar") } },
+        )
     }
     toDelete?.let { entry ->
         IdeAlertDialog(

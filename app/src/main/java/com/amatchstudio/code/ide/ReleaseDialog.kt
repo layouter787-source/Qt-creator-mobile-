@@ -37,10 +37,17 @@ fun ReleaseDialog(project: File, bundle: Boolean, viewModel: IdeViewModel, onOpe
     val context = LocalContext.current
     val store = remember { KeystoreStore(context) }
     val keys = remember { store.list() }
+    val installedState = androidx.compose.runtime.produceState<AppSigning.Installed>(AppSigning.Installed.None) {
+        value = withContext(Dispatchers.IO) { AppSigning.packageOf(project)?.let { AppSigning.installed(context, it, keys) } ?: AppSigning.Installed.None }
+    }
     val model = remember { runCatching { ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(project)) } }
     var name by remember { mutableStateOf(model.getOrNull()?.version ?: "1.0") }
-    var code by remember { mutableStateOf((model.getOrNull()?.versionCode ?: 1).toString()) }
-    var keyId by remember { mutableStateOf(store.entryFor(project)?.id) }
+    var code by remember { mutableStateOf((model.getOrNull()?.let { AppSigning.nextCode(it.versionCode, store.releasedCode(it.packageName)) } ?: 1).toString()) }
+    var keyId by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val found = withContext(Dispatchers.IO) { store.entryFor(project)?.id }
+        if (keyId == null) keyId = found
+    }
     var error by remember { mutableStateOf(model.exceptionOrNull()?.message) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     IdeAlertDialog(
@@ -63,6 +70,7 @@ fun ReleaseDialog(project: File, bundle: Boolean, viewModel: IdeViewModel, onOpe
                     keys.forEach { key -> IdeChip(keyId == key.id, { keyId = key.id }, { RawText(key.name) }) }
                     IdeTextButton(onClick = onOpenKeys) { Text(if (keys.isEmpty()) "Criar ou importar" else "Gerir chaves") }
                 }
+                AppSigning.warning(installedState.value, keyId)?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },

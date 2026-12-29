@@ -267,7 +267,7 @@ class ProjectBuilder(private val app: Application) {
         buildDir.mkdirs()
         val spec = if (variant == BuildVariant.RELEASE) {
             signing!!
-        } else {
+        } else signing ?: run {
             val debugKeystore = File(packagingRoot, PackagingLayout.DEBUG_KEYSTORE)
             DebugKeystoreProvisioner(debugKeystore.absolutePath).ensureAvailable()
             SigningSpec(debugKeystore, DebugKeystoreDefaults.STORE_PASSWORD, DebugKeystoreDefaults.KEY_ALIAS, DebugKeystoreDefaults.KEY_PASSWORD)

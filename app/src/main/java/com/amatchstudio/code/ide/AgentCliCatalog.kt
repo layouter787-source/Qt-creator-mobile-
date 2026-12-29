@@ -23,6 +23,9 @@ internal data class AgentCliDefinition(
     val needsUv: Boolean get() = installCommand.startsWith("uv_tool ")
 }
 
+/** Megabytes a transferir e a ocupar no telemóvel. */
+internal data class InstallSize(val download: Int, val disk: Int)
+
 internal data class TerminalRuntimeAction(
     val id: String,
     val title: String,
@@ -109,6 +112,25 @@ internal object AgentCliCatalog {
         python("aider", "Aider", "aider", "aider-chat", "Edição a pares com integração Git.", "https://aider.chat/docs/install.html"),
         python("gptme", "gptme", "gptme", "gptme", "Agente aberto que corre código e edita ficheiros.", "https://gptme.org/docs/"),
     )
+
+    /**
+     * Medido em dezembro de 2026 com os pacotes linux/arm64 de cada fornecedor, sem contar o Node.js nem o uv.
+     * Falta aqui quem só publica por um instalador próprio que não foi possível medir: não se inventa um número.
+     */
+    val sizes: Map<String, InstallSize> = mapOf(
+        "amp" to InstallSize(76, 158), "auggie" to InstallSize(21, 75), "claude-code" to InstallSize(171, 351), "cline" to InstallSize(114, 429),
+        "codebuddy" to InstallSize(118, 441), "codex" to InstallSize(170, 437), "command-code" to InstallSize(89, 199), "continue" to InstallSize(26, 84),
+        "crush" to InstallSize(32, 117), "droid" to InstallSize(105, 181), "every-code" to InstallSize(29, 58), "forge" to InstallSize(180, 402),
+        "gemini-cli" to InstallSize(27, 129), "github-copilot" to InstallSize(186, 247), "grok" to InstallSize(60, 59), "junie" to InstallSize(326, 428),
+        "kilo" to InstallSize(86, 345), "kimi-code" to InstallSize(18, 60), "letta-code" to InstallSize(86, 464), "minimax-code" to InstallSize(122, 314),
+        "nanocoder" to InstallSize(85, 301), "opencode" to InstallSize(117, 213), "pi" to InstallSize(35, 179), "qoder" to InstallSize(55, 132),
+        "qwen-code" to InstallSize(132, 338), "mistral-vibe" to InstallSize(129, 464), "openhands" to InstallSize(147, 541), "hermes" to InstallSize(37, 150),
+        "aider" to InstallSize(113, 563), "gptme" to InstallSize(40, 184), "goose" to InstallSize(56, 201),
+    )
+
+    /** O que se instala uma só vez e serve a todos os agentes npm ou Python. */
+    val nodeSize = InstallSize(30, 211)
+    val uvSize = InstallSize(17, 34)
 
     fun find(id: String): AgentCliDefinition? = agents.firstOrNull { it.id == id }
 

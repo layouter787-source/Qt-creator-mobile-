@@ -166,7 +166,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
 
     /** Preenchido pelo gerenciador de keystore: chave usada no build Release. */
-    var signingProvider: ((File) -> SigningSpec?)? = null
+    var signingProvider: ((File, BuildVariant) -> SigningSpec?)? = null
 
     private fun loadPreviousBuildLog(): List<BuildLogEntry> = runCatching {
         if (!buildLogFile.isFile) return@runCatching emptyList()
@@ -331,10 +331,9 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 // Migrate older project folders to a real default launcher icon before listing them.
                 val native = ProjectModelLoader.fileFor(dir).isFile
                 if (native) runCatching { ProjectTemplates.ensureDefaultLauncherIcons(dir) }
-                val languages = runCatching {
-                    ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)).languages.joinToString(" · ") { languageLabel(it) }
-                }.getOrDefault(if (native) "" else "Projeto clonado")
-                ProjectEntry(dir.name, dir, dir.lastModified(), languages, ProjectIcon.load(dir, 160))
+                val model = if (native) runCatching { ProjectModelLoader.loadFromFile(ProjectModelLoader.fileFor(dir)) }.getOrNull() else null
+                val languages = model?.languages?.joinToString(" · ") { languageLabel(it) } ?: if (native) "" else "Projeto clonado"
+                ProjectEntry(model?.name?.trim()?.ifEmpty { null } ?: dir.name, dir, dir.lastModified(), languages, ProjectIcon.load(dir, 160))
             }
             .sortedByDescending { it.modified }
 
@@ -1231,7 +1230,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun runBuild(project: File, variant: BuildVariant, bundle: Boolean, installAfter: Boolean): BuildOutcome = withContext(Dispatchers.IO) {
-        val signing = runCatching { if (variant == BuildVariant.RELEASE) signingProvider?.invoke(project) else null }
+        val signing = runCatching { signingProvider?.invoke(project, variant) }
         val outcome = signing.exceptionOrNull()?.let { BuildOutcome(false, it.message ?: "Não foi possível ler a chave de assinatura.", emptyList(), null, 0) } ?: builder.build(
             projectDir = project,
             variant = variant,
@@ -1246,6 +1245,10 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
             },
             bundle = bundle,
         )
+        if (outcome.succeeded && variant == BuildVariant.RELEASE) runCatching {
+            com.amatchstudio.code.projectmodel.ProjectModelLoader.run { loadFromFile(fileFor(project)) }
+                .let { KeystoreStore(getApplication()).released(it.packageName, it.versionCode.toLong()) }
+        }
         appendBuildLog(
             if (outcome.succeeded) "SUCCESS" else "ERROR",
             outcome.summary + " (${outcome.durationMs} ms)",
@@ -1356,7 +1359,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "nenhuma desde que a app abriu"
                 })
             })
-            "projects" -> BridgeReply(scanProjects().joinToString("\n") { "/projects/${it.name}  ${it.languages}" }.ifBlank { "Ainda não há projetos. Cria um com `amatch new`." })
+            "projects" -> BridgeReply(scanProjects().joinToString("\n") { "/projects/${it.dir.name}  ${it.name}  ${it.languages}" }.ifBlank { "Ainda não há projetos. Cria um com `amatch new`." })
             "new" -> {
                 val name = rest.getOrNull(1) ?: return BridgeReply("Uso: amatch new <modelo> <Nome> [pacote]\nModelos:\n" + ProjectTemplates.all.joinToString("\n") { "  ${it.id}  ${it.title}" }, 2)
                 val created = ProjectTemplates.create(rest[0], name, rest.getOrNull(2) ?: ProjectNames.suggestPackage(name), projectsRoot)

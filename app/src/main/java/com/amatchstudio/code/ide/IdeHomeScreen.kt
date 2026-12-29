@@ -140,7 +140,7 @@ fun IdeHomeScreen(
                 } else {
                     NewProjectFlow(
                         template = selectedTemplate!!,
-                        existing = state.projects.map { it.name }.toSet(),
+                        existing = state.projects.flatMap { listOf(it.name, it.dir.name) }.toSet(),
                         suggestPackage = suggestPackage,
                         onBack = { selectedTemplate = null },
                         onCreate = onCreate,
@@ -619,7 +619,7 @@ private fun NewProjectFlow(
                 label = { Text("Nome do projeto") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
             IdeTextField(
                 value = packageName,
