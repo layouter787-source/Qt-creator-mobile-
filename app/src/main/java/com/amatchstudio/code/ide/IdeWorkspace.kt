@@ -93,6 +93,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.amatchstudio.code.ai.AiChatScreen
 import com.amatchstudio.code.ai.AiViewModel
@@ -163,6 +164,13 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
         viewModel.attachEditor { path -> handle.currentText(path) }
         onDispose { viewModel.attachEditor(null) }
     }
+
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(project, lifecycle) {
+        lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { viewModel.watchFiles() }
+    }
+    // O agente lê do disco: o que está por guardar tem de lá estar antes de ele começar.
+    LaunchedEffect(aiOpen) { if (aiOpen) viewModel.saveAll() }
 
     // As sugestões conhecem as declarações de todo o projeto.
     LaunchedEffect(project) { ProjectSymbols.index(project) }
@@ -563,7 +571,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         fileName = state.activeFile?.name,
                         fileText = { state.activeFile?.let { viewModel.currentText(it) } },
                         projectRoot = project,
-                        onWorkspaceChanged = viewModel::refreshTree,
+                        onWorkspaceChanged = viewModel::filesChanged,
                         onBuildProject = { variant -> viewModel.buildForAgent(variant) },
                         onOpenFile = { file -> viewModel.openFile(file) },
                         onInsert = { handle.insert(it) },
@@ -620,7 +628,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             TerminalPanel(
                                 projectRoot = project,
                                 onClose = { panel = Panel.NONE },
-                                onCommandFinished = viewModel::refreshTree,
+                                onCommandFinished = viewModel::filesChanged,
                             )
                         }
                     }

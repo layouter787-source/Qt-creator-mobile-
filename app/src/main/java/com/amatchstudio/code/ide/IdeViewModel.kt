@@ -37,6 +37,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** A primeira linha diferente, contada a partir de 1. */
+internal fun firstChangedLine(before: String, after: String): Int {
+    val shared = before.commonPrefixWith(after)
+    return shared.count { it == '\n' } + 1
+}
+
 /** True only for conventional Android resource source sets inside this project. */
 internal fun isAndroidResourceDirectory(projectRoot: File, candidate: File): Boolean = runCatching {
     val root = projectRoot.canonicalFile.toPath()
@@ -419,7 +425,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun select(tabs: List<File>, index: Int, jump: Int? = null) {
         val file = tabs[index]
-        val text = buffers.getOrPut(file.absolutePath) { runCatching { file.readText() }.getOrDefault("") }
+        val text = buffers.getOrPut(file.absolutePath) { runCatching { file.readText() }.getOrDefault("").also { onDisk[file.absolutePath] = it.hashCode() } }
         _state.update {
             it.copy(tabs = tabs, activeIndex = index, activeText = text, editorRevision = it.editorRevision + 1, jumpLine = jump)
         }
@@ -442,6 +448,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             buffers[path] = text
+            onDisk[path] = text.hashCode()
             tabs = tabs + file
             index = tabs.lastIndex
         }
@@ -484,6 +491,7 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val text = buffers[path] ?: return
         try {
             File(path).writeText(text)
+            onDisk[path] = text.hashCode()
         } catch (e: IOException) {
             notify("Não foi possível salvar ${File(path).name}: ${e.message}")
         }
@@ -514,6 +522,57 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         if (index < 0) return
         _state.update { it.copy(dirty = it.dirty - path) }
         if (index == s.activeIndex) select(s.tabs, index) else buffers[path] = runCatching { file.readText() }.getOrDefault("")
+    }
+
+    /** O texto que cada ficheiro aberto tinha no disco quando foi lido ou guardado. */
+    private val onDisk = HashMap<String, Int>()
+
+    /**
+     * O agente do chat, um agente do terminal ou um comando mudaram ficheiros. Os que estão abertos mostram
+     * logo o que ficou no disco; sem isto, guardar o texto antigo apagava essas mudanças.
+     */
+    fun filesChanged() {
+        syncActive()
+        refreshTree()
+        val current = _state.value
+        val active = current.activeFile
+        var activeLine: Int? = null
+        current.tabs.forEach { file ->
+            val path = file.absolutePath
+            val now = if (file.isFile) runCatching { file.readText() }.getOrNull() ?: return@forEach else null
+            if (path in current.dirty) {
+                if (now != null && onDisk[path] != null && onDisk[path] != now.hashCode()) {
+                    onDisk[path] = now.hashCode()
+                    notify("${file.name} mudou fora do editor. O teu texto por guardar ficou como está.")
+                }
+                return@forEach
+            }
+            val before = buffers[path] ?: return@forEach
+            if (now == before) return@forEach
+            buffers.remove(path)
+            if (file == active && now != null) activeLine = firstChangedLine(before, now)
+        }
+        val kept = current.tabs.filter { it.isFile || it.absolutePath in current.dirty }
+        when {
+            kept.isEmpty() && current.tabs.isNotEmpty() -> _state.update { it.copy(tabs = emptyList(), activeIndex = -1, activeText = "", editorRevision = it.editorRevision + 1) }
+            kept.size != current.tabs.size || activeLine != null -> select(kept, kept.indexOf(active).coerceAtLeast(0), activeLine)
+        }
+    }
+
+    /** Vigia os ficheiros abertos e as pastas visíveis. Os agentes do terminal trabalham muito tempo sem acabar o comando. */
+    suspend fun watchFiles() {
+        var before = emptyMap<String, Long>()
+        while (true) {
+            kotlinx.coroutines.delay(1_500)
+            val current = _state.value
+            val root = current.project ?: continue
+            val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                (current.tabs + root + current.expanded.map(::File)).associate { it.path to it.lastModified() * 31 + it.length() }
+            }
+            val changed = now.any { (path, stamp) -> before[path].let { it != null && it != stamp } }
+            before = now
+            if (changed) filesChanged()
+        }
     }
 
     /** Volta a ler os separadores abertos depois de o Git trocar ficheiros; os que deixaram de existir fecham. */

@@ -660,7 +660,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                     )
                                 }
                             }
-                            reply = modelTurn(
+                            reply = withRetries(
+                                attempts = if (candidateIndex == apiCandidates.lastIndex) 4 else 2,
+                                mayRetry = { !receivedOutput && !stopRequested && isCurrentConversation(generation) && isRecoverableProviderFailure(it) },
+                                onWait = { updateChat(generation) { it.copy(agentStatus = "O serviço falhou. A tentar outra vez…") } },
+                            ) { modelTurn(
                                 candidate, conversation, tools,
                                 shouldStop = { stopRequested || !isCurrentConversation(generation) },
                                 onThinking = { updateChat(generation) { it.copy(agentStatus = THINKING) } },
@@ -672,7 +676,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                                 receivedOutput = true
                                 streamedReply.append(delta)
                                 publishStreamedReply()
-                            }
+                            } }
                             if (reply.text != streamedReply.toString()) {
                                 streamedReply.setLength(0)
                                 streamedReply.append(reply.text)
@@ -1290,7 +1294,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             repeat(MAX_SUBAGENT_TURNS) {
                 if (stop()) return@withPermit "Erro: interrompido pelo utilizador."
                 AgentTasks.compact(conversation)
-                val reply = modelTurn(provider, conversation, AgentTools.reading, stop)
+                val reply = withRetries(4, { !stop() && isRecoverableProviderFailure(it) }, {}) { modelTurn(provider, conversation, AgentTools.reading, stop) }
                 val calls = callsOf(reply, conversation)
                 if (calls.isEmpty()) return@withPermit "Conclusão do ajudante:\n" + AgentTasks.visibleText(reply.text).ifBlank { "(não devolveu texto)" }
                 conversation += ChatMessage(ChatMessage.ASSISTANT, AgentTasks.visibleText(reply.text), toolCalls = calls)
@@ -1736,4 +1740,22 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 .append("Pastas de build/cache e caminhos sensíveis foram excluídos.")
         }.take(24_000)
     }
+}
+
+/** Um servidor ocupado ou uma falha de rede de segundos não deve parar um trabalho a meio. */
+internal suspend fun <T> withRetries(attempts: Int, mayRetry: (Exception) -> Boolean, onWait: () -> Unit, block: suspend () -> T): T {
+    var wait = 2_000L
+    repeat(attempts - 1) {
+        try {
+            return block()
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException || !mayRetry(failure)) throw failure
+            onWait()
+            kotlinx.coroutines.delay(wait)
+            // Quem parou durante a espera não quer mais um pedido.
+            if (!mayRetry(failure)) throw failure
+            wait *= 3
+        }
+    }
+    return block()
 }
