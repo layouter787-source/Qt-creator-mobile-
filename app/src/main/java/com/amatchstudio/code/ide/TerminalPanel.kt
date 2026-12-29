@@ -628,6 +628,9 @@ internal fun TerminalPanel(
         }
 
         if (activeSession != null) {
+            activeStatus.agentInstall?.takeIf { activeStatus.running }?.let { install ->
+                AgentInstallBar(install) { bytes -> activeSession.sendControlBytes(bytes.toByteArray(Charsets.UTF_8)) }
+            }
             LeftToRight {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

@@ -27,9 +27,20 @@ internal object AgentCliSetupScriptBuilder {
             |      ;;
             """.trimMargin()
         }
+        val removals = agents.joinToString("\n") { agent ->
+            val words = agent.installCommand.substringAfter("npm_global ", "").ifEmpty { agent.installCommand.substringAfter("uv_tool ", "") }
+            val pkg = words.split(' ').first { !it.startsWith("-") }.removeSuffix("@latest")
+            val action = when {
+                "npm_global " in agent.installCommand -> "remove_npm ${quote(pkg)}"
+                agent.needsUv -> "remove_uv ${quote(pkg)}"
+                else -> "remove_program ${quote(agent.commandName)}"
+            }
+            "      ${agent.id}) $action ;;"
+        }
         return TEMPLATE
             .replace("@ROWS@", rows)
             .replace("@CASES@", cases)
+            .replace("@REMOVALS@", removals)
             .replace("@BASE_PACKAGES@", AgentCliCatalog.BASE_PACKAGES)
             .replace("@BUILD_PACKAGES@", AgentCliCatalog.BUILD_PACKAGES)
             .replace("@D@", "$")
@@ -57,6 +68,8 @@ internal object AgentCliSetupScriptBuilder {
         |  agent-setup update <id>       atualiza
         |  agent-setup add npm|pip <pacote> <comando>
         |                                instala um agente que não está na lista
+        |  agent-setup remove <id>       apaga o agente (as contas ficam)
+        |  agent-setup reinstall <id>    apaga e instala de novo
         |  agent-setup verify            mostra as versões instaladas
         |  agent-setup base | build | node
         |AMATCH_HELP
@@ -67,8 +80,8 @@ internal object AgentCliSetupScriptBuilder {
         |  exec 9>/tmp/agent-setup-apt.lock
         |  flock -w 900 9 || true
         |  dpkg --configure -a >/dev/null 2>&1 || true
-        |  apt-get update -q || fail "Sem acesso aos repositórios Ubuntu. Verifica a ligação à Internet."
-        |  apt-get install -y -q "@D@@" || fail "O apt não conseguiu instalar: @D@*"
+        |  apt-get -o Acquire::Retries=3 update -q || fail "Sem acesso aos repositórios Ubuntu. Verifica a ligação à Internet."
+        |  apt-get -o Acquire::Retries=3 install -y -q "@D@@" || fail "O apt não conseguiu instalar: @D@*"
         |  exec 9>&-
         |}
         |
@@ -96,13 +109,17 @@ internal object AgentCliSetupScriptBuilder {
         |  esac
         |  title "Node.js @D@NODE_MAJOR"
         |  base="https://nodejs.org/dist/latest-v@D@{NODE_MAJOR}.x"
-        |  work=@D@(mktemp -d)
+        |  # Pasta fixa: um download interrompido continua de onde ficou.
+        |  work=/var/cache/amatch-node
+        |  mkdir -p "@D@work"
         |  curl -fsSL --retry 3 "@D@base/SHASUMS256.txt" -o "@D@work/sums" || fail "Não foi possível contactar nodejs.org."
         |  file=@D@(grep -oE "node-v[0-9.]+-linux-@D@{arch}\.tar\.xz" "@D@work/sums" | head -n 1)
         |  expected=@D@(grep " @D@file@D@" "@D@work/sums" | cut -d' ' -f1)
         |  [ -n "@D@file" ] && [ -n "@D@expected" ] || fail "Versão do Node.js não encontrada."
-        |  curl -fL --retry 3 --progress-bar "@D@base/@D@file" -o "@D@work/@D@file" || fail "Download do Node.js falhou."
-        |  echo "@D@expected  @D@work/@D@file" | sha256sum -c --quiet || fail "O Node.js descarregado está corrompido."
+        |  if ! echo "@D@expected  @D@work/@D@file" | sha256sum -c --status 2>/dev/null; then
+        |    curl -fL --retry 3 -C - --progress-bar "@D@base/@D@file" -o "@D@work/@D@file" || fail "Download do Node.js falhou."
+        |    echo "@D@expected  @D@work/@D@file" | sha256sum -c --quiet || { rm -f "@D@work/@D@file"; fail "O Node.js descarregado está corrompido."; }
+        |  fi
         |  tar -xJf "@D@work/@D@file" -C /usr/local --strip-components=1 --no-same-owner \
         |    --exclude='*/CHANGELOG.md' --exclude='*/LICENSE' --exclude='*/README.md' || fail "Extração do Node.js falhou."
         |  rm -rf "@D@work"
@@ -127,7 +144,71 @@ internal object AgentCliSetupScriptBuilder {
         |    UV_CONCURRENT_INSTALLS=1 uv tool install --force --upgrade --link-mode=copy "@D@@"
         |}
         |
-        |npm_global() { npm install -g --no-fund --no-audit --loglevel=error "@D@@"; }
+        |npm_root() { npm root -g 2>/dev/null || echo /usr/local/lib/node_modules; }
+        |
+        |# Uma instalação cortada deixa pastas temporárias que fazem a seguinte falhar com ENOTEMPTY.
+        |npm_leftovers() {
+        |  local path
+        |  path="@D@(npm_root)/@D@1"
+        |  rm -rf -- "@D@(dirname "@D@path")/.@D@(basename "@D@path")-"????????
+        |}
+        |
+        |npm_global() {
+        |  npm_leftovers "@D@{1%@latest}"
+        |  # O limite do npm conta o ficheiro inteiro: 5 minutos não chegam numa ligação lenta.
+        |  npm install -g --no-fund --no-audit --loglevel=error --fetch-timeout=1800000 --fetch-retries=5 "@D@@"
+        |}
+        |
+        |remove_npm() {
+        |  local path link
+        |  path="@D@(npm_root)/@D@1"
+        |  command -v npm >/dev/null 2>&1 && npm uninstall -g --loglevel=error "@D@1" >/dev/null 2>&1 || true
+        |  rm -rf -- "@D@path"
+        |  npm_leftovers "@D@1"
+        |  for link in /usr/local/bin/*; do
+        |    if [ -L "@D@link" ] && [ ! -e "@D@link" ]; then
+        |      case "@D@(readlink "@D@link")" in *"/node_modules/@D@1/"*) rm -f -- "@D@link" ;; esac
+        |    fi
+        |  done
+        |  rm -rf -- "@D@HOME/.npm/_cacache"
+        |}
+        |
+        |remove_uv() {
+        |  command -v uv >/dev/null 2>&1 || return 0
+        |  uv tool uninstall "@D@1" >/dev/null 2>&1 || true
+        |  uv cache clean >/dev/null 2>&1 || true
+        |}
+        |
+        |# Agentes com instalador próprio: o programa e a pasta da sua versão, nunca as contas ou definições.
+        |remove_program() {
+        |  local link target
+        |  link="@D@HOME/.local/bin/@D@1"
+        |  [ -e "@D@link" ] || [ -L "@D@link" ] || return 0
+        |  target=@D@(readlink -f "@D@link" || true)
+        |  rm -f -- "@D@link"
+        |  case "@D@target" in
+        |    "@D@HOME"/.local/share/*/versions/*/*) rm -rf -- "@D@(dirname "@D@target")" ;;
+        |    "@D@HOME"/*) rm -f -- "@D@target" ;;
+        |  esac
+        |}
+        |
+        |remove_agent() {
+        |  title "Apagar"
+        |  if [ "@D@#" -eq 3 ]; then
+        |    check_custom "@D@2" "@D@3"
+        |    case "@D@1" in
+        |      npm) remove_npm "@D@2" ;;
+        |      pip) remove_uv "@D@2" ;;
+        |      *) usage >&2; exit 64 ;;
+        |    esac
+        |  else
+        |    case "@D@1" in
+        |@REMOVALS@
+        |      *) echo "Agente desconhecido. Usa: agent-setup list" >&2; exit 64 ;;
+        |    esac
+        |  fi
+        |  printf 'Apagado. As tuas contas e definições ficaram guardadas.\n'
+        |}
         |
         |check_version() {
         |  local version
@@ -146,10 +227,14 @@ internal object AgentCliSetupScriptBuilder {
         |  esac
         |}
         |
+        |check_custom() {
+        |  [[ "@D@1" =~ ^@?[A-Za-z0-9][A-Za-z0-9._/@-]*@D@ && "@D@1" != *..* ]] || fail "Nome de pacote inválido: @D@1"
+        |  [[ "@D@2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*@D@ ]] || fail "Nome de comando inválido: @D@2"
+        |}
+        |
         |add_custom() {
         |  local kind="@D@1" package="@D@2" command="@D@3"
-        |  [[ "@D@package" =~ ^@?[A-Za-z0-9][A-Za-z0-9._/@-]*@D@ ]] || fail "Nome de pacote inválido: @D@package"
-        |  [[ "@D@command" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*@D@ ]] || fail "Nome de comando inválido: @D@command"
+        |  check_custom "@D@package" "@D@command"
         |  case "@D@kind" in
         |    npm) ensure_node; npm_global "@D@package" ;;
         |    pip) ensure_uv; uv_tool "@D@package" ;;
@@ -174,6 +259,119 @@ internal object AgentCliSetupScriptBuilder {
         |  return "@D@failed"
         |}
         |
+        |# ---- Vigia: pausa, espera pela Internet, retoma e apaga ----
+        |
+        |# Diz à app em que estado está a instalação, para mostrar os botões.
+        |agent_state() { printf '\033]633;P;Agent=%s|%s\007' "@D@1" "@D@2"; }
+        |notice() { printf '\n\033[1;38;5;221m%s\033[0m\n' "@D@1"; }
+        |
+        |# O curl passa pelo proxy, se houver um; antes de ele existir liga-se diretamente.
+        |online() {
+        |  local host
+        |  for host in registry.npmjs.org www.google.com ports.ubuntu.com; do
+        |    if command -v curl >/dev/null 2>&1; then
+        |      curl -s -o /dev/null -m 8 "http://@D@host/" && return 0
+        |    else
+        |      timeout 8 bash -c ": </dev/tcp/@D@host/80" 2>/dev/null && return 0
+        |    fi
+        |  done
+        |  return 1
+        |}
+        |
+        |# Cortar o dpkg a meio pode estragar o Ubuntu: espera-se que acabe o pacote.
+        |stop_worker() {
+        |  local i
+        |  for i in @D@(seq 120); do
+        |    grep -qsx dpkg /proc/[0-9]*/comm || break
+        |    [ "@D@i" -eq 1 ] && notice "A acabar o pacote atual…"
+        |    sleep 1
+        |  done
+        |  kill -TERM -- "-@D@worker" 2>/dev/null
+        |  for i in 1 2 3 4 5; do
+        |    kill -0 -- "-@D@worker" 2>/dev/null || break
+        |    sleep 1
+        |  done
+        |  kill -KILL -- "-@D@worker" 2>/dev/null
+        |  wait "@D@worker" 2>/dev/null
+        |}
+        |
+        |# Uma tecla em até um segundo; vazio se ninguém carregou.
+        |read_key() {
+        |  key=
+        |  read -rsn1 -t 1 key
+        |  [ "@D@?" -eq 1 ] && sleep 1
+        |  key=@D@{key,,}
+        |}
+        |
+        |wait_paused() {
+        |  agent_state paused "@D@job"
+        |  notice "Em pausa. [P] continuar · [X] apagar e reinstalar"
+        |  while :; do
+        |    read_key
+        |    case "@D@key" in p|r) return ;; x) erase=1; return ;; esac
+        |  done
+        |}
+        |
+        |wait_online() {
+        |  local tick=0
+        |  agent_state offline "@D@job"
+        |  notice "Sem Internet. Continua sozinho quando a ligação voltar. [R] tentar já · [X] apagar e reinstalar"
+        |  while :; do
+        |    read_key
+        |    case "@D@key" in r) return ;; x) erase=1; return ;; p) wait_paused; return ;; esac
+        |    tick=@D@((tick + 1))
+        |    if [ @D@((tick % 4)) -eq 0 ] && online; then notice "A Internet voltou."; return; fi
+        |  done
+        |}
+        |
+        |# Corre a instalação noutro processo e fica a ouvir o teclado e a ligação.
+        |supervise() {
+        |  if [ ! -t 0 ] || [ ! -t 1 ]; then
+        |    AMATCH_WORKER=1 bash "@D@0" "@D@@"
+        |    return
+        |  fi
+        |  set +e
+        |  job="@D@*"
+        |  local code tick lost dropped next
+        |  trap 'stop_worker; agent_state none "@D@job"; exit 130' INT TERM HUP
+        |  while :; do
+        |    agent_state running "@D@job"
+        |    AMATCH_WORKER=1 setsid bash "@D@0" "@D@@" </dev/null &
+        |    worker=@D@!
+        |    tick=0 lost=0 dropped=0 erase=0 next=
+        |    while kill -0 "@D@worker" 2>/dev/null; do
+        |      read_key
+        |      case "@D@key" in
+        |        p) next=pause; break ;;
+        |        r) next=again; break ;;
+        |        x) next=erase; break ;;
+        |      esac
+        |      tick=@D@((tick + 1))
+        |      [ @D@((tick % 10)) -eq 0 ] || continue
+        |      if online; then lost=0; else lost=@D@((lost + 1)); dropped=1; fi
+        |      if [ "@D@lost" -ge 3 ]; then next=offline; break; fi
+        |    done
+        |    if [ -n "@D@next" ]; then
+        |      stop_worker
+        |    else
+        |      wait "@D@worker"; code=@D@?
+        |      if [ "@D@code" -eq 0 ]; then agent_state none "@D@job"; return 0; fi
+        |      if [ "@D@dropped" -eq 0 ] && online; then
+        |        agent_state failed "@D@job"
+        |        notice "A instalação parou com um erro. Podes recomeçar, ou apagar e reinstalar."
+        |        return "@D@code"
+        |      fi
+        |      next=offline
+        |    fi
+        |    case "@D@next" in
+        |      pause) wait_paused ;;
+        |      offline) wait_online ;;
+        |      erase) erase=1 ;;
+        |    esac
+        |    if [ "@D@erase" -eq 1 ]; then ( remove_agent "@D@{@:2}" ); fi
+        |    notice "A continuar: o que já foi descarregado é aproveitado."
+        |  done
+        |}
         |case "@D@{1:-help}" in
         |  list)
         |    for row in "@D@{AGENTS[@]}"; do
@@ -185,10 +383,15 @@ internal object AgentCliSetupScriptBuilder {
         |  node) ensure_node ;;
         |  install|update)
         |    if [ "@D@#" -ne 2 ]; then usage >&2; exit 64; fi
-        |    install_agent "@D@2" ;;
+        |    if [ -n "@D@{AMATCH_WORKER:-}" ]; then install_agent "@D@2"; else supervise "@D@1" "@D@2"; fi ;;
         |  add)
         |    if [ "@D@#" -ne 4 ]; then usage >&2; exit 64; fi
-        |    add_custom "@D@2" "@D@3" "@D@4" ;;
+        |    if [ -n "@D@{AMATCH_WORKER:-}" ]; then add_custom "@D@2" "@D@3" "@D@4"; else supervise add "@D@2" "@D@3" "@D@4"; fi ;;
+        |  remove|reinstall)
+        |    if [ "@D@#" -ne 2 ] && [ "@D@#" -ne 4 ]; then usage >&2; exit 64; fi
+        |    ( remove_agent "@D@{@:2}" )
+        |    if [ "@D@1" = remove ]; then exit 0; fi
+        |    if [ "@D@#" -eq 4 ]; then supervise add "@D@2" "@D@3" "@D@4"; else supervise install "@D@2"; fi ;;
         |  verify) verify_all ;;
         |  help|-h|--help) usage ;;
         |  *) usage >&2; exit 64 ;;

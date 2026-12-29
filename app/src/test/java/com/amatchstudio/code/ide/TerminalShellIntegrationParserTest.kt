@@ -68,4 +68,15 @@ class TerminalShellIntegrationParserTest {
 
         assertEquals("/workspace/AMATCH Project", events.single().workingDirectory)
     }
+
+    @org.junit.Test
+    fun `agent installation only accepts what agent-setup writes`() {
+        val install = AgentInstall.parse("offline|add npm @a/b cmd")!!
+        org.junit.Assert.assertEquals(AgentInstall.State.OFFLINE, install.state)
+        org.junit.Assert.assertEquals("agent-setup reinstall npm @a/b cmd", install.reinstallCommand)
+        org.junit.Assert.assertEquals("agent-setup reinstall codex", AgentInstall.parse("failed|install codex")!!.reinstallCommand)
+        listOf("failed|install a; rm -rf /", "failed|remove codex", "x|install codex", "failed", "failed|install codex\nls").forEach {
+            org.junit.Assert.assertNull(it, AgentInstall.parse(it))
+        }
+    }
 }

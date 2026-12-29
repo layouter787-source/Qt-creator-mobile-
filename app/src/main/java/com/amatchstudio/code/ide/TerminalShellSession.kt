@@ -27,7 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-data class TerminalSessionStatus(
+internal data class TerminalSessionStatus(
     val running: Boolean = true,
     val exitCode: Int? = null,
     val error: String? = null,
@@ -35,6 +35,8 @@ data class TerminalSessionStatus(
     val shellIntegrationActive: Boolean = false,
     val commandRunning: Boolean = false,
     val lastCommandExitCode: Int? = null,
+    /** Instalação de um agente em curso, em pausa ou falhada neste terminal. */
+    val agentInstall: AgentInstall? = null,
     val startedAt: Long = System.currentTimeMillis(),
 )
 
@@ -59,7 +61,7 @@ class TerminalShellSession private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inputQueue = TerminalInputQueue(INPUT_QUEUE_CAPACITY, MAX_PENDING_INPUT_BYTES)
     private val _status = MutableStateFlow(TerminalSessionStatus())
-    val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
+    internal val status: StateFlow<TerminalSessionStatus> = _status.asStateFlow()
     private val shellIntegrationCwdSeen = AtomicBoolean(false)
     private val shellIntegration = TerminalShellIntegrationParser(::onShellIntegrationEvent)
 
@@ -81,6 +83,13 @@ class TerminalShellSession private constructor(
                     event.workingDirectory != null || event.commandRunning != null || event.exitCode != null,
                 commandRunning = event.commandRunning ?: current.commandRunning,
                 lastCommandExitCode = event.exitCode ?: current.lastCommandExitCode,
+                agentInstall = when {
+                    event.agentInstall != null -> event.agentInstall.takeIf { it.state != AgentInstall.State.NONE }
+                    event.commandRunning == true -> null
+                    // O comando acabou: só a falha continua a ter o que oferecer.
+                    event.commandRunning == false -> current.agentInstall?.takeIf { it.state == AgentInstall.State.FAILED }
+                    else -> current.agentInstall
+                },
             )
         }
     }

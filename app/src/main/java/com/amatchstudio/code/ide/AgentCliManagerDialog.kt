@@ -178,6 +178,9 @@ private fun AgentCard(row: AgentRow, installed: Boolean, onRun: (String, String)
                     AgentSizes(row)
                     if (installed) DropdownMenuItem(text = { Text("Atualizar") }, onClick = { menu = false; onRun(row.name, row.installLine) })
                     else DropdownMenuItem(text = { Text("Abrir mesmo assim") }, onClick = { menu = false; onRun(row.name, row.command) })
+                    val target = row.installLine.removePrefix("agent-setup ").substringAfter(' ')
+                    DropdownMenuItem(text = { Text("Apagar e reinstalar") }, onClick = { menu = false; onRun(row.name, "agent-setup reinstall $target") })
+                    if (installed) DropdownMenuItem(text = { Text("Apagar do telemóvel") }, onClick = { menu = false; onRun(row.name, "agent-setup remove $target") })
                     row.url?.let { url ->
                         DropdownMenuItem(text = { Text("Documentação") }, onClick = { menu = false; runCatching { uriHandler.openUri(url) } })
                     }

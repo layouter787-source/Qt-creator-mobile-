@@ -132,7 +132,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
     var releaseAsBundle by remember { mutableStateOf<Boolean?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
-    var aiOpen by remember { mutableStateOf(false) }
+    var aiOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var resource by remember { mutableStateOf<Triple<String, androidx.compose.ui.graphics.vector.ImageVector?, List<com.amatchstudio.code.preview.FoundColor>>?>(null) }
     val aiViewModel: AiViewModel = viewModel()
     var historyTick by remember { mutableIntStateOf(0) }
@@ -156,7 +156,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     // O chat ocupa o ecrã inteiro, com o editor e o terminal acessíveis pelas ferramentas.
     val aiPanelWidth = configuration.screenWidthDp.dp
     val aiPanelOffset by animateDpAsState(if (aiOpen) 0.dp else aiPanelWidth, label = "workspaceFullscreenChat")
-    val aiPanelWidthPx = with(densityState) { aiPanelWidth.toPx() }
     val aiEdgeSwipePx = with(densityState) { 24.dp.toPx() }
     // BuildDock detents: collapsed bar (60 dp), half (~60% of the view), and full.
     val maxBuildPanelHeight = (configuration.screenHeightDp * 0.90f).coerceAtLeast(240f)
@@ -204,7 +203,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                 .pointerInput(drawerWidth, aiPanelWidth) {
                     // Edge gestures open the two side tool windows. Only a
                     // 24 dp edge strip can open either drawer; ordinary editor pans stay owned
-                    // by the editor. A horizontal swipe inside an open panel closes it.
+                    // by the editor. A horizontal swipe closes the left drawer; the AI panel closes only with its arrow.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val leftOpen = panel == Panel.FILES || panel == Panel.SEARCH || panel == Panel.STRUCTURE || panel == Panel.GIT
@@ -212,8 +211,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         val canCloseLeft = leftOpen && down.position.x <= drawerWidthPx
                         val canOpenRight = !aiOpen && !leftOpen && panel != Panel.BUILD &&
                             down.position.x >= size.width - aiEdgeSwipePx
-                        val canCloseRight = aiOpen && down.position.x >= size.width - aiPanelWidthPx
-                        if (!canOpenLeft && !canCloseLeft && !canOpenRight && !canCloseRight) return@awaitEachGesture
+                        if (!canOpenLeft && !canCloseLeft && !canOpenRight) return@awaitEachGesture
 
                         var totalX = 0f
                         var totalY = 0f
@@ -231,7 +229,6 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                                     canOpenLeft && totalX > 0f -> { panel = Panel.FILES; claimed = true }
                                     canCloseLeft && totalX < 0f -> { panel = Panel.NONE; claimed = true }
                                     canOpenRight && totalX < 0f -> { aiOpen = true; claimed = true }
-                                    canCloseRight && totalX > 0f -> { aiOpen = false; claimed = true }
                                 }
                             }
                             if (claimed) change.consume()
@@ -268,7 +265,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                         iconSize = IdeUiMetrics.Icon.standard,
                     )
                     RawText(
-                        state.projects.firstOrNull { it.dir == project }?.name ?: project.name,
+                        state.projects.firstOrNull { it.dir.name == project.name }?.name ?: project.name,
                         modifier = Modifier.weight(1f).padding(start = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -589,7 +586,8 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
             // Right tool-window overlay (AI): its panel slides from the right over the editor.
             if (aiOpen || aiPanelOffset < aiPanelWidth - 0.5.dp) {
-                if (aiOpen) BackHandler { aiOpen = false }
+                // O gesto de voltar nasce na borda do ecrã e fechava a conversa sem querer: só a seta a fecha.
+                if (aiOpen) BackHandler { }
                 // O painel é fullscreen em qualquer largura, como a conversa do screenshot.
                 Surface(
                     modifier = Modifier
