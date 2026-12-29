@@ -64,6 +64,9 @@ data class BuildLogEntry(
         get() = when {
             channel == "ERROR" || channel == "STEP_ERROR" -> "ERROR"
             channel == "EXIT" && !message.endsWith("=0") -> "ERROR"
+            // Nestes canais, "failed" ou "exception" pode ser só o nome de um ficheiro.
+            channel == "COMMAND" -> "INFO"
+            channel == "TASK_STATUS" -> if (message.startsWith("[FAILED]")) "ERROR" else "INFO"
             Regex("(?i)error:|fatal|exception|failed").containsMatchIn(message) -> "ERROR"
             // O compilador do Kotlin escreve também as informações neste canal.
             channel == "STDERR" && message.startsWith("info:") -> "INFO"
@@ -201,22 +204,14 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         // COMMAND/STDOUT/STDERR/EXIT ficam no Log em tempo real.
         // Steps é alimentado pelas etapas reais do BuildPipeline no fim do estágio,
         // evitando contar compiladores internos e resumos duplicados como duas tarefas.
-        appendBuildLog(event.channel, event.message)
+        val task = if (event.channel == "TASK_STATUS") BuildTaskStatus.parse(event.message) else null
+        // O compilador já escreveu os erros dele; repeti-los com a etapa duplicava-os no registo.
+        val log = if (task?.status == "FAILED" && '\n' in task.detail) "[FAILED] ${task.name} (${task.duration} ms)" else event.message
+        appendBuildLog(event.channel, log)
         if (event.channel != "TASK_STATUS" && event.channel != "STEP_OK" && event.channel != "STEP_ERROR") return
         val parsed = if (event.channel == "TASK_STATUS") {
-            val status = Regex("^\\[([A-Z-]+)\\]\\s*(.*)$").find(event.message)
-            val body = status?.groupValues?.getOrNull(2).orEmpty()
-            val timing = Regex("^(.*?)\\s+\\((\\d+) ms\\):\\s*(.*)$").find(body)
-            val detail = timing?.groupValues?.getOrNull(3).orEmpty()
-            val duration = timing?.groupValues?.getOrNull(2)
-            val timingDetail = when {
-                duration == null -> detail
-                detail.isBlank() -> "$duration ms"
-                else -> "$detail · $duration ms"
-            }
-            Triple(status?.groupValues?.getOrNull(1) ?: "RECOMPILED",
-                timing?.groupValues?.getOrNull(1) ?: body,
-                timingDetail)
+            val timing = listOfNotNull(task?.detail?.ifBlank { null }, task?.duration?.let { "$it ms" }).joinToString(" · ")
+            Triple(task?.status ?: "RECOMPILED", task?.name ?: event.message, timing)
         } else {
             val parts = event.message.split(':', limit = 2)
             Triple(if (event.channel == "STEP_OK") "RECOMPILED" else "FAILED",

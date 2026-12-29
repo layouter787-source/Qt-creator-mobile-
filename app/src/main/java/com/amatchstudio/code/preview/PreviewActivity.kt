@@ -10,7 +10,6 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.Process
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -116,8 +115,9 @@ class PreviewActivity : ComponentActivity() {
                 applyScreen()
                 loaded.start()
                 open(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(loaded.packageName, loaded.launcher()))
-            } catch (failure: PreviewException) {
-                message = failure.message
+            } catch (failure: Exception) {
+                // O Android embrulha o motivo num erro dele.
+                message = generateSequence<Throwable>(failure) { it.cause }.firstOrNull { it is PreviewException }?.message ?: throw failure
             }
             loading = false
         }
@@ -140,6 +140,13 @@ class PreviewActivity : ComponentActivity() {
         manager = LocalActivityManager(this, true).apply { dispatchCreate(state); dispatchResume() }
         windows.lastOrNull()?.let(::show)
     }
+
+    /**
+     * O Android copia o tema desta janela para as que ela contém e só preenche o que faltar com o da app.
+     * Com um tema vazio, a app fica com o dela; a interface daqui é Compose e não precisa deste.
+     */
+    override fun getTheme(): android.content.res.Resources.Theme = if (app == null) super.getTheme() else blankTheme
+    private val blankTheme by lazy { resources.newTheme() }
 
     fun open(intent: Intent) {
         val window = Window("janela${opened++}", intent)
@@ -208,7 +215,7 @@ class PreviewActivity : ComponentActivity() {
 
     /** O erro da app aparece na IDE, que continua aberta por trás. */
     private fun reportCrashes() = Thread.setDefaultUncaughtExceptionHandler { _, error ->
-        runCatching { crashFile(this).writeText(Log.getStackTraceString(error).take(20_000)) }
+        runCatching { crashFile(this).writeText(crashReport(error)) }
         runCatching { finish() }
         Process.killProcess(Process.myPid())
     }
@@ -273,6 +280,12 @@ class PreviewActivity : ComponentActivity() {
             private set
 
         fun intent(context: Context, apk: File): Intent = Intent(context, PreviewActivity::class.java).putExtra(APK, apk.path)
+
+        /** A causa primeiro: o Android põe-na no fim, depois de dezenas de linhas dele. */
+        internal fun crashReport(error: Throwable): String {
+            val cause = generateSequence(error) { it.cause }.take(20).last()
+            return (cause.stackTraceToString() + if (cause === error) "" else "\n" + error.stackTraceToString()).take(20_000)
+        }
 
         fun crashFile(context: Context) = File(context.filesDir, "previa-erro.txt")
     }

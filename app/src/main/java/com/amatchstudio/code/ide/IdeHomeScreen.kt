@@ -113,9 +113,8 @@ fun IdeHomeScreen(
         state.projects
             .filter { entry ->
                 projectQuery.isBlank() ||
-                    entry.name.contains(projectQuery, ignoreCase = true) ||
-                    entry.dir.absolutePath.contains(projectQuery, ignoreCase = true) ||
-                    entry.languages.contains(projectQuery, ignoreCase = true)
+                    entry.name.contains(projectQuery.trim(), ignoreCase = true) ||
+                    entry.languages.contains(projectQuery.trim(), ignoreCase = true)
             }
             .let { entries ->
                 if (sortByName) entries.sortedBy { it.name.lowercase() }

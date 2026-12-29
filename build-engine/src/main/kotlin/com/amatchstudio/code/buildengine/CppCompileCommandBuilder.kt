@@ -21,7 +21,7 @@ object CppCompileCommandBuilder {
             if (task.language == Language.C) {
                 add("-std=c17")
             } else {
-                add("-std=c++17")
+                add("-std=c++20")
             }
             add("-c")
             add(task.sourcePath)

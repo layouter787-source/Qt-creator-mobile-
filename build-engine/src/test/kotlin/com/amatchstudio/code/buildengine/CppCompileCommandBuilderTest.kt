@@ -28,7 +28,7 @@ class CppCompileCommandBuilderTest {
 
         assertTrue(command.contains("--target=aarch64-linux-android26"))
         assertTrue(command.contains("--sysroot=${config.sysrootPath}"))
-        assertTrue(command.contains("-std=c++17"))
+        assertTrue(command.contains("-std=c++20"))
         assertEquals("src/native/main.cpp", command[command.indexOf("-c") + 1])
         assertEquals("build/app/obj/main.o", command[command.indexOf("-o") + 1])
     }

@@ -2076,7 +2076,7 @@ private fun findBuildProblemLocation(project: File?, text: String): Pair<File, I
     project ?: return null
     val root = runCatching { project.canonicalFile.toPath() }.getOrNull() ?: return null
     val pattern = Regex(
-        """(?:file://)?((?:[A-Za-z]:)?[/\\A-Za-z0-9_.-]+\.(?:kt|java|kts|cpp|c|h|hpp|xml)):(\d+)(?::\d+)?"""
+        """(?:file://)?((?:[A-Za-z]:)?[/\\A-Za-z0-9_.-]+\.(?:kts?|java|cc|cxx|cpp|c|hh|hpp|h|xml)):(\d+)(?::\d+)?"""
     )
     for (match in pattern.findAll(text)) {
         val rawPath = match.groupValues[1]
@@ -2113,6 +2113,11 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
     val buildRunning = state.build is BuildPanelState.Running
     val buildSucceeded = (state.build as? BuildPanelState.Done)?.outcome?.succeeded == true
     val buildFailed = state.build is BuildPanelState.Done && !buildSucceeded
+    // Só no fim: a meio, o registo muda muitas vezes por segundo.
+    val problems = remember(buildFailed, state.project) {
+        if (buildFailed) buildProblems(state.buildSteps, state.buildLogEntries, state.project?.name.orEmpty()) else emptyList()
+    }
+    LaunchedEffect(buildFailed) { if (buildFailed && problems.isNotEmpty()) selectedTab = 0 }
     val statusText = when {
         buildRunning -> "A compilar"
         buildSucceeded -> "Concluída"
@@ -2192,7 +2197,7 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
         ) {
             tabs.forEachIndexed { index, title ->
                 val label = when (index) {
-                    0 -> "$title ${state.buildSteps.count { it.status == "FAILED" }}"
+                    0 -> "$title ${problems.size}"
                     2 -> "$title ${state.buildSteps.size}"
                     else -> title
                 }
@@ -2211,9 +2216,6 @@ private fun BuildPanel(viewModel: IdeViewModel, state: IdeUiState, onClose: () -
 
         when (selectedTab) {
             0 -> {
-                val problems = state.buildSteps.filter { it.status == "FAILED" } +
-                    state.buildLogEntries.filter { it.severity == "ERROR" }
-                        .map { BuildStepEntry(it.id, it.message, "FAILED", it.channel) }
                 if (problems.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Sem problemas.", color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -112,8 +112,8 @@ internal object GradleAndroidProject {
             appendLine("    }")
             if (hasJava || hasKotlin) {
                 appendLine("    compileOptions {")
-                appendLine("        sourceCompatibility = JavaVersion.VERSION_17")
-                appendLine("        targetCompatibility = JavaVersion.VERSION_17")
+                appendLine("        sourceCompatibility = JavaVersion.VERSION_21")
+                appendLine("        targetCompatibility = JavaVersion.VERSION_21")
                 appendLine("    }")
             }
             appendLine("    sourceSets {")
@@ -130,7 +130,7 @@ internal object GradleAndroidProject {
                 appendLine()
                 appendLine("kotlin {")
                 appendLine("    compilerOptions {")
-                appendLine("        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)")
+                appendLine("        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)")
                 appendLine("    }")
                 appendLine("}")
             }

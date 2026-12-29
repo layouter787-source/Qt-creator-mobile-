@@ -371,6 +371,9 @@ class ProjectBuilder(private val app: Application) {
         val classesDir = File(buildDir, "intermediates/${target.id}/classes")
         val javaClassesDir = File(classesDir, "java")
         val kotlinClassesDir = File(classesDir, "kotlin")
+        // O Kotlin avisa de cada pasta que recebe e não existe.
+        javaClassesDir.mkdirs()
+        kotlinClassesDir.mkdirs()
         val ndk = NdkConfig(clang.absolutePath, sysroot.absolutePath, apiLevel = target.minSdk)
         val javaConfig = JavaToolchainConfig(
             javaPath = java.absolutePath,
@@ -490,7 +493,7 @@ class ProjectBuilder(private val app: Application) {
         Files.move(temporaryFinalApk.toPath(), finalApk.toPath(), StandardCopyOption.REPLACE_EXISTING)
         compileCache.markTaskSuccessful(buildCacheKey, buildFingerprint, listOf(finalApk))
         onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("TASK_STATUS", "[UP-TO-DATE] verify-package: PackageManager reconheceu o manifesto e os componentes do APK."))
-        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} generated and preflight-verified successfully."))
+        onOutput(com.amatchstudio.code.buildengine.ProcessOutputEvent("SUCCESS", "APK ${finalApk.name} criado e verificado."))
         return BuildOutcome(true, "APK ${variant.title} gerado e validado pelo PackageManager.", result.steps, finalApk, System.currentTimeMillis() - started)
     }
 

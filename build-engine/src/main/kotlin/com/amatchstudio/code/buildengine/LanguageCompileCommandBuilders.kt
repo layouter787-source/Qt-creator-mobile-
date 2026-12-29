@@ -6,7 +6,7 @@ import java.io.File
 /** Inicia javac pelo runtime Android usando o modulo jdk.compiler, sem o launcher javac. */
 object JavaCompileCommandBuilder {
     private const val JAVAC_MAIN = "jdk.compiler/com.sun.tools.javac.Main"
-    private const val ANDROID_JAVA_RELEASE = "17"
+    private const val ANDROID_JAVA_RELEASE = "21"
 
     fun versionCommand(javaPath: String): List<String> =
         listOf(javaPath, "-m", JAVAC_MAIN, "-version")
@@ -21,7 +21,7 @@ object JavaCompileCommandBuilder {
         return buildList {
             add(config.javaPath)
             addAll(listOf("-m", JAVAC_MAIN))
-            // Android D8 targets Java 17 bytecode, although the compiler runtime is OpenJDK 25.
+            // O mais recente que o Android aceita; o D8 converte o que os Android antigos não têm.
             addAll(listOf("--release", ANDROID_JAVA_RELEASE))
             if (classpath.isNotEmpty()) addAll(listOf("-classpath", classpath.joinToString(File.pathSeparator)))
             addAll(listOf("-d", outputDir))
@@ -35,7 +35,7 @@ object JavaCompileCommandBuilder {
  * próprio, que impediria o arquivo de classes partilhadas de [JvmLaunch]. Funciona sem executar bin/kotlinc nem depender de /usr/bin/env ou Bash no Android.
  */
 object KotlinCompileCommandBuilder {
-    private const val ANDROID_JAVA_RELEASE = "17"
+    private const val ANDROID_JAVA_RELEASE = "21"
     private const val COMPILER_MAIN = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"
 
     private fun launcherPrefix(config: KotlinToolchainConfig): List<String> = buildList {
