@@ -47,8 +47,8 @@ object KotlinCompileCommandBuilder {
         add("--enable-native-access=ALL-UNNAMED")
         add("--sun-misc-unsafe-memory-access=allow")
         // Output is captured by the IDE, so ANSI colors and native terminal detection are unnecessary.
-        add("-Djansi.mode=strip")
-        add("-Djansi.graceful=true")
+        // Sem cores o compilador nem tenta carregar a biblioteca do terminal, que é de outro Linux e falha no Android.
+        add("-Dkotlin.colors.enabled=false")
         add("-cp")
         add(File(config.kotlinHome, "lib/kotlin-compiler.jar").absolutePath)
         add(COMPILER_MAIN)

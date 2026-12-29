@@ -156,6 +156,11 @@ class PreviewActivity : ComponentActivity() {
         (decor.parent as? ViewGroup)?.removeView(decor)
         frame.removeAllViews()
         decor.visibility = View.VISIBLE
+        // O Android não pinta o fundo do tema numa janela dentro de outra.
+        if (decor.background == null) manager.getActivity(window.id)?.theme?.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))?.let { style ->
+            decor.background = style.getDrawable(0)
+            style.recycle()
+        }
         frame.addView(decor, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         decor.requestFocus()
     }

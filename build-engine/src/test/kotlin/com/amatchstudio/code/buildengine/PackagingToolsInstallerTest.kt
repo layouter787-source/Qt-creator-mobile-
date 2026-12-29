@@ -65,6 +65,7 @@ class PackagingToolsInstallerTest {
                 val bytes = when {
                     url.endsWith("build-tools.zip") -> buildToolsZip
                     url.endsWith("platform.zip") -> platformZip
+                    url == PackagingToolsInstaller.R8_URL -> "r8 bytes".toByteArray()
                     else -> error("URL inesperada no teste: $url")
                 }
                 destination.writeBytes(bytes)
@@ -75,14 +76,18 @@ class PackagingToolsInstallerTest {
         val installer = PackagingToolsInstaller(
             repositoryResolver = AndroidRepositoryResolver(TextFetcher { fakeManifest }),
             downloader = downloader,
+            r8Sha256 = java.security.MessageDigest.getInstance("SHA-256").digest("r8 bytes".toByteArray()).joinToString("") { "%02x".format(it) },
         )
         val installRoot = File(tempDir, "packaging")
 
         installer.install(installRoot)
 
-        assertEquals("d8 bytes", File(installRoot, PackagingLayout.D8_JAR).readText())
+        assertEquals("r8 bytes", File(installRoot, PackagingLayout.D8_JAR).readText())
         assertEquals("signer bytes", File(installRoot, PackagingLayout.APKSIGNER_JAR).readText())
         assertEquals("framework bytes", File(installRoot, PackagingLayout.ANDROID_JAR).readText())
+        // Um ficheiro trocado pelo caminho não se instala.
+        val strict = PackagingToolsInstaller(repositoryResolver = AndroidRepositoryResolver(TextFetcher { fakeManifest }), downloader = downloader)
+        kotlin.test.assertFailsWith<BuildEngineException> { strict.install(File(tempDir, "outra")) }
     }
 }
 

@@ -2,6 +2,7 @@ package com.amatchstudio.code.buildengine
 
 import com.amatchstudio.code.projectmodel.AndroidSdkLevels
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
@@ -17,12 +18,18 @@ class PackagingToolsInstaller(
     private val downloader: Downloader = HttpDownloader(),
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
+    private val r8Sha256: String = R8_SHA256,
 ) : ToolchainInstaller {
 
     companion object {
         private const val PROGRESS_STEPS = 10_000L
         const val TOOL_ID = "android-jar"
-        const val VERSION = "api-${AndroidSdkLevels.COMPILE_SDK}"
+
+        /** O D8 do build-tools é mais antigo do que o Kotlin incluído e não lê os metadados dele. Este lê. */
+        private const val R8_VERSION = "9.6.3"
+        internal const val R8_URL = "https://dl.google.com/dl/android/maven2/com/android/tools/r8/$R8_VERSION/r8-$R8_VERSION.jar"
+        private const val R8_SHA256 = "1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac"
+        const val VERSION = "api-${AndroidSdkLevels.COMPILE_SDK}-r8-$R8_VERSION"
 
         /** Há `android.jar` instalado e é o da plataforma que esta versão da app usa. */
         fun isCurrent(installRootDir: File): Boolean =
@@ -35,6 +42,7 @@ class PackagingToolsInstaller(
         val downloads = listOf(
             repositoryResolver.resolveLatestBuildToolsUrl() to FilteredZipExtractor.buildToolsJarsOnly(),
             repositoryResolver.resolvePlatformUrl(platformApiLevel) to FilteredZipExtractor.platformAndroidJarOnly(),
+            R8_URL to null,
         )
         val fractions = FloatArray(downloads.size)
         fun report(index: Int, fraction: Float) = synchronized(fractions) {
@@ -46,7 +54,8 @@ class PackagingToolsInstaller(
         try {
             downloads.mapIndexed { index, (url, extractor) ->
                 pool.submit {
-                    downloadAndExtract(url, extractor, installRootDir) { report(index, it.fraction) }
+                    if (extractor == null) downloadR8(installRootDir) { report(index, it.fraction) }
+                    else downloadAndExtract(url, extractor, installRootDir) { report(index, it.fraction) }
                     report(index, 1f)
                 }
             }.forEach { task ->
@@ -58,6 +67,27 @@ class PackagingToolsInstaller(
             }
         } finally {
             pool.shutdownNow()
+        }
+        // Só agora: o build-tools também traz um d8.jar, e acabava por cima deste.
+        val r8 = r8File(installRootDir)
+        r8.copyTo(File(installRootDir, PackagingLayout.D8_JAR), overwrite = true)
+        r8.delete()
+        File(r8.path + ".source").delete()
+    }
+
+    private fun r8File(installRootDir: File) = File(installRootDir.parentFile ?: installRootDir, "packaging-r8.tmp")
+
+    private fun downloadR8(installRootDir: File, listener: DownloadProgressListener) {
+        val file = r8File(installRootDir)
+        downloader.download(R8_URL, file, listener)
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) { val read = input.read(buffer); if (read < 0) break; digest.update(buffer, 0, read) }
+        }
+        if (digest.digest().joinToString("") { "%02x".format(it) } != r8Sha256) {
+            file.delete()
+            throw BuildEngineException("O D8 descarregado não corresponde ao publicado pelo Google. Tenta outra vez.")
         }
     }
 

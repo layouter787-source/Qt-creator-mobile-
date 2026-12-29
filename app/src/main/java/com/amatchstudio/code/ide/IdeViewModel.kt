@@ -65,6 +65,8 @@ data class BuildLogEntry(
             channel == "ERROR" || channel == "STEP_ERROR" -> "ERROR"
             channel == "EXIT" && !message.endsWith("=0") -> "ERROR"
             Regex("(?i)error:|fatal|exception|failed").containsMatchIn(message) -> "ERROR"
+            // O compilador do Kotlin escreve também as informações neste canal.
+            channel == "STDERR" && message.startsWith("info:") -> "INFO"
             channel == "STDERR" || Regex("(?i)warning:|deprecated").containsMatchIn(message) -> "WARNING"
             else -> "INFO"
         }
@@ -196,8 +198,6 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onBuildOutput(event: ProcessOutputEvent) {
-        // O compilador do Kotlin tenta carregar cores para o terminal do Linux; não faz falta e parecia um erro.
-        if ("libjansi" in event.message) return
         // COMMAND/STDOUT/STDERR/EXIT ficam no Log em tempo real.
         // Steps é alimentado pelas etapas reais do BuildPipeline no fim do estágio,
         // evitando contar compiladores internos e resumos duplicados como duas tarefas.
