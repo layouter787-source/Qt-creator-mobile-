@@ -56,6 +56,10 @@ object Catalog {
 
     private val tones = setOf("info", "success", "warning", "error", "neutral")
 
+    /** Cores com nome; o aspeto exato de cada uma é decidido por quem desenha. */
+    val colors = setOf("blue", "orange", "teal", "yellow", "pink", "green", "purple", "red", "gray")
+    private fun color() = "color" to oneOf(*colors.toTypedArray())
+
     private fun str() = PropSpec(Kind.STRING)
     private fun num() = PropSpec(Kind.NUMBER)
     private fun bool() = PropSpec(Kind.BOOL)
@@ -85,16 +89,16 @@ object Catalog {
         spec("grid", "columns" to num(), "gap" to num()),
         spec("divider", void = true),
         spec("spacer", "size" to num(), void = true),
-        spec("card", "title" to str(), "subtitle" to str(), "image" to str(), "onClick" to handler()),
-        spec("tabs", "options" to any(), "value" to any(), "onChange" to handler(), void = true),
-        spec("details", "title" to str(), "open" to bool()),
+        spec("card", color(), "title" to str(), "subtitle" to str(), "image" to str(), "onClick" to handler()),
+        spec("tabs", color(), "options" to any(), "value" to any(), "onChange" to handler(), void = true),
+        spec("details", color(), "title" to str(), "open" to bool()),
         spec("callout", "tone" to oneOf(*tones.toTypedArray()), "title" to str()),
         // texto
-        spec("title", "size" to oneOf("sm", "md", "lg", "xl"), textual = true),
-        spec("text", textual = true),
+        spec("title", color(), "size" to oneOf("sm", "md", "lg", "xl"), textual = true),
+        spec("text", color(), textual = true),
         spec("caption", textual = true),
-        spec("badge", "tone" to oneOf(*tones.toTypedArray()), textual = true),
-        spec("bullet", "ordered" to bool(), "index" to num(), textual = true),
+        spec("badge", color(), "tone" to oneOf(*tones.toTypedArray()), textual = true),
+        spec("bullet", color(), "ordered" to bool(), "index" to num(), textual = true),
         spec("codeblock", "language" to str(), textual = true),
         spec("bold", textual = true),
         spec("italic", textual = true),
@@ -102,7 +106,7 @@ object Catalog {
         spec("link", "href" to str(), textual = true),
         // entradas (o estado muda localmente, sem chamar o modelo)
         spec(
-            "slider",
+            "slider", color(),
             "min" to num(), "max" to num(), "step" to num(), "value" to num(),
             "label" to str(), "unit" to str(), "onChange" to handler(),
             void = true,
@@ -117,31 +121,31 @@ object Catalog {
         spec("switch", "checked" to bool(), "label" to str(), "onChange" to handler(), void = true),
         spec("select", "options" to any(), "value" to any(), "label" to str(), "onChange" to handler(), void = true),
         spec(
-            "choice",
+            "choice", color(),
             "options" to any(), "value" to any(), "multi" to bool(), "label" to str(),
             "onChange" to handler(),
             void = true,
         ),
         spec(
-            "button",
+            "button", color(),
             "onClick" to handler(),
             "variant" to oneOf("primary", "secondary", "text"),
             "block" to bool(), "disabled" to bool(), "icon" to str(),
             textual = true,
         ),
         // uma pergunta com botao de enviar proprio; a resposta segue como mensagem
-        spec("question", "text" to str(), "options" to any(), "multi" to bool(), "other" to bool(), void = true),
+        spec("question", color(), "text" to str(), "options" to any(), "multi" to bool(), "other" to bool(), void = true),
         // dados
         spec("image", "src" to str(), "alt" to str(), "caption" to str(), void = true),
-        spec("table", "title" to str(), "columns" to any(), "rows" to any(), void = true),
-        spec("chart", "title" to str(), "kind" to oneOf("bar", "column", "line", "pie"), "data" to any(), "unit" to str(), void = true),
+        spec("table", color(), "title" to str(), "columns" to any(), "rows" to any(), void = true),
+        spec("chart", color(), "title" to str(), "kind" to oneOf("bar", "column", "line", "pie"), "data" to any(), "unit" to str(), void = true),
         spec(
-            "metric",
+            "metric", color(),
             "label" to str(), "value" to any(), "detail" to str(),
             "trend" to oneOf("up", "down", "flat"),
             void = true,
         ),
-        spec("progress", "value" to num(), "max" to num(), "label" to str(), "detail" to str(), void = true),
+        spec("progress", color(), "value" to num(), "max" to num(), "label" to str(), "detail" to str(), void = true),
         spec("timeline"),
         spec("step", "state" to oneOf("pending", "running", "done", "error"), "title" to str(), textual = true),
     ).associateBy { it.name }

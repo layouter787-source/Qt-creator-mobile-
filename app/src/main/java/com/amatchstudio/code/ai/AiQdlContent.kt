@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -154,17 +155,16 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     }
 
     @Composable
-    private fun toneColor(tone: String): Color = when (tone) {
-        "success" -> Color(0xFF3FB950)
-        "warning" -> Color(0xFFE3A008)
-        "error" -> MaterialTheme.colorScheme.error
-        "neutral" -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.primary
-    }
+    private fun toneColor(tone: String): Color = UiInk.tone(tone, isDarkSurface())
+
+    @Composable
+    fun Node(node: UiNode) = Inked(node.string("color")) { Draw(node) }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun Node(node: UiNode) {
+    private fun Draw(node: UiNode) {
+        val ink = uiInk()
+        val inked = "color" in node.props
         val colors = MaterialTheme.colorScheme
         val type = MaterialTheme.typography
         when (node.type) {
@@ -195,7 +195,8 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             "divider" -> HorizontalDivider(color = colors.outlineVariant)
             "spacer" -> Spacer(Modifier.height(node.number("size", 8.0).coerceIn(0.0, 48.0).dp))
             "card" -> Surface(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.card)).then(if ("onClick" in node.handlers) Modifier.clickable { node.dispatch("onClick") } else Modifier), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.card)).then(if ("onClick" in node.handlers) Modifier.clickable { node.dispatch("onClick") } else Modifier), shape = RoundedCornerShape(IdeUiMetrics.Radius.card),
+                color = if (inked) ink.copy(alpha = 0.09f).compositeOver(colors.surfaceContainer) else colors.surfaceContainer, border = BorderStroke(1.dp, if (inked) ink.copy(alpha = 0.5f) else colors.outlineVariant)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (node.string("image").isNotBlank()) Picture(node.string("image"), node.string("title"))
                     if (node.string("title").isNotBlank() || node.string("subtitle").isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -207,7 +208,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             }
             "details" -> {
                 var open by remember(node.key) { mutableStateOf(node.bool("open")) }
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = Color.Transparent, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = Color.Transparent, border = BorderStroke(1.dp, if (inked) ink.copy(alpha = 0.5f) else colors.outlineVariant)) {
                     Column(Modifier.animateContentSize()) {
                         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(node.string("title"), Modifier.weight(1f), style = type.titleSmall, color = colors.onSurface)
@@ -228,23 +229,23 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                 }
             }
             "title" -> Text(
-                node.text, fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                node.text, fontWeight = FontWeight.SemiBold, color = if (inked) ink else colors.onSurface,
                 style = when (node.string("size", "md")) { "sm" -> type.titleSmall; "lg" -> type.headlineSmall; "xl" -> type.headlineMedium; else -> type.titleMedium },
             )
-            "text" -> Text(inlineMarkdown(node.text), style = type.bodyMedium, color = colors.onSurface)
+            "text" -> Text(inlineMarkdown(node.text), style = type.bodyMedium, color = if (inked) ink else colors.onSurface)
             "caption" -> Text(inlineMarkdown(node.text), style = type.bodySmall, color = colors.onSurfaceVariant)
             "bold" -> Text(node.text, fontWeight = FontWeight.Bold, color = colors.onSurface)
             "italic" -> Text(node.text, fontStyle = FontStyle.Italic, color = colors.onSurface)
-            "code" -> Text(node.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = colors.primary)
+            "code" -> Text(node.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = ink)
             "codeblock" -> CodePanel(node)
-            "badge" -> toneColor(node.string("tone", "neutral")).let { tone ->
+            "badge" -> (if (inked) ink else toneColor(node.string("tone", "neutral"))).let { tone ->
                 Text(node.text, Modifier.background(tone.copy(alpha = 0.15f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), style = type.labelMedium, color = tone)
             }
             "bullet" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (node.bool("ordered")) "${node.number("index", 1.0).toInt()}." else "•", style = type.bodyMedium, color = colors.primary)
+                Text(if (node.bool("ordered")) "${node.number("index", 1.0).toInt()}." else "•", style = type.bodyMedium, color = ink)
                 Text(inlineMarkdown(node.text), Modifier.weight(1f, fill = false), style = type.bodyMedium, color = colors.onSurface)
             }
-            "link" -> Text(node.text, Modifier.clickable { host.openUrl(node.string("href")) }, style = type.bodyMedium, color = colors.primary)
+            "link" -> Text(node.text, Modifier.clickable { host.openUrl(node.string("href")) }, style = type.bodyMedium, color = ink)
             "button" -> {
                 val modifier = if (node.bool("block")) Modifier.fillMaxWidth() else Modifier
                 val enabled = !node.bool("disabled")
@@ -339,14 +340,14 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             }
             "table" -> Table(node)
             "chart" -> Chart(node)
-            "metric" -> Column(Modifier.fillMaxWidth().fillMaxHeight().background(colors.surfaceContainerHigh, RoundedCornerShape(IdeUiMetrics.Radius.card)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            "metric" -> Column(Modifier.fillMaxWidth().fillMaxHeight().background(if (inked) ink.copy(alpha = 0.14f).compositeOver(colors.surfaceContainerHigh) else colors.surfaceContainerHigh, RoundedCornerShape(IdeUiMetrics.Radius.card)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(node.string("label"), style = type.labelMedium, color = colors.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(node.string("value"), style = type.headlineSmall, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                     // Subir não é sempre bom: a seta mostra o sentido e não julga.
                     when (node.string("trend")) {
-                        "up" -> Icon(IdeIcons.caretUp, "A subir", Modifier.size(16.dp), tint = colors.primary)
-                        "down" -> Icon(IdeIcons.caretDown, "A descer", Modifier.size(16.dp), tint = colors.primary)
+                        "up" -> Icon(IdeIcons.caretUp, "A subir", Modifier.size(16.dp), tint = ink)
+                        "down" -> Icon(IdeIcons.caretDown, "A descer", Modifier.size(16.dp), tint = ink)
                     }
                 }
                 if (node.string("detail").isNotBlank()) Text(node.string("detail"), style = type.bodySmall, color = colors.onSurfaceVariant)
@@ -359,7 +360,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                         Text(node.string("label"), Modifier.weight(1f), style = type.bodyMedium, color = colors.onSurface)
                         Text("${Math.round(value / max * 100)}%", style = type.labelLarge, color = colors.onSurfaceVariant)
                     }
-                    LinearProgressIndicator({ (value / max).toFloat() }, Modifier.fillMaxWidth())
+                    LinearProgressIndicator({ (value / max).toFloat() }, Modifier.fillMaxWidth(), color = ink, trackColor = colors.surfaceContainerHighest)
                     if (node.string("detail").isNotBlank()) Text(node.string("detail"), style = type.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
@@ -380,9 +381,9 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxHeight().width(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (state) {
-                    "done" -> Box(Modifier.size(20.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) { Icon(IdeIcons.check, "Concluída", Modifier.size(12.dp), tint = colors.onPrimary) }
-                    "error" -> Icon(IdeIcons.error, "Falhou", Modifier.size(20.dp), tint = colors.error)
-                    "running" -> CircularProgressIndicator(Modifier.size(20.dp).padding(1.dp), strokeWidth = 2.dp)
+                    "done" -> Box(Modifier.size(20.dp).background(toneColor("success"), CircleShape), contentAlignment = Alignment.Center) { Icon(IdeIcons.check, "Concluída", Modifier.size(12.dp), tint = Color.White) }
+                    "error" -> Icon(IdeIcons.error, "Falhou", Modifier.size(20.dp), tint = toneColor("error"))
+                    "running" -> CircularProgressIndicator(Modifier.size(20.dp).padding(1.dp), color = uiInk(), strokeWidth = 2.dp)
                     else -> Box(Modifier.size(20.dp).border(1.5.dp, colors.outline, CircleShape))
                 }
                 if (!last) Box(Modifier.weight(1f).width(2.dp).background(colors.outlineVariant))
@@ -403,7 +404,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.control), color = colors.surfaceContainerLowest) {
             Column {
                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(language, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    Text(language, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     IdeTextButton(onClick = { host.copy(node.text) }) { Text(tr("Copiar")) }
                     IdeTextButton(onClick = { host.insert(node.text) }) { Text(tr("Inserir")) }
                 }
@@ -478,8 +479,8 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             failed -> Text(tr("Não foi possível mostrar esta imagem."), frame.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             wanted -> Box(frame.padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
             else -> Column(frame.clickable { wanted = true }.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(IdeIcons.image, null, Modifier.size(22.dp), tint = colors.primary)
-                Text(tr("Mostrar imagem"), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Icon(IdeIcons.image, null, Modifier.size(22.dp), tint = uiInk())
+                Text(tr("Mostrar imagem"), style = MaterialTheme.typography.labelLarge, color = uiInk())
                 Text(source.removePrefix("https://").substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
@@ -489,25 +490,26 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     @Composable
     private fun Question(node: UiNode) {
         val colors = MaterialTheme.colorScheme
+        val ink = uiInk()
         val many = node.bool("multi")
         var chosen by remember(node.key) { mutableStateOf(emptySet<String>()) }
         var own by remember(node.key) { mutableStateOf("") }
         var sent by remember(node.key) { mutableStateOf(false) }
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, if (sent) colors.outlineVariant else colors.primary.copy(alpha = 0.6f))) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(IdeUiMetrics.Radius.card), color = colors.surfaceContainer, border = BorderStroke(1.dp, if (sent) colors.outlineVariant else ink.copy(alpha = 0.6f))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(inlineMarkdown(node.string("text")), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
                 node.list("options").take(12).map(Evaluator::display).forEach { option ->
                     val on = option in chosen
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(IdeUiMetrics.Radius.control))
-                            .background(if (on) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh)
-                            .border(1.dp, if (on) colors.primary else Color.Transparent, RoundedCornerShape(IdeUiMetrics.Radius.control))
+                            .background(if (on) ink.copy(alpha = 0.14f) else colors.surfaceContainerHigh)
+                            .border(1.dp, if (on) ink else Color.Transparent, RoundedCornerShape(IdeUiMetrics.Radius.control))
                             .clickable(enabled = !sent) { chosen = when { !many -> setOf(option); on -> chosen - option; else -> chosen + option } }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(option, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-                        if (on) Icon(IdeIcons.check, null, Modifier.size(16.dp), tint = colors.primary)
+                        if (on) Icon(IdeIcons.check, null, Modifier.size(16.dp), tint = ink)
                     }
                 }
                 if (node.bool("other") && !sent) IdeTextField(value = own, onValueChange = { own = it }, placeholder = { Text(tr("Outra resposta")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -525,19 +527,25 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
         val data = node.list("data").mapNotNull { item ->
             val record = item as? Map<*, *> ?: return@mapNotNull null
             val value = (record["value"] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return@mapNotNull null
-            Evaluator.display(record["label"]) to value
-        }.take(if (node.string("kind") == "line") 120 else 14)
+            Slice(Evaluator.display(record["label"]), value, record["color"] as? String)
+        }.let { all -> if (node.string("kind") == "pie") fold(all) else all.take(if (node.string("kind") == "line") 120 else 14) }
         val unit = unitSuffix(node.string("unit"))
+        val ink = uiInk()
+        val dark = isDarkSurface()
+        val series = if ("color" in node.props) null else UiInk.series(data.map { it.first })
+        val inks = data.mapIndexed { index, item ->
+            item.color?.let { UiInk.named(it, dark) } ?: series?.let { UiInk.named(it[index], dark) } ?: if (item.second < 0) toneColor("error") else ink
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (node.string("title").isNotBlank()) Text(node.string("title"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             if (data.isEmpty()) return@Column
             when (node.string("kind", "bar")) {
-                "line" -> LineChart(data, unit)
-                "column" -> ColumnChart(data, unit)
-                "pie" -> PieChart(data.filter { it.second > 0 }, unit)
+                "line" -> LineChart(data, unit, ink)
+                "column" -> ColumnChart(data, unit, inks)
+                "pie" -> PieChart(data, unit, inks.mapIndexed { index, color -> if (series == null && data[index].color == null) UiInk.named(UiInk.SERIES[index % UiInk.SERIES.size], dark)!! else color })
                 else -> {
                     val max = data.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(1e-9)
-                    data.forEach { (label, value) ->
+                    data.forEachIndexed { index, (label, value) ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row {
                                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -546,7 +554,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                             Canvas(Modifier.fillMaxWidth().height(10.dp)) {
                                 val radius = CornerRadius(size.height / 2)
                                 drawRoundRect(colors.surfaceContainerHighest, cornerRadius = radius)
-                                drawRoundRect(if (value < 0) colors.error else colors.primary, size = Size((size.width * (kotlin.math.abs(value) / max)).toFloat().coerceAtLeast(size.height), size.height), cornerRadius = radius)
+                                drawRoundRect(inks[index], size = Size((size.width * (kotlin.math.abs(value) / max)).toFloat().coerceAtLeast(size.height), size.height), cornerRadius = radius)
                             }
                         }
                     }
@@ -556,7 +564,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     }
 
     @Composable
-    private fun LineChart(data: List<Pair<String, Double>>, unit: String) {
+    private fun LineChart(data: List<Slice>, unit: String, ink: Color) {
         val colors = MaterialTheme.colorScheme
         val low = minOf(0.0, data.minOf { it.second })
         val high = data.maxOf { it.second }.let { if (it <= low) low + 1 else it }
@@ -575,14 +583,14 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                 for (line in 0..3) (size.height * line / 3).let { y -> drawLine(colors.outlineVariant.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width, y), 1f) }
                 val path = Path().apply { data.indices.forEach { i -> point(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
                 val area = Path().apply { addPath(path); lineTo(point(data.lastIndex).x, size.height); lineTo(point(0).x, size.height); close() }
-                drawPath(area, Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.28f), Color.Transparent)))
-                drawPath(path, colors.primary, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                if (data.size <= 24) data.indices.forEach { drawCircle(colors.primary, 3.dp.toPx(), point(it)) }
+                drawPath(area, Brush.verticalGradient(listOf(ink.copy(alpha = 0.28f), Color.Transparent)))
+                drawPath(path, ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (data.size <= 24) data.indices.forEach { drawCircle(ink, 3.dp.toPx(), point(it)) }
                 touched?.let { index ->
                     val spot = point(index)
-                    drawLine(colors.primary, Offset(spot.x, 0f), Offset(spot.x, size.height), 1.dp.toPx())
+                    drawLine(ink, Offset(spot.x, 0f), Offset(spot.x, size.height), 1.dp.toPx())
                     drawCircle(colors.surface, 7.dp.toPx(), spot)
-                    drawCircle(colors.primary, 5.dp.toPx(), spot)
+                    drawCircle(ink, 5.dp.toPx(), spot)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -592,12 +600,12 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     }
 
     @Composable
-    private fun ChartValue(item: Pair<String, Double>, unit: String, prefix: String = "") = Text(
+    private fun ChartValue(item: Slice, unit: String, prefix: String = "") = Text(
         prefix + Evaluator.display(item.second) + unit + " (${item.first})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     @Composable
-    private fun ColumnChart(data: List<Pair<String, Double>>, unit: String) {
+    private fun ColumnChart(data: List<Slice>, unit: String, inks: List<Color>) {
         val colors = MaterialTheme.colorScheme
         val max = data.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(1e-9)
         var touched by remember(data) { mutableStateOf<Int?>(null) }
@@ -606,7 +614,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                 data.forEachIndexed { index, (_, value) ->
                     Box(Modifier.weight(1f).fillMaxHeight().clickable(null, null) { touched = index }, contentAlignment = Alignment.BottomCenter) {
-                        val color = if (value < 0) colors.error else colors.primary
+                        val color = inks[index]
                         Box(
                             Modifier.fillMaxWidth().widthIn(max = 44.dp).fillMaxHeight((kotlin.math.abs(value) / max).toFloat().coerceAtLeast(0.02f))
                                 .background(if (touched == null || touched == index) color else color.copy(alpha = 0.4f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
@@ -623,9 +631,8 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
     }
 
     @Composable
-    private fun PieChart(data: List<Pair<String, Double>>, unit: String) {
+    private fun PieChart(data: List<Slice>, unit: String, inks: List<Color>) {
         val colors = MaterialTheme.colorScheme
-        val palette = listOf(colors.primary, Color(0xFF4C9AFF), Color(0xFF3FB950), Color(0xFFE3A008), Color(0xFFB07CFF), Color(0xFFFF7AA8), Color(0xFF2EC4B6), Color(0xFF9AA5B1))
         val total = data.sumOf { it.second }.coerceAtLeast(1e-9)
         var touched by remember(data) { mutableStateOf<Int?>(null) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -637,7 +644,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
                 data.forEachIndexed { index, (_, value) ->
                     val sweep = (value / total * 360).toFloat()
                     val gap = if (data.size > 1) 2f else 0f
-                    drawArc(palette[index % palette.size].copy(alpha = if (touched == null || touched == index) 1f else 0.3f), angle + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
+                    drawArc(inks[index].copy(alpha = if (touched == null || touched == index) 1f else 0.3f), angle + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
                     angle += sweep
                 }
               }
@@ -645,7 +652,7 @@ private class QdlView(private val session: QdlSession, private val host: QdlHost
             Column(Modifier.weight(1f).widthIn(min = 80.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 data.forEachIndexed { index, (label, value) ->
                     Row(Modifier.clickable { touched = if (touched == index) null else index }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(9.dp).background(palette[index % palette.size], CircleShape))
+                        Box(Modifier.size(9.dp).background(inks[index], CircleShape))
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Evaluator.display(value) + unit, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
@@ -674,4 +681,15 @@ private fun decodeImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBit
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}
+
+/** Um valor de um gráfico, com a cor que o modelo lhe tenha dado. */
+internal data class Slice(val first: String, val second: Double, val color: String? = null)
+
+/** Um círculo com mais fatias do que cores não se lê: as mais pequenas juntam-se em "Outros". */
+internal fun fold(items: List<Slice>, most: Int = UiInk.SERIES.size): List<Slice> {
+    val positive = items.filter { it.second > 0 }
+    if (positive.size <= most) return positive
+    val kept = positive.sortedByDescending { it.second }.take(most - 1).toSet()
+    return positive.filter { it in kept } + Slice(tr("Outros"), positive.filterNot { it in kept }.sumOf { it.second }, "gray")
 }
