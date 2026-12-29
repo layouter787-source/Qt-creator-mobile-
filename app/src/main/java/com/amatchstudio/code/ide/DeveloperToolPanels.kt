@@ -117,7 +117,7 @@ private fun probe(context: Context, file: File, arguments: List<String>, seconds
     val output = File(context.cacheDir, "tool-version-${System.nanoTime()}.txt")
     return try {
         val process = ProcessBuilder(listOf(file.absolutePath) + arguments).redirectErrorStream(true).redirectOutput(output)
-            .also { configureToolEnvironment(it, context) }.start()
+            .also { configureToolEnvironment(it, context, file) }.start()
         if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             null to "Não respondeu em $seconds segundos."
@@ -131,7 +131,8 @@ private fun probe(context: Context, file: File, arguments: List<String>, seconds
     }
 }
 
-private fun configureToolEnvironment(builder: ProcessBuilder, context: Context) {
+/** As bibliotecas do próprio programa vêm primeiro: as de outra ferramenta podem ser de outra versão. */
+private fun configureToolEnvironment(builder: ProcessBuilder, context: Context, program: File) {
     val toolchain = File(context.filesDir, "toolchain")
     val cpp = File(toolchain, "cpp/usr")
     val git = File(toolchain, "git/usr")
@@ -141,7 +142,7 @@ private fun configureToolEnvironment(builder: ProcessBuilder, context: Context) 
     fun paths(folders: List<File>, inherited: String?) =
         (folders.filter(File::isDirectory).map(File::getAbsolutePath) + inherited.orEmpty().split(File.pathSeparator)).filter(String::isNotBlank).distinct().joinToString(File.pathSeparator)
     environment["PATH"] = paths(listOf(File(cpp, "bin"), File(git, "bin"), File(lldb, "bin"), File(java, "bin"), File("/system/bin")), environment["PATH"])
-    environment["LD_LIBRARY_PATH"] = paths(listOf(File(cpp, "lib"), File(git, "lib"), File(lldb, "lib"), File(java, "lib"), File(java, "lib/server")), environment["LD_LIBRARY_PATH"])
+    environment["LD_LIBRARY_PATH"] = paths(listOf(File(program.parentFile?.parentFile, "lib"), File(cpp, "lib"), File(git, "lib"), File(lldb, "lib"), File(java, "lib"), File(java, "lib/server")), environment["LD_LIBRARY_PATH"])
     environment["HOME"] = File(context.filesDir, "home").apply { mkdirs() }.absolutePath
     environment["TMPDIR"] = context.cacheDir.absolutePath
 }
@@ -234,7 +235,7 @@ internal fun DebuggerPanel(project: File?, modifier: Modifier = Modifier) {
                 val created = withContext(Dispatchers.IO) { TerminalShellSession.create(context, root) }
                 session = created
                 // Pára em main, para que "Passo" e "Variáveis" sirvam logo depois de "Correr".
-                created.sendControlBytes("${quoted(lldb.absolutePath)} --file ${quoted(file.absolutePath)} --one-line 'breakpoint set --name main'\n".toByteArray())
+                created.sendControlBytes("LD_LIBRARY_PATH=${quoted(File(lldb.parentFile?.parentFile, "lib").absolutePath)}:\"\$LD_LIBRARY_PATH\" ${quoted(lldb.absolutePath)} --file ${quoted(file.absolutePath)} --one-line 'breakpoint set --name main'\n".toByteArray())
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -620,10 +620,8 @@ internal fun TerminalPanel(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TerminalCompactChip("CTRL", activeModifiers.ctrlActive, activeModifiers::toggleCtrl, monospace = true)
-                    TerminalCompactChip("ALT", activeModifiers.altActive, activeModifiers::toggleAlt, monospace = true)
-                    TerminalCompactChip("SHIFT", activeModifiers.shiftActive, activeModifiers::toggleShift, monospace = true)
-                    terminalQuickKeys.forEach { key ->
+                    @Composable
+                    fun Keys(keys: List<TerminalQuickKey>) = keys.forEach { key ->
                         TerminalCompactChip(
                             label = key.label,
                             selected = false,
@@ -632,6 +630,11 @@ internal fun TerminalPanel(
                             monospace = true,
                         )
                     }
+                    Keys(terminalArrowKeys)
+                    TerminalCompactChip("CTRL", activeModifiers.ctrlActive, activeModifiers::toggleCtrl, monospace = true)
+                    TerminalCompactChip("ALT", activeModifiers.altActive, activeModifiers::toggleAlt, monospace = true)
+                    TerminalCompactChip("SHIFT", activeModifiers.shiftActive, activeModifiers::toggleShift, monospace = true)
+                    Keys(terminalQuickKeys)
                 }
             }
             if (!activeStatus.running) Text(

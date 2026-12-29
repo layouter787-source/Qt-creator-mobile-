@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.amatchstudio.code.ide.TerminalController
 import com.amatchstudio.code.ide.TerminalSurface
+import com.amatchstudio.code.ide.terminalArrowKeys
 import com.amatchstudio.code.ide.terminalQuickKeys
 import java.io.File
 
@@ -174,7 +175,7 @@ fun AgentTuiScreen(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    terminalQuickKeys.forEach { key ->
+                    (terminalArrowKeys + terminalQuickKeys).forEach { key ->
                         IdeOutlinedButton(
                             onClick = { key.send(terminalController) },
                             enabled = nativeStatus.running,

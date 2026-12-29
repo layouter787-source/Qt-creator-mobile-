@@ -45,6 +45,8 @@ object PrefixAliasLinker {
  *   `<installRootDir>/usr` (so funciona se esse caminho for curto o bastante - tipico de testes).
  * @param linkAlias quando true e [prefixAlias] foi informado, cria o link simbolico
  *   alias -> `<installRootDir>/usr`.
+ * @param sharedRoot outra instalação deste tipo. Os pacotes que ela já tem, exatamente na mesma versão, não se
+ *   descarregam outra vez; quem corre o programa junta o `usr/lib` dela ao LD_LIBRARY_PATH.
  */
 class TermuxToolchainInstaller(
     private val rootPackage: String = "clang",
@@ -53,11 +55,26 @@ class TermuxToolchainInstaller(
     private val downloader: Downloader = HttpDownloader(),
     private val prefixAlias: String? = null,
     private val linkAlias: Boolean = true,
+    private val sharedRoot: File? = null,
     private val progressListener: DownloadProgressListener = DownloadProgressListener {},
     private val stageListener: ToolchainStageListener = ToolchainStageListener {},
 ) : ToolchainInstaller {
-    private companion object {
-        const val PARALLEL_DOWNLOADS = 3
+    companion object {
+        private const val PARALLEL_DOWNLOADS = 3
+        private const val COMPLETED = ".completed-packages"
+        private const val SHARED = ".shared-packages"
+        private const val PATCH_PENDING = ".patch-pending"
+        /** "-" + 20 dígitos + ".complete" */
+        private const val MARKER_SUFFIX = 30
+
+        /** A instalação acabou: nenhum binário ficou por corrigir. */
+        fun isFinished(installRootDir: File): Boolean = !File(installRootDir, PATCH_PENDING).exists()
+
+        /** Os pacotes que [installRootDir] foi buscar a [sharedRoot] continuam lá, na mesma versão. */
+        fun hasSharedPackages(installRootDir: File, sharedRoot: File): Boolean {
+            val list = File(installRootDir, SHARED).takeIf(File::isFile) ?: return true
+            return list.readLines().filter(String::isNotBlank).all { File(File(sharedRoot, COMPLETED), it).isFile }
+        }
     }
 
     override fun install(installRootDir: File) {
@@ -86,13 +103,16 @@ class TermuxToolchainInstaller(
         // Alvos absolutos de links simbolicos apontam para o diretorio REAL (qualquer tamanho serve).
         val symlinkRewrite = TermuxConstants.PREFIX to usrDir.absolutePath
 
-        val completedPackages = File(installRootDir, ".completed-packages").apply { mkdirs() }
+        val completedPackages = File(installRootDir, COMPLETED).apply { mkdirs() }
         // Existe entre a primeira extração e o fim da correção do prefixo: se a app for encerrada a
         // meio, a execução seguinte sabe que ainda tem de corrigir os binários.
-        val patchPending = File(installRootDir, ".patch-pending")
-        val pending = closure.packages.filterNot { isCompleted(completedPackages, it) }
+        val patchPending = File(installRootDir, PATCH_PENDING)
+        val shared = sharedRoot?.takeIf(::isFinished)?.let { File(it, COMPLETED) }
+            ?.let { folder -> closure.packages.filter { !isCompleted(completedPackages, it) && isCompleted(folder, it) } }.orEmpty()
+        val wanted = closure.packages - shared.toSet()
+        val pending = wanted.filterNot { isCompleted(completedPackages, it) }
         if (pending.isNotEmpty()) {
-            val progress = AggregateProgress(closure.packages, pending, progressListener)
+            val progress = AggregateProgress(wanted, pending, progressListener)
             val downloads = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS)
             try {
                 val files = pending.map { pkg ->
@@ -119,6 +139,8 @@ class TermuxToolchainInstaller(
                     verifyPackage(debFile, pkg.size, pkg.sha256)
                     patchPending.writeText("")
                     DebPackageExtractor.extract(debFile, installRootDir, symlinkPrefixRewrite = symlinkRewrite)
+                    // A versão anterior deste pacote acabou de ser substituída.
+                    completedPackages.listFiles { file -> file.name.dropLast(MARKER_SUFFIX) == pkg.name }?.forEach(File::delete)
                     marker(completedPackages, pkg).writeText(identity(pkg))
                     debFile.delete()
                     File(debFile.parentFile, debFile.name + ".source").delete()
@@ -135,6 +157,7 @@ class TermuxToolchainInstaller(
             PrefixAliasLinker.link(File(prefixAlias), usrDir)
         }
 
+        if (sharedRoot != null) File(installRootDir, SHARED).writeText(shared.joinToString("\n") { marker(completedPackages, it).name })
         if (pending.isEmpty() && !patchPending.exists()) return
         if (currentStage != ToolchainStage.EXTRACTING) stageListener.onStageChanged(ToolchainStage.EXTRACTING)
         patchAllBinaries(installRootDir, patchPrefix)

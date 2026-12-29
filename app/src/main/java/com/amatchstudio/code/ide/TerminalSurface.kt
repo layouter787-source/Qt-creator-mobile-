@@ -80,6 +80,11 @@ fun TerminalSurface(
 /** Tecla da barra por cima do teclado. */
 internal class TerminalQuickKey(val label: String, val send: (TerminalController) -> Unit)
 
+/** As setas são as mais usadas nos menus dos agentes: ficam logo no início da barra. */
+internal val terminalArrowKeys: List<TerminalQuickKey> =
+    listOf("↑" to TerminalKey.UP, "↓" to TerminalKey.DOWN, "←" to TerminalKey.LEFT, "→" to TerminalKey.RIGHT)
+        .map { (label, key) -> TerminalQuickKey(label) { it.sendKey(key, 0) } }
+
 internal val terminalQuickKeys: List<TerminalQuickKey> = run {
     fun key(label: String, key: TerminalKey, modifiers: Int = 0) = TerminalQuickKey(label) { it.sendKey(key, modifiers) }
     fun text(label: String, text: String, modifiers: Int = 0) = TerminalQuickKey(label) { it.sendText(text, modifiers) }
@@ -87,7 +92,6 @@ internal val terminalQuickKeys: List<TerminalQuickKey> = run {
         key("ESC", TerminalKey.ESCAPE),
         key("TAB", TerminalKey.TAB),
         key("⇧TAB", TerminalKey.TAB, TerminalModifiers.SHIFT), // muda o modo do Claude Code
-        key("↑", TerminalKey.UP), key("↓", TerminalKey.DOWN), key("←", TerminalKey.LEFT), key("→", TerminalKey.RIGHT),
         text("^C", "c", TerminalModifiers.CTRL),
         key("⏎+", TerminalKey.ENTER, TerminalModifiers.ALT), // nova linha sem enviar
         TerminalQuickKey("COLAR") { it.paste() },

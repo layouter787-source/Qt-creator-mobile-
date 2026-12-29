@@ -255,4 +255,41 @@ class TermuxToolchainInstallerTest {
         assertTrue(!File(tempDir, "cpp/.completed-packages").exists())
     }
 
+
+    @Test
+    fun `packages another install already has are not downloaded again`() {
+        val debs = bothDebs()
+        val clangRoot = File(tempDir, "cpp")
+        val toolRoot = File(tempDir, "tool")
+        fun install(root: File, pkg: String, shared: File?, index: Map<String, ByteArray> = debs) = CountingDownloader(index).also {
+            TermuxToolchainInstaller(
+                rootPackage = pkg, indexResolver = fakeIndexResolver(index), downloader = it, prefixAlias = alias, linkAlias = false, sharedRoot = shared,
+            ).install(root)
+        }.calls
+
+        assertEquals(1, install(clangRoot, "libc++", null))
+        assertEquals(1, install(toolRoot, "clang", clangRoot))
+        assertTrue(File(toolRoot, "usr/bin/clang").isFile)
+        assertFalse(File(toolRoot, "usr/bin/libc++").exists())
+        assertTrue(TermuxToolchainInstaller.hasSharedPackages(toolRoot, clangRoot))
+
+        // A outra instalação passou para uma versão nova: esta já não a pode usar e traz a sua.
+        val newer = debs + ("pool/libc++.deb" to buildFakeDeb("libc++", paddingBytes = 5000))
+        assertEquals(1, install(clangRoot, "libc++", null, newer))
+        assertFalse(TermuxToolchainInstaller.hasSharedPackages(toolRoot, clangRoot))
+        assertEquals(1, install(toolRoot, "clang", clangRoot))
+        assertTrue(File(toolRoot, "usr/bin/libc++").isFile)
+        assertTrue(TermuxToolchainInstaller.hasSharedPackages(toolRoot, clangRoot))
+    }
+
+    @Test
+    fun `an unfinished install shares nothing`() {
+        val debs = bothDebs()
+        val clangRoot = File(tempDir, "cpp")
+        TermuxToolchainInstaller(rootPackage = "libc++", indexResolver = fakeIndexResolver(debs), downloader = CountingDownloader(debs), prefixAlias = alias, linkAlias = false).install(clangRoot)
+        File(clangRoot, ".patch-pending").writeText("")
+        val downloader = CountingDownloader(debs)
+        TermuxToolchainInstaller(indexResolver = fakeIndexResolver(debs), downloader = downloader, prefixAlias = alias, linkAlias = false, sharedRoot = clangRoot).install(File(tempDir, "tool"))
+        assertEquals(2, downloader.calls)
+    }
 }
