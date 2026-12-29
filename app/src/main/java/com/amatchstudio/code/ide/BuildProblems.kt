@@ -9,7 +9,7 @@ private val UNPLACED = Regex("""^(?:[\w./-]+:\s*)?(?:fatal )?error:\s*(.+)$""", 
  * Se nenhum compilador explicou a falha, ficam as etapas que falharam.
  */
 internal fun buildProblems(steps: List<BuildStepEntry>, log: List<BuildLogEntry>, project: String): List<BuildStepEntry> {
-    val told = log.filter { it.channel != "COMMAND" }.mapNotNull { entry ->
+    val told = log.filter { it.channel == "STDERR" || it.channel == "STDOUT" }.mapNotNull { entry ->
         PLACED.find(entry.message)?.destructured?.let { (path, line, text) ->
             BuildStepEntry(entry.id, text, "FAILED", path.substringAfter("/projects/$project/") + ":$line")
         } ?: UNPLACED.find(entry.message)?.let { BuildStepEntry(entry.id, it.groupValues[1], "FAILED") }

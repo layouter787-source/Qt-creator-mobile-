@@ -1214,6 +1214,8 @@ class IdeViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return null
         if (_state.value.build is BuildPanelState.Running) return null
         saveAll()
+        // Erros de uma compilação antiga, ou de outro projeto, não se misturam com os desta.
+        clearBuildLogs()
         _state.update {
             it.copy(
                 build = BuildPanelState.Running("Preparando", variant, bundle),

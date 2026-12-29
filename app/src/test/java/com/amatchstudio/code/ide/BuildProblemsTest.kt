@@ -18,6 +18,7 @@ class BuildProblemsTest {
             line("STDERR", "${root}src/kotlin/a/Main.kt:3:5: error: unresolved reference 'x'"),
             line("STDERR", "${root}src/kotlin/a/Main.kt:3:5: error: unresolved reference 'x'"),
             line("STDERR", "ld.lld: error: undefined symbol: soma"),
+            line("TASK_STATUS", "[FAILED] compile:src/native/cor.cc (3 ms): ${root}src/native/cor.cc:6:16: error: outra vez"),
             line("ERROR", "A etapa falhou."),
         )
         assertEquals(
