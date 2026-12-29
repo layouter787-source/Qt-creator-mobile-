@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -323,12 +324,14 @@ fun AiChatScreen(
 
             val panel = Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)
             if (state.pendingQuestion == null && state.pendingWrite == null && state.pendingTerminalCommand == null) {
-                AgentTaskCard(state.tasks, state.agentStatus, state.sending, state.turnStartedAt, onContinue = { sendMessage(tr("Continua as tarefas que faltam.")) }, modifier = panel)
+                AgentTaskCard(state.tasks, state.agentStatus, state.sending, state.turnStartedAt, onContinue = if (state.mode == AgentMode.PLAN) null else ({ sendMessage(tr("Continua as tarefas que faltam.")) }), modifier = panel)
             } else if (state.tasks.isNotEmpty()) {
                 AgentTaskCard(state.tasks, null, state.sending, state.turnStartedAt, onContinue = {}, modifier = panel, compact = true)
             }
             // Um diff grande nunca empurra a caixa de mensagem para fora do ecrã.
-            Column(Modifier.weight(2f, fill = false).verticalScroll(rememberScrollState())) {
+            val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+            val visible = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() - typing.toDp() }
+            Column(Modifier.heightIn(max = visible * 0.5f).verticalScroll(rememberScrollState())) {
                 state.pendingQuestion?.let { AgentQuestionCard(it, viewModel::answerQuestion, panel) }
                 if (state.pendingWrite != null || state.pendingTerminalCommand != null) AgentApprovalCard(
                     state.pendingWrite, state.pendingTerminalCommand,
@@ -340,6 +343,9 @@ fun AiChatScreen(
                     onReject = { if (state.pendingWrite != null) viewModel.rejectWorkspaceWrite() else viewModel.rejectTerminalCommand() },
                     modifier = panel,
                 )
+            }
+            if (state.mode == AgentMode.PLAN && !state.sending && state.pendingQuestion == null && last?.role == ChatMessage.ASSISTANT && last.text.isNotBlank()) {
+                IdeButton(onClick = { viewModel.setMode(AgentMode.ASK); sendMessage(tr("Executa o plano.")) }, modifier = panel) { Text("Executar o plano") }
             }
             if (state.queued.isNotEmpty()) QueuedMessages(state.queued, viewModel::removeQueued, panel)
 
@@ -911,20 +917,20 @@ internal fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedS
     val token = Regex("(`[^`\\n]+`|\\[[^\\]\\n]+\\]\\(https?://[^)\\s]+\\)|\\*\\*.+?\\*\\*|__.+?__|~~.+?~~|\\*[^*\\n]+\\*|(?<![\\w])_[^_\\n]+_(?![\\w]))")
     val colors = MaterialTheme.colorScheme
     var cursor = 0
-    token.findAll(source).forEach { match ->
+    for (match in token.findAll(source)) {
         builder.append(source.substring(cursor, match.range.first))
         val raw = match.value
         cursor = match.range.last + 1
         if (raw.startsWith("`")) {
             builder.pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.9.em, background = colors.surfaceContainerHighest))
             builder.append(raw.trim('`')); builder.pop()
-            return@forEach
+            continue
         }
         if (raw.startsWith("[")) {
             val style = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = colors.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
             builder.pushLink(androidx.compose.ui.text.LinkAnnotation.Url(raw.substringAfter("](").dropLast(1), style))
             builder.append(raw.drop(1).substringBefore("](")); builder.pop()
-            return@forEach
+            continue
         }
         val delimiter = if (raw.startsWith("**") || raw.startsWith("__") || raw.startsWith("~~")) 2 else 1
         val style = when {
@@ -932,7 +938,8 @@ internal fun inlineMarkdown(source: String): androidx.compose.ui.text.AnnotatedS
             raw.startsWith("**") || raw.startsWith("__") -> androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             else -> androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
         }
-        builder.pushStyle(style); builder.append(raw.substring(delimiter, raw.length - delimiter)); builder.pop()
+        // O interior volta a ser lido: **`ficheiro.kt`** é negrito e código ao mesmo tempo.
+        builder.pushStyle(style); builder.append(inlineMarkdown(raw.substring(delimiter, raw.length - delimiter))); builder.pop()
     }
     builder.append(source.substring(cursor))
     return builder.toAnnotatedString()

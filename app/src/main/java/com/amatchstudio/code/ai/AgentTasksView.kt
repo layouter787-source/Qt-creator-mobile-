@@ -56,7 +56,8 @@ fun AgentTaskCard(
     status: String?,
     working: Boolean,
     startedAt: Long,
-    onContinue: () -> Unit,
+    /** null quando não há como continuar aqui, como no modo só planear. */
+    onContinue: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -106,7 +107,7 @@ fun AgentTaskCard(
                     tasks.forEach { task -> TaskRow(task, working) }
                 }
             }
-            if (!working && !finished) Row(Modifier.fillMaxWidth().padding(end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+            if (!working && !finished && onContinue != null) Row(Modifier.fillMaxWidth().padding(end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
                 IdeTextButton(onClick = onContinue) { Text("Continuar tarefas") }
             }
         }
@@ -178,7 +179,7 @@ private fun AgentStepRow(step: AgentStep) {
                 when (step.state) {
                     AgentStepState.DONE -> names.done
                     AgentStepState.FAILED -> "Não conseguiu"
-                    AgentStepState.WAITING_APPROVAL -> "À espera da tua aprovação"
+                    AgentStepState.WAITING_APPROVAL -> if (step.tool == "ask_user") "À espera da tua resposta" else "À espera da tua aprovação"
                     AgentStepState.RUNNING -> names.doing
                 },
                 style = MaterialTheme.typography.bodySmall, color = tint, maxLines = 1,

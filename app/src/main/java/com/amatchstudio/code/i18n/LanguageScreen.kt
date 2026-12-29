@@ -56,7 +56,7 @@ fun LanguageScreen(onBack: () -> Unit) {
         IdeTextField(value = query, onValueChange = { query = it }, placeholder = { Text("Procurar idioma") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val interfaceLocale = Locale.forLanguageTag(AppLanguage.current)
         val shown = Languages.all.map { Triple(it, Languages.nameOf(it), Locale.forLanguageTag(it).getDisplayLanguage(interfaceLocale)) }
-            .filter { (_, own, local) -> query.isBlank() || own.contains(query.trim(), true) || local.contains(query.trim(), true) }
+            .filter { (_, own, local) -> query.isBlank() || own.plain().contains(query.trim().plain()) || local.plain().contains(query.trim().plain()) }
         Column(Modifier.fillMaxWidth().panel()) {
             shown.forEachIndexed { index, (tag, own, local) ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -111,3 +111,6 @@ private fun Choice(name: String, detail: String, selected: Boolean, onClick: () 
         if (selected) Icon(IdeIcons.check, "Selecionado", Modifier.size(IdeUiMetrics.Icon.toolbar), tint = colors.primary)
     }
 }
+
+/** Sem acentos nem maiúsculas: quem escreve "arabe" ou "frances" também encontra. */
+private fun String.plain() = java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
