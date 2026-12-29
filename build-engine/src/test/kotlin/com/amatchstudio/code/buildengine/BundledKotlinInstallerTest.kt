@@ -61,12 +61,14 @@ class BundledKotlinInstallerTest {
         val parent = workDir()
         val root = File(parent, "kotlin")
         val fractions = mutableListOf<Float>()
-        BundledKotlinInstaller(sourceOf(fakeBundle()), progressListener = { fractions += it.fraction }).install(root)
+        // O mesmo pacote nas duas vezes: o ZIP leva a hora, e outro feito a seguir podia sair diferente.
+        val bundle = sourceOf(fakeBundle())
+        BundledKotlinInstaller(bundle, progressListener = { fractions += it.fraction }).install(root)
 
         assertTrue(File(root, "lib/kotlin-compiler.jar").isFile)
         assertTrue(File(root, "lib/kotlin-preloader.jar").isFile)
         libraries.forEach { assertTrue(File(root, "maven/$it").isFile, it) }
-        assertTrue(BundledKotlin.isInstalled(sourceOf(fakeBundle()), root))
+        assertTrue(BundledKotlin.isInstalled(bundle, root))
         assertTrue(fractions.isNotEmpty() && fractions.last() == 1f)
         // Nenhum arquivo temporario fica para tras.
         assertEquals(listOf("kotlin"), parent.listFiles().orEmpty().map { it.name })
