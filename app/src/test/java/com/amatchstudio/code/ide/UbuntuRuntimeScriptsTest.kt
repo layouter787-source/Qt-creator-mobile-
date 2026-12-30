@@ -116,6 +116,41 @@ class UbuntuRuntimeScriptsTest {
         assertEquals(1, sudo().first)
     }
 
+    private fun codex(vararg arguments: String, config: String? = null): List<String> {
+        val bin = dir("codex-bin")
+        File(bin, "codex").apply { writeText("#!/bin/sh\nprintf '%s\\n' \"\$@\"\n"); setExecutable(true) }
+        val home = dir("codex-home")
+        File(home, "config.toml").apply { if (config == null) delete() else writeText(config) }
+        val script = File(root, "codex.sh").apply {
+            writeText(UbuntuRuntimeScripts.systemFiles().getValue(UbuntuRuntimeScripts.CODEX_WRAPPER).first)
+        }
+        val process = ProcessBuilder(listOf("sh", script.path) + arguments).directory(dir("My App")).redirectErrorStream(true)
+            .also { it.environment()["PATH"] = bin.path + ":" + System.getenv("PATH"); it.environment()["CODEX_HOME"] = home.path }.start()
+        return process.inputStream.bufferedReader().readText().trim().lines().filter { it.isNotEmpty() }.also { process.waitFor() }
+    }
+
+    @Test
+    fun codexRunsWithoutBubblewrapOnlyWhenItAsksFirst() {
+        val folder = dir("My App").canonicalPath
+        val safe = listOf(
+            "-C", folder, "-c", "sandbox_mode=\"danger-full-access\"",
+            "-c", "projects={\"$folder\"={trust_level=\"untrusted\"}}",
+        )
+        assertEquals(safe, codex())
+        assertEquals(safe + "cria uma app", codex("cria uma app"))
+        assertEquals(safe + "oi", codex("oi")) // uma só palavra também é um pedido
+        assertEquals(safe + listOf("-m", "gpt-5", "oi"), codex("-m", "gpt-5", "oi"))
+        assertEquals(safe + listOf("resume", "--last"), codex("resume", "--last"))
+        assertEquals(safe, codex(config = "model = \"x\"\n"))
+        // Sem ninguém para responder, ou com permissões escolhidas pela pessoa, nada muda.
+        assertEquals(listOf("exec", "faz isto"), codex("exec", "faz isto"))
+        assertEquals(listOf("--json", "exec", "faz isto"), codex("--json", "exec", "faz isto"))
+        assertEquals(listOf("login"), codex("login"))
+        assertEquals(listOf("mcp", "list"), codex("mcp", "list"))
+        assertEquals(listOf("-s", "read-only"), codex("-s", "read-only"))
+        assertEquals(emptyList(), codex(config = "sandbox_mode = \"read-only\"\n"))
+    }
+
     @Test
     fun dnsKeepsAPublicServerWithinTheThreeGlibcReads() {
         val lines = UbuntuAndroidInstaller.resolvConf(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3")).lines()

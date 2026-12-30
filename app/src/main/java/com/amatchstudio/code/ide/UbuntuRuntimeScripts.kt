@@ -10,6 +10,8 @@ internal object UbuntuRuntimeScripts {
     const val LAUNCHER_MARKER = "# AMATCH_UBUNTU_ROOTFS_24_04"
     const val BASHRC_BEGIN = "# >>> AMATCH STUDIO CODE >>>"
     const val BASHRC_END = "# <<< AMATCH STUDIO CODE <<<"
+    /** Abre o Codex com permissões que funcionam no PRoot. */
+    const val CODEX_WRAPPER = "usr/local/lib/amatch/codex"
 
     const val GUEST_BRIDGE = "/var/lib/amatch/bridge"
 
@@ -72,6 +74,11 @@ internal object UbuntuRuntimeScripts {
         # O PTY arranca a shell com "-i"; sem comando abre-se o Bash.
         [ "@D@{1:-}" = "-i" ] && shift
         [ "@D@#" -gt 0 ] || set -- /bin/bash --login
+
+        if [ "@D@1" = codex ] && [ -x "@D@ROOT/$CODEX_WRAPPER" ]; then
+          shift
+          set -- "/$CODEX_WRAPPER" "@D@@"
+        fi
 
         # O comando do utilizador fica no fim; as opções do proot são postas à frente dele.
         set -- -w "@D@GUEST_DIR" /usr/bin/env \
@@ -180,6 +187,29 @@ internal object UbuntuRuntimeScripts {
             exec /usr/bin/env "@D@@"
             """,
         ) to true),
+        "$CODEX_WRAPPER" to (sh(
+            """
+            #!/bin/sh
+            # O Codex fecha cada comando num bubblewrap, que o Android não permite: nada corria nem se gravava.
+            # Aqui abre sem ele e, em troca, trata a pasta como não confiável: pergunta antes de cada comando
+            # e de cada alteração. Quem escolher as suas permissões (opções ou config.toml) fica com elas.
+            for argument in "@D@@"; do
+              case "@D@argument" in
+                exec|e|review|-h|--help|-V|--version|-C*|--cd*|-s*|--sandbox*|-a*|--ask-for-approval*|-c*|--config*|-p*|--profile*|--full-auto|--yolo|--dangerously*|--remote*)
+                  exec codex "@D@@" ;;
+                agents|login|logout|mcp|mcp-server|plugin|app-server|remote-control|completion|update|doctor|sandbox|debug|apply|cloud|queue|archive|unarchive|delete|migrate-*|exec-server|features|help)
+                  exec codex "@D@@" ;;
+              esac
+            done
+            FOLDER=@D@(pwd -P)
+            case "@D@FOLDER" in *[\"\\]*) exec codex "@D@@" ;; esac
+            if grep -qE '^[[:space:]]*(sandbox_mode|default_permissions|approval_policy)[[:space:]]*=' "@D@{CODEX_HOME:-@D@HOME/.codex}/config.toml" 2>/dev/null; then
+              exec codex "@D@@"
+            fi
+            exec codex -C "@D@FOLDER" -c 'sandbox_mode="danger-full-access"' \
+              -c "projects={\"@D@FOLDER\"={trust_level=\"untrusted\"}}" "@D@@"
+            """,
+        ) to true),
         "usr/local/bin/apt" to (aptWrapper("apt") to true),
         "usr/local/bin/apt-get" to (aptWrapper("apt-get") to true),
         "etc/hostname" to ("amatch\n" to false),
@@ -196,6 +226,7 @@ internal object UbuntuRuntimeScripts {
           alias ls='ls --color=auto' ll='ls -alF --color=auto' grep='grep --color=auto'
           command -v less >/dev/null 2>&1 || export PAGER=cat
           shopt -s checkwinsize histappend
+          codex() { "/$CODEX_WRAPPER" "@D@@"; }
           command_not_found_handle() {
             printf '%s: comando não encontrado. Para o instalar: apt install %s (ou procura com: apt search %s)\n' "@D@1" "@D@1" "@D@1" >&2
             return 127

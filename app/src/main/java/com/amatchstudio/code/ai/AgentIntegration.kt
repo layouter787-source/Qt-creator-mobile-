@@ -546,12 +546,8 @@ object AgentInvocationFactory {
         val root = workspace.canonicalFile
         require(root.isDirectory) { "O diretório de trabalho não existe." }
         val command = when (agent) {
-            ExternalAgent.CODEX -> listOf(
-                executable.absolutePath,
-                "--cd", root.absolutePath,
-                "--sandbox", "workspace-write",
-                "--ask-for-approval", "on-request",
-            ) + initialPrompt.takeIf { it.isNotBlank() }?.let(::listOf).orEmpty()
+            // A pasta é a da PTY; as permissões que funcionam no PRoot são postas pelo lançador do Ubuntu.
+            ExternalAgent.CODEX -> listOf(executable.absolutePath) + initialPrompt.takeIf { it.isNotBlank() }?.let(::listOf).orEmpty()
             ExternalAgent.CLAUDE_CODE -> listOf(executable.absolutePath) +
                 (sessionId?.takeIf { it.isNotBlank() }?.let { listOf("--resume", it) } ?: emptyList()) +
                 initialPrompt.takeIf { it.isNotBlank() }?.let(::listOf).orEmpty()
