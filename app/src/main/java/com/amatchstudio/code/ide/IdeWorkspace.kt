@@ -59,6 +59,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -129,6 +130,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     var panel by remember { mutableStateOf(Panel.NONE) }
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
+    var findText by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf<TreeDialog?>(null) }
     var releaseAsBundle by remember { mutableStateOf<Boolean?>(null) }
     var moduleManagerOpen by remember { mutableStateOf(false) }
@@ -145,6 +147,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
     val drawerWidth = (configuration.screenWidthDp - IdeUiMetrics.Layout.workspaceEditorReveal.value)
         .coerceAtLeast(0f).coerceAtMost(IdeUiMetrics.Layout.workspaceDrawerMaxWidth.value).dp
     // A lista de sugestões pertence ao texto: some quando outro painel fica por cima.
+    val askAi: (String) -> Unit = { text -> aiViewModel.offerDraft(text); panel = Panel.NONE; aiOpen = true }
     LaunchedEffect(panel, aiOpen) { if (panel != Panel.NONE || aiOpen) handle.editor?.hideSuggestions() }
     // The chat covers the editor: a physical keyboard must not go on typing or pressing buttons behind it.
     val focusManager = LocalFocusManager.current
@@ -469,7 +472,7 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
 
                 // ----- busca no arquivo -----
                 if (findOpen && state.activeFile != null) {
-                    FindBar(handle = handle, onClose = { findOpen = false; handle.stopFind() })
+                    FindBar(handle = handle, initial = findText, onClose = { findOpen = false; findText = ""; handle.stopFind() })
                 }
 
                 // ----- editor -----
@@ -478,21 +481,23 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                     if (active == null) {
                         EmptyEditor(onOpenFiles = { panel = Panel.FILES }, onSearch = { viewModel.loadFileIndex(); panel = Panel.SEARCH })
                     } else {
-                        CodeEditorView(
-                            handle = handle,
-                            file = active,
-                            text = state.activeText,
-                            revision = state.editorRevision,
-                            jumpLine = state.jumpLine,
-                            settings = settings,
-                            onChanged = {
-                                viewModel.markDirty()
-                                historyTick++
-                            },
-                            onJumped = viewModel::consumeJump,
-                            onSave = viewModel::save,
-                            onFind = { findOpen = true },
-                        )
+                        CompositionLocalProvider(LocalAskAi provides askAi) {
+                            CodeEditorView(
+                                handle = handle,
+                                file = active,
+                                text = state.activeText,
+                                revision = state.editorRevision,
+                                jumpLine = state.jumpLine,
+                                settings = settings,
+                                onChanged = {
+                                    viewModel.markDirty()
+                                    historyTick++
+                                },
+                                onJumped = viewModel::consumeJump,
+                                onSave = viewModel::save,
+                                onFind = { text -> findText = text; findOpen = true },
+                            )
+                        }
                     }
                 }
 
@@ -658,11 +663,13 @@ fun IdeWorkspace(viewModel: IdeViewModel, state: IdeUiState, settings: EditorSet
                             )
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            TerminalPanel(
-                                projectRoot = project,
-                                onClose = { panel = Panel.NONE },
-                                onCommandFinished = viewModel::filesChanged,
-                            )
+                            CompositionLocalProvider(LocalAskAi provides askAi) {
+                                TerminalPanel(
+                                    projectRoot = project,
+                                    onClose = { panel = Panel.NONE },
+                                    onCommandFinished = viewModel::filesChanged,
+                                )
+                            }
                         }
                     }
                 }
@@ -957,13 +964,14 @@ private fun SymbolKey(label: String, onClick: () -> Unit, accent: Boolean = fals
 }
 
 @Composable
-private fun FindBar(handle: EditorHandle, onClose: () -> Unit) {
+private fun FindBar(handle: EditorHandle, initial: String, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var caseSensitive by remember { mutableStateOf(false) }
     var wholeWord by remember { mutableStateOf(false) }
     var regex by remember { mutableStateOf(false) }
     fun refreshSearch() = handle.find(query, ignoreCase = !caseSensitive, regex = regex, wholeWord = wholeWord)
+    LaunchedEffect(initial) { if (initial.isNotEmpty()) { query = initial; refreshSearch() } }
 
     Column(
         modifier = Modifier.fillMaxWidth()

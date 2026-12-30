@@ -1,23 +1,19 @@
 package com.amatchstudio.code.ide
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
-import android.view.ActionMode
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -28,6 +24,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -38,7 +35,8 @@ internal interface EditorViewClient {
     fun onEdited()
     fun onCursorMoved()
     fun onSave()
-    fun onFind()
+    /** [text]: o que já fica escrito na pesquisa. */
+    fun onFind(text: String = "")
     fun onFontSizeChanged(sp: Float) {}
 }
 
@@ -80,7 +78,17 @@ internal class EditorView(context: Context) : View(context) {
 
     private val scroller = OverScroller(context)
     private var dragging: Handle? = null
-    private var actionMode: ActionMode? = null
+    internal val menu = SelectionMenu(this, ::menuContent)
+    private val clipboard = TextClipboard(context, "Código")
+    private val lens = TextLens(this)
+    private val drop = Path()
+    /** Palavra do toque longo: arrastar sem levantar o dedo junta palavras a esta. */
+    private var anchor: Pair<EditorPosition, EditorPosition>? = null
+    /** Distância do dedo ao texto que arrasta, para nada saltar. */
+    private var dragDx = 0f
+    private var dragDy = 0f
+    private var dragX = 0f
+    private var dragY = 0f
     private var showCursorHandle = false
     private var blinkFrom = 0L
 
@@ -116,7 +124,7 @@ internal class EditorView(context: Context) : View(context) {
         engine = value
         hideSuggestions()
         finishComposing()
-        actionMode?.finish()
+        menu.finish()
         matches = IntArray(0)
         showCursorHandle = false
         scroller.forceFinished(true)
@@ -131,7 +139,7 @@ internal class EditorView(context: Context) : View(context) {
     fun release() {
         engine = null
         removeCallbacks(updateSuggestions)
-        actionMode?.finish()
+        menu.finish()
         hideSuggestions()
         invalidate()
     }
@@ -191,7 +199,8 @@ internal class EditorView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         removeCallbacks(updateSuggestions)
-        actionMode?.finish()
+        stopDrag()
+        menu.finish()
         super.onDetachedFromWindow()
     }
 
@@ -206,7 +215,7 @@ internal class EditorView(context: Context) : View(context) {
         blinkFrom = SystemClock.uptimeMillis()
         showCursorHandle = false
         scrollToCursor()
-        if (!state.hasSelection) actionMode?.finish()
+        if (state.hasSelection) menu.refresh() else menu.finish()
         notifyInput()
         if (state.revision != revision) {
             matches = IntArray(0)
@@ -250,11 +259,11 @@ internal class EditorView(context: Context) : View(context) {
     override fun onScrollChanged(left: Int, top: Int, oldLeft: Int, oldTop: Int) {
         super.onScrollChanged(left, top, oldLeft, oldTop)
         frameValid = false
-        actionMode?.invalidateContentRect()
     }
 
     override fun computeScroll() {
         if (!scroller.computeScrollOffset()) return
+        menu.hideBriefly()
         scrollTo(scroller.currX.coerceIn(0, maxScrollX()), scroller.currY.coerceIn(0, maxScrollY()))
         postInvalidateOnAnimation()
     }
@@ -487,8 +496,8 @@ internal class EditorView(context: Context) : View(context) {
     private fun handlePoint(engine: EditorEngine, handle: Handle): Pair<Float, Float> {
         val position = when (handle) { Handle.START -> state.start; Handle.END -> state.end; Handle.CURSOR -> state.cursor }
         val at = engine.locate(position)
-        val shift = when (handle) { Handle.START -> -0.7f; Handle.END -> 0.7f; Handle.CURSOR -> 0f } * HANDLE_DP * density
-        return gutterWidth + at.col * cellWidth + shift to (at.line + 1) * lineHeight + HANDLE_DP * density
+        val shift = when (handle) { Handle.START -> -1f; Handle.END -> 1f; Handle.CURSOR -> 0f } * HANDLE_DP * density
+        return gutterWidth + at.col * cellWidth + shift to (at.line + 1) * lineHeight + HANDLE_DP * density * if (handle == Handle.CURSOR) 1.42f else 1f
     }
 
     private fun visibleHandles(): List<Handle> = when {
@@ -501,7 +510,25 @@ internal class EditorView(context: Context) : View(context) {
         fill.color = theme.keyword
         for (handle in visibleHandles()) {
             val (x, y) = handlePoint(engine, handle)
-            if (x >= scrollX + gutterWidth - HANDLE_DP * density) canvas.drawCircle(x, y, HANDLE_DP * density, fill)
+            if (x >= scrollX + gutterWidth - HANDLE_DP * density) drawDrop(canvas, handle, x, y)
+        }
+    }
+
+    /** Gota com o bico na ponta do texto. */
+    private fun drawDrop(canvas: Canvas, handle: Handle, x: Float, y: Float) {
+        val radius = HANDLE_DP * density
+        canvas.drawCircle(x, y, radius, fill)
+        when (handle) {
+            Handle.START -> canvas.drawRect(x, y - radius, x + radius, y, fill)
+            Handle.END -> canvas.drawRect(x - radius, y - radius, x, y, fill)
+            Handle.CURSOR -> {
+                drop.rewind()
+                drop.moveTo(x, y - radius * 1.42f)
+                drop.lineTo(x + radius * 0.71f, y - radius * 0.71f)
+                drop.lineTo(x - radius * 0.71f, y - radius * 0.71f)
+                drop.close()
+                canvas.drawPath(drop, fill)
+            }
         }
     }
 
@@ -674,7 +701,7 @@ internal class EditorView(context: Context) : View(context) {
                 clampScroll()
                 return true
             }
-            actionMode?.finish()
+            menu.finish()
             moveCursor(positionAt(event.x, event.y))
             showCursorHandle = true
             showKeyboard()
@@ -684,7 +711,7 @@ internal class EditorView(context: Context) : View(context) {
         override fun onDoubleTap(event: MotionEvent): Boolean {
             if (event.x < gutterWidth) return true
             selectWordAt(event)
-            showSelectionMenu()
+            menu.show()
             return true
         }
 
@@ -693,12 +720,19 @@ internal class EditorView(context: Context) : View(context) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             selectWordAt(event)
             requestFocus()
+            if (!state.hasSelection) { showCursorHandle = true; menu.show(); return }
+            anchor = state.start to state.end
             dragging = Handle.END
-            if (!state.hasSelection) { dragging = null; showSelectionMenu() }
+            dragDx = 0f
+            dragDy = 0f
+            dragX = event.x
+            dragY = event.y
+            menu.hide()
         }
 
         override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scale.isInProgress) return true
+            menu.hideBriefly()
             // Um gesto quase vertical não desvia o texto para o lado.
             val total = first?.let { abs(event.x - it.x) to abs(event.y - it.y) }
             val horizontal = if (total != null && total.second > total.first * 1.7f) 0f else dx
@@ -728,15 +762,29 @@ internal class EditorView(context: Context) : View(context) {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
             dragging = visibleHandles().minByOrNull { handleDistance(engine, it, event) }?.takeIf { handleDistance(engine, it, event) < 26 * density }
+            dragging?.let { handle ->
+                val at = engine.locate(when (handle) { Handle.START -> state.start; Handle.END -> state.end; Handle.CURSOR -> state.cursor })
+                dragDx = event.x - (gutterWidth + at.col * cellWidth - scrollX)
+                dragDy = event.y - ((at.line + 0.5f) * lineHeight - scrollY)
+                dragX = event.x
+                dragY = event.y
+            }
         }
         val handle = dragging
         if (handle != null) {
             when (event.actionMasked) {
-                MotionEvent.ACTION_MOVE -> dragHandle(engine, handle, event)
+                MotionEvent.ACTION_MOVE -> {
+                    val slop = 6 * density
+                    if (anchor == null || abs(event.x - dragX) > slop || abs(event.y - dragY) > slop) {
+                        dragX = event.x
+                        dragY = event.y
+                        moveDrag()
+                    }
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    dragging = null
+                    stopDrag()
                     gestures.onTouchEvent(MotionEvent.obtain(event).also { it.action = MotionEvent.ACTION_CANCEL })
-                    if (state.hasSelection || handle == Handle.CURSOR) showSelectionMenu()
+                    if (state.hasSelection || handle == Handle.CURSOR) menu.show()
                 }
             }
             return true
@@ -751,24 +799,68 @@ internal class EditorView(context: Context) : View(context) {
         return abs(x - scrollX - event.x) + abs(y - scrollY - event.y)
     }
 
-    private fun dragHandle(engine: EditorEngine, handle: Handle, event: MotionEvent) {
-        actionMode?.hide(ActionMode.DEFAULT_HIDE_DURATION.toLong())
-        // O dedo tapa o texto: a posição é a da linha acima dele.
-        val target = positionAt(event.x, event.y - lineHeight)
+    private fun stopDrag() {
+        dragging = null
+        anchor = null
+        removeCallbacks(edgeScroll)
+        lens.hide()
+    }
+
+    private fun moveDrag() {
+        val engine = engine ?: return
+        val handle = dragging ?: return
+        menu.hide()
+        val x = dragX - dragDx
+        val y = dragY - dragDy
+        val target = positionAt(x, y)
         val start = state.start
         val end = state.end
+        val cursor = state.cursor
+        val first = anchor
         finishComposing()
-        when (handle) {
-            Handle.CURSOR -> engine.select(target)
-            Handle.START -> if (target < end) engine.select(end, target) else if (target > end) { engine.select(end, target); dragging = Handle.END }
-            Handle.END -> if (target > start) engine.select(start, target) else if (target < start) { engine.select(start, target); dragging = Handle.START }
+        when {
+            first != null -> {
+                engine.selectWordAt(target)
+                engine.read(state)
+                val from = minOf(first.first, state.start)
+                val to = maxOf(first.second, state.end)
+                // O cursor fica do lado do dedo, para o texto deslizar atrás dele.
+                if (target < first.first) engine.select(to, from) else engine.select(from, to)
+            }
+            handle == Handle.CURSOR -> engine.select(target)
+            handle == Handle.START -> if (target < end) engine.select(end, target) else if (target > end) { engine.select(end, target); dragging = Handle.END }
+            else -> if (target > start) engine.select(start, target) else if (target < start) { engine.select(start, target); dragging = Handle.START }
         }
         syncState()
+        if (state.cursor != cursor && Build.VERSION.SDK_INT >= 27) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
+        lens.show(x, y)
         blinkFrom = SystemClock.uptimeMillis()
-        scrollToCursor()
+        removeCallbacks(edgeScroll)
+        if (edgeStep() != 0) postDelayed(edgeScroll, EDGE_SCROLL_MILLIS)
         notifyInput()
         client?.onCursorMoved()
         invalidate()
+    }
+
+    /** Pixels a andar com o dedo parado junto à borda: mais depressa quanto mais perto. */
+    private fun edgeStep(): Int {
+        val zone = 1.5f * lineHeight
+        val step = when {
+            dragY < zone -> -(lineHeight * (0.5f + (zone - dragY) / zone)).toInt()
+            dragY > height - zone -> (lineHeight * (0.5f + (dragY - height + zone) / zone)).toInt()
+            else -> 0
+        }.coerceIn(-3 * lineHeight, 3 * lineHeight)
+        return (scrollY + step).coerceIn(0, maxScrollY()) - scrollY
+    }
+
+    private val edgeScroll: Runnable = object : Runnable {
+        override fun run() {
+            if (dragging == null) return
+            val step = edgeStep()
+            if (step == 0) return
+            scrollTo(scrollX, scrollY + step)
+            moveDrag()
+        }
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -781,52 +873,114 @@ internal class EditorView(context: Context) : View(context) {
 
     // ------------------------------------------------------------ seleção e área de transferência
 
-    private fun showSelectionMenu() {
-        actionMode?.let { it.invalidate(); it.invalidateContentRect(); return }
-        actionMode = startActionMode(object : ActionMode.Callback2() {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu) = true
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
-                menu.clear()
-                if (state.hasSelection) {
-                    menu.add(0, android.R.id.cut, 0, "Cortar")
-                    menu.add(0, android.R.id.copy, 1, "Copiar")
+    /** Nome mostrado à IA junto do código selecionado. */
+    var fileName = ""
+
+    private fun menuContent(): SelectionContent? {
+        val engine = engine ?: return null
+        val selected = state.hasSelection
+        val from = state.start
+        val to = state.end
+        val lines = to.line - from.line + if (to.col > 0 || to.line == from.line) 1 else 0
+        val actions = buildList {
+            fun item(icon: ImageVector, label: String, run: () -> Unit) { add(SelectionAction(icon, label, run)) }
+            if (selected) {
+                item(IdeIcons.copy, "Copiar") { clipboardAction(android.R.id.copy) }
+                item(IdeIcons.cut, "Cortar") { clipboardAction(android.R.id.cut) }
+            }
+            item(IdeIcons.paste, "Colar") { clipboardAction(android.R.id.paste) }
+            item(IdeIcons.expand, if (selected) "Expandir" else "Selecionar") { expand() }
+            menu.askAi?.takeIf { selected }?.let { ask ->
+                item(IdeIcons.sparkle, "IA") {
+                    val code = engine.selectedText.take(MAX_ASK).trimEnd()
+                    menu.finish()
+                    ask("`$fileName` (${from.line + 1}-${from.line + lines})\n```\n$code\n```")
                 }
-                menu.add(0, android.R.id.paste, 2, "Colar")
-                menu.add(0, android.R.id.selectAll, 3, "Selecionar tudo")
-                return true
             }
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = clipboardAction(item.itemId)
-            override fun onDestroyActionMode(mode: ActionMode) { actionMode = null }
-            override fun onGetContentRect(mode: ActionMode, view: View, out: Rect) {
-                val engine = engine ?: return
-                val from = engine.locate(state.start)
-                val to = engine.locate(state.end)
-                val sameRow = from.line == to.line
-                val left = if (sameRow) gutterWidth + from.col * cellWidth - scrollX else gutterWidth
-                val right = if (sameRow) gutterWidth + to.col * cellWidth - scrollX else width.toFloat()
-                out.set(left.toInt().coerceIn(0, width), (from.line * lineHeight - scrollY).coerceIn(0, height),
-                    right.toInt().coerceIn(0, width), ((to.line + 1) * lineHeight - scrollY + (2 * HANDLE_DP * density).toInt()).coerceIn(0, height))
+            item(IdeIcons.selectAll, "Tudo") { clipboardAction(android.R.id.selectAll) }
+            if (selected) {
+                item(IdeIcons.search, "Localizar") {
+                    val text = engine.selectedText.substringBefore('\n')
+                    menu.finish()
+                    client?.onFind(text)
+                }
+                item(IdeIcons.share, "Partilhar") { clipboard.share(engine.selectedText); menu.finish() }
             }
-        }, ActionMode.TYPE_FLOATING)
+            item(IdeIcons.comment, "Comentar") { run(EditorCommand.LINE_COMMENT) }
+            item(IdeIcons.duplicate, "Duplicar") { run(EditorCommand.DUPLICATE_LINES) }
+            item(IdeIcons.indent, "Avançar") { run(EditorCommand.INDENT) }
+            item(IdeIcons.outdent, "Recuar") { run(EditorCommand.INDENT, 1) }
+            item(IdeIcons.arrowUp, "Subir linha") { run(EditorCommand.MOVE_LINES, -1) }
+            item(IdeIcons.arrowDown, "Descer linha") { run(EditorCommand.MOVE_LINES, 1) }
+            if (selected) {
+                item(IdeIcons.upper, "MAIÚSCULAS") { transform { it.uppercase() } }
+                item(IdeIcons.lower, "minúsculas") { transform { it.lowercase() } }
+            }
+            if (selected && lines > 1) item(IdeIcons.sort, "Ordenar linhas") {
+                engine.select(EditorPosition(from.line, 0), if (to.col == 0) to else EditorPosition(to.line, Int.MAX_VALUE))
+                transform { text ->
+                    val ending = if (text.endsWith('\n')) "\n" else ""
+                    text.removeSuffix("\n").split('\n').sorted().joinToString("\n") + ending
+                }
+            }
+            item(IdeIcons.delete, if (lines > 1) "Apagar linhas" else "Apagar linha") { run(EditorCommand.DELETE_LINES) }
+        }
+        val handle = (2 * HANDLE_DP * density).toInt()
+        return SelectionContent(
+            (engine.locate(from).line * lineHeight - scrollY).coerceIn(0, height),
+            ((engine.locate(to).line + 1) * lineHeight - scrollY + handle).coerceIn(0, height),
+            if (selected) selectionSummary(lines, state.endOffset - state.startOffset) else null,
+            actions, ::pasteText, if (selected) ::nudge else null,
+        )
     }
 
-    private val clipboard get() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    /** Troca o texto selecionado e deixa-o selecionado, num só passo de anular. */
+    private fun transform(change: (String) -> String) = edit { engine ->
+        finishComposing()
+        engine.read(state)
+        val from = state.startOffset
+        val text = change(engine.selectedText)
+        engine.insert(text)
+        engine.select(engine.positionOf(from), engine.positionOf(from + text.length))
+    }
+
+    private fun expand() {
+        edit { engine ->
+            finishComposing()
+            val range = expandSelection(engine.text, state.startOffset, state.endOffset)
+            engine.select(engine.positionOf(range.first), engine.positionOf(range.last + 1))
+        }
+        menu.show()
+    }
+
+    /** Acerto fino de uma ponta, sem a deixar passar a outra. */
+    private fun nudge(startHandle: Boolean, step: Int) = edit { engine ->
+        finishComposing()
+        val start = state.start
+        val end = state.end
+        if (startHandle) engine.select(end, start) else engine.select(start, end)
+        engine.run(EditorCommand.MOVE_CHAR, step, extend = true)
+        engine.read(state)
+        if (!state.hasSelection) if (startHandle) engine.select(end, start) else engine.select(start, end)
+    }
+
+    private fun pasteText(text: String) {
+        menu.finish()
+        finishComposing()
+        edit { it.insert(text.replace("\r\n", "\n")) }
+    }
 
     fun clipboardAction(id: Int): Boolean {
         val engine = engine ?: return false
         when (id) {
             android.R.id.cut, android.R.id.copy -> {
                 if (!state.hasSelection) return true
-                clipboard.setPrimaryClip(ClipData.newPlainText("Código", engine.selectedText))
-                if (id == android.R.id.cut) { finishComposing(); edit { it.insert("") } }
-                actionMode?.finish()
+                // Só se corta o que ficou mesmo copiado.
+                if (clipboard.copy(engine.selectedText) && id == android.R.id.cut) { finishComposing(); edit { it.insert("") } }
+                menu.finish()
             }
-            android.R.id.paste, android.R.id.pasteAsPlainText -> {
-                val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-                actionMode?.finish()
-                if (!text.isNullOrEmpty()) { finishComposing(); edit { it.insert(text) } }
-            }
-            android.R.id.selectAll -> { run(EditorCommand.SELECT_ALL); showSelectionMenu() }
+            android.R.id.paste, android.R.id.pasteAsPlainText -> clipboard.text()?.let(::pasteText) ?: menu.finish()
+            android.R.id.selectAll -> { run(EditorCommand.SELECT_ALL); menu.show() }
             else -> return false
         }
         return true
@@ -1046,7 +1200,7 @@ internal class EditorView(context: Context) : View(context) {
             KeyEvent.KEYCODE_SLASH -> run(if (shift) EditorCommand.BLOCK_COMMENT else EditorCommand.LINE_COMMENT)
             KeyEvent.KEYCODE_SPACE -> showSuggestions()
             KeyEvent.KEYCODE_S -> client?.onSave()
-            KeyEvent.KEYCODE_F -> client?.onFind()
+            KeyEvent.KEYCODE_F -> client?.onFind(engine?.selectedText?.takeIf { '\n' !in it }.orEmpty())
             else -> return false
         }
         return true
@@ -1073,6 +1227,8 @@ internal class EditorView(context: Context) : View(context) {
         const val MAX_SUGGESTIONS = 40
         const val VISIBLE_SUGGESTIONS = 6
         const val MAX_CONTEXT = 4000
-        const val HANDLE_DP = 9f
+        const val HANDLE_DP = 10f
+        const val EDGE_SCROLL_MILLIS = 50L
+        const val MAX_ASK = 20_000
     }
 }

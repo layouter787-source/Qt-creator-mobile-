@@ -128,13 +128,22 @@ internal object AgentCliSetupScriptBuilder {
         |  printf 'node %s · npm %s\n' "@D@(node --version)" "@D@(npm --version)"
         |}
         |
+        |# O uv 0.14 cria hard links numa pasta a que depois muda o nome. O Android não os permite e o PRoot
+        |# troca-os por atalhos com o caminho antigo: os pacotes ficavam ilegíveis ("No such file").
+        |uv_ready() {
+        |  command -v uv >/dev/null 2>&1 &&
+        |    uv --version | awk '{ split(@D@2, v, "."); exit !(v[1] == 0 && v[2] < 14) }'
+        |}
+        |
         |# Os agentes em Python ficam cada um no seu ambiente, geridos pelo uv.
         |ensure_uv() {
         |  ensure_base
-        |  command -v uv >/dev/null 2>&1 && return 0
+        |  if uv_ready; then return 0; fi
         |  title "uv (Python)"
+        |  # A cache da versão nova só tem atalhos partidos.
+        |  rm -rf -- "@D@HOME/.cache/uv" || true
         |  command -v pip3 >/dev/null 2>&1 || apt_install python3-pip
-        |  pip3 install --quiet --break-system-packages --root-user-action=ignore uv || fail "O uv não pôde ser instalado."
+        |  pip3 install --quiet --break-system-packages --root-user-action=ignore 'uv<0.14' || fail "O uv não pôde ser instalado."
         |  hash -r
         |}
         |

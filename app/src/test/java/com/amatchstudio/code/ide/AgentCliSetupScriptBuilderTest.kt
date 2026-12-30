@@ -75,4 +75,16 @@ class AgentCliSetupScriptBuilderTest {
         assertFalse(script.contains("Test Agent's CLI)"))
         assertContains(script, "test-agent)")
     }
+
+    @Test
+    fun onlyUvVersionsThatWorkInsideProotAreAccepted() {
+        val function = AgentCliSetupScriptBuilder.build().substringAfter("uv_ready() {").substringBefore("\n}")
+        fun accepts(version: String) = ProcessBuilder(
+            "bash", "-c", "uv() { echo 'uv $version (aarch64-unknown-linux-gnu)'; }\nuv_ready() {$function\n}\nuv_ready",
+        ).start().waitFor() == 0
+        assertTrue(accepts("0.13.17"))
+        assertTrue(accepts("0.9.30"))
+        assertFalse(accepts("0.14.0"))
+        assertFalse(accepts("1.0.0"))
+    }
 }

@@ -213,6 +213,131 @@ object IdeIcons {
         "square", true,
         "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
     )
+    val cut: ImageVector by icon(
+        "scissors", false,
+        "M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+        "M8.12 8.12 12 12",
+        "M20 4 8.12 15.88",
+        "M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+        "M14.8 14.8 20 20",
+    )
+    val paste: ImageVector by icon(
+        "clipboard-paste", false,
+        "M12 14h8",
+        "M16 4h2a2 2 0 0 1 2 2v2.37",
+        "m17 17 3-3-3-3",
+        "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37",
+        "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z",
+    )
+    val selectAll: ImageVector by icon(
+        "text-select", false,
+        "M14 21h1",
+        "M14 3h1",
+        "M19 3a2 2 0 0 1 2 2",
+        "M21 14v1",
+        "M21 19a2 2 0 0 1-2 2",
+        "M21 9v1",
+        "M3 14v1",
+        "M3 9v1",
+        "M5 21a2 2 0 0 1-2-2",
+        "M5 3a2 2 0 0 0-2 2",
+        "M7 12h10",
+        "M7 16h6",
+        "M7 8h8",
+        "M9 21h1",
+        "M9 3h1",
+    )
+    val expand: ImageVector by icon(
+        "unfold-horizontal", false,
+        "M12 10V8",
+        "M12 16v-2",
+        "M12 22v-2",
+        "M12 4V2",
+        "m19 15 3-3-3-3",
+        "M22 12h-6",
+        "m5 15-3-3 3-3",
+        "M8 12H2",
+    )
+    val comment: ImageVector by icon(
+        "message-square-code", false,
+        "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
+        "m10 8-3 3 3 3",
+        "m14 14 3-3-3-3",
+    )
+    val indent: ImageVector by icon(
+        "indent-increase", false,
+        "M21 5H11",
+        "M21 12H11",
+        "M21 19H11",
+        "m3 8 4 4-4 4",
+    )
+    val outdent: ImageVector by icon(
+        "indent-decrease", false,
+        "M21 5H11",
+        "M21 12H11",
+        "M21 19H11",
+        "m7 8-4 4 4 4",
+    )
+    val duplicate: ImageVector by icon(
+        "copy-plus", false,
+        "M15 12L15 18",
+        "M12 15L18 15",
+        "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2z",
+        "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+    )
+    val upper: ImageVector by icon(
+        "case-upper", false,
+        "M15 11h4.5a1 1 0 0 1 0 5h-4a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h3a1 1 0 0 1 0 5",
+        "m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16",
+        "M3.304 13h6.392",
+    )
+    val lower: ImageVector by icon(
+        "case-lower", false,
+        "M10 9v7",
+        "M14 6v10",
+        "M21 12.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z",
+        "M10 12.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z",
+    )
+    val sort: ImageVector by icon(
+        "arrow-down-a-z", false,
+        "m3 16 4 4 4-4",
+        "M7 20V4",
+        "M20 8h-5",
+        "M15 10V6.5a2.5 2.5 0 0 1 5 0V10",
+        "M15 14h5l-5 6h5",
+    )
+    val history: ImageVector by icon(
+        "clipboard-list", false,
+        "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z",
+        "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+        "M12 11h4",
+        "M12 16h4",
+        "M8 11h.01",
+        "M8 16h.01",
+    )
+    val link: ImageVector by icon(
+        "link", false,
+        "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13",
+        "m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11",
+        "m9 15 6-6",
+    )
+    val arrowDown: ImageVector by icon(
+        "arrow-down", false,
+        "M12 5v14",
+        "m19 12-7 7-7-7",
+    )
+    val command: ImageVector by icon(
+        "square-chevron-right", false,
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2z",
+        "m10 8 4 4-4 4",
+    )
+    val oneLine: ImageVector by icon(
+        "wrap-text", false,
+        "m16 16-3 3 3 3",
+        "M3 12h14.5a1 1 0 0 1 0 7H13",
+        "M3 19h6",
+        "M3 5h18",
+    )
     val copy: ImageVector by icon(
         "copy", false,
         "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",

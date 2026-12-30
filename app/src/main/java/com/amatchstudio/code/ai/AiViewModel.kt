@@ -967,6 +967,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeQueued(index: Int) = _state.update { it.copy(queued = it.queued.filterIndexed { i, _ -> i != index }) }
 
+    /** Põe texto na caixa de escrita, para a pessoa juntar a pergunta. */
+    fun offerDraft(text: String) = _state.update { it.copy(draft = text + "\n\n") }
+
     fun takeDraft() = _state.update { it.copy(draft = null) }
 
     fun saveUiState(messageId: Long, block: Int, values: Map<String, Any?>) = updateChat(_state.value.conversationGeneration) { current ->

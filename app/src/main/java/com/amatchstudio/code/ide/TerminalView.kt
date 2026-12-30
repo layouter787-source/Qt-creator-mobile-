@@ -1,21 +1,17 @@
 package com.amatchstudio.code.ide
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
-import android.view.ActionMode
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -24,6 +20,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -82,14 +79,25 @@ class TerminalView(context: Context) : View(context) {
     private val scroller = OverScroller(context)
     private var flingY = 0
 
-    private var selection: Selection? = null
-    private var actionMode: ActionMode? = null
+    private var selection: TerminalSelection? = null
+    internal val menu = SelectionMenu(this, ::menuContent)
+    private val clipboard = TextClipboard(context, "Terminal")
+    private val lens = TextLens(this)
     private var dragging: Handle? = null
+    /** Palavra do toque longo ou duplo: arrastar sem levantar o dedo junta palavras a esta. */
+    private var anchor: TerminalSelection? = null
+    /** O arrasto nasceu num gesto (toque longo, duplo ou rato) e não numa pega. */
+    private var gestureDrag = false
+    /** Distância do dedo à ponta que arrasta, para o texto não saltar. */
+    private var dragDx = 0f
+    private var dragDy = 0f
+    private var dragX = 0f
+    private var dragY = 0f
+    /** Sítio do menu quando não há texto selecionado. */
+    private var menuAt: TerminalPosition? = null
+    /** A saída nova não empurra o que está selecionado; ao terminar volta-se ao fundo. */
+    private var held = false
 
-    private data class Position(val line: Long, val col: Int) : Comparable<Position> {
-        override fun compareTo(other: Position) = compareValuesBy(this, other, { it.line }, { it.col })
-    }
-    private data class Selection(val start: Position, val end: Position) // fim exclusivo na coluna
     private enum class Handle { START, END }
 
     private val invalidator: () -> Unit = { postInvalidateOnAnimation() }
@@ -141,7 +149,8 @@ class TerminalView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         engine?.removeListener(invalidator)
         removeCallbacks(applySize)
-        actionMode?.finish()
+        stopDrag()
+        menu.finish()
         super.onDetachedFromWindow()
     }
 
@@ -176,9 +185,11 @@ class TerminalView(context: Context) : View(context) {
         val rows = ((height - 2 * padding) / cellHeight).coerceAtLeast(2)
         val cols = ((width - 2 * padding) / cellWidth).coerceAtLeast(4)
         if (rows == pendingRows && cols == pendingCols) return
+        // Abrir o teclado só muda a altura: as linhas são as mesmas e a seleção continua válida.
+        val moved = cols != pendingCols || state.altScreen
         pendingRows = rows
         pendingCols = cols
-        clearSelection()
+        if (moved) clearSelection() else menu.refresh()
         client?.onSizeChanged(rows, cols)
         invalidate()
     }
@@ -199,7 +210,9 @@ class TerminalView(context: Context) : View(context) {
             frozenSince = 0L
         }
         // Quem está a ler o histórico não é empurrado pela saída nova.
-        if (scrollLines > 0) scrollLines += (state.screenTop - lastScreenTop).toInt().coerceAtLeast(0)
+        val pushed = (state.screenTop - lastScreenTop).toInt().coerceAtLeast(0)
+        if (pushed > 0 && scrollLines == 0 && selection != null) held = true
+        if (scrollLines > 0 || held) scrollLines += pushed
         lastScreenTop = state.screenTop
         scrollLines = scrollLines.coerceIn(0, (state.screenTop - state.firstLine).toInt())
         val visible = state.rows
@@ -233,10 +246,10 @@ class TerminalView(context: Context) : View(context) {
         }
         drawCursor(canvas, engine, originY)
         drawScrollbar(canvas)
-        if (selected != null) drawHandles(canvas, selected, originY)
+        if (selected?.isEmpty == false) drawHandles(canvas, selected, originY)
     }
 
-    private fun drawRow(canvas: Canvas, engine: TerminalEngine, row: Int, y: Int, selected: Selection?) {
+    private fun drawRow(canvas: Canvas, engine: TerminalEngine, row: Int, y: Int, selected: TerminalSelection?) {
         val cols = shownCols
         val base = row * cols * 4
         // Fundos, em faixas da mesma cor.
@@ -373,20 +386,25 @@ class TerminalView(context: Context) : View(context) {
         canvas.drawRect(width - 3 * density, position, width - density, position + size, fillPaint)
     }
 
-    private fun handleCenter(selected: Selection, handle: Handle, originY: Int): Pair<Float, Float>? {
+    /** Centro da pega. O bico encosta à fronteira do texto, como nas outras apps. */
+    private fun handleCenter(selected: TerminalSelection, handle: Handle, originY: Int): Pair<Float, Float>? {
         val position = if (handle == Handle.START) selected.start else selected.end
         val row = position.line - shownTop
         if (row !in 0 until shownRows) return null
         val radius = HANDLE_RADIUS_DP * density
-        val x = left(position.col) + if (handle == Handle.START) -radius / 2 else radius / 2
-        return x.coerceIn(radius, width - radius) to originY + (row.toInt() + 1) * cellHeight + radius
+        val x = left(position.col) + if (handle == Handle.START) -radius else radius
+        val y = originY + (row.toInt() + 1) * cellHeight + radius
+        return x.coerceIn(radius, width - radius) to y.coerceAtMost(height - radius)
     }
 
-    private fun drawHandles(canvas: Canvas, selected: Selection, originY: Int) {
+    private fun drawHandles(canvas: Canvas, selected: TerminalSelection, originY: Int) {
+        val radius = HANDLE_RADIUS_DP * density
         fillPaint.color = selectionColor or (0xFF shl 24)
         fillPaint.isAntiAlias = true
         for (handle in Handle.entries) handleCenter(selected, handle, originY)?.let { (x, y) ->
-            canvas.drawCircle(x, y, HANDLE_RADIUS_DP * density, fillPaint)
+            canvas.drawCircle(x, y, radius, fillPaint)
+            if (handle == Handle.START) canvas.drawRect(x, y - radius, x + radius, y, fillPaint)
+            else canvas.drawRect(x - radius, y - radius, x, y, fillPaint)
         }
         fillPaint.isAntiAlias = false
     }
@@ -417,9 +435,15 @@ class TerminalView(context: Context) : View(context) {
         }
 
         override fun onSingleTapUp(event: MotionEvent): Boolean {
-            if (selection != null) { clearSelection(); return true }
-            performClick()
             val position = positionAt(event.x, event.y)
+            val selected = selection
+            if (selected != null) {
+                // Tocar no texto selecionado volta a mostrar o menu; fora dele termina a seleção.
+                if (position in selected && !menu.isOpen) menu.show() else clearSelection()
+                return true
+            }
+            if (menu.isOpen) { clearSelection(); return true }
+            performClick()
             val url = urlAt(position)
             if (url != null) { client?.onOpenUrl(url); return true }
             if (state.mouseMode != 0 && scrollLines == 0) {
@@ -434,7 +458,16 @@ class TerminalView(context: Context) : View(context) {
         }
 
         override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (dragging == null && !scaleDetector.isInProgress) scrollBy(dy, event)
+            if (dragging != null || scaleDetector.isInProgress) return true
+            if (first != null && first.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE && state.mouseMode == 0) {
+                val from = boundaryAt(first.x, first.y)
+                clearSelection()
+                selection = TerminalSelection(from, from)
+                startDrag(event)
+                moveDrag()
+                return true
+            }
+            scrollBy(dy, event)
             return true
         }
 
@@ -451,8 +484,13 @@ class TerminalView(context: Context) : View(context) {
         override fun onLongPress(event: MotionEvent) {
             if (scaleDetector.isInProgress) return
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            selectWord(positionAt(event.x, event.y))
-            dragging = Handle.END
+            selectAt(event)
+        }
+
+        override fun onDoubleTap(event: MotionEvent): Boolean {
+            // Nos programas que usam o rato dois toques seguidos são dois cliques.
+            if (state.mouseMode == 0 && !isBlank(positionAt(event.x, event.y))) selectAt(event)
+            return true
         }
     })
     private var flingEvent: MotionEvent? = null
@@ -462,17 +500,41 @@ class TerminalView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
-            dragging = selection?.let { current ->
-                Handle.entries.minByOrNull { distance(current, it, event) }?.takeIf { distance(current, it, event) < 28 * density }
+            if (event.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
+                if (selection == null) menuAt = positionAt(event.x, event.y)
+                menu.show()
+                return true
+            }
+            selection?.let { current ->
+                val handle = Handle.entries.minByOrNull { distance(current, it, event) } ?: return@let
+                if (distance(current, handle, event) < HANDLE_TOUCH_DP * density) {
+                    val position = if (handle == Handle.START) current.start else current.end
+                    dragging = handle
+                    dragDx = event.x - left(position.col)
+                    dragDy = event.y - (contentTop() + (position.line - shownTop + 0.5f) * cellHeight)
+                }
             }
         }
-        val handle = dragging
-        if (handle != null && selection != null) {
+        if (dragging != null) {
+            val fromGesture = gestureDrag
             when (event.actionMasked) {
-                MotionEvent.ACTION_MOVE -> moveHandle(handle, event)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { dragging = null; showSelectionMenu() }
+                MotionEvent.ACTION_MOVE -> {
+                    val slop = 6 * density
+                    if (!fromGesture || selection?.isEmpty == true || abs(event.x - dragX) > slop || abs(event.y - dragY) > slop || anchor == null) {
+                        dragX = event.x
+                        dragY = event.y
+                        moveDrag()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    stopDrag()
+                    if (selection?.isEmpty == true) selection = null
+                    invalidate()
+                    menu.show()
+                    // O detetor só conhece os gestos que começaram nele.
+                    if (fromGesture) gestures.onTouchEvent(event)
+                }
             }
-            if (event.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(event)
             return true
         }
         scaleDetector.onTouchEvent(event)
@@ -519,24 +581,35 @@ class TerminalView(context: Context) : View(context) {
                 val next = (scrollLines - lines).coerceIn(0, limit)
                 if (next == scrollLines) scroller.forceFinished(true)
                 scrollLines = next
+                held = false
+                menu.hideBriefly()
                 invalidate()
             }
         }
     }
 
     fun scrollToBottom() {
+        held = false
         scrollLines = 0
         scroller.forceFinished(true)
         invalidate()
     }
 
-    private fun positionAt(x: Float, y: Float): Position {
+    private fun positionAt(x: Float, y: Float): TerminalPosition {
         val row = floor((y - contentTop()) / cellHeight).toInt().coerceIn(0, maxOf(0, shownRows - 1))
         val col = floor((x - padding) / cellWidth).toInt().coerceIn(0, maxOf(0, shownCols - 1))
-        return Position(shownTop + row, col)
+        return TerminalPosition(shownTop + row, col)
     }
 
-    private fun urlAt(position: Position): String? {
+    /** Fronteira mais próxima; nunca fica a meio de um carácter de duas colunas. */
+    private fun boundaryAt(x: Float, y: Float): TerminalPosition {
+        val row = floor((y - contentTop()) / cellHeight).toInt().coerceIn(0, maxOf(0, shownRows - 1))
+        val col = Math.round((x - padding) / cellWidth).coerceIn(0, shownCols)
+        val split = col < shownCols && cells.getOrElse((row * shownCols + col) * 4 + 3) { 0 } and TerminalAttributes.WIDE_TAIL != 0
+        return TerminalPosition(shownTop + row, if (split) col + 1 else col)
+    }
+
+    private fun urlAt(position: TerminalPosition): String? {
         val engine = engine ?: return null
         val at = ((position.line - shownTop).toInt() * shownCols + position.col) * 4
         if (at !in cells.indices) return null
@@ -546,111 +619,221 @@ class TerminalView(context: Context) : View(context) {
         // Uma ligação comprida pode ocupar várias linhas do ecrã.
         val from = maxOf(state.firstLine, position.line - 8)
         val text = engine.text(from, 0, position.line + 8, shownCols)
-        val before = engine.text(from, 0, position.line, position.col).length
+        // A própria célula entra na conta: o motor corta os espaços do fim.
+        val before = engine.text(from, 0, position.line, position.col + 1).length - 1
         return URL.findAll(text).firstOrNull { before in it.range }?.value?.trimEnd('.', ',', ';', ':', ')', ']', '\'', '"')
     }
 
     // ------------------------------------------------------------ seleção
 
-    private fun wordCharacter(line: Long, col: Int): Boolean {
+    private fun isBlank(position: TerminalPosition): Boolean {
+        val at = ((position.line - shownTop).toInt() * shownCols + position.col) * 4
+        if (at !in cells.indices) return true
+        return (cells[at] == 0 || cells[at] == ' '.code) && cells[at + 3] and TerminalAttributes.WIDE_TAIL == 0
+    }
+
+    private fun isWord(line: Long, col: Int): Boolean {
         val at = ((line - shownTop).toInt() * shownCols + col) * 4
         if (at !in cells.indices) return false
         val text = cells[at]
-        return text < 0 || cells[at + 3] and TerminalAttributes.WIDE_TAIL != 0 ||
-            (text != 0 && (Character.isLetterOrDigit(text) || text.toChar() in "_-./~:@%+=#?&"))
+        return text < 0 || cells[at + 3] and TerminalAttributes.WIDE_TAIL != 0 || TerminalSelection.isWord(text)
     }
 
-    private fun selectWord(position: Position) {
-        var from = position.col
-        var to = position.col + 1
-        if (wordCharacter(position.line, position.col)) {
-            while (from > 0 && wordCharacter(position.line, from - 1)) from--
-            while (to < shownCols && wordCharacter(position.line, to)) to++
-        }
-        selection = Selection(Position(position.line, from), Position(position.line, to))
-        invalidate()
-    }
+    private fun wordAt(position: TerminalPosition) = TerminalSelection.word(
+        position, shownCols, shownTop until shownTop + shownRows, ::isWord,
+        joined = ::joined,
+    )
 
-    private fun distance(selected: Selection, handle: Handle, event: MotionEvent): Float {
-        val (x, y) = handleCenter(selected, handle, contentTop()) ?: return Float.MAX_VALUE
-        return abs(x - event.x) + abs(y - event.y)
-    }
+    /** Seleciona a palavra tocada; numa zona vazia só abre o menu, a não ser que o dedo arraste. */
+    private fun joined(line: Long) = engine?.text(line, 0, line + 1, 1)?.contains('\n') == false
 
-    private fun moveHandle(handle: Handle, event: MotionEvent) {
-        actionMode?.hide(ActionMode.DEFAULT_HIDE_DURATION.toLong())
-        if (event.y < cellHeight && scrollLines < state.screenTop - state.firstLine) scrollLines++
-        else if (event.y > height - cellHeight && scrollLines > 0) scrollLines--
-        val current = selection ?: return
-        // O dedo tapa o texto: a posição é a da linha acima da pega.
-        val position = positionAt(event.x, event.y - cellHeight)
-        selection = if (handle == Handle.START) {
-            if (position < current.end) current.copy(start = position)
-            else { dragging = Handle.END; Selection(current.end, position.copy(col = position.col + 1)) }
+    private fun selectAt(event: MotionEvent) {
+        clearSelection()
+        val position = positionAt(event.x, event.y)
+        if (isBlank(position)) {
+            menuAt = position
+            val from = boundaryAt(event.x, event.y)
+            selection = TerminalSelection(from, from)
         } else {
-            val end = position.copy(col = position.col + 1)
-            if (end > current.start) current.copy(end = end)
-            else { dragging = Handle.START; Selection(position, current.start) }
+            anchor = wordAt(position)
+            selection = anchor
         }
+        startDrag(event)
         invalidate()
+    }
+
+    private fun startDrag(event: MotionEvent) {
+        dragging = Handle.END
+        gestureDrag = true
+        dragDx = 0f
+        dragDy = 0f
+        dragX = event.x
+        dragY = event.y
+    }
+
+    private fun stopDrag() {
+        dragging = null
+        anchor = null
+        gestureDrag = false
+        removeCallbacks(edgeScroll)
+        lens.hide()
+    }
+
+    private fun distance(selected: TerminalSelection, handle: Handle, event: MotionEvent): Float {
+        val (x, y) = handleCenter(selected, handle, contentTop()) ?: return Float.MAX_VALUE
+        return maxOf(abs(x - event.x), abs(y - event.y))
+    }
+
+    private fun moveDrag() {
+        val current = selection ?: return
+        val handle = dragging ?: return
+        menu.hide()
+        val x = dragX - dragDx
+        val y = dragY - dragDy
+        val first = anchor
+        if (first != null) {
+            selection = first.union(wordAt(positionAt(x, y)))
+        } else {
+            current.move(handle == Handle.START, boundaryAt(x, y))?.let { (next, start) ->
+                selection = next
+                dragging = if (start) Handle.START else Handle.END
+            }
+        }
+        if (selection != current) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE.takeIf { Build.VERSION.SDK_INT >= 27 } ?: 0)
+        lens.show(x, y)
+        removeCallbacks(edgeScroll)
+        if (edgeLines() != 0) postDelayed(edgeScroll, EDGE_SCROLL_MILLIS)
+        invalidate()
+    }
+
+    /** Linhas a andar com o dedo parado junto à borda: mais depressa quanto mais perto. */
+    private fun edgeLines(): Int {
+        val zone = 1.5f * cellHeight
+        val lines = when {
+            dragY < zone -> 1 + ((zone - dragY) / cellHeight).toInt()
+            dragY > height - zone -> -1 - ((dragY - height + zone) / cellHeight).toInt()
+            else -> return 0
+        }
+        val next = (scrollLines + lines.coerceIn(-4, 4)).coerceIn(0, (state.screenTop - state.firstLine).toInt())
+        return next - scrollLines
+    }
+
+    private val edgeScroll: Runnable = Runnable {
+        if (dragging == null) return@Runnable
+        val lines = edgeLines()
+        if (lines == 0) return@Runnable
+        held = false
+        scrollLines += lines
+        shownTop -= lines
+        engine?.snapshot(shownTop, shownRows, cells)
+        moveDrag()
     }
 
     fun clearSelection() {
+        if (held) { held = false; scrollLines = 0 }
         selection = null
-        dragging = null
-        actionMode?.finish()
-        actionMode = null
+        menuAt = null
+        stopDrag()
+        menu.finish()
         invalidate()
     }
 
     fun selectedText(): String? = selection?.let { engine?.text(it.start.line, it.start.col, it.end.line, it.end.col) }
 
+    /** Tudo o que o terminal guarda: histórico e ecrã, sem as linhas vazias do fim. */
+    private fun everything(): TerminalSelection? {
+        val engine = engine ?: return null
+        if (!engine.read(state)) return null
+        var last = state.screenTop + state.rows - 1
+        while (last > state.firstLine && engine.text(last, 0, last, state.cols).isBlank()) last--
+        return TerminalSelection(TerminalPosition(state.firstLine, 0), TerminalPosition(last, state.cols))
+    }
+
     fun selectAll() {
-        val end = state.screenTop + state.rows - 1
-        selection = Selection(Position(state.firstLine, 0), Position(end, shownCols))
-        showSelectionMenu()
+        menuAt = null
+        selection = everything() ?: return
+        menu.show()
         invalidate()
     }
 
-    private fun showSelectionMenu() {
-        val existing = actionMode
-        if (existing != null) { existing.invalidateContentRect(); return }
-        actionMode = startActionMode(object : ActionMode.Callback2() {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                menu.add(0, MENU_COPY, 0, "Copiar")
-                menu.add(0, MENU_PASTE, 1, "Colar")
-                menu.add(0, MENU_ALL, 2, "Selecionar tudo")
-                return true
-            }
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                when (item.itemId) {
-                    MENU_COPY -> { copySelection(); clearSelection() }
-                    MENU_PASTE -> { clearSelection(); paste() }
-                    MENU_ALL -> selectAll()
-                }
-                return true
-            }
-            override fun onDestroyActionMode(mode: ActionMode) { actionMode = null }
-            override fun onGetContentRect(mode: ActionMode, view: View, out: Rect) {
-                val current = selection ?: return
-                val top = ((current.start.line - shownTop).coerceIn(0, shownRows.toLong()) * cellHeight).toInt() + contentTop()
-                val bottom = ((current.end.line - shownTop + 1).coerceIn(0, shownRows.toLong()) * cellHeight).toInt() + contentTop()
-                val sameLine = current.start.line == current.end.line
-                out.set(if (sameLine) left(current.start.col) else 0, top, if (sameLine) left(current.end.col) else width, bottom + (2 * HANDLE_RADIUS_DP * density).toInt())
-            }
-        }, ActionMode.TYPE_FLOATING)
+    fun copyAll() {
+        val all = everything() ?: return
+        clipboard.copy(engine?.text(all.start.line, all.start.col, all.end.line, all.end.col).orEmpty(), tail = true)
     }
 
-    private val clipboard get() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-
-    fun copySelection() {
-        val text = selectedText()?.takeIf { it.isNotEmpty() } ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("Terminal", text))
+    private fun menuContent(): SelectionContent? {
+        val current = selection
+        val at = current ?: menuAt?.let { TerminalSelection(it, it.copy(col = it.col + 1)) } ?: return null
+        val link = urlAt(at.start)
+        fun y(line: Long) = ((line - shownTop).coerceIn(0, shownRows.toLong()) * cellHeight).toInt() + contentTop()
+        val handles = if (current == null) 0 else (2 * HANDLE_RADIUS_DP * density).toInt()
+        fun withText(action: (String) -> Unit) {
+            val text = selectedText().orEmpty()
+            clearSelection()
+            action(text)
+        }
+        val actions = buildList {
+            fun item(icon: ImageVector, label: String, run: () -> Unit) { add(SelectionAction(icon, label, run)) }
+            if (current != null) item(IdeIcons.copy, "Copiar") { withText { clipboard.copy(it, tail = true) } }
+            item(IdeIcons.paste, "Colar") { clearSelection(); paste() }
+            if (link != null) item(IdeIcons.globe, "Abrir") { clearSelection(); client?.onOpenUrl(link) }
+            if (current != null) item(IdeIcons.expand, "Expandir") { expand() }
+            item(IdeIcons.selectAll, "Tudo") { selectAll() }
+            val ask = menu.askAi
+            if (current != null && ask != null) item(IdeIcons.sparkle, "IA") { withText { ask("```console\n${it.takeLast(MAX_ASK).trimEnd()}\n```") } }
+            if (link != null) item(IdeIcons.link, "Copiar ligação") { clearSelection(); clipboard.copy(link) }
+            if (current != null) {
+                item(IdeIcons.command, "Usar") { withText { text -> pasteText(text.trim()) } }
+                item(IdeIcons.oneLine, "Copiar numa linha") { withText { clipboard.copy(it.trim().replace(LINE_BREAK, " ")) } }
+                item(IdeIcons.share, "Partilhar") { withText(clipboard::share) }
+            }
+        }
+        val lines = (at.end.line - at.start.line).toInt() + if (at.end.col > 0) 1 else 0
+        val summary = current?.let { selectionSummary(lines, if (lines <= 2000) selectedText()?.length else null) }
+        return SelectionContent(
+            y(at.start.line).coerceIn(0, height), (y(at.end.line + 1) + handles).coerceIn(0, height),
+            summary, actions, ::pasteText, if (current == null) null else ::nudge,
+        )
     }
 
-    fun paste() {
-        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-        if (!text.isNullOrEmpty()) engine?.let { send(it.encodePaste(text)) }
+    /** Acerto fino de uma ponta, sem a deixar passar a outra. */
+    private fun nudge(startHandle: Boolean, step: Int) {
+        val current = selection ?: return
+        val lines = state.firstLine..(state.screenTop + state.rows - 1)
+        val next = current.nudge(startHandle, step, shownCols, lines) { line -> engine?.text(line, 0, line, shownCols)?.trimEnd()?.length ?: 0 }
+        if (next.isEmpty) return
+        selection = next
+        menu.refresh()
+        invalidate()
+    }
+
+    /** Palavra, linha inteira (mesmo partida pelo ecrã), bloco até à linha vazia e tudo. */
+    private fun expand() {
+        val current = selection ?: return
+        val all = everything() ?: return
+        val word = wordAt(current.start)
+        selection = if (word != current && current.start in word && current.end <= word.end) word
+        else current.grow(shownCols, all, ::joined) { line -> engine?.text(line, 0, line, shownCols).isNullOrBlank() }
+        menu.show()
+        invalidate()
+    }
+
+    fun copySelection() { selectedText()?.let { clipboard.copy(it, tail = true) } }
+
+    /** Botão da barra: copia o que está selecionado ou explica como selecionar. */
+    fun copyOrExplain() {
+        if (selection == null) { clipboard.notice("Mantém o dedo no texto para o selecionar."); return }
+        copySelection()
+        clearSelection()
+    }
+
+    fun paste() { clipboard.text()?.let(::pasteText) }
+
+    /** Cola de uma vez: os programas que o suportam não executam cada linha à medida que chega. */
+    private fun pasteText(text: String) {
+        clearSelection()
+        scrollToBottom()
+        engine?.let { send(it.encodePaste(text)) }
     }
 
     // ------------------------------------------------------------ teclado
@@ -659,6 +842,7 @@ class TerminalView(context: Context) : View(context) {
 
     /** Envia uma tecla especial, respeitando o modo do programa e os modificadores presos. */
     fun sendKey(key: TerminalKey, modifiers: Int = 0) {
+        clearSelection()
         scrollToBottom()
         engine?.let { send(it.encodeKey(key, modifiers or (client?.stickyModifiers ?: 0))) }
     }
@@ -666,6 +850,7 @@ class TerminalView(context: Context) : View(context) {
     fun sendText(text: CharSequence, modifiers: Int = 0) {
         val engine = engine ?: return
         if (text.isEmpty()) return
+        clearSelection()
         scrollToBottom()
         val active = modifiers or (client?.stickyModifiers ?: 0)
         if (active and TerminalModifiers.SHIFT.inv() == 0) {
@@ -722,8 +907,21 @@ class TerminalView(context: Context) : View(context) {
         }
 
         override fun commitText(text: CharSequence, position: Int): Boolean {
+            // Várias linhas de uma vez só vêm da área de transferência do teclado.
+            if (composing.isEmpty() && text.length > 1 && text.contains('\n')) { pasteText(text.toString()); return true }
             replaceComposing(text.toString())
             composing = ""
+            return true
+        }
+
+        /** Botões de edição do próprio teclado (Gboard, SwiftKey…). */
+        override fun performContextMenuAction(id: Int): Boolean {
+            when (id) {
+                android.R.id.selectAll -> selectAll()
+                android.R.id.copy, android.R.id.cut -> copyOrExplain()
+                android.R.id.paste, android.R.id.pasteAsPlainText -> { composing = ""; paste() }
+                else -> return false
+            }
             return true
         }
 
@@ -757,7 +955,11 @@ class TerminalView(context: Context) : View(context) {
         if (event.isCtrlPressed && event.isShiftPressed) when (keyCode) {
             KeyEvent.KEYCODE_C -> { copySelection(); return true }
             KeyEvent.KEYCODE_V -> { paste(); return true }
+            KeyEvent.KEYCODE_A -> { selectAll(); return true }
         }
+        if (event.isShiftPressed && !event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_INSERT) { paste(); return true }
+        // Com texto selecionado, Ctrl+C copia; sem seleção interrompe o programa, como sempre.
+        if (event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_C && selection != null) { copySelection(); clearSelection(); return true }
         if (event.isShiftPressed && !state.altScreen && (keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) {
             val step = maxOf(1, shownRows - 2)
             scrollLines = (scrollLines + if (keyCode == KeyEvent.KEYCODE_PAGE_UP) step else -step).coerceIn(0, (state.screenTop - state.firstLine).toInt())
@@ -782,12 +984,13 @@ class TerminalView(context: Context) : View(context) {
     private companion object {
         const val RESIZE_DELAY_MILLIS = 90L
         const val SYNC_TIMEOUT_MILLIS = 150L
-        const val HANDLE_RADIUS_DP = 9f
+        const val HANDLE_RADIUS_DP = 10f
+        const val HANDLE_TOUCH_DP = 24f
+        const val EDGE_SCROLL_MILLIS = 60L
+        const val MAX_ASK = 20_000
+        val LINE_BREAK = Regex("\\s*\\n\\s*")
         const val MAX_WHEEL_STEPS = 12
         const val MAX_DELETE = 256
-        const val MENU_COPY = 1
-        const val MENU_PASTE = 2
-        const val MENU_ALL = 3
         const val DECORATED = TerminalAttributes.UNDERLINE or TerminalAttributes.STRIKE or (0xFFFF shl 16)
         val URL = Regex("https?://[^\\s<>\"'`│]+")
         val KEYS = mapOf(

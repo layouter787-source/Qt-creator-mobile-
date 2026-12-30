@@ -392,6 +392,30 @@ internal fun TerminalPanel(
                     onDismissRequest = { actionsMenu = false },
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Selecionar tudo") },
+                        enabled = activeSession != null,
+                        onClick = {
+                            actionsMenu = false
+                            activeController.selectAll()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Copiar tudo") },
+                        enabled = activeSession != null,
+                        onClick = {
+                            actionsMenu = false
+                            activeController.copyAll()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Colar") },
+                        enabled = activeStatus.running && activeSession != null,
+                        onClick = {
+                            actionsMenu = false
+                            activeController.paste()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Renomear sessão") },
                         enabled = activeSession != null,
                         onClick = {

@@ -2,6 +2,7 @@ package com.amatchstudio.code.ide
 
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,40 +72,46 @@ internal fun CodeEditorView(
     onChanged: () -> Unit,
     onJumped: () -> Unit,
     onSave: () -> Unit = {},
-    onFind: () -> Unit = {},
+    onFind: (String) -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val changed by rememberUpdatedState(onChanged)
     val save by rememberUpdatedState(onSave)
     val find by rememberUpdatedState(onFind)
+    val askAi = LocalAskAi.current
+    var menu by remember { mutableStateOf<SelectionMenu?>(null) }
     var status by remember { mutableStateOf("") }
     val theme = syntaxTheme(settings.syntaxThemeId)
 
     Column(modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            factory = { context ->
-                EditorView(context).also { view ->
-                    view.layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    val controller = EditorController(view)
-                    view.client = object : EditorViewClient {
-                        override fun onEdited() = changed()
-                        override fun onCursorMoved() { status = describe(controller) }
-                        override fun onSave() = save()
-                        override fun onFind() = find()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    EditorView(context).also { view ->
+                        menu = view.menu
+                        view.layoutDirection = View.LAYOUT_DIRECTION_LTR
+                        val controller = EditorController(view)
+                        view.client = object : EditorViewClient {
+                            override fun onEdited() = changed()
+                            override fun onCursorMoved() { status = describe(controller) }
+                            override fun onSave() = save()
+                            override fun onFind(text: String) = find(text)
+                        }
+                        handle.editor = controller
                     }
-                    handle.editor = controller
-                }
-            },
-            // O Compose passa a direção da interface à vista; o código é sempre da esquerda para a direita.
-            update = { view -> view.layoutDirection = View.LAYOUT_DIRECTION_LTR; view.applySettings(settings) },
-            onRelease = {
-                handle.editor?.dispose()
-                handle.editor = null
-                handle.loadedPath = null
-            },
-        )
+                },
+                // O Compose passa a direção da interface à vista; o código é sempre da esquerda para a direita.
+                update = { view -> view.layoutDirection = View.LAYOUT_DIRECTION_LTR; view.applySettings(settings); view.menu.askAi = askAi; view.fileName = file.name },
+                onRelease = {
+                    handle.editor?.dispose()
+                    handle.editor = null
+                    handle.loadedPath = null
+                },
+            )
+            menu?.let { SelectionToolbar(it) }
+        }
         Text(
             status,
             modifier = Modifier.fillMaxWidth().background(Color(theme.gutterBackground)).padding(horizontal = 12.dp, vertical = 3.dp),
